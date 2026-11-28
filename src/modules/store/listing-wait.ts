@@ -10,7 +10,8 @@ const defaultWaitMs = 250;
  * How long the listing counts, page ids and facets, and the search caches (plain, ranked, ranked fits, suggest, #1394), wait for a reload before serving the earlier value:
  * LISTING_EPOCH_WAIT_MS (blank or invalid: 250 ms). Unbounded (Infinity) while the storefront warm-up runs: its
  * requests must wait for their loads, or each returns after the bound and the warm-up starts the next page's scans while
- * the last ones still run, past the database pool (15 connections, shared with visitors and /api/health).
+ * the last ones still run, past the database pool (15 connections, shared with visitors). /api/health has its own connection, and background cache loads
+ * are capped (STALE_CACHE_BACKGROUND_LOADS, src/lib/stale-cache.ts) since #1471.
  */
 export function listingWaitMs(): number {
   if (state.__storefrontWarmups) return Infinity;

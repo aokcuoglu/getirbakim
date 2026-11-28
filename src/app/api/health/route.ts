@@ -1,10 +1,10 @@
-import { db } from "@/lib/db";
+import { healthQuery } from "@/lib/db";
 import { currentAppVersion } from "@/lib/app-version";
 
 export const dynamic = "force-dynamic";
 export async function GET() {
   try {
-    await db.query("SELECT 1 FROM accounts LIMIT 1");
+    await healthQuery();
     return Response.json(
       {
         status: "ok",
