@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { Pool, type PoolClient, type QueryResult, type QueryResultRow } from "pg";
 import { isStatementTimeout } from "./db-errors";
-const globalDb = globalThis as unknown as { getirbakimPool?: Pool; getirbakimCancelPool?: Pool };
+const globalDb = globalThis as unknown as { getirbakimPool?: Pool; getirbakimCancelPool?: Pool; getirbakimHealthPool?: Pool };
 // One catalog render runs 9+ queries in parallel and every product image takes a client,
 // so a 5-client pool with a 3 s acquire timeout failed pages with 500 under light load.
 const createPool = () => {
@@ -46,6 +46,25 @@ function cancelPool() {
   pool.on("error", error => console.error("Idle database cancel client error", error.message));
   return (globalDb.getirbakimCancelPool = pool);
 }
+// The health check's own connection (#1471): /api/health answers the load balancer, and when background loads held every
+// connection of `db` it waited for one past the balancer's timeout and the task was marked unhealthy. One client at most,
+// closed after 60 s idle, never keeping a process alive; a probe gives up after 1.5 s without a connection and 2 s without an answer (up to ~3.5 s, inside the balancer's 5 s).
+function healthPool() {
+  if (globalDb.getirbakimHealthPool) return globalDb.getirbakimHealthPool;
+  const pool = new Pool({
+    connectionString: process.env.DATABASE_URL, max: 1, idleTimeoutMillis: 60_000, connectionTimeoutMillis: 1_500,
+    query_timeout: 2_000, application_name: "getirbakim-health", allowExitOnIdle: true,
+  });
+  pool.on("error", error => console.error("Idle database health client error", error.message));
+  return (globalDb.getirbakimHealthPool = pool);
+}
+let probing: Promise<void> | undefined;
+/** One cheap read on the health connection; callers arriving while it runs share it. Throws when the database does not answer. */
+export function healthQuery(): Promise<void> {
+  return (probing ??= healthPool().query("SELECT 1 FROM accounts LIMIT 1").then(() => undefined).finally(() => { probing = undefined; }));
+}
+/** Clients of the main pool: open, idle, requests waiting for one, and the ceiling (memory log, #1471). */
+export const poolStats = () => ({ total: db.totalCount, idle: db.idleCount, waiting: db.waitingCount, max: db.options.max ?? 0 });
 /**
  * Cancels the statement backend `pid` is running, if it is still running one: a backend that has gone idle (its statement
  * answered while the cancel was on its way) is left alone. A failure is logged, never thrown: the statement then runs on

@@ -15,7 +15,8 @@ import { catalogPath, makePath, makesPath, manufacturerPath } from "@/modules/se
  * scans every row of its brand, and once loaded an epoch bump serves their earlier value while they reload.
  * The pages are requested over HTTP from this same process, and the listing caches wait for every reload meanwhile
  * (whileWarming): with the 250 ms bound each request would return before its scans end, and the next ones would pile up
- * on the database pool. The health check does not wait for it: the load balancer would mark a slow-starting task unhealthy.
+ * on the database pool. The health check does not wait for it: the load balancer would mark a slow-starting task unhealthy, and since #1471 it
+ * has its own database connection, so a busy pool cannot fail it either.
  */
 export function warmStorefront(origin: string, options: { concurrency?: number; timeoutMs?: number } = {}) {
   return whileWarming(() => warmPages(origin, options));
