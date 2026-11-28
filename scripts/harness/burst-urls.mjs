@@ -77,3 +77,6 @@ export function histogram(results) {
   for (const result of results) counts.set(result, (counts.get(result) ?? 0) + 1);
   return Object.fromEntries([...counts].sort(([a], [b]) => String(a).localeCompare(String(b))));
 }
+
+/** Whether a burst may target this URL hostname without `--allow-remote`: only the local machine. */
+export const isLocalHost = (hostname) => ["localhost", "127.0.0.1", "::1", "[::1]"].includes(hostname);

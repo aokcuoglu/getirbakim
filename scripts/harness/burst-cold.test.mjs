@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { categorySlugs, coldUrls, histogram, makeSlugs, parseMemoryLine, settled, shuffle, summarizeLog } from "./burst-urls.mjs";
+import { categorySlugs, coldUrls, histogram, isLocalHost, makeSlugs, parseMemoryLine, settled, shuffle, summarizeLog } from "./burst-urls.mjs";
 
 test("category and make slugs come from one-segment links only", () => {
   const html = '<a href="/kategori/fren">a</a><a href="/kategori/fren">dup</a><a href="/kategori/fren/bmw">deep</a><a href="/kategori/motor?page=2">q</a><a href="/kategori/filtre">b</a>';
@@ -42,4 +42,9 @@ test("the log summary counts connect timeouts and peaks from the offset on, and 
 
 test("the histogram counts statuses", () => {
   assert.deepEqual(histogram([200, 500, 200, "aborted", 200]), { 200: 3, 500: 1, aborted: 1 });
+});
+
+test("only the local machine may be burst without --allow-remote", () => {
+  for (const host of ["localhost", "127.0.0.1", "::1", "[::1]"]) assert.ok(isLocalHost(host), host);
+  for (const host of ["getirbakim.com", "192.168.1.6", "localhost.example.com"]) assert.ok(!isLocalHost(host), host);
 });
