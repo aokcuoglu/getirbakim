@@ -1,4 +1,6 @@
 import "server-only";
+import { isLoadShed } from "@/lib/db-errors";
+import { inBackground } from "@/lib/load-gate";
 import { cacheInstances, newCounters, type CacheInstance, type Counters } from "@/lib/cache-registry";
 
 /** An earlier value callers of a pending load may get after maxWaitMs; null when there is none they may get. */
@@ -83,6 +85,11 @@ export function clearStaleCaches(each: (name: string, entries: number, weight: n
 // that waited over a minute is dropped at the front). A dropped load is quiet: a refresh clears `refreshing` so the next
 // read tries again, a reload restores its previous entry. A load somebody has to wait for is never dropped: it is started
 // at once, outside the cap (see `promote`).
+// Foreground statements are gated separately (#1479, src/lib/load-gate.ts): a load that runs in a background slot is marked
+// background and bypasses that gate; every other load's statements wait there, and a shed statement fails the load, so the
+// failure paths below serve the previous or stored value without logging an error (a cold key still gets the error).
+// STALE_CACHE_BACKGROUND_LOADS=0 (the #1471 rollback) only removes the background cap: those loads are still marked background,
+// so refreshes bypass the foreground gate too; STALE_CACHE_FOREGROUND_LOADS=0 is the rollback of the foreground gate.
 type Start = "run" | "promote" | "drop";
 type Waiting = { at: number; start: (how: Start) => void; valid: () => boolean; canDrop: () => boolean };
 type Background = { running: number; queue: Waiting[]; dropped: number; warnedAt?: number };
@@ -123,7 +130,7 @@ const startQueued = () => {
 };
 async function gated<T>(run: () => Promise<T>, gate: Gate): Promise<T> {
   const limit = backgroundLimit();
-  if (limit === 0) return run();
+  if (limit === 0) return inBackground(run);
   let slot = false;
   if (background.running < limit) { background.running++; slot = true; }
   else {
@@ -152,7 +159,9 @@ async function gated<T>(run: () => Promise<T>, gate: Gate): Promise<T> {
     slot = how === "run";
   }
   try {
-    return await run();
+    // Only a load in a background slot is background work (it bypasses the foreground gate, src/lib/load-gate.ts); a
+    // promoted load, or one run because the queue was full, has a caller waiting and stays foreground.
+    return await (slot ? inBackground(run) : run());
   } finally {
     if (slot) { background.running--; startQueued(); }
   }
@@ -329,7 +338,7 @@ export function staleCache<T>(ttlMs: number, maxEntries = 500, options: Options<
           trim(key);
         }
       })
-      .catch(error => { if (error !== droppedLoad) console.error("Stale cache refresh failed; serving the previous value", error); })
+      .catch(error => { if (error !== droppedLoad && !isLoadShed(error)) console.error("Stale cache refresh failed; serving the previous value", error); })
       .finally(() => { entry.refreshing = false; });
   };
   // A pending entry with an earlier value: the load's result, or the earlier value once `fallbackAt` has passed and it is known.
@@ -418,7 +427,7 @@ export function staleCache<T>(ttlMs: number, maxEntries = 500, options: Options<
     if (previous) {
       // A failed reload after an epoch change serves the old value; the old entry's epoch makes the next request try again.
       fresh.value = fresh.value!.catch(error => {
-        if (error !== droppedLoad) console.error("Stale cache reload failed; serving the previous value", error);
+        if (error !== droppedLoad && !isLoadShed(error)) console.error("Stale cache reload failed; serving the previous value", error);
         if (entries.get(key) === fresh) {
           drop(key);
           // The previous entry may have settled or refreshed while it was out of the map, which no weight counted: measure it again.
@@ -438,7 +447,7 @@ export function staleCache<T>(ttlMs: number, maxEntries = 500, options: Options<
         // A dropped load never reaches a caller as an error: with no value to serve, it runs now, outside the cap.
         if (!found && error === droppedLoad) return load(epoch ?? 0);
         if (!found) throw error;
-        if (error !== droppedLoad) console.error("Stale cache load failed; serving the stored value", error);
+        if (error !== droppedLoad && !isLoadShed(error)) console.error("Stale cache load failed; serving the stored value", error);
         return found.value;
       });
     } else {

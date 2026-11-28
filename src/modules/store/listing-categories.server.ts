@@ -1,5 +1,6 @@
 import "server-only";
 import { boundedQuery } from "@/lib/db";
+import { foregroundLoad } from "@/lib/load-gate";
 import { listingCacheStore, storedLinks } from "./listing-cache-store";
 import { staleCache } from "@/lib/stale-cache";
 import { storefrontCompanies } from "@/modules/suppliers/storefront-sources";
@@ -101,6 +102,8 @@ export async function scopeCategoryCounts(query: Pick<CatalogQuery, "make" | "mo
     // The make listing's fits as catalogFilter reads them: engine-level and description fits (#674).
     scope = { sql: `SELECT supplier_item_id AS id FROM (${makeFitsSql("$6::int")}) fits`, value: Number(make.id) };
   }
-  return new Map(await cachedCounts(`${query.make}|${query.model ?? ""}`, async () => (await boundedQuery<{ category_id: number; products: number }>(`listing.categoryCounts ${query.make}|${query.model ?? ""}`, 
-    scopeCountsSql(scope.sql), [storefrontCompanies(), ...await categoryParams(), scope.value])).rows.map(row => [row.category_id, row.products])));
+  return new Map(await cachedCounts(`${query.make}|${query.model ?? ""}`, async () => {
+    const values = [storefrontCompanies(), ...await categoryParams(), scope.value];
+    return (await foregroundLoad(() => boundedQuery<{ category_id: number; products: number }>(`listing.categoryCounts ${query.make}|${query.model ?? ""}`, scopeCountsSql(scope.sql), values))).rows.map(row => [row.category_id, row.products]);
+  }));
 }

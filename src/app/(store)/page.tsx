@@ -25,6 +25,7 @@ import {HomeFeaturedCards,HomeTrustLine} from "@/components/home-highlights";
 import {HomeStatic} from "@/components/home-static";
 import {homeHero} from "@/content/home";
 import {cn} from "@/lib/utils";
+import {isLoadShed} from "@/lib/db-errors";
 import heroMobile from "@/assets/hero/Hero_image-mobile.webp";
 import hero1920 from "@/assets/hero/Hero_image-1920.webp";
 import hero3840 from "@/assets/hero/Hero_image-3840.webp";
@@ -37,12 +38,16 @@ const shell="mx-auto w-full max-w-[1350px] px-[15px]";
 
 export const metadata=pageMetadata({title:homeTitle,absoluteTitle:true,description:siteDescription,path:"/"});
 
+// The brand read is the only gated listing read on this page (#1479). A shed one renders the page without the manufacturer
+// strip instead of failing it: the proxy marks the anonymous home public, and an edge would keep a 500 for a minute.
+const shedAsEmpty=(brands:Promise<string[]>)=>brands.catch(error=>{if(isLoadShed(error))return [];throw error;});
+
 // The response without personal cookies is cached at the edge (#1349): a new per-visitor input here (cookie, header,
 // query) goes into PERSONAL_COOKIES / anonymousHome (src/lib/edge-cache.ts) and the CloudFront cache key in getirbakim-infra.
 export default async function Home({searchParams}:{searchParams:Promise<SearchParams>}) {
   const {q}=normalizeSearchParams(await searchParams);
   if(q)redirect(searchPath({q}));
-  const [vehicle,allCategories,vehicleBrands,brands,products,account,collections,directory]=await Promise.all([currentVehicle(),getStoreCategories(),getVehicleBrands(),catalogBrands(),getHomeProducts(),currentAccount(),Promise.all([967,1023,11058].map(async categoryId=>({categoryId,products:await getHomeProducts(categoryId)}))),manufacturerDirectory()]);
+  const [vehicle,allCategories,vehicleBrands,brands,products,account,collections,directory]=await Promise.all([currentVehicle(),getStoreCategories(),getVehicleBrands(),shedAsEmpty(catalogBrands()),getHomeProducts(),currentAccount(),Promise.all([967,1023,11058].map(async categoryId=>({categoryId,products:await getHomeProducts(categoryId)}))),manufacturerDirectory()]);
   const tabs=homeCategoryTabs(allCategories);
   const makes=popularVehicleMakes.flatMap(name=>vehicleBrands.filter(brand=>brand.name===name));
   // Each entry links its manufacturer page under the master brand name (#660, #811); one without a page is left out.
@@ -67,7 +72,7 @@ export default async function Home({searchParams}:{searchParams:Promise<SearchPa
     {visibleProducts.length>0&&<section className={cn(shell,"mb-[30px] pb-[45px] max-md:mb-10")}><HomeStatic part="title" title="Ürünleri keşfet" note link={[catalogPath,"Tüm ürünler"]}/><HomeCarousel label="Ürünleri keşfet">{visibleProducts.slice(0,homeRailSize).map(productCard)}</HomeCarousel></section>}
     {visibleProducts.length>homeRailSize&&<section className={cn(shell,"mb-[30px] pb-[45px] max-md:mb-10")}><HomeStatic part="title" title="Diğer ürünler" note link={[catalogPath,"Kataloğa git"]}/><HomeCarousel label="Diğer ürünler">{visibleProducts.slice(homeRailSize,2*homeRailSize).map(productCard)}</HomeCarousel></section>}
     <section className={cn(shell,"mt-[60px] pb-12 max-md:mt-10 max-md:pb-14")}><HomeStatic part="title" title="Popüler araç markaları" centered link={[makesPath,"Tüm araç markaları"]}/><HomeGridPager kind="makes" label="Araç markaları">{makes.map(make=>{const logo=getVehicleLogo(make.name);return <HomeMakeTile key={make.id} href={makePath(vehicleBrandSlug(make.name))} label={vehicleMakeLabel(make.name)} logo={logo?[logo.src,logo.width,logo.height]:undefined}/>;})}</HomeGridPager></section>
-    <section className={cn(shell,"mt-[60px] pb-12 max-md:mt-10 max-md:pb-14")}><HomeStatic part="title" title="Popüler üreticiler" centered className="mb-10 max-md:mb-6"/><HomeGridPager kind="manufacturers" label="Üreticiler">{manufacturers.map(({brand,href})=>{const logo=logos.get(brand);return <HomeBrandTile key={brand} href={href} brand={brand} logo={logo?[logo.src,logo.width,logo.height]:undefined}/>;})}</HomeGridPager></section>
+    {manufacturers.length>0&&<section className={cn(shell,"mt-[60px] pb-12 max-md:mt-10 max-md:pb-14")}><HomeStatic part="title" title="Popüler üreticiler" centered className="mb-10 max-md:mb-6"/><HomeGridPager kind="manufacturers" label="Üreticiler">{manufacturers.map(({brand,href})=>{const logo=logos.get(brand);return <HomeBrandTile key={brand} href={href} brand={brand} logo={logo?[logo.src,logo.width,logo.height]:undefined}/>;})}</HomeGridPager></section>}
     <div className="mt-[60px] max-md:mt-10">{collections.map(collection=>{
       const category=allCategories.find(category=>category.id===collection.categoryId);
       if(!category)return null;

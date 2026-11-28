@@ -1047,6 +1047,21 @@ test("a failing summary on the deep load reads that request live and holds the k
   });
 });
 
+test("a shed summary on the deep load (#1479) fails that request but neither holds the key nor logs a build failure: the next request loads the order", async t => {
+  const errors = t.mock.method(console, "error", () => {});
+  const proc = await otherProcess("deep-shed");
+  const query: CatalogQuery = { q: "kampana", page: "21" };
+  const expected = shape(await live(() => browse(query, {}))).ids;
+  await browse({ q: "kampana" }, {}, proc);
+  let summaries = 0;
+  await intercepted(text => text.startsWith("WITH hits AS MATERIALIZED") && ++summaries === 1 ? failure("LOAD_SHED") : undefined, async () => {
+    await assert.rejects(browse(query, {}, proc), /simulated LOAD_SHED/);
+  });
+  assert.equal(errors.mock.calls.filter(call => String(call.arguments[0]).startsWith("Search order: build failed")).length, 0);
+  const next = await sent(async () => assert.deepEqual(shape(await browse(query, {}, proc)).ids, expected));
+  assert.equal(summaryTexts(next), 1, "not held: the order is built again, not read live");
+});
+
 test("a plain deep order and a price order share SEARCH_PRICE_ORDER_MAX_IDS", async () => {
   const proc = await withEnv({ SEARCH_PRICE_ORDER_MAX_IDS: "1000", NODE_ENV: "production" }, () => otherProcess("deep-budget"));
   const deep: CatalogQuery = { q: "kampana", page: "21" }, price: CatalogQuery = { q: "kampana", sort: asc };

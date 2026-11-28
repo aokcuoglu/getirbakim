@@ -707,13 +707,20 @@ test("the suggest route answers a timeout 503 with Retry-After and no-store, any
   const heldAgain = await withEnv(holdEnv, () => call("boscb"));
   assert.equal(heldAgain.status, 503, "a held key");
   const original = pg.Client.prototype.query;
+  const failing = { error: new Error("boom") as Error };
   pg.Client.prototype.query = function (this: pg.Client, ...args: unknown[]) {
     const config = args[0];
-    if ((typeof config === "string" ? config : (config as { text?: string } | undefined)?.text ?? "").includes("WITH main AS MATERIALIZED")) return Promise.reject(new Error("boom"));
+    if ((typeof config === "string" ? config : (config as { text?: string } | undefined)?.text ?? "").includes("WITH main AS MATERIALIZED")) return Promise.reject(failing.error);
     return (original as (...rest: unknown[]) => unknown).apply(this, args);
   } as typeof original;
   try {
     assert.equal((await withEnv(holdEnv, () => call("boscc"))).status, 500);
+    // The foreground gate shed the read (#1479): 503 + Retry-After, logged as a warning of kind "shed".
+    failing.error = Object.assign(new Error("shed"), { code: "LOAD_SHED" });
+    const shed = await withEnv(holdEnv, () => call("boscd"));
+    assert.equal(shed.status, 503);
+    assert.equal(shed.headers.get("Retry-After"), "30");
+    assert.ok(warned.mock.calls.some(call => call.arguments[1] === "shed"), logLines(warned).join("\n"));
   } finally {
     pg.Client.prototype.query = original;
   }
