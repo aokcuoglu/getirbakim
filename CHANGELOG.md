@@ -2,6 +2,48 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.43.1 — 2026-11-28
+
+Patch release of `dev` since v0.43.0 (3 pull requests). This release:
+- keeps the daily ~08:00Z crawler burst from exhausting the database pool and getting a task replaced;
+- stops an uncompressed home page from being cached at the edge;
+- closes parts2world articles that keep answering HTTP 529.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`.
+
+### Fixed
+- **Database pool exhausted by crawl bursts:**
+  - **The problem:** every day at about 08:00Z, a crawler on residential-proxy IPs requests 2.8–5.4k pages a minute from an old URL list.
+    - Each cache refresh it started held a connection from the pool of 15, so requests waited 10 s for a connection and `/api/health` failed. ECS then replaced a task in the middle of the burst.
+    - On 2026-11-28 there were 789 `timeout exceeded when trying to connect` lines, all between 08:00Z and 08:30Z.
+  - **Background loads:** cache refreshes that no caller waits for run at most `STALE_CACHE_BACKGROUND_LOADS` at a time per process (default 4, `0` turns the limit off).
+    - They wait in a FIFO queue capped by `STALE_CACHE_BACKGROUND_QUEUE` (default 100, `0` for unbounded). A load that waits longer than 60 s is dropped.
+    - A dropped refresh keeps serving the stored value, and the next read tries the refresh again.
+    - When a caller has to wait for a queued load, that load moves to the front of the queue.
+  - **Health check:** `/api/health` has its own single-connection pool (1.5 s connect, 2 s query), so it answers within 2 s while the main pool is full.
+  - **Log:** the `Memory:` line ends with `pool=<open>/<idle>/<waiting> bg=<running>/<queued>/<dropped>`.
+  - **Measured:** a local replay of the burst on 1,601 legacy URLs gave 53 connect timeouts and 42 failed pages without the limit, and 0 and 0 with it ([#1474](https://github.com/aokcuoglu/getirbakim/pull/1474), [#1471](https://github.com/aokcuoglu/getirbakim/issues/1471)).
+- **Uncompressed home page at the edge:** the cookie-less home page is cached at CloudFront for 60 s.
+  - **The problem:** when a client without gzip in `Accept-Encoding` refilled that cache, CloudFront kept the raw copy and served it to every browser: 221 KB instead of 40 KB, for up to a minute. 7 of the 46 cookie-less `/` hits in the 26–27 Nov logs went out raw.
+  - **The fix:** a client that does not accept gzip now gets the private render, which is never stored at the edge ([#1473](https://github.com/aokcuoglu/getirbakim/pull/1473), [#1472](https://github.com/aokcuoglu/getirbakim/issues/1472)).
+- **parts2world articles that answer HTTP 529** (local enrichment workers; no production effect):
+  - A 529 no longer triggers a 30 s retry within the request.
+  - The second 529 for an article records it as `not_found`, so it is not asked again. spareto and otoparcasan still take these items.
+  - A worker skips rows the other worker already tried during the same run.
+  - 25 first-time 529s in a row stop the run, the same way a block does ([#1470](https://github.com/aokcuoglu/getirbakim/pull/1470), [#1469](https://github.com/aokcuoglu/getirbakim/issues/1469)).
+
+### Deploy and operations
+- **No migration or operations step:** no `db:setup` change, and the vehicle oil specs are unchanged.
+- **Connections:** each app task holds one more database connection, so at most 17: the main pool of 15, the cancel connection and the health connection.
+- **Rollback:**
+  - `STALE_CACHE_BACKGROUND_LOADS=0` restores unlimited background loads.
+  - The separate health connection has no switch; the previous task definition rolls it back.
+- **After release:**
+  - **First ~08:00Z burst:** there should be no `timeout exceeded when trying to connect` lines, no ECS "unhealthy" task replacement and no ALB 5xx. `bg=` should show at most 4 running, and `pool=` should show 0 waiting once the burst ends.
+  - **Home page compression:** `curl -H 'Accept-Encoding: br' https://getirbakim.com/` should come back as a `Miss` every time, and browser hits should carry `content-encoding: gzip`.
+- **WAF rule:** the rule that matches the crawler's bare `https://getirbakim.com` Referer is a separate infra stack deploy (getirbakim-infra #40/#41, `PRODUCTION_WAF_BARE_REFERER_MODE`, count mode by default).
+- **Infra settings come from repo variables:** `release-aws` builds the infra config from the GitHub repo variables, which carry the IndexNow switch (`PRODUCTION_INDEXNOW_ENABLED`) and the WAF Referer rule mode (`PRODUCTION_WAF_BARE_REFERER_MODE`). Both were set on 2026-11-28, so this release's App deploy keeps their production state.
+
 ## v0.43.0 — 2026-11-28
 
 Release of `dev` since v0.42.1 (19 pull requests). This release brings:
