@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { staleCache, staleCacheStats, weighBuffer, weighIds, weighJson, weighStrings } from "../src/lib/stale-cache";
+import { backgroundLoadStats, staleCache, type StaleCacheStore, staleCacheStats, weighBuffer, weighIds, weighJson, weighStrings } from "../src/lib/stale-cache";
 
 // Caches register for staleCacheStats only in production; staleCache() reads NODE_ENV when a cache is created.
 (process.env as Record<string, string>).NODE_ENV = "production";
@@ -676,5 +676,159 @@ test("a weigh that throws or answers a bad number counts as the base weight", as
   assert.equal(stats.entries - start.entries, 4);
   assert.equal(stats.weight - start.weight, 4 * 128 + "throwsnaninfinitenegative".length);
   assert.ok(Number.isFinite(stats.weight));
+  });
+});
+
+// Background load cap (#1471).
+type StoreLike = StaleCacheStore<string>;
+const withLimit = async (limit: string, run: () => Promise<void>) => {
+  const previous = process.env.STALE_CACHE_BACKGROUND_LOADS;
+  process.env.STALE_CACHE_BACKGROUND_LOADS = limit;
+  try { await run(); } finally {
+    if (previous === undefined) delete process.env.STALE_CACHE_BACKGROUND_LOADS; else process.env.STALE_CACHE_BACKGROUND_LOADS = previous;
+    // Let queued loads of the test drain before the next test counts the gate.
+    for (let waited = 0; waited < 100 && (backgroundLoadStats().running > 0 || backgroundLoadStats().queued > 0); waited++) await pause(5);
+  }
+};
+/** Occupies one background slot with a refresh that stays pending until `release()`. */
+async function holdSlot() {
+  const cache = staleCache<string>(1, 10);
+  await cache("held", async () => "v");
+  await pause(5);
+  const gate = deferred<string>();
+  await cache("held", () => gate.promise);
+  await pause(0);
+  return () => gate.resolve("v2");
+}
+
+test("background loads: ten stale keys refresh at most two at a time, callers get the stale value at once", async () => {
+  await withLimit("2", async () => {
+    const cache = staleCache<string>(1, 100);
+    const keys = Array.from({ length: 10 }, (_, index) => `k${index}`);
+    for (const key of keys) await cache(key, async () => "old");
+    await pause(5);
+    let running = 0, peak = 0;
+    const loaded = new Set<string>();
+    const load = (key: string) => async () => {
+      running++; peak = Math.max(peak, running);
+      await pause(10);
+      running--; loaded.add(key);
+      return "new";
+    };
+    const started = Date.now();
+    const values = await Promise.all(keys.map(key => cache(key, load(key))));
+    assert.deepEqual(values, keys.map(() => "old"));
+    assert.ok(Date.now() - started < 10, "no caller waited for a load");
+    for (let waited = 0; waited < 100 && loaded.size < 10; waited++) await pause(5);
+    assert.equal(loaded.size, 10, "every key refreshed in the end");
+    assert.ok(peak <= 2 && peak >= 1, `peak ${peak}`);
+    assert.deepEqual(await Promise.all(keys.map(key => cache(key, async () => "x"))), keys.map(() => "new"));
+  });
+});
+
+test("background loads: a queued refresh is not started twice by a second read", async () => {
+  await withLimit("1", async () => {
+    const release = await holdSlot();
+    const cache = staleCache<string>(1, 10);
+    await cache("q", async () => "old");
+    await pause(5);
+    let calls = 0;
+    const load = async () => { calls++; return "new"; };
+    assert.equal(await cache("q", load), "old");
+    assert.equal(await cache("q", load), "old");
+    assert.equal(backgroundLoadStats().queued, 1);
+    release();
+    await pause(20);
+    assert.equal(calls, 1);
+    assert.equal(await cache("q", load), "new");
+  });
+});
+
+test("background loads: a miss whose stored row cannot be adopted is gated; a cold key with nothing to serve is not", async () => {
+  await withLimit("1", async () => {
+    const release = await holdSlot();
+    const stored = (value: string | null): StoreLike => ({ read: async () => value === null ? null : { value, ageMs: 1_000_000, epoch: 1 }, write: async () => {} });
+    const cache = staleCache<string>(1000, 10, { store: stored("stored"), maxWaitMs: 10, epoch: async () => 1 });
+    let started = 0;
+    const gatedLoad = deferred<string>();
+    assert.equal(await cache("a", () => { started++; return gatedLoad.promise; }), "stored", "the caller got the stored value after the bound");
+    assert.equal(started, 0, "its load waits for a slot");
+    const cold = staleCache<string>(1000, 10, { store: stored(null), maxWaitMs: 10, epoch: async () => 1 });
+    assert.equal(await cold("b", async () => { started++; return "loaded"; }), "loaded", "nobody can be served, so the caller waits for the load");
+    const refused = staleCache<string>(1000, 10, { store: stored("stored"), maxWaitMs: 10, epoch: async () => 1, fallbackWhen: () => false });
+    assert.equal(await refused("c", async () => { started++; return "loaded"; }), "loaded");
+    assert.equal(started, 2, "only the two loads somebody waits for ran while the gate was full");
+    release();
+    gatedLoad.resolve("fresh");
+    await pause(20);
+    assert.equal(started, 3, "the gated load ran once a slot was free");
+  });
+});
+
+test("background loads: an epoch reload with a usable previous value is gated, an unbounded one is not", async () => {
+  await withLimit("1", async () => {
+    const release = await holdSlot();
+    let epoch = 1;
+    const bounded = staleCache<string>(60_000, 10, { epoch: async () => epoch, maxWaitMs: 10 });
+    const unbounded = staleCache<string>(60_000, 10, { epoch: async () => epoch, maxWaitMs: () => Infinity });
+    await bounded("k", async () => "old");
+    await unbounded("k", async () => "old");
+    epoch = 2;
+    let boundedStarted = 0, unboundedStarted = 0;
+    assert.equal(await bounded("k", async () => { boundedStarted++; return "new"; }), "old");
+    assert.equal(boundedStarted, 0, "waits for a slot, the caller got the previous value");
+    assert.equal(await unbounded("k", async () => { unboundedStarted++; return "new"; }), "new");
+    assert.equal(unboundedStarted, 1, "a caller waits for this load, so it is not queued");
+    release();
+    await pause(20);
+    assert.equal(boundedStarted, 1);
+  });
+});
+
+test("background loads: a failing load gives its slot back", async () => {
+  await withLimit("1", async () => {
+    const cache = staleCache<string>(1, 10);
+    await cache("f", async () => "old");
+    await pause(5);
+    await quietErrors(async () => {
+      assert.equal(await cache("f", async () => { throw new Error("boom"); }), "old");
+      await pause(10);
+    });
+    assert.deepEqual({ ...backgroundLoadStats() }, { running: 0, queued: 0, limit: 1 });
+    await pause(5);
+    let ran = 0;
+    await cache("f", async () => { ran++; return "new"; });
+    await pause(10);
+    assert.equal(ran, 1);
+  });
+});
+
+test("background loads: 0 means unlimited", async () => {
+  await withLimit("0", async () => {
+    const cache = staleCache<string>(1, 100);
+    const keys = Array.from({ length: 10 }, (_, index) => `k${index}`);
+    for (const key of keys) await cache(key, async () => "old");
+    await pause(5);
+    let running = 0, peak = 0;
+    await Promise.all(keys.map(key => cache(key, async () => { running++; peak = Math.max(peak, running); await pause(20); running--; return "new"; })));
+    await pause(5);
+    assert.equal(peak, 10);
+    await pause(30);
+  });
+});
+
+test("background loads: a gated load that reads another stale cache does not deadlock", async () => {
+  await withLimit("1", async () => {
+    const inner = staleCache<string>(1, 10);
+    const outer = staleCache<string>(1, 10);
+    await inner("i", async () => "inner-old");
+    await outer("o", async () => "outer-old");
+    await pause(5);
+    let seen = "";
+    await outer("o", async () => { seen = await inner("i", async () => "inner-new"); return "outer-new"; });
+    await pause(30);
+    assert.equal(seen, "inner-old", "the nested read got the stale value without waiting for a slot");
+    assert.equal(await outer("o", async () => "x"), "outer-new");
+    assert.equal(await inner("i", async () => "x"), "inner-new");
   });
 });

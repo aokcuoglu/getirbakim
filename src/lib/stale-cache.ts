@@ -75,6 +75,50 @@ export function staleCacheStats() {
 export function clearStaleCaches(each: (name: string, entries: number, weight: number, clear: () => void) => void) {
   for (const instance of [...cacheInstances]) each(instance.name, instance.size(), instance.weight(), instance.clear);
 }
+// Process-wide cap on background loads (#1471): a load nobody waits on past maxWaitMs (a TTL refresh, or a reload whose
+// callers get an earlier value) queues here once STALE_CACHE_BACKGROUND_LOADS (default 4, 0: unlimited) run. Without it
+// a burst of stale keys started one query each and held every pool connection, the health check's included. On globalThis
+// like the tick: the instrumentation and server bundles each hold a copy of this module.
+type Background = { running: number; queue: (() => void)[]; warnedAt?: number };
+const globalBackground = globalThis as typeof globalThis & { __staleCacheBackground?: Background };
+const background = (globalBackground.__staleCacheBackground ??= { running: 0, queue: [] });
+const defaultBackgroundLoads = 4;
+/** STALE_CACHE_BACKGROUND_LOADS, read per call: blank or invalid 4, 0 unlimited. */
+const backgroundLimit = () => {
+  const setting = process.env.STALE_CACHE_BACKGROUND_LOADS?.trim();
+  const limit = setting ? Number(setting) : defaultBackgroundLoads;
+  return Number.isInteger(limit) && limit >= 0 ? limit : defaultBackgroundLoads;
+};
+/** Background loads running and waiting for a slot, and the cap, for the memory log line. */
+export const backgroundLoadStats = () => ({ running: background.running, queued: background.queue.length, limit: backgroundLimit() });
+const warnEveryMs = 60_000;
+// Starts queued loads while there is room (all of them when the cap was switched off meanwhile).
+const startQueued = () => {
+  const limit = backgroundLimit();
+  while (background.queue.length > 0 && (limit === 0 || background.running < limit)) {
+    background.running++;
+    background.queue.shift()!();
+  }
+};
+async function gated<T>(run: () => Promise<T>): Promise<T> {
+  const limit = backgroundLimit();
+  if (limit === 0) return run();
+  if (background.running < limit) background.running++;
+  else {
+    const now = Date.now();
+    if (now - (background.warnedAt ?? 0) >= warnEveryMs) {
+      background.warnedAt = now;
+      console.warn(`Stale cache: ${background.running} background loads running, ${background.queue.length + 1} queued (limit ${limit})`);
+    }
+    await new Promise<void>(resolve => background.queue.push(resolve));
+  }
+  try {
+    return await run();
+  } finally {
+    background.running--;
+    startQueued();
+  }
+}
 /** A value read from a store, or loaded now (`ageMs` undefined: its age is counted from the load). */
 type Loaded<T> = { value: T; ageMs?: number };
 /** A second cache level shared by every process (src/modules/store/listing-cache-store.ts). Values must survive JSON. */
@@ -160,6 +204,11 @@ type Options<T> = {
  * loading, that entry's own value is served once it has settled, before then its earlier value. A failed load serves the
  * earlier value too: an epoch reload puts the old entry back, a memory miss drops its entry; either way the next request
  * tries again. With nothing earlier, or one `fallbackWhen` refuses, the caller waits for the load as before.
+ *
+ * Background loads are capped process-wide (#1471, STALE_CACHE_BACKGROUND_LOADS, default 4, 0: unlimited): a TTL refresh,
+ * and a reload whose callers may leave with an earlier value after maxWaitMs, wait for a free slot first. The entry stays
+ * `refreshing` meanwhile, so each key still has one load and keeps serving its old value. A load somebody waits for (a cold
+ * key with nothing to serve, an over-age reload, warm-up, a cache without maxWaitMs) is never queued.
  */
 let unnamed = 0;
 export function staleCache<T>(ttlMs: number, maxEntries = 500, options: Options<T> = {}) {
@@ -213,20 +262,20 @@ export function staleCache<T>(ttlMs: number, maxEntries = 500, options: Options<
   // `stored` hears what the read found that is not adopted and at most maxFallbackMs old (an earlier value for
   // maxWaitMs), or null.
   const obtain = async (key: string, load: Load<T>, at: number, persist: boolean, maxAgeMs: number,
-    stored: (earlier: Earlier<T>) => void = () => {}, fallbackMs = maxFallbackMs): Promise<Loaded<T>> => {
+    stored: (earlier: Earlier<T>) => void = () => {}, fallbackMs = maxFallbackMs, inBackground: () => boolean = () => false): Promise<Loaded<T>> => {
     if (persist && store) {
       const row = await Promise.resolve().then(() => store.read(key)).catch(() => null);
       const adopted = row && row.epoch >= at && row.ageMs <= maxAgeMs;
       stored(row && !adopted && row.ageMs <= fallbackMs ? { value: row.value } : null);
       if (adopted) return { value: row.value, ageMs: Math.max(0, row.ageMs) };
     }
-    const value = await load(at);
+    const value = await (inBackground() ? gated(() => load(at)) : load(at));
     if (persist && store) Promise.resolve().then(() => store.write(key, value, at)).catch(() => {});
     return { value };
   };
   const refresh = (key: string, entry: Entry<T>, load: Load<T>, at: number, persist: boolean) => {
     entry.refreshing = true;
-    obtain(key, load, at, persist, ttlMs)
+    obtain(key, load, at, persist, ttlMs, undefined, undefined, () => true)
       .then(loaded => {
         entry.value = undefined;
         if (loaded.ageMs !== undefined) counters.adopted++;
@@ -276,17 +325,23 @@ export function staleCache<T>(ttlMs: number, maxEntries = 500, options: Options<
     // With a finite bound, what a waiting caller may get: the replaced entry's value (earlierOf), or a stored value this
     // memory miss reads but may not adopt. Read when the bound passes, so a replaced entry that settled by then counts.
     let foundStored: (found: Earlier<T>) => void = () => {};
+    // Whether callers may leave before this load ends (a finite bound and a real earlier value): only then it is gated.
+    let leavable = false;
     let earlier: (() => Promise<Earlier<T>>) | undefined;
     if (Number.isFinite(bound)) {
-      if (previous) earlier = () => earlierOf(previous).then(found => youngEnough(Date.now() - previous.loadedAt) ? usable(found) : null);
-      else if (persist && store) {
-        const stored = new Promise<Earlier<T>>(resolve => { foundStored = found => resolve(usable(found)); });
+      if (previous) {
+        earlier = () => earlierOf(previous).then(found => youngEnough(Date.now() - previous.loadedAt) ? usable(found) : null);
+        leavable = previous.known !== undefined && usable(previous.known) !== null && youngEnough(Date.now() - previous.loadedAt);
+      } else if (persist && store) {
+        const stored = new Promise<Earlier<T>>(resolve => {
+          foundStored = found => { const alternative = usable(found); leavable = alternative !== null; resolve(alternative); };
+        });
         earlier = () => stored;
       }
     }
     // A memory miss may adopt a value up to maxStaleMs old; an epoch reload only one another process just computed.
     const value = obtain(key, load, epoch ?? 0, persist, Math.min(previous ? ttlMs : maxStaleMs, maxServe || Infinity), foundStored,
-      Math.min(maxFallbackMs, maxServe || Infinity)).then(loaded => {
+      Math.min(maxFallbackMs, maxServe || Infinity), () => leavable).then(loaded => {
       fresh.known = { value: loaded.value };
       fresh.value = undefined;
       if (loaded.ageMs !== undefined) {
