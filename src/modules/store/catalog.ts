@@ -7,7 +7,7 @@ import { cache } from "react";
 import { staleCache, weighBuffer, weighIds, weighJson, weighStrings } from "@/lib/stale-cache";
 import { failureHold, sharedLoads, ttlCache } from "@/lib/ttl-cache";
 import { foregroundLoad } from "@/lib/load-gate";
-import { isPoolTimeout, isStatementTimeout } from "@/lib/db-errors";
+import { isLoadShed, isPoolTimeout, isStatementTimeout } from "@/lib/db-errors";
 import { productPath } from "@/modules/seo/product-path";
 import { productIdPath } from "@/modules/seo/product-id";
 import { fitsEpoch, listingEpoch } from "./listing-epoch";
@@ -1199,6 +1199,8 @@ async function searchOrder(query:CatalogQuery,context:CatalogContext):Promise<Se
      const {ids}=await summarizeSearch(search),packed=packIds(`{${ids.join(",")}}`);
      return {packed,total:idCount(packed),...notes};
     }catch(error){
+     // The foreground gate shed the read (#1479): the database never failed, so the key is neither held nor logged; the next request tries again.
+     if(isLoadShed(error))throw error;
      (isStatementTimeout(error)?timedOutSearchOrders:failedSearchOrders).hold(key,new SearchOrderBuildError(`search order failed for ${key}`,error));
      console.error(`Search order: build failed; reading live (${key})`,error instanceof Error?error.message:error);
      throw new SearchOrderBuildError(`search order failed for ${key}`,error);
