@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { foregroundLoad } from "../src/lib/load-gate";
-import { isLoadShed } from "../src/lib/db-errors";
+import { foregroundLoad, foregroundLoadStats } from "../src/lib/load-gate";
+import { isLoadShed, LoadShedError } from "../src/lib/db-errors";
 import { backgroundLoadStats, staleCache, type StaleCacheStore, staleCacheStats, weighBuffer, weighIds, weighJson, weighStrings } from "../src/lib/stale-cache";
 
 // Caches register for staleCacheStats only in production; staleCache() reads NODE_ENV when a cache is created.
@@ -1048,4 +1048,54 @@ test("foreground gate: a TTL refresh and a reload with an earlier value under ma
   });
   assert.equal(await refreshed("r", async () => "x"), "new");
   assert.equal(await reloaded("k", async () => "x"), "new");
+});
+
+test("foreground gate: a memory miss whose stored row cannot be adopted serves that row when the load is shed, without an error log", async () => {
+  const store: StoreLike = { read: async () => ({ value: "stored", ageMs: 1_000_000, epoch: 1 }), write: async () => {} };
+  const cache = staleCache<string>(1000, 10, { store, maxWaitMs: 10, epoch: async () => 1 });
+  let calls = 0;
+  const load = async () => { calls++; await pause(40); throw new LoadShedError(); };
+  const errors = await countErrors(async () => {
+    assert.equal(await cache("k", load), "stored", "the caller got the stored row after the bound");
+    await pause(60);
+  });
+  assert.equal(errors, 0);
+  assert.equal(await cache("k", load), "stored");
+  await pause(60);
+  assert.equal(calls, 2, "the entry was dropped, so the next read tried again");
+});
+
+test("foreground gate: a promoted load somebody waits for stays foreground: shed with a full gate, the previous value is served", async () => {
+  await withLimit("1", () => withFullForegroundGate(async () => {
+    const release = await holdSlot();
+    let epoch = 1;
+    const cache = staleCache<string>(60_000, 10, { epoch: async () => epoch, maxWaitMs: 10 });
+    await cache("k", async () => "old", { maxServeMs: 80 });
+    epoch = 2;
+    let ran = 0;
+    const load = () => foregroundLoad(async () => { ran++; return "new"; });
+    assert.equal(await cache("k", load, { maxServeMs: 80 }), "old");
+    await pause(120);
+    const shedBefore = foregroundLoadStats().shed;
+    const errors = await countErrors(async () => {
+      assert.equal(await cache("k", load, { maxServeMs: 80 }), "old", "the load was promoted, ran as foreground and was shed; the old value is served after all");
+    });
+    assert.equal(errors, 0);
+    assert.equal(ran, 0);
+    assert.equal(foregroundLoadStats().shed - shedBefore, 1);
+    release();
+  }));
+});
+
+test("foreground gate: STALE_CACHE_BACKGROUND_LOADS=0 (the #1471 rollback) still runs a refresh as background work, past a full gate", async () => {
+  await withLimit("0", () => withFullForegroundGate(async () => {
+    const cache = staleCache<string>(1, 10);
+    await cache("r", async () => "old");
+    await pause(5);
+    let ran = 0;
+    assert.equal(await cache("r", () => foregroundLoad(async () => { ran++; return "new"; })), "old");
+    await pause(20);
+    assert.equal(ran, 1);
+    assert.equal(await cache("r", async () => "x"), "new");
+  }));
 });

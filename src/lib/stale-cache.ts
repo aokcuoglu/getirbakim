@@ -88,6 +88,8 @@ export function clearStaleCaches(each: (name: string, entries: number, weight: n
 // Foreground statements are gated separately (#1479, src/lib/load-gate.ts): a load that runs in a background slot is marked
 // background and bypasses that gate; every other load's statements wait there, and a shed statement fails the load, so the
 // failure paths below serve the previous or stored value without logging an error (a cold key still gets the error).
+// STALE_CACHE_BACKGROUND_LOADS=0 (the #1471 rollback) only removes the background cap: those loads are still marked background,
+// so refreshes bypass the foreground gate too; STALE_CACHE_FOREGROUND_LOADS=0 is the rollback of the foreground gate.
 type Start = "run" | "promote" | "drop";
 type Waiting = { at: number; start: (how: Start) => void; valid: () => boolean; canDrop: () => boolean };
 type Background = { running: number; queue: Waiting[]; dropped: number; warnedAt?: number };
