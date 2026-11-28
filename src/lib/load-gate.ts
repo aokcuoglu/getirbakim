@@ -6,7 +6,7 @@ import { LoadShedError } from "@/lib/db-errors";
 // its statements for a visitor, and a distributed burst of distinct cold URLs started hundreds at once and exhausted the
 // pool. STALE_CACHE_FOREGROUND_LOADS (default 6, 0: unlimited, the rollback) statements run; further ones wait in a FIFO
 // queue of STALE_CACHE_FOREGROUND_QUEUE (default 4 x the cap, 0: unbounded) for at most STALE_CACHE_FOREGROUND_WAIT_MS
-// (default 3000, 0: no queueing) and are then shed with a LoadShedError, before they touch the pool. A shed statement fails
+// (default 10000, the pool acquire timeout of db.ts, since cold production statements take up to ~20 s; 0: no queueing) and are then shed with a LoadShedError, before they touch the pool. A shed statement fails
 // its cache load, so the stale cache serves a previous or stored value when it has one (the existing failure path).
 //
 // Invariant: a gated section is the statement execution and nothing else. It must never await another gated section, a
@@ -20,7 +20,7 @@ const holder = globalThis as typeof globalThis & { __foregroundLoads?: Gate };
 const gate = (holder.__foregroundLoads ??= { running: 0, queue: [], shed: 0, context: new AsyncLocalStorage<true>() });
 const defaultLoads = 6;
 const queuePerSlot = 4;
-const defaultWaitMs = 3000;
+const defaultWaitMs = 10_000;
 const warnEveryMs = 60_000;
 const setting = (name: string) => {
   const text = process.env[name]?.trim();
