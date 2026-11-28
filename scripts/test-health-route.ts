@@ -27,14 +27,16 @@ test("the health check answers while every pool client is busy", { skip: !hasDat
 });
 
 test("the health check answers 503 within 4 s when the database does not answer", () => {
-  const started = Date.now();
   const child = spawnSync(process.execPath, ["--conditions=react-server", "--import", "tsx", "--input-type=module", "-e", `
     const { GET } = await import("./src/app/api/health/route.ts");
+    const started = Date.now();
     const response = await GET();
-    console.log(JSON.stringify({ status: response.status, body: await response.json(), cache: response.headers.get("Cache-Control") }));
+    const ms = Date.now() - started;
+    console.log(JSON.stringify({ ms, status: response.status, body: await response.json(), cache: response.headers.get("Cache-Control") }));
     process.exit(0);
   `], { encoding: "utf8", env: { ...process.env, DATABASE_URL: "postgres://nobody:none@10.255.255.1:5432/none" }, timeout: 20_000 });
   assert.equal(child.status, 0, child.stderr);
-  assert.ok(Date.now() - started < 4000 + 1500, "answered within the probe limit (plus process start)");
-  assert.deepEqual(JSON.parse(child.stdout.trim().split("\n").pop()!), { status: 503, body: { status: "unavailable" }, cache: "no-store" });
+  const { ms, ...answer } = JSON.parse(child.stdout.trim().split("\n").pop()!) as { ms: number };
+  assert.ok(ms < 4000, `GET() took ${ms} ms`);
+  assert.deepEqual(answer, { status: 503, body: { status: "unavailable" }, cache: "no-store" });
 });

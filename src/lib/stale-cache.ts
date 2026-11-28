@@ -11,7 +11,7 @@ type Earlier<T> = { value: T } | null;
  * (when it may be served) are set only while a load with a finite maxWaitMs is pending.
  */
 type Entry<T> = {
-  value?: Promise<T>; loadedAt: number; usedAt: number; refreshing: boolean; epoch?: number; weight: number; known?: { value: T };
+  value?: Promise<T>; loadedAt: number; usedAt: number; refreshing: boolean; epoch?: number; weight: number; known?: { value: T }; ticket?: Ticket;
   earlier?: () => Promise<Earlier<T>>; fallbackAt?: number;
 };
 export type { Counters } from "@/lib/cache-registry";
@@ -79,44 +79,82 @@ export function clearStaleCaches(each: (name: string, entries: number, weight: n
 // callers get an earlier value) queues here once STALE_CACHE_BACKGROUND_LOADS (default 4, 0: unlimited) run. Without it
 // a burst of stale keys started one query each and held every pool connection, the health check's included. On globalThis
 // like the tick: the instrumentation and server bundles each hold a copy of this module.
-type Background = { running: number; queue: (() => void)[]; warnedAt?: number };
+// The queue is bounded: by length (STALE_CACHE_BACKGROUND_QUEUE, default 25 x the cap, 0: unbounded) and by time (an item
+// that waited over a minute is dropped at the front). A dropped load is quiet: a refresh clears `refreshing` so the next
+// read tries again, a reload restores its previous entry. A load somebody has to wait for is never dropped: it is started
+// at once, outside the cap (see `promote`).
+type Start = "run" | "promote" | "drop";
+type Waiting = { at: number; start: (how: Start) => void; valid: () => boolean; canDrop: () => boolean };
+type Background = { running: number; queue: Waiting[]; dropped: number; warnedAt?: number };
 const globalBackground = globalThis as typeof globalThis & { __staleCacheBackground?: Background };
-const background = (globalBackground.__staleCacheBackground ??= { running: 0, queue: [] });
+const background = (globalBackground.__staleCacheBackground ??= { running: 0, queue: [], dropped: 0 });
 const defaultBackgroundLoads = 4;
-/** STALE_CACHE_BACKGROUND_LOADS, read per call: blank or invalid 4, 0 unlimited. */
-const backgroundLimit = () => {
-  const setting = process.env.STALE_CACHE_BACKGROUND_LOADS?.trim();
-  const limit = setting ? Number(setting) : defaultBackgroundLoads;
-  return Number.isInteger(limit) && limit >= 0 ? limit : defaultBackgroundLoads;
-};
-/** Background loads running and waiting for a slot, and the cap, for the memory log line. */
-export const backgroundLoadStats = () => ({ running: background.running, queued: background.queue.length, limit: backgroundLimit() });
+const queuePerSlot = 25;
+const maxQueuedMs = 60_000;
 const warnEveryMs = 60_000;
+const setting = (name: string) => {
+  const text = process.env[name]?.trim();
+  const value = text ? Number(text) : NaN;
+  return Number.isInteger(value) && value >= 0 ? value : undefined;
+};
+/** STALE_CACHE_BACKGROUND_LOADS, read per call: blank or invalid 4, 0 unlimited. */
+const backgroundLimit = () => setting("STALE_CACHE_BACKGROUND_LOADS") ?? defaultBackgroundLoads;
+/** STALE_CACHE_BACKGROUND_QUEUE, read per call: blank or invalid 25 x the cap, 0 unbounded. */
+const queueLimit = (limit: number) => setting("STALE_CACHE_BACKGROUND_QUEUE") ?? queuePerSlot * limit;
+/** Background loads running, waiting for a slot and dropped so far, and the cap, for the memory log line. */
+export const backgroundLoadStats = () => ({ running: background.running, queued: background.queue.length, dropped: background.dropped, limit: backgroundLimit() });
+/** The rejection of a dropped load; callers never see it (see gated). */
+const droppedLoad = new Error("Stale cache background load dropped");
+/** What a caller that must wait for a queued load calls to start it at once. */
+type Ticket = { promote?: () => void };
+/** `valid`: the entry the load is for is still the one in the map. `canDrop`: nobody needs this load's result. */
+type Gate = { valid: () => boolean; canDrop: () => boolean; ticket: Ticket };
 // Starts queued loads while there is room (all of them when the cap was switched off meanwhile).
 const startQueued = () => {
   const limit = backgroundLimit();
   while (background.queue.length > 0 && (limit === 0 || background.running < limit)) {
+    const item = background.queue.shift()!;
+    const stale = Date.now() - item.at > maxQueuedMs || !item.valid();
+    if (stale && item.canDrop()) { background.dropped++; item.start("drop"); continue; }
+    if (stale) { item.start("promote"); continue; }
     background.running++;
-    background.queue.shift()!();
+    item.start("run");
   }
 };
-async function gated<T>(run: () => Promise<T>): Promise<T> {
+async function gated<T>(run: () => Promise<T>, gate: Gate): Promise<T> {
   const limit = backgroundLimit();
   if (limit === 0) return run();
-  if (background.running < limit) background.running++;
+  let slot = false;
+  if (background.running < limit) { background.running++; slot = true; }
   else {
+    const cap = queueLimit(limit);
+    if (cap > 0 && background.queue.length >= cap) {
+      if (!gate.canDrop()) return run();
+      background.dropped++;
+      throw droppedLoad;
+    }
     const now = Date.now();
     if (now - (background.warnedAt ?? 0) >= warnEveryMs) {
       background.warnedAt = now;
-      console.warn(`Stale cache: ${background.running} background loads running, ${background.queue.length + 1} queued (limit ${limit})`);
+      console.warn(`Stale cache: ${background.running} background loads running, ${background.queue.length + 1} queued, ${background.dropped} dropped (limit ${limit})`);
     }
-    await new Promise<void>(resolve => background.queue.push(resolve));
+    const how = await new Promise<Start>(resolve => {
+      const item: Waiting = { at: now, start: resolve, valid: gate.valid, canDrop: gate.canDrop };
+      gate.ticket.promote = () => {
+        const index = background.queue.indexOf(item);
+        if (index === -1) return;
+        background.queue.splice(index, 1);
+        resolve("promote");
+      };
+      background.queue.push(item);
+    });
+    if (how === "drop") throw droppedLoad;
+    slot = how === "run";
   }
   try {
     return await run();
   } finally {
-    background.running--;
-    startQueued();
+    if (slot) { background.running--; startQueued(); }
   }
 }
 /** A value read from a store, or loaded now (`ageMs` undefined: its age is counted from the load). */
@@ -262,20 +300,21 @@ export function staleCache<T>(ttlMs: number, maxEntries = 500, options: Options<
   // `stored` hears what the read found that is not adopted and at most maxFallbackMs old (an earlier value for
   // maxWaitMs), or null.
   const obtain = async (key: string, load: Load<T>, at: number, persist: boolean, maxAgeMs: number,
-    stored: (earlier: Earlier<T>) => void = () => {}, fallbackMs = maxFallbackMs, inBackground: () => boolean = () => false): Promise<Loaded<T>> => {
+    stored: (earlier: Earlier<T>, ageMs?: number) => void = () => {}, fallbackMs = maxFallbackMs, inBackground: () => Gate | undefined = () => undefined): Promise<Loaded<T>> => {
     if (persist && store) {
       const row = await Promise.resolve().then(() => store.read(key)).catch(() => null);
       const adopted = row && row.epoch >= at && row.ageMs <= maxAgeMs;
-      stored(row && !adopted && row.ageMs <= fallbackMs ? { value: row.value } : null);
+      stored(row && !adopted && row.ageMs <= fallbackMs ? { value: row.value } : null, row?.ageMs);
       if (adopted) return { value: row.value, ageMs: Math.max(0, row.ageMs) };
     }
-    const value = await (inBackground() ? gated(() => load(at)) : load(at));
+    const gate = inBackground();
+    const value = await (gate ? gated(() => load(at), gate) : load(at));
     if (persist && store) Promise.resolve().then(() => store.write(key, value, at)).catch(() => {});
     return { value };
   };
   const refresh = (key: string, entry: Entry<T>, load: Load<T>, at: number, persist: boolean) => {
     entry.refreshing = true;
-    obtain(key, load, at, persist, ttlMs, undefined, undefined, () => true)
+    obtain(key, load, at, persist, ttlMs, undefined, undefined, () => ({ valid: () => entries.get(key) === entry, canDrop: () => true, ticket: {} }))
       .then(loaded => {
         entry.value = undefined;
         if (loaded.ageMs !== undefined) counters.adopted++;
@@ -290,7 +329,7 @@ export function staleCache<T>(ttlMs: number, maxEntries = 500, options: Options<
           trim(key);
         }
       })
-      .catch(error => console.error("Stale cache refresh failed; serving the previous value", error))
+      .catch(error => { if (error !== droppedLoad) console.error("Stale cache refresh failed; serving the previous value", error); })
       .finally(() => { entry.refreshing = false; });
   };
   // A pending entry with an earlier value: the load's result, or the earlier value once `fallbackAt` has passed and it is known.
@@ -304,7 +343,8 @@ export function staleCache<T>(ttlMs: number, maxEntries = 500, options: Options<
       let done = false, timer: ReturnType<typeof setTimeout> | undefined;
       const finish = (settle: () => void) => { if (!done) { done = true; clearTimeout(timer); settle(); } };
       pending.then(value => finish(() => resolve(value)), error => finish(() => reject(error)));
-      const useEarlier = () => void earlier().then(found => { if (found) finish(() => resolve(found.value)); });
+      // No earlier value any more (it aged past a bound while the load was queued): the caller waits, so the load starts now.
+      const useEarlier = () => void earlier().then(found => { if (found) finish(() => resolve(found.value)); else entry.ticket?.promote?.(); });
       // Not unref()ed: it lives at most `wait` and is cleared when the load settles; an unref()ed timer let the test
       // runner end a test whose only pending work was this wait (CI, Node 22).
       if (wait > 0) timer = setTimeout(useEarlier, wait); else useEarlier();
@@ -325,23 +365,35 @@ export function staleCache<T>(ttlMs: number, maxEntries = 500, options: Options<
     // With a finite bound, what a waiting caller may get: the replaced entry's value (earlierOf), or a stored value this
     // memory miss reads but may not adopt. Read when the bound passes, so a replaced entry that settled by then counts.
     let foundStored: (found: Earlier<T>) => void = () => {};
-    // Whether callers may leave before this load ends (a finite bound and a real earlier value): only then it is gated.
-    let leavable = false;
+    // Whether every caller may still leave before this load ends (a finite bound and an earlier value that is still
+    // young enough): only such a load is gated, and only then may it be dropped.
+    let canLeave = () => false;
+    const ticket: Ticket = {};
     let earlier: (() => Promise<Earlier<T>>) | undefined;
     if (Number.isFinite(bound)) {
       if (previous) {
         earlier = () => earlierOf(previous).then(found => youngEnough(Date.now() - previous.loadedAt) ? usable(found) : null);
-        leavable = previous.known !== undefined && usable(previous.known) !== null && youngEnough(Date.now() - previous.loadedAt);
+        canLeave = () => previous.known !== undefined && usable(previous.known) !== null && youngEnough(Date.now() - previous.loadedAt);
       } else if (persist && store) {
+        // The stored row's age grows while the load is queued: it is checked again against the same bounds it was read under.
+        const limitMs = Math.min(maxFallbackMs, maxServe || Infinity);
+        let row: { ageMs: number; readAt: number } | null = null;
+        const rowYoung = () => row !== null && row.ageMs + (Date.now() - row.readAt) <= limitMs;
         const stored = new Promise<Earlier<T>>(resolve => {
-          foundStored = found => { const alternative = usable(found); leavable = alternative !== null; resolve(alternative); };
+          foundStored = (found, ageMs = 0) => {
+            const alternative = usable(found);
+            row = alternative ? { ageMs, readAt: Date.now() } : null;
+            resolve(alternative);
+          };
         });
-        earlier = () => stored;
+        canLeave = rowYoung;
+        earlier = () => stored.then(found => found && rowYoung() ? found : null);
       }
     }
     // A memory miss may adopt a value up to maxStaleMs old; an epoch reload only one another process just computed.
     const value = obtain(key, load, epoch ?? 0, persist, Math.min(previous ? ttlMs : maxStaleMs, maxServe || Infinity), foundStored,
-      Math.min(maxFallbackMs, maxServe || Infinity), () => leavable).then(loaded => {
+      Math.min(maxFallbackMs, maxServe || Infinity),
+      () => Number.isFinite(bound) && canLeave() ? { valid: () => entries.get(key) === fresh, canDrop: canLeave, ticket } : undefined).then(loaded => {
       fresh.known = { value: loaded.value };
       fresh.value = undefined;
       if (loaded.ageMs !== undefined) {
@@ -359,11 +411,11 @@ export function staleCache<T>(ttlMs: number, maxEntries = 500, options: Options<
       }
       return loaded.value;
     });
-    const fresh: Entry<T> = { value, loadedAt, usedAt: nextTick(), refreshing: false, epoch, weight: 0, earlier, fallbackAt: earlier ? loadedAt + bound : undefined };
+    const fresh: Entry<T> = { value, loadedAt, usedAt: nextTick(), refreshing: false, epoch, weight: 0, ticket, earlier, fallbackAt: earlier ? loadedAt + bound : undefined };
     if (previous) {
       // A failed reload after an epoch change serves the old value; the old entry's epoch makes the next request try again.
       fresh.value = fresh.value!.catch(error => {
-        console.error("Stale cache reload failed; serving the previous value", error);
+        if (error !== droppedLoad) console.error("Stale cache reload failed; serving the previous value", error);
         if (entries.get(key) === fresh) {
           drop(key);
           // The previous entry may have settled or refreshed while it was out of the map, which no weight counted: measure it again.
@@ -381,7 +433,7 @@ export function staleCache<T>(ttlMs: number, maxEntries = 500, options: Options<
         if (entries.get(key) === fresh) drop(key);
         const found = await earlier();
         if (!found) throw error;
-        console.error("Stale cache load failed; serving the stored value", error);
+        if (error !== droppedLoad) console.error("Stale cache load failed; serving the stored value", error);
         return found.value;
       });
     } else {

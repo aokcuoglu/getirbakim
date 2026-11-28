@@ -48,11 +48,11 @@ function cancelPool() {
 }
 // The health check's own connection (#1471): /api/health answers the load balancer, and when background loads held every
 // connection of `db` it waited for one past the balancer's timeout and the task was marked unhealthy. One client at most,
-// closed after 60 s idle, never keeping a process alive; a probe that cannot connect or answer gives up after 2 s.
+// closed after 60 s idle, never keeping a process alive; a probe gives up after 1.5 s without a connection and 2 s without an answer (up to ~3.5 s, inside the balancer's 5 s).
 function healthPool() {
   if (globalDb.getirbakimHealthPool) return globalDb.getirbakimHealthPool;
   const pool = new Pool({
-    connectionString: process.env.DATABASE_URL, max: 1, idleTimeoutMillis: 60_000, connectionTimeoutMillis: 2_000,
+    connectionString: process.env.DATABASE_URL, max: 1, idleTimeoutMillis: 60_000, connectionTimeoutMillis: 1_500,
     query_timeout: 2_000, application_name: "getirbakim-health", allowExitOnIdle: true,
   });
   pool.on("error", error => console.error("Idle database health client error", error.message));
