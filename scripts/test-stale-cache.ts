@@ -958,3 +958,20 @@ test("background loads: a gated reload that reads another queued epoch reload do
     assert.equal(await outer("o", async () => "x"), "outer-new");
   });
 });
+
+test("background loads: a dropped miss serves its stored row even when the row aged past the bound meanwhile", async context => {
+  await withLimit("1", async () => withQueue("1", async () => {
+    const release = await holdSlot();
+    const store: StoreLike = { read: async () => ({ value: "stored", ageMs: 40, epoch: 0 }), write: async () => {} };
+    const cache = staleCache<string>(1000, 10, { store, maxWaitMs: 10, epoch: async () => 1 });
+    const filler = staleCache<string>(1000, 10, { store, maxWaitMs: 10, epoch: async () => 1 });
+    assert.equal(await filler("fill", async () => "x", { maxServeMs: 100 }), "stored", "takes the one queue place");
+    // The row is young when the drop is decided; the clock jumps past its bound before the catch re-reads it.
+    const original = Date.now;
+    const droppedBefore = backgroundLoadStats().dropped;
+    context.mock.method(Date, "now", () => original() + (backgroundLoadStats().dropped > droppedBefore ? 1000 : 0));
+    const read = cache("k", async () => "never", { maxServeMs: 100 });
+    assert.equal(await read, "stored");
+    release();
+  }));
+});

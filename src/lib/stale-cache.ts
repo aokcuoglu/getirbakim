@@ -368,6 +368,8 @@ export function staleCache<T>(ttlMs: number, maxEntries = 500, options: Options<
     // Whether every caller may still leave before this load ends (a finite bound and an earlier value that is still
     // young enough): only such a load is gated, and only then may it be dropped.
     let canLeave = () => false;
+    // The stored row without the age check: a dropped load was decided while the row was young enough, and serves it.
+    let storedRow: (() => Promise<Earlier<T>>) | undefined;
     const ticket: Ticket = {};
     let earlier: (() => Promise<Earlier<T>>) | undefined;
     if (Number.isFinite(bound)) {
@@ -387,6 +389,7 @@ export function staleCache<T>(ttlMs: number, maxEntries = 500, options: Options<
           };
         });
         canLeave = rowYoung;
+        storedRow = () => stored;
         earlier = () => stored.then(found => found && rowYoung() ? found : null);
       }
     }
@@ -431,7 +434,9 @@ export function staleCache<T>(ttlMs: number, maxEntries = 500, options: Options<
       // tries again. Without such a value the error reaches the callers.
       fresh.value = fresh.value!.catch(async error => {
         if (entries.get(key) === fresh) drop(key);
-        const found = await earlier();
+        const found = await (error === droppedLoad && storedRow ? storedRow() : earlier());
+        // A dropped load never reaches a caller as an error: with no value to serve, it runs now, outside the cap.
+        if (!found && error === droppedLoad) return load(epoch ?? 0);
         if (!found) throw error;
         if (error !== droppedLoad) console.error("Stale cache load failed; serving the stored value", error);
         return found.value;
