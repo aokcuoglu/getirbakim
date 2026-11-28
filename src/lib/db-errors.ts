@@ -17,3 +17,20 @@ const poolTimeoutMessages = new Set(["timeout exceeded when trying to connect", 
 export function isPoolTimeout(error: unknown): boolean {
   return error instanceof Error && poolTimeoutMessages.has(error.message);
 }
+
+/**
+ * A listing statement the foreground gate refused (#1479, src/lib/load-gate.ts): the queue was full or the wait ran out.
+ * Matched by `code`, not `instanceof`: the instrumentation and server bundles each hold a copy of this module.
+ */
+export class LoadShedError extends Error {
+  readonly code = "LOAD_SHED";
+  constructor() {
+    super("Listing read shed: too many foreground reads");
+    this.name = "LoadShedError";
+  }
+}
+
+/** The gate shed the read before it reached the database. */
+export function isLoadShed(error: unknown): boolean {
+  return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "LOAD_SHED";
+}

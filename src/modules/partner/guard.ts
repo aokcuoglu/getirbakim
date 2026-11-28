@@ -3,7 +3,7 @@ import { clientEvidence } from "@/lib/client-address";
 import { partnerKeysEnv, resolvePartner, type PartnerIdentity } from "./auth";
 import { PartnerOrderError } from "./quotes";
 import { createRateLimiter } from "@/lib/rate-limit";
-import { isPoolTimeout, isStatementTimeout } from "@/lib/db-errors";
+import { isLoadShed, isPoolTimeout, isStatementTimeout } from "@/lib/db-errors";
 
 export const partnerNoStore = { "Cache-Control": "no-store" };
 
@@ -21,11 +21,11 @@ export function partnerUnavailable(retryAfterSeconds = 5) {
 
 /**
  * A failed product search as its answer (#1395): a read past its server-side time limit (57014) or no pool connection
- * in time (`pool`) means the database was too busy, answered `partnerUnavailable()` so the partner retries; anything
+ * in time (`pool`) or the foreground gate shedding the read (`shed`, #1479) means the database was too busy, answered `partnerUnavailable()` so the partner retries; anything
  * else is `500 INTERNAL_ERROR` (`timeout` null). The route's log line names the timeout kind.
  */
-export function partnerSearchFailure(error: unknown): { timeout: "57014" | "pool" | null; response: Response } {
-  const timeout = isStatementTimeout(error) ? "57014" : isPoolTimeout(error) ? "pool" : null;
+export function partnerSearchFailure(error: unknown): { timeout: "57014" | "pool" | "shed" | null; response: Response } {
+  const timeout = isStatementTimeout(error) ? "57014" : isPoolTimeout(error) ? "pool" : isLoadShed(error) ? "shed" : null;
   return { timeout, response: timeout ? partnerUnavailable() : partnerError(500, "INTERNAL_ERROR", "Partner search failed.") };
 }
 

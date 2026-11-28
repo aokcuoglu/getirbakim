@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { foregroundLoad } from "../src/lib/load-gate";
+import { isLoadShed } from "../src/lib/db-errors";
 import { backgroundLoadStats, staleCache, type StaleCacheStore, staleCacheStats, weighBuffer, weighIds, weighJson, weighStrings } from "../src/lib/stale-cache";
 
 // Caches register for staleCacheStats only in production; staleCache() reads NODE_ENV when a cache is created.
@@ -974,4 +976,76 @@ test("background loads: a dropped miss serves its stored row even when the row a
     assert.equal(await read, "stored");
     release();
   }));
+});
+
+/** Runs with the foreground gate full (1 slot, held until `release()`, no queueing), restoring the settings after. */
+const withFullForegroundGate = async (run: () => Promise<void>) => {
+  const names = ["STALE_CACHE_FOREGROUND_LOADS", "STALE_CACHE_FOREGROUND_WAIT_MS"] as const;
+  const previous = names.map(name => process.env[name]);
+  process.env.STALE_CACHE_FOREGROUND_LOADS = "1";
+  process.env.STALE_CACHE_FOREGROUND_WAIT_MS = "0";
+  const hold = deferred<void>();
+  const holder = foregroundLoad(() => hold.promise);
+  try { await run(); } finally {
+    hold.resolve(undefined);
+    await holder;
+    names.forEach((name, index) => { if (previous[index] === undefined) delete process.env[name]; else process.env[name] = previous[index]; });
+  }
+};
+const countErrors = async (run: () => Promise<void>) => {
+  const original = console.error;
+  let errors = 0;
+  console.error = () => { errors++; };
+  try { await run(); } finally { console.error = original; }
+  return errors;
+};
+
+test("foreground gate: a shed epoch reload serves the previous value without logging an error, and the next read retries", async () => {
+  let epoch = 1;
+  const cache = staleCache<string>(60_000, 10, { epoch: async () => epoch });
+  await cache("k", async () => "old");
+  epoch = 2;
+  let ran = 0;
+  const load = () => foregroundLoad(async () => { ran++; return "new"; });
+  await withFullForegroundGate(async () => {
+    const errors = await countErrors(async () => { assert.equal(await cache("k", load), "old"); });
+    assert.equal(errors, 0, "a shed load is not an error log");
+    assert.equal(ran, 0, "the statement was shed");
+  });
+  assert.equal(await cache("k", load), "new", "the next read reloads once the gate has room");
+  assert.equal(ran, 1);
+});
+
+test("foreground gate: a cold key with nothing to serve rejects with the shed error and its entry is dropped", async () => {
+  const cache = staleCache<string>(60_000, 10);
+  let ran = 0;
+  const load = () => foregroundLoad(async () => { ran++; return "loaded"; });
+  await withFullForegroundGate(async () => {
+    const errors = await countErrors(async () => {
+      await assert.rejects(cache("cold", load), error => isLoadShed(error));
+    });
+    assert.equal(errors, 0);
+  });
+  assert.equal(await cache("cold", load), "loaded", "not cached as a failure: the next read loads");
+  assert.equal(ran, 1);
+});
+
+test("foreground gate: a TTL refresh and a reload with an earlier value under maxWaitMs run as background work, past a full gate", async () => {
+  let epoch = 1;
+  const refreshed = staleCache<string>(1, 10);
+  const reloaded = staleCache<string>(60_000, 10, { epoch: async () => epoch, maxWaitMs: 10 });
+  await refreshed("r", async () => "old");
+  await reloaded("k", async () => "old");
+  await pause(5);
+  epoch = 2;
+  const ran: string[] = [];
+  const load = (name: string, value: string) => () => foregroundLoad(async () => { ran.push(name); await pause(30); return value; });
+  await withFullForegroundGate(async () => {
+    assert.equal(await refreshed("r", load("refresh", "new")), "old");
+    assert.equal(await reloaded("k", load("reload", "new")), "old");
+    await pause(80);
+    assert.deepEqual(ran.sort(), ["refresh", "reload"], "neither was shed");
+  });
+  assert.equal(await refreshed("r", async () => "x"), "new");
+  assert.equal(await reloaded("k", async () => "x"), "new");
 });

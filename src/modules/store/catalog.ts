@@ -6,6 +6,7 @@ import { z } from "zod";
 import { cache } from "react";
 import { staleCache, weighBuffer, weighIds, weighJson, weighStrings } from "@/lib/stale-cache";
 import { failureHold, sharedLoads, ttlCache } from "@/lib/ttl-cache";
+import { foregroundLoad } from "@/lib/load-gate";
 import { isPoolTimeout, isStatementTimeout } from "@/lib/db-errors";
 import { productPath } from "@/modules/seo/product-path";
 import { productIdPath } from "@/modules/seo/product-id";
@@ -275,7 +276,7 @@ export const categories = [
  * row of the product, enriched or not. The decisions of the selected types are read once, through their index.
  */
 async function fittedProductIds(typeIds:number[],scope:string,read?:ReadOptions){
- return (await boundedQuery<{id:string}>(`catalog.fittedProductIds ${scope}`,
+ return (await foregroundLoad(()=>boundedQuery<{id:string}>(`catalog.fittedProductIds ${scope}`,
   `WITH donors AS MATERIALIZED (SELECT f.supplier_item_id AS donor_id,array_agg(f.source_index) AS idx,array_agg(f.source_vehicle) AS veh,
     array_agg(f.vehicle_type_id) AS typ FROM product_vehicle_fitments f WHERE f.vehicle_type_id=ANY($1::int[]) GROUP BY 1),
   observed AS MATERIALIZED (SELECT d.donor_id,m.types FROM donors d JOIN product_enrichments e ON e.supplier_item_id=d.donor_id
@@ -289,7 +290,7 @@ async function fittedProductIds(typeIds:number[],scope:string,read?:ReadOptions)
    JOIN product_sources ps ON ps.product_id=o.product_id WHERE o.vehicle_type_id=ANY($1::int[]))
   SELECT id::text FROM (SELECT t.supplier_item_id AS id FROM trusted t WHERE EXISTS (SELECT 1 FROM unnest(t.types) type_id
     WHERE (t.supplier_item_id,type_id) NOT IN (SELECT supplier_item_id,vehicle_type_id FROM decided WHERE mode='remove'))
-  UNION SELECT supplier_item_id FROM decided WHERE mode='add') fitted`,[typeIds],Math.min(30_000,read?.timeoutMs||30_000),{signal:read?.signal})).rows.map(row=>row.id);
+  UNION SELECT supplier_item_id FROM decided WHERE mode='add') fitted`,[typeIds],Math.min(30_000,read?.timeoutMs||30_000),{signal:read?.signal}),{signal:read?.signal})).rows.map(row=>row.id);
 }
 // Admin edits move products between categories (#575) and change vehicle fitments (#583): an edit bumps the listing
 // epoch and these reload (#585). The caches that read vehicle fits follow the fits value instead (`fitListings`, #1368,
@@ -335,8 +336,8 @@ export const modelFitsSql=`SELECT model_id,supplier_item_id AS id FROM storefron
  * Products fitting a vehicle model page's series (#639), from modelFitsSql. Both branches are index reads (Golf 7:
  * ~25 ms for the description side); cached per process.
  */
-const modelFittedIds=(modelIds:string[])=>cachedFitted(`model:${modelIds.join(",")}`,async()=>(await boundedQuery<{id:string}>(`catalog.modelFittedIds models=${modelIds.join(",")}`, 
- `SELECT DISTINCT id::text FROM (${modelFitsSql}) fits WHERE model_id=ANY($1::int[])`,[modelIds])).rows.map(row=>row.id));
+const modelFittedIds=(modelIds:string[])=>cachedFitted(`model:${modelIds.join(",")}`,async()=>(await foregroundLoad(()=>boundedQuery<{id:string}>(`catalog.modelFittedIds models=${modelIds.join(",")}`, 
+ `SELECT DISTINCT id::text FROM (${modelFitsSql}) fits WHERE model_id=ANY($1::int[])`,[modelIds]))).rows.map(row=>row.id));
 /**
  * A make's model page units that list at least one product (#639): the make page links only these, so no link ends in
  * the empty model page's 404. A unit counts when a fitted product (as in modelFittedIds) is in the storefront listing
@@ -348,14 +349,14 @@ const cachedListedModels=staleCache<string[]>(10*60*1000,300, {name:"listed-mode
 export async function getListedModelGroups(brandId:string) {
  const groups=await getVehicleModelGroups(brandId);
  const modelIds=groups.flatMap(group=>group.models.map(member=>member.id));
- const listedIds=new Set(await cachedListedModels(brandId,async()=>(await boundedQuery<{id:string}>(`catalog.listedModels brand=${brandId}`, 
+ const listedIds=new Set(await cachedListedModels(brandId,async()=>(await foregroundLoad(()=>boundedQuery<{id:string}>(`catalog.listedModels brand=${brandId}`, 
   `WITH fits AS MATERIALIZED (SELECT model_id,supplier_item_id AS id FROM storefront_model_fits WHERE model_id=ANY($2::int[])
     UNION SELECT f.model_id,COALESCE(o.primary_id,f.supplier_item_id) FROM storefront_description_fits f LEFT JOIN product_offers o ON o.item_id=f.supplier_item_id
     WHERE f.model_id=ANY($2::int[])),
    ids AS MATERIALIZED (SELECT DISTINCT id FROM fits),
    listed AS MATERIALIZED (SELECT catalog.id FROM (SELECT e.* FROM storefront_catalog_entries e JOIN ids ON ids.id=e.id
      WHERE e.source='store' OR e.company=ANY($1::text[])) catalog WHERE ${listedOnly})
-   SELECT DISTINCT fits.model_id::text AS id FROM fits JOIN listed ON listed.id=fits.id`,[company(),modelIds])).rows.map(row=>row.id)));
+   SELECT DISTINCT fits.model_id::text AS id FROM fits JOIN listed ON listed.id=fits.id`,[company(),modelIds]))).rows.map(row=>row.id)));
  return groups.filter(group=>group.models.some(member=>listedIds.has(member.id)));
 }
 /** Ids of the products linked to one vehicle type (cached per process). */
@@ -377,7 +378,7 @@ export const categoryMovedAwaySql=(itemId:string,ids:string)=>`NOT EXISTS (SELEC
  * 55.7 s and hit the 30 s limit; materialised first it reads in ~0.5 s. Same rows: same columns and conditions.
  */
 export const categoryProductIds=(legacy:string[],categoryIds:number[])=>cachedCategoryIds(`category:${legacy.join(",")}:${categoryIds.join(",")}`,async()=>
- (await boundedQuery<{id:string}>(`catalog.categoryProductIds legacy=${legacy.join(",")} categories=${categoryIds.length}:${categoryIds.slice(0, 5).join(",")}`, `WITH linked AS MATERIALIZED (SELECT DISTINCT e.supplier_item_id,e.supplier_code,e.supplier_brand
+ (await foregroundLoad(()=>boundedQuery<{id:string}>(`catalog.categoryProductIds legacy=${legacy.join(",")} categories=${categoryIds.length}:${categoryIds.slice(0, 5).join(",")}`, `WITH linked AS MATERIALIZED (SELECT DISTINCT e.supplier_item_id,e.supplier_code,e.supplier_brand
    FROM product_source_categories pc JOIN storefront_enrichments e ON e.donor_item_id=pc.supplier_item_id
    WHERE pc.source='trodo' AND pc.category_id=ANY($2::int[])
     AND (e.match_basis->>'type'='exact_part' OR e.match_basis->>'supplierOem'=e.donor_oem))
@@ -388,7 +389,7 @@ export const categoryProductIds=(legacy:string[],categoryIds:number[])=>cachedCa
   -- An admin's category (#575) replaces the automatic ones: the product leaves other categories and joins its own.
   WHERE ${categoryMovedAwaySql("automatic.id","$2")}
   UNION SELECT ps.supplier_item_id::text FROM product_overrides o JOIN product_sources ps ON ps.product_id=o.product_id
-   WHERE o.category_id=ANY($2::int[])`,[legacy,categoryIds])).rows.map(row=>row.id));
+   WHERE o.category_id=ANY($2::int[])`,[legacy,categoryIds]))).rows.map(row=>row.id));
 /**
  * `vehicle`: the query named a part and a vehicle ("fren balatası passat"). `fitted` says whether
  * the ids are the parts linked to that vehicle, or (no linked part yet) every match of `productText`.
@@ -924,13 +925,18 @@ async function catalogFilter(query:CatalogQuery,context:CatalogContext={}) {
  * limit is off (55 s then). Page renders have no signal to pass: Next 16 aborts a request's signal only in route handlers
  * (src/app/api/search/suggest/route.ts). A load a cache shares between requests never takes one: a visitor who left must
  * not fail it for the others waiting on it.
+ * Every statement runs under the foreground gate (#1479, src/lib/load-gate.ts; STALE_CACHE_FOREGROUND_LOADS, _QUEUE and
+ * _WAIT_MS): over the limit it waits briefly, then is shed (isLoadShed) before it reaches the pool, and the stale cache
+ * serves a previous or stored value when it has one. The gate wraps only the statement: callers build their filters and
+ * ids first, and a gated section never awaits another gated one. A `signal` also lets a queued statement leave on abort.
  */
 export type ReadOptions={timeoutMs?:number;signal?:AbortSignal};
 function listingQuery<T extends QueryResultRow>({workMem}:{workMem?:string},label:string,sql:string,values:unknown[],read?:ReadOptions){
- if(workMem)return boundedQuery<T>(label,sql,values,30_000,{workMem});
+ const gate={signal:read?.signal};
+ if(workMem)return foregroundLoad(()=>boundedQuery<T>(label,sql,values,30_000,{workMem}),gate);
  const limit=read?.timeoutMs??listingStatementTimeoutMs();
- if(read?.signal)return boundedQuery<T>(label,sql,values,limit||defaultListingLimitMs,{signal:read.signal});
- return limit?boundedQuery<T>(label,sql,values,limit):db.query<T>(sql,values);
+ if(read?.signal)return foregroundLoad(()=>boundedQuery<T>(label,sql,values,limit||defaultListingLimitMs,{signal:read.signal}),gate);
+ return foregroundLoad(()=>limit?boundedQuery<T>(label,sql,values,limit):db.query<T>(sql,values),gate);
 }
 /** A catalog read outside a catalogFilter listing (search, type-ahead, facets, brand reach) under listingQuery's limit. */
 function catalogRead<T extends QueryResultRow>(label:string,sql:string,values:unknown[],read?:ReadOptions){
@@ -1479,8 +1485,8 @@ export async function browseProducts(query:CatalogQuery,context:CatalogContext={
    }
    const scope=await pricedScope(total,await filter(),pricedKey);
    if(!scope)return [];
-   return (await boundedQuery<{id:string}>(`catalog.pricedPageIds ${pricedKey}`,
-   `SELECT id::text FROM (SELECT id,unavailable,price_kurus FROM (${storefrontCatalogSql}) catalog ${scope.where} ORDER BY ${order} LIMIT ${cachedPages*pageSize}) page`,scope.values,30_000,{workMem:"64MB"})).rows.map(row=>row.id);},
+   return (await foregroundLoad(()=>boundedQuery<{id:string}>(`catalog.pricedPageIds ${pricedKey}`,
+   `SELECT id::text FROM (SELECT id,unavailable,price_kurus FROM (${storefrontCatalogSql}) catalog ${scope.where} ORDER BY ${order} LIMIT ${cachedPages*pageSize}) page`,scope.values,30_000,{workMem:"64MB"}))).rows.map(row=>row.id);},
    readOptions(query,eligible));
   const items=await storefrontRowsByIds(ordered.slice((page-1)*pageSize,(page-1)*pageSize+take));
   return {items:await withBestOffers(items),total,page,pages,pageSize};
