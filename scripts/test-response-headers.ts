@@ -11,7 +11,7 @@ import { NextRequest } from "next/server";
 import { adminThemeScript } from "../src/lib/admin-theme-script";
 import { ADMIN_THEME_SCRIPT_HASH, CSP_REPORT_PATH, REPORTING_ENDPOINTS, TAMI_FORM_HOSTS, cspReportOnly, newNonce, policyNonce } from "../src/lib/csp";
 import { cspReportLine, parseCspReports } from "../src/lib/csp-report";
-import { HOME_CACHE_CONTROL, PERSONAL_COOKIES, anonymousHome } from "../src/lib/edge-cache";
+import { HOME_CACHE_CONTROL, PERSONAL_COOKIES, acceptsGzip, anonymousHome } from "../src/lib/edge-cache";
 import { ORDER_LINK_COOKIE, orderLinkGrant, signOrderLink } from "../src/modules/store/order-link";
 import { RETURN_TO_HEADER } from "../src/modules/auth/return-to";
 import { config, proxy } from "../src/proxy";
@@ -278,7 +278,7 @@ test("the proxy puts a fresh nonce on documents and hands it to the renderer", (
 });
 
 // What a browser sends besides cookies; Next drops an empty request-header override, so the requests carry a few headers.
-const browser = { host: "shop.example.invalid", accept: "text/html" };
+const browser = { host: "shop.example.invalid", accept: "text/html", "accept-encoding": "gzip, deflate, br, zstd" };
 /** The request headers the render gets, decoded from Next's override encoding (x-middleware-override-headers + x-middleware-request-*). */
 function forwarded(response: Response) {
   const names = (response.headers.get("x-middleware-override-headers") ?? "").split(",").filter(Boolean);
@@ -353,6 +353,27 @@ test("anything personal or any query keeps the home private", () => {
   }
 });
 
+// Next compresses with gzip only and CloudFront cannot compress the streamed HTML, so an identity body must never become the
+// shared copy (#1472): a refill by a client without gzip served 221 KB raw to every browser until it expired.
+test("only a request that accepts gzip gets the edge-cached home", () => {
+  // Browsers, and CloudFront's normalised header when the cache policy enables Gzip and Brotli.
+  for (const encoding of ["gzip, deflate, br, zstd", "br,gzip", "gzip", "GZIP", "br;q=1.0, gzip;q=0.8", "gzip;q=0.001"]) {
+    assert.equal(acceptsGzip(encoding), true, encoding);
+    assertCachedHome(proxy(proxyRequest("/", { ...browser, "accept-encoding": encoding })), encoding);
+  }
+  const withoutEncoding = { host: browser.host, accept: browser.accept };
+  const requests: [string, Record<string, string>][] = [
+    ["no Accept-Encoding", withoutEncoding],
+    ...["", "br", "identity", "deflate, br", "gzip;q=0", "gzip; q=0.0", "*", "x-gzip", "br, zstd"].map((encoding): [string, Record<string, string>] => [encoding || "empty", { ...browser, "accept-encoding": encoding }]),
+  ];
+  for (const [label, headers] of requests) {
+    const request = proxyRequest("/", headers);
+    assert.equal(anonymousHome(request), false, label);
+    assert.equal(proxy(request).headers.get("cache-control"), null, label);
+  }
+  assert.equal(acceptsGzip(null), false);
+});
+
 // No stale-while-revalidate: Next app pages cannot send Vary: Cookie (app-page-runtime.js:462-463 replaces Vary), and the
 // header reaches browsers unchanged, so a browser honouring SWR could reuse its anonymous copy after login, consent or a
 // garage change. It can come back once getirbakim-infra overrides the viewer-facing Cache-Control.
@@ -421,7 +442,7 @@ test("CSP_REPORT_ONLY=off turns the header off", () => {
       assert.equal(response.headers.get("reporting-endpoints"), null, path);
     }
     // The cookie-less home stays edge-cacheable without the policy.
-    assert.equal(proxy(proxyRequest("/")).headers.get("cache-control"), HOME_CACHE_CONTROL);
+    assert.equal(proxy(proxyRequest("/", browser)).headers.get("cache-control"), HOME_CACHE_CONTROL);
   } finally {
     delete process.env.CSP_REPORT_ONLY;
   }
