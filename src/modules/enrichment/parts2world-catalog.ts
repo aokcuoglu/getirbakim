@@ -76,20 +76,23 @@ export async function upsertCategories(db:Db,groups:SpareGroup[]){
  }
 }
 
-export type CrawlType={id:number;modelId:number;fitments:number;yearTo:string|null};
-/** Crawl order: types still produced or produced into 2000+ first, then our fitment density, then id. Phase A is one
+/** Brands the crawl takes first, as TecDoc brand ids (owner's list, #1515): VW, Renault, Fiat, Ford, Toyota, Hyundai,
+ *  Opel, Peugeot, Citroën, Dacia, Honda, Mercedes-Benz, BMW, Audi, Skoda, Seat, Nissan, Kia, Volvo, Mazda, Mitsubishi,
+ *  Suzuki, Chevrolet, Mini, Land Rover, Jeep, Alfa Romeo, DS, Cupra, Isuzu. */
+export const POPULAR_BRAND_IDS=[121,93,35,36,111,183,84,88,21,139,45,74,16,5,106,104,80,184,120,72,77,109,138,1523,1820,882,2,4468,4896,54];
+export type CrawlType={id:number;modelId:number;fitments:number;popular:boolean};
+/** Crawl order: popular brands' types first (all years), then our fitment density, then id. Phase A is one
  *  representative type per model (the first of its model in that order), phase B the rest; rank counts within a phase. */
 export function crawlOrder(types:CrawlType[]){
- const recent=(t:CrawlType)=>t.yearTo===null||t.yearTo>='2000-01'?0:1;
- const sorted=[...types].sort((a,b)=>recent(a)-recent(b)||b.fitments-a.fitments||a.id-b.id);
+ const sorted=[...types].sort((a,b)=>Number(b.popular)-Number(a.popular)||b.fitments-a.fitments||a.id-b.id);
  const models=new Set<number>(),rank={A:0,B:0};
  return sorted.map(t=>{const phase=models.has(t.modelId)?'B' as const:'A' as const;models.add(t.modelId);return {id:t.id,phase,rank:rank[phase]++};});
 }
 
 /** Inserts vehicle types the crawl does not know yet and rewrites phase/rank/fitments of the still queued ones. */
 export async function planCrawl(db:Db){
- const types=(await db.query<CrawlType>(`SELECT t.id,t.model_id AS "modelId",COALESCE(f.n,0)::int AS fitments,to_char(t.year_of_constr_to,'YYYY-MM') AS "yearTo"
-  FROM vehicle_types t LEFT JOIN (SELECT vehicle_type_id,count(*)::int AS n FROM product_vehicle_fitments WHERE vehicle_type_id IS NOT NULL GROUP BY 1) f ON f.vehicle_type_id=t.id`)).rows;
+ const types=(await db.query<CrawlType>(`SELECT t.id,t.model_id AS "modelId",COALESCE(f.n,0)::int AS fitments,m.brand_id=ANY($1::int[]) AS popular
+  FROM vehicle_types t JOIN vehicle_models m ON m.id=t.model_id LEFT JOIN (SELECT vehicle_type_id,count(*)::int AS n FROM product_vehicle_fitments WHERE vehicle_type_id IS NOT NULL GROUP BY 1) f ON f.vehicle_type_id=t.id`,[POPULAR_BRAND_IDS])).rows;
  const fitments=new Map(types.map(t=>[t.id,t.fitments]));
  const order=crawlOrder(types);
  for(let at=0;at<order.length;at+=5000){

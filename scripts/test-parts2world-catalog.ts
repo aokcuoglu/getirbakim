@@ -59,20 +59,21 @@ test('catalogPathPattern: the five catalog paths only',()=>{
  for(const bad of['/api/v2/tecdoc/article-info/1/2/3/','/api/v2/tecdoc/articles/5600/','/api/v2/tecdoc/models/x/','/other/manufacturers/','/api/v2/tecdoc/manufacturers/x/','/api/v2/tecdoc/spare-groups/5600/?a=1'])assert.equal(catalogPathPattern.test(bad),false,bad);
 });
 
-test('crawlOrder: one representative per model, 2000+ first, density, id tie-break, B excludes A',()=>{
+test('crawlOrder: popular brands first (any year), density, id tie-break, one representative per model, B excludes A',()=>{
  const order=crawlOrder([
-  {id:1,modelId:10,fitments:5,yearTo:'1999-12'},
-  {id:2,modelId:10,fitments:50,yearTo:'2005-01'},
-  {id:3,modelId:10,fitments:50,yearTo:null},
-  {id:4,modelId:11,fitments:0,yearTo:'1990-01'},
-  {id:5,modelId:12,fitments:7,yearTo:'2001-01-31'},
+  {id:1,modelId:10,fitments:5,popular:true},
+  {id:2,modelId:10,fitments:50,popular:true},
+  {id:3,modelId:10,fitments:50,popular:true},
+  {id:4,modelId:11,fitments:900,popular:false},
+  {id:5,modelId:12,fitments:0,popular:true},
+  {id:6,modelId:11,fitments:0,popular:false},
  ]);
- // Recent first (2,3,5), density desc then id; old after (1,4).
- assert.deepEqual(order.map(o=>o.id),[2,3,5,1,4]);
+ // Popular (2,3,1,5) by density desc then id, others after (4,6) however dense.
+ assert.deepEqual(order.map(o=>o.id),[2,3,1,5,4,6]);
  assert.deepEqual(order.filter(o=>o.phase==='A').map(o=>o.id),[2,5,4]);
- assert.deepEqual(order.filter(o=>o.phase==='B').map(o=>o.id),[3,1]);
+ assert.deepEqual(order.filter(o=>o.phase==='B').map(o=>o.id),[3,1,6]);
  assert.deepEqual(order.filter(o=>o.phase==='A').map(o=>o.rank),[0,1,2]);
- assert.deepEqual(order.filter(o=>o.phase==='B').map(o=>o.rank),[0,1]);
+ assert.deepEqual(order.filter(o=>o.phase==='B').map(o=>o.rank),[0,1,2]);
 });
 
 test('LaneGuard: stops after the limit in a row, a success resets',()=>{
