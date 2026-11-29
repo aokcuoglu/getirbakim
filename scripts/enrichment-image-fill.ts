@@ -1,10 +1,10 @@
-// Photos for partial products whose data source had none: otoparcasan.com is asked first, then spareto.com, each
-// skipped when it is the product's own data source. A candidate is accepted on the same identity rules as the
+// Photos for partial products whose data source had none: spareto.com is asked, skipped when it is the product's own
+// data source (otoparcasan.com was dropped with its collection, #1492). A candidate is accepted on the same identity rules as the
 // collectors (exact brand/part, an OE number in the page's OE table, or the supplier's part in the cross-reference
 // table) and only its image is written; the product's vehicles, OEM numbers and specifications are left alone.
 //   collect [--status partial] [--limit N] [--dry-run]   products without an image, one per master product; a product
 //                 whose candidates have no photo is logged and not retried. A blocked source is left out for the rest
-//                 of the run; the run stops when both are.
+//                 of the run; the run stops when every source is.
 //                 --retry-no-image retries products logged as having no photo (#1076: spareto photos under images_webp were missed).
 //   own-spareto [--limit N] [--dry-run]   partial products whose own data source is a spareto page but that were saved
 //                 without its photo (#1076): the stored page is read again (identity was verified when it was collected)
@@ -13,8 +13,7 @@
 import {appendFile,mkdir,readFile,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {Pool} from 'pg';
-import {OTOPARCASAN,findProduct as findOtoparcasan,imageSize,type Supplier} from '../src/modules/enrichment/otoparcasan-adapter';
-import {OtoparcasanClient,SourceBlocked as OtoparcasanBlocked} from '../src/modules/enrichment/otoparcasan-client';
+import {imageSize,type Supplier} from '../src/modules/enrichment/otoparcasan-adapter';
 import {SPARETO,findProduct as findSpareto,parseProductPage as parseSparetoPage} from '../src/modules/enrichment/spareto-adapter';
 import {SparetoClient,SourceBlocked as SparetoBlocked} from '../src/modules/enrichment/spareto-client';
 import {attachProductImage,type ImageFillResult} from '../src/modules/enrichment/image-fill';
@@ -65,20 +64,14 @@ type Found={url:string;basis:string;image:Awaited<ReturnType<typeof saveImage>>}
 /** Each source's search: the verified page's photo, or null when nothing verified or the page has no photo. */
 const sources:{key:FallbackSource;host:string;blocked:(error:unknown)=>boolean;search:(supplier:Candidate)=>Promise<Found|null>}[]=[];
 function setup(){
- const otoparcasan=new OtoparcasanClient(Number(process.env.OTOPARCASAN_INTERVAL_MS||1500)),spareto=new SparetoClient(Number(process.env.SPARETO_INTERVAL_MS||1500));
- sources.push({key:'otoparcasan',host:new URL(OTOPARCASAN).hostname,blocked:error=>error instanceof OtoparcasanBlocked,async search(supplier){
-  const found=await findOtoparcasan(otoparcasan,supplier);
-  if(!found)return null;
-  const image=found.page.image?await saveImage(await otoparcasan.image(found.page.image),found.page.image,supplier.id):null;
-  return {url:OTOPARCASAN+found.url,basis:found.basis.type,image};
- }});
+ const spareto=new SparetoClient(Number(process.env.SPARETO_INTERVAL_MS||1500));
  sources.push({key:'spareto',host:new URL(SPARETO).hostname,blocked:error=>error instanceof SparetoBlocked,search:supplier=>withSourceLock(pool,'spareto-source',async()=>{
   const {found}=await findSpareto(spareto,supplier);
   if(!found)return null;
   const image=found.page.image?await saveImage(await spareto.image(found.page.image),found.page.image,supplier.id):null;
   return {url:SPARETO+found.path,basis:found.basis.type,image};
  })});
- return {requests:()=>({otoparcasan:otoparcasan.requests,spareto:spareto.requests})};
+ return {requests:()=>({spareto:spareto.requests})};
 }
 
 async function collect(){
@@ -103,7 +96,7 @@ async function collect(){
     counts.errors++;await record({supplierItemId:supplier.id,outcome:'error',source:source.key,error:String(error)});console.log(`${label} → ${source.key} hata: ${error}`);
    }
   }
-  if(blocked.size===sources.length){console.error('Her iki kaynak da engelledi; koşu durdu');process.exitCode=2;break;}
+  if(blocked.size===sources.length){console.error('Kaynak engelledi; koşu durdu');process.exitCode=2;break;}
   if(!searched)continue;
   if(!found){counts.noImage++;await record({supplierItemId:supplier.id,outcome:'no_image'});console.log(`${label} → görsel bulunamadı`);continue;}
   const image=found.image!;

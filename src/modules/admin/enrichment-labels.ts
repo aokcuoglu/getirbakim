@@ -11,7 +11,7 @@ export const enrichmentStatusTones: Record<string, StatusTone> = {
 };
 export const sourceLabels: Record<string, { name: string; role: string }> = {
   trodo: { name: "Trodo", role: "Durduruldu · yalnız geçmiş veriler" },
-  otoparcasan: { name: "otoparcasan", role: "Eşleşmeyen + inceleme · saatlik yedek" },
+  otoparcasan: { name: "otoparcasan", role: "Durduruldu · yalnız geçmiş veriler" },
   spareto: { name: "spareto", role: "Bekleyen kuyruk + saatlik yedek" },
   parts2world: { name: "parts2world", role: "Arşivlenmiş TecDoc ürünleri · tam araç listesi" },
 };
