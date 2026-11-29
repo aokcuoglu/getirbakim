@@ -40,22 +40,41 @@ export function coldUrls(categories, makes, count, seed = 1479) {
   return all.length < count ? null : shuffle(all, seed).slice(0, count);
 }
 
+/**
+ * Distinct cold search URLs for the heavy lane (#1481): `/katalog?q=<category words> <make>&sort=<price-asc|price-desc|newest>`,
+ * shuffled as coldUrls; null when the product has fewer distinct URLs than `count`.
+ */
+export function searchUrls(categories, makes, count, seed = 1479) {
+  const sorts = ["price-asc", "price-desc", "newest"];
+  const all = unique(categories.flatMap((category) => makes.flatMap((make) => sorts.map((sort) => {
+    const params = new URLSearchParams({ q: `${category.replaceAll("-", " ")} ${make}`, sort });
+    return `/katalog?${params}`;
+  }))));
+  return all.length < count ? null : shuffle(all, seed).slice(0, count);
+}
+
+/** Distinct cold price-sorted listing URLs for the heavy lane (#1481): `/kategori/<cat>/<make>?sort=<price-asc|price-desc>`; null when fewer than `count`. */
+export function priceUrls(categories, makes, count, seed = 1479) {
+  const all = unique(categories.flatMap((category) => makes.flatMap((make) => ["price-asc", "price-desc"].map((sort) => `/kategori/${category}/${make}?sort=${sort}`))));
+  return all.length < count ? null : shuffle(all, seed).slice(0, count);
+}
+
 const field = (line, pattern) => {
   const match = pattern.exec(line);
   return match ? match.slice(1).map(Number) : null;
 };
 
-/** The numbers of one `Memory:` line: pool open/idle/waiting, background r/q/d, foreground r/q/s; null where absent. */
+/** The numbers of one `Memory:` line: pool open/idle/waiting, background r/q/d, foreground r/q/s, heavy lane r/q/s (`fgh=`); null where absent. */
 export function parseMemoryLine(line) {
-  const pool = field(line, /pool=(\d+)\/(\d+)\/(\d+)/), bg = field(line, /bg=(\d+)\/(\d+)\/(\d+)/), fg = field(line, /fg=(\d+)\/(\d+)\/(\d+)/);
-  return { pool: pool && { total: pool[0], idle: pool[1], waiting: pool[2] }, bg, fg: fg && { running: fg[0], queued: fg[1], shed: fg[2] } };
+  const pool = field(line, /pool=(\d+)\/(\d+)\/(\d+)/), bg = field(line, /bg=(\d+)\/(\d+)\/(\d+)/), fg = field(line, /fg=(\d+)\/(\d+)\/(\d+)/), heavy = field(line, /fgh=(\d+)\/(\d+)\/(\d+)/);
+  return { pool: pool && { total: pool[0], idle: pool[1], waiting: pool[2] }, bg, fg: fg && { running: fg[0], queued: fg[1], shed: fg[2] }, heavy: heavy && { running: heavy[0], queued: heavy[1], shed: heavy[2] } };
 }
 
 /** What the log shows from `fromOffset` on: pool connect timeouts, the peak waiting clients, the peak foreground numbers, the last line. */
 export function summarizeLog(text, fromOffset = 0) {
   const slice = text.slice(fromOffset), lines = slice.split("\n");
   const connectTimeouts = lines.filter((line) => line.includes("timeout exceeded when trying to connect")).length;
-  let peakWaiting = 0, peakRunning = 0, peakQueued = 0, last = null;
+  let peakWaiting = 0, peakRunning = 0, peakQueued = 0, peakHeavyRunning = 0, peakHeavyQueued = 0, last = null;
   for (const line of lines) {
     if (!line.startsWith("Memory:")) continue;
     last = parseMemoryLine(line);
@@ -64,12 +83,17 @@ export function summarizeLog(text, fromOffset = 0) {
       peakRunning = Math.max(peakRunning, last.fg.running);
       peakQueued = Math.max(peakQueued, last.fg.queued);
     }
+    if (last.heavy) {
+      peakHeavyRunning = Math.max(peakHeavyRunning, last.heavy.running);
+      peakHeavyQueued = Math.max(peakHeavyQueued, last.heavy.queued);
+    }
   }
-  return { connectTimeouts, peakWaiting, peakRunning, peakQueued, last };
+  return { connectTimeouts, peakWaiting, peakRunning, peakQueued, peakHeavyRunning, peakHeavyQueued, last };
 }
 
-/** The foreground gate and the pool are idle in the last `Memory:` line. */
-export const settled = (summary) => Boolean(summary.last?.fg && summary.last.fg.running === 0 && summary.last.fg.queued === 0 && summary.last.pool?.waiting === 0);
+/** The foreground gate (the heavy lane too, when the line has `fgh=`) and the pool are idle in the last `Memory:` line. */
+export const settled = (summary) => Boolean(summary.last?.fg && summary.last.fg.running === 0 && summary.last.fg.queued === 0
+  && (!summary.last.heavy || (summary.last.heavy.running === 0 && summary.last.heavy.queued === 0)) && summary.last.pool?.waiting === 0);
 
 /** A status histogram, ordered by status, from a list of numbers and "aborted"/"error" strings. */
 export function histogram(results) {
