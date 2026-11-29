@@ -66,6 +66,8 @@ export async function getHomeProductCategories(products:{id:string}[]) {
 }
 /** The deepest category of each card: the admin's category when set (#667), else the enrichment donor's. */
 export async function homeProductCategories(products:{id:string}[],categories:StoreCategory[]) {
+  // No cards (their reads degraded or the list is empty): nothing to look up, so no statement.
+  if(!products.length)return new Map<string,{name:string;slug:string;depth:number}>();
   const ids=products.map(product=>product.id);
   const rows=(await db.query<{supplier_item_id:string;category_id:number;admin:boolean}>(`SELECT e.supplier_item_id,pc.category_id,false AS admin FROM storefront_enrichments e
     JOIN product_source_categories pc ON pc.supplier_item_id=e.donor_item_id WHERE pc.source='trodo' AND e.supplier_item_id=ANY($1::uuid[])

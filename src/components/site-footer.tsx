@@ -1,7 +1,7 @@
 import { BrandLogo } from "@/components/brand-logo";
 import Link from "next/link";
 import { legalLinks } from "@/content/legal";
-import {getStoreCategories} from "@/modules/store/categories";
+import {getStoreCategoriesOrEmpty} from "@/modules/store/categories";
 import { CookieConsent } from "@/components/privacy/cookie-consent";
 import {ResponsiveFooterGroup} from "./responsive-footer-group";
 import {RouteFrame} from "@/components/layout/store-route";
@@ -69,7 +69,7 @@ function Legal() {
 
 /** The compact link footer of every storefront route but checkout (RouteFrame renders nothing there). */
 export async function SiteFooter() {
- const allCategories=await getStoreCategories();
+ const allCategories=await getStoreCategoriesOrEmpty();
  const categories=allCategories.filter(c=>c.parentId===null);
  const catalogCategories=[...categories,...allCategories.filter(c=>["Fren balataları","Fren kaliperleri","Motor yağları","Amortisörler","Fren diskleri","Debriyaj setleri","Marş motorları","Triger setleri","Yağ filtreleri","Silecekler"].includes(c.name))];
  const groups=footerGroups(accountEmailEnabled());
@@ -78,7 +78,7 @@ export async function SiteFooter() {
   <div className="site-footer-grid">
    <ResponsiveFooterGroup title="Yardıma mı ihtiyacın var?" accent><Link href="/iletisim">İletişime geç <span aria-hidden="true">›</span></Link></ResponsiveFooterGroup>
    <ResponsiveFooterGroup title="Faydalı bilgiler">{information.map(link=><Link key={link.href} href={link.href}>{link.title}</Link>)}</ResponsiveFooterGroup>
-   <ResponsiveFooterGroup title="Kategoriler">{catalogCategories.map(category=><Link key={category.id} href={categoryPath(category.slug)}>{category.name}</Link>)}</ResponsiveFooterGroup>
+   {catalogCategories.length>0&&<ResponsiveFooterGroup title="Kategoriler">{catalogCategories.map(category=><Link key={category.id} href={categoryPath(category.slug)}>{category.name}</Link>)}</ResponsiveFooterGroup>}
   </div>
   <div className="site-footer-bar">
    <Legal/>
@@ -90,7 +90,7 @@ export async function SiteFooter() {
 
 /** The checkout page's footer: the full brand/link grid, mounted by siparis-olustur/layout.tsx only. */
 export async function CheckoutFooter() {
- const categories=(await getStoreCategories()).filter(c=>c.parentId===null);
+ const categories=(await getStoreCategoriesOrEmpty()).filter(c=>c.parentId===null);
  const groups=footerGroups(accountEmailEnabled());
  return <footer className="bg-[#f7f8fa] pt-10 text-sm leading-5 text-foreground">
   <div className={cn(shell,"grid grid-cols-[1.2fr_repeat(4,minmax(0,1fr))] gap-7 pb-9 min-[851px]:max-[1100px]:grid-cols-4 max-[850px]:grid-cols-2 max-[850px]:gap-8 max-[600px]:gap-x-6 max-[600px]:gap-y-7")}>
@@ -106,10 +106,10 @@ export async function CheckoutFooter() {
     </nav>
    ))}
   </div>
-  <nav className={cn(shell,"flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-border py-6 text-[13px] leading-[22px]")} aria-labelledby="footer-categories-title">
+  {categories.length>0&&<nav className={cn(shell,"flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-border py-6 text-[13px] leading-[22px]")} aria-labelledby="footer-categories-title">
    <h2 id="footer-categories-title" className="m-0 text-[13px] leading-[22px] font-semibold">Kategoriler</h2>
    {categories.map(category => <Link key={category.slug} href={categoryPath(category.slug)} className="checkout-footer-category">{category.name}</Link>)}
-  </nav>
+  </nav>}
   <div className={cn(shell,"flex items-center justify-between gap-6 border-t border-border pt-5 pb-6 text-xs leading-5 text-muted-foreground max-[600px]:flex-col max-[600px]:items-stretch max-[600px]:gap-2 max-[600px]:text-[11px]")}>
    <Legal/>
    <CookieConsent/>
