@@ -21,6 +21,8 @@
 //                    more vehicles. One request every PARTS2WORLD_INTERVAL_MS (default 2500) + up to 1 s; HTTP 403/429/503
 //                    stops the run, collected packages stay in the checkpoint and are written on the next run.
 //                    HTTP 529 is per article: the first is an error asked again on the next pass, the second is not_found (#1469).
+//                    25 HTTP 529s in a row hold back the second-529 verdicts and ask a canary article (the newest collected one):
+//                    a healthy canary records them, a 529 canary stops the run and leaves them open (#1484; a dry run asks it too).
 //                    The article's TecDoc part type name (spareInfo) is stored in parts2world_article_types and
 //                    mapped to Trodo categories through product_type_categories (#852).
 //   fetch-types [--limit N] [--retry]  asks article-info again for the articles of stored enrichments (default 50, in a
@@ -46,7 +48,7 @@ import {resolve} from 'node:path';
 import {Pool} from 'pg';
 import {PARTS2WORLD,articleInfoPath,articleType,articleTypeAnswer,buildData,buildVehicles,identifyBasis,imageUrl,madeBy,makerApplicability,oemBrandMakers,oemList,oemMatchedData,partCodeMakers,parseArticleInfo,parts2worldComplete,productUrl,type CatalogType,type Supplier} from '../src/modules/enrichment/parts2world-adapter';
 import {ArticleUnavailable,Parts2WorldClient,SourceBlocked} from '../src/modules/enrichment/parts2world-client';
-import {OUTAGE_STREAK,openRow,outageStreak,rowStillOpenSql,seen529,unavailableEntry} from '../src/modules/enrichment/parts2world-retry';
+import {OutageGuard,openRow,pickCanaryPath,rowStillOpenSql,seen529,unavailableEntry,type Held} from '../src/modules/enrichment/parts2world-retry';
 import {parts2worldLockNames} from '../src/modules/enrichment/parts2world-locks';
 import {parseEgressProxy} from '../src/modules/suppliers/egress-proxy';
 import {requireEnrichmentSchema} from '../src/modules/enrichment/schema';
@@ -319,7 +321,11 @@ async function collect(){
   console.log(JSON.stringify({collecting:rows.length,status,egress,checkpoint,intervalMs:client.intervalMs}));
   // A full queue pass is shown with its progress on the admin page (#403); an --ids pick is not a run.
   const finishRun=dryRun||ids?null:await startSourceRun(pool,'parts2world',status,rows.length);
-  let index=0,streak=0,outcome:RunOutcome='failed';
+  let index=0,outcome:RunOutcome='failed';
+  const guard=new OutageGuard(),runUrls:string[]=[];
+  const recordHeld=async(rows:readonly Held[])=>{for(const held of rows){
+   await record({supplierItemId:held.id,...unavailableEntry(held.message,true)},held.queue);
+   console.log(`${held.id} → bulunamadı (ikinci HTTP 529, makale parts2world'de yok)`);}};
   try{
   for(const row of rows){
    index++;
@@ -327,10 +333,11 @@ async function collect(){
    // The row list is fixed at the start; a job another worker or source has written since costs no request (#1094),
    // nor does a row the other egress's worker tried during this run (#1469).
    if(!dryRun&&(await (ids?pool.query('SELECT 1 FROM product_enrichment_jobs WHERE supplier_item_id=$1 AND status=$2',[row.id,status]):pool.query(rowStillOpenSql,[row.id,status,startedAt]))).rowCount===0)continue;
-   const previousStreak=streak;streak=0;
    try{
     const ids={articleId:row.articleId,linkId:row.linkId,vehicleTypeId:row.vehicleTypeId};
-    const info=parseArticleInfo(await client.articleInfo(articleInfoPath(row.articleId,row.linkId,row.vehicleTypeId)));
+    const answer=await client.articleInfo(articleInfoPath(row.articleId,row.linkId,row.vehicleTypeId));
+    await recordHeld(guard.otherAnswer());
+    const info=parseArticleInfo(answer);
     const type=info&&articleType(info);
     // The name is a fact of the article, whatever the identity check says; a schema without the table only warns.
     if(info&&storeTypes)await saveArticleType(pool,{articleId:row.articleId,linkId:row.linkId,brand:info.brand,partNumber:info.name,spareInfo:type})
@@ -358,7 +365,7 @@ async function collect(){
      manufacturer:info.brand,partNumber:info.name,matchBasis:basis,imageFile:image?.file,imageSource:image?.source,completeness:complete?'complete':'partial',data});
     const counts={image:Boolean(image),categories:data.categories.length,oems:Object.values(data.oemNumbers).flat().length,crossReferences:Object.values(data.crossReferences).flat().length,
      specifications:data.specifications.length,vehicles:data.vehicles.length,known:vehicle.known,total:vehicle.total,invalid:vehicle.invalid.length};
-    await record({supplierItemId:row.id,outcome:'collected',url:pkg.source,counts,package:pkg},queue);
+    await record({supplierItemId:row.id,outcome:'collected',url:pkg.source,counts,package:pkg},queue);runUrls.push(pkg.source);
     const written=dryRun?'toplandı':await write({supplierItemId:row.id,package:pkg})==='imported'?`yazıldı (${complete?'tamamlandı':'kısmi'})`:'yazılmadı';
     console.log(`${index} ${row.code} → ${info.brand} ${info.name} · kategori ${counts.categories} · OEM ${counts.oems} · muadil ${counts.crossReferences} · özellik ${counts.specifications} · araç ${vehicle.known}/${vehicle.total} katalogda · görsel ${image?'var':'yok'} · ${written}`);
    }catch(error){
@@ -366,17 +373,32 @@ async function collect(){
     if(error instanceof DatabaseUnavailable||connectionError(error)){console.error('Veritabanı bağlantısı yok:',String(error));process.exitCode=2;break;}
     if(error instanceof ArticleUnavailable){
      const seen=seen529(done.get(row.id),other.get(row.id));
-     const entry=unavailableEntry(error.message,seen);
-     await record({supplierItemId:row.id,...entry},queue);
-     console.log(`${index} ${row.code} → ${entry.outcome==='not_found'?'bulunamadı (ikinci HTTP 529, makale parts2world\'de yok)':`hata: ${error.message}`}`);
-     streak=outageStreak(previousStreak,!seen);
-     if(streak>=OUTAGE_STREAK){console.error(`${OUTAGE_STREAK} ardışık ilk HTTP 529: parts2world genelinde arıza şüphesi, koşu durduruldu (satırlar sonraki geçişte yeniden sorulur)`);process.exitCode=2;outcome='blocked';break;}
+     const result=guard.answer529({id:row.id,queue,message:error.message},seen);
+     if(result.record){
+      const entry=unavailableEntry(error.message,false);
+      await record({supplierItemId:row.id,...entry},queue);
+      console.log(`${index} ${row.code} → hata: ${error.message}`);
+     }else console.log(`${index} ${row.code} → ikinci HTTP 529, karar bekletiliyor (${guard.streak}/${guard.limit})`);
+     if(result.askCanary){
+      const urls=(entries:Iterable<Entry>)=>[...entries].map(e=>e.url);
+      try{
+       await client.articleInfo(pickCanaryPath(runUrls,urls(done.values())));
+       await recordHeld(guard.canaryHealthy());
+       console.log("canary sağlıklı: ardışık 529'lar makaleye özgü, devam");
+      }catch(canaryError){
+       guard.canaryFailed();
+       console.error(canaryError instanceof SourceBlocked?`canary engellendi (${canaryError.message}), koşu durduruldu`
+        :`ardışık HTTP 529 ve canary de başarısız (${String(canaryError)}): parts2world genelinde arıza, koşu durduruldu (satırlar sonraki geçişte yeniden sorulur)`);
+       process.exitCode=2;outcome='blocked';break;
+      }
+     }
      continue;
     }
+    await recordHeld(guard.otherAnswer());
     await record({supplierItemId:row.id,outcome:'error',error:String(error)},queue);console.log(`${index} ${row.code} → hata: ${error}`);
    }
   }
-  if(!process.exitCode)outcome='complete';
+  if(!process.exitCode){await recordHeld(guard.finish());outcome='complete';}
   }finally{await finishRun?.(outcome);}
  }finally{await lock.release();await alone.release();}
  console.log(JSON.stringify({requests:client.requests}));
