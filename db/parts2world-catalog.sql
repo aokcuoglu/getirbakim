@@ -1,0 +1,70 @@
+-- parts2world catalog clone (#1507): a light local copy of the site's TecDoc catalog (vehicle -> leaf spare group ->
+-- article list), kept in its own schema. Local data only: AWS gets the empty tables (or no schema, when the database
+-- role may not create one: the block then skips with a notice). No foreign keys to public tables, so the isolated test
+-- schemas (search_path) can apply this file too. One DO block, one advisory lock: parallel test runs race on pg_type.
+-- Not stored: applicability, compabilityParts, partInfo, documents, image binaries.
+DO $$
+BEGIN
+ PERFORM pg_advisory_xact_lock(hashtextextended('parts2world-catalog-ddl',0));
+ IF to_regnamespace('parts2world') IS NULL THEN
+  IF NOT has_database_privilege(current_database(),'CREATE') THEN
+   RAISE NOTICE 'parts2world catalog schema skipped: no CREATE privilege on the database';
+   RETURN;
+  END IF;
+  CREATE SCHEMA parts2world;
+ END IF;
+
+ -- TecDoc spare-group tree; name_tr is seeded from the v1 archive (data/parts2world-categories-tr.tsv).
+ CREATE TABLE IF NOT EXISTS parts2world.categories (
+  id integer PRIMARY KEY, parent_id integer, name text NOT NULL, name_tr text, has_childs boolean NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+ );
+
+ -- One row per vehicle type: where the crawl is (leaf groups of spare-groups/{carId}/, cursor into them).
+ CREATE TABLE IF NOT EXISTS parts2world.vehicle_crawl (
+  vehicle_type_id integer PRIMARY KEY, phase text NOT NULL CHECK (phase IN ('A','B')), rank integer NOT NULL,
+  fitments integer NOT NULL DEFAULT 0,
+  status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','running','done','partial','empty')),
+  lane text, leaf_group_ids integer[], cursor integer NOT NULL DEFAULT 0, failed_group_ids integer[] NOT NULL DEFAULT '{}',
+  requests integer NOT NULL DEFAULT 0, articles_seen integer NOT NULL DEFAULT 0, articles_new integer NOT NULL DEFAULT 0,
+  last_error text, started_at timestamptz, finished_at timestamptz, updated_at timestamptz NOT NULL DEFAULT now()
+ );
+
+ -- One row per TecDoc articleId (articleLinkId differs per vehicle: the cause of the v1 duplicates).
+ CREATE TABLE IF NOT EXISTS parts2world.articles (
+  article_id bigint PRIMARY KEY, first_link_id bigint NOT NULL, first_car_id integer NOT NULL, first_group_id integer NOT NULL,
+  brand text NOT NULL, brand_id integer, part_number text NOT NULL, brand_key text NOT NULL, part_key text NOT NULL,
+  spare_info text, spare_info_id integer, properties jsonb,
+  eans text[] NOT NULL DEFAULT '{}', oe_numbers jsonb, oe_keys text[] NOT NULL DEFAULT '{}', image_urls text[] NOT NULL DEFAULT '{}',
+  first_seen_at timestamptz NOT NULL DEFAULT now(), last_seen_at timestamptz NOT NULL DEFAULT now()
+ ) WITH (fillfactor=90);
+
+ -- Our supplier item against an article: how it matched, and whether it was fed to the collect queue.
+ CREATE TABLE IF NOT EXISTS parts2world.article_matches (
+  supplier_item_id uuid NOT NULL, article_id bigint NOT NULL REFERENCES parts2world.articles(article_id) ON DELETE CASCADE,
+  basis text NOT NULL CHECK (basis IN ('part_number','oe','ean')), reference text, queued boolean NOT NULL,
+  matched_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (supplier_item_id,article_id,basis)
+ );
+
+ CREATE TABLE IF NOT EXISTS parts2world.crawl_runs (
+  id bigserial PRIMARY KEY, lane text NOT NULL, started_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz,
+  outcome text CHECK (outcome IN ('complete','blocked','outage','stopped','failed')),
+  requests integer NOT NULL DEFAULT 0, vehicles_done integer NOT NULL DEFAULT 0, articles_new integer NOT NULL DEFAULT 0, detail text
+ );
+
+ IF NOT EXISTS (SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='parts2world.vehicle_crawl'::regclass AND c.relname='vehicle_crawl_queue_idx') THEN
+  CREATE INDEX vehicle_crawl_queue_idx ON parts2world.vehicle_crawl(status,phase,rank);
+ END IF;
+ IF NOT EXISTS (SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='parts2world.articles'::regclass AND c.relname='articles_key_idx') THEN
+  CREATE INDEX articles_key_idx ON parts2world.articles(brand_key,part_key);
+ END IF;
+ IF NOT EXISTS (SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='parts2world.articles'::regclass AND c.relname='articles_oe_idx') THEN
+  CREATE INDEX articles_oe_idx ON parts2world.articles USING gin(oe_keys);
+ END IF;
+ IF NOT EXISTS (SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='parts2world.articles'::regclass AND c.relname='articles_ean_idx') THEN
+  CREATE INDEX articles_ean_idx ON parts2world.articles USING gin(eans);
+ END IF;
+ IF NOT EXISTS (SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='parts2world.article_matches'::regclass AND c.relname='article_matches_article_idx') THEN
+  CREATE INDEX article_matches_article_idx ON parts2world.article_matches(article_id);
+ END IF;
+END $$;
