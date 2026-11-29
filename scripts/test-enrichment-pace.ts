@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { partialGaps, passForecast, runProgress, summarizeSources, type PassPace, type SourceKey, type SourceRun } from "../src/modules/admin/enrichment-pace";
+import { coverageRatio, partialGaps, passForecast, runProgress, summarizeOrigins, summarizeSources, type OriginRow, type PassPace, type SourceKey, type SourceRun } from "../src/modules/admin/enrichment-pace";
 import { dashboardTab, gapText } from "../src/modules/admin/enrichment-labels";
 import { completeWithImage, imageNote, keepsRicherPartial } from "../src/modules/enrichment/partial-gaps";
 
@@ -106,4 +106,19 @@ test("a partial from another source is refused only when it lists fewer vehicles
 test("dashboard tab defaults to the records list", () => {
   for (const value of [undefined, "", "x", "records"]) assert.equal(dashboardTab(value), "records");
   assert.equal(dashboardTab("sources"), "sources");
+});
+
+const origin = (key: OriginRow["origin"], products: number): OriginRow => ({ origin: key, products, images: products, oems: 0, specs: 0, vehicles: 0 });
+test("origins come in a fixed order, zero-filled, with other hidden while empty", () => {
+  const rows = summarizeOrigins([origin("upload", 3), origin("spareto", 5)]);
+  assert.deepEqual(rows.map(row => row.origin), ["parts2world", "spareto", "trodo", "otoparcasan", "upload"]);
+  assert.equal(rows[0].products, 0);
+  assert.equal(rows[1].products, 5);
+  assert.equal(rows[4].products, 3);
+  assert.equal(summarizeOrigins([origin("other", 0)]).some(row => row.origin === "other"), false);
+  assert.equal(summarizeOrigins([origin("other", 2)]).at(-1)?.products, 2);
+});
+test("brand coverage is the enriched share, zero for an empty brand", () => {
+  assert.equal(coverageRatio({ label: "A", total: 0, enriched: 0 }), 0);
+  assert.equal(coverageRatio({ label: "A", total: 10, enriched: 5 }), 0.5);
 });

@@ -30,6 +30,19 @@ export function summarizeSources(activity: SourceActivity[], written: Record<str
   });
 }
 
+/** Where a product's enrichment came from: a collecting source's host, an admin xlsx upload, or an unknown host. */
+export type OriginKey = SourceKey | "upload" | "other";
+export type OriginRow = { origin: OriginKey; products: number; images: number; oems: number; specs: number; vehicles: number };
+const originOrder: OriginKey[] = ["parts2world", "spareto", "trodo", "otoparcasan", "upload", "other"];
+/** One row per origin in a fixed order, zero-filled; "other" only shows when some product has it. */
+export function summarizeOrigins(rows: OriginRow[]): OriginRow[] {
+  return originOrder
+    .map(origin => rows.find(row => row.origin === origin) ?? { origin, products: 0, images: 0, oems: 0, specs: 0, vehicles: 0 })
+    .filter(row => row.origin !== "other" || row.products > 0);
+}
+export type BrandCoverage = { label: string; total: number; enriched: number };
+export const coverageRatio = (row: BrandCoverage) => row.total ? row.enriched / row.total : 0;
+
 export type SourceRun = { queue: string; total: number; processed: number; errors: number; started_at: Date; finished_at: Date | null;
   outcome: "complete" | "blocked" | "stopped" | "failed" | null; last: Date | null };
 /** Progress of a source's latest queue run (#403): a run is going while open and its last search is under 15 minutes
