@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { Pool, type PoolClient } from "pg";
-import { articleRow, claimVehicle, upsertArticles, upsertCategories, type ArticleRow } from "../src/modules/enrichment/parts2world-catalog";
+import { articleRow, claimVehicle, storeVehicleCategories, upsertArticles, upsertCategories, type ArticleRow } from "../src/modules/enrichment/parts2world-catalog";
 import { gtinValid, matchCatalog } from "../src/modules/enrichment/parts2world-catalog-match";
 
 // Do not run this while a local crawl is active: the claim test selects from the shared vehicle_crawl queue. Its rows are
@@ -34,7 +34,7 @@ async function inTransaction(work: (client: PoolClient) => Promise<void>, source
 test("the schema file runs twice without error", async () => {
   await pool.query(await readFile("db/parts2world-catalog.sql", "utf8"));
   const { rows } = await pool.query("SELECT count(*)::int AS n FROM pg_tables WHERE schemaname='parts2world'");
-  assert.equal(rows[0].n, 5);
+  assert.equal(rows[0].n, 7);
 });
 
 test("upsertArticles keeps the first-seen link, car and group and counts an insert once", async () => {
@@ -46,6 +46,30 @@ test("upsertArticles keeps the first-seen link, car and group and counts an inse
     assert.deepEqual(again, { seen: 1, inserted: 0 });
     const { rows } = await client.query("SELECT first_link_id::text,first_car_id,first_group_id,brand FROM parts2world.articles WHERE article_id=$1", [id]);
     assert.deepEqual(rows[0], { first_link_id: String(id + 1), first_car_id: 1, first_group_id: 10, brand: "TESTBRAND" });
+  });
+});
+
+test("upsertArticles links an article to every group it is listed under, once each (#1517)", async () => {
+  await inTransaction(async client => {
+    const id = 9000000000003;
+    await upsertArticles(client, [article(id)]);
+    await upsertArticles(client, [{ ...article(id), first_group_id: 11 }, { ...article(id), first_group_id: 11 }]);
+    await upsertArticles(client, [article(id)]);
+    const { rows } = await client.query("SELECT category_id FROM parts2world.article_categories WHERE article_id=$1 ORDER BY 1", [id]);
+    assert.deepEqual(rows.map(r => r.category_id), [10, 11]);
+    const first = await client.query("SELECT first_group_id FROM parts2world.articles WHERE article_id=$1", [id]);
+    assert.equal(first.rows[0].first_group_id, 10);
+  });
+});
+
+test("storeVehicleCategories keeps every leaf of a vehicle and adds nothing twice (#1517)", async () => {
+  await inTransaction(async client => {
+    const id = SYNTHETIC[3];
+    await storeVehicleCategories(client, id, [30, 10, 20, 10]);
+    await storeVehicleCategories(client, id, [20]);
+    await storeVehicleCategories(client, id, []);
+    const { rows } = await client.query("SELECT category_id FROM parts2world.vehicle_categories WHERE vehicle_type_id=$1 ORDER BY 1", [id]);
+    assert.deepEqual(rows.map(r => r.category_id), [10, 20, 30]);
   });
 });
 

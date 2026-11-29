@@ -47,6 +47,28 @@ BEGIN
   matched_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (supplier_item_id,article_id,basis)
  );
 
+ -- Every leaf category an article is listed under (#1517); first_group_id stays the first one. Filled by the crawl from
+ -- the same article lists; the one-time backfill takes first_group_id of the articles crawled before this table.
+ IF to_regclass('parts2world.article_categories') IS NULL THEN
+  CREATE TABLE parts2world.article_categories (
+   article_id bigint NOT NULL REFERENCES parts2world.articles(article_id) ON DELETE CASCADE, category_id integer NOT NULL,
+   PRIMARY KEY (article_id,category_id)
+  );
+  CREATE INDEX article_categories_category_idx ON parts2world.article_categories(category_id);
+  INSERT INTO parts2world.article_categories(article_id,category_id) SELECT article_id,first_group_id FROM parts2world.articles ON CONFLICT DO NOTHING;
+ END IF;
+
+ -- Leaf categories of a vehicle type as spare-groups/{carId}/ lists them (#1517); parents come from categories. Kept apart
+ -- from vehicle_crawl.leaf_group_ids, which --retry-failed narrows to the failed groups. Backfilled once from that list.
+ IF to_regclass('parts2world.vehicle_categories') IS NULL THEN
+  CREATE TABLE parts2world.vehicle_categories (
+   vehicle_type_id integer NOT NULL, category_id integer NOT NULL, PRIMARY KEY (vehicle_type_id,category_id)
+  );
+  CREATE INDEX vehicle_categories_category_idx ON parts2world.vehicle_categories(category_id);
+  INSERT INTO parts2world.vehicle_categories(vehicle_type_id,category_id)
+   SELECT DISTINCT vehicle_type_id,unnest(leaf_group_ids) FROM parts2world.vehicle_crawl WHERE leaf_group_ids IS NOT NULL ON CONFLICT DO NOTHING;
+ END IF;
+
  CREATE TABLE IF NOT EXISTS parts2world.crawl_runs (
   id bigserial PRIMARY KEY, lane text NOT NULL, started_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz,
   outcome text CHECK (outcome IN ('complete','blocked','outage','stopped','failed')),
