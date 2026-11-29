@@ -97,14 +97,14 @@ export async function matchCatalog(pool:Pool,options:{dryRun?:boolean;client?:Po
     [chunk.map(m=>m.supplierItemId),chunk.map(m=>m.articleId),chunk.map(m=>m.basis),chunk.map(m=>m.reference),chunk.map(m=>m.queued)]);
   }
   // The lowest article id per key stands for it; an archive row of the same key wins (its ids are known to answer).
-  const fed=await client.query(`INSERT INTO public.parts2world_articles(brand_key,part_key,brand,part_number,article_id,link_id,vehicle_type_id)
+  const fed=await client.query(`INSERT INTO parts2world_articles(brand_key,part_key,brand,part_number,article_id,link_id,vehicle_type_id)
    SELECT DISTINCT ON (a.brand_key,a.part_key) a.brand_key,a.part_key,a.brand,a.part_number,a.article_id,a.first_link_id,a.first_car_id
    FROM parts2world.article_matches m JOIN parts2world.articles a USING (article_id) WHERE m.queued ORDER BY a.brand_key,a.part_key,a.article_id
    ON CONFLICT (brand_key,part_key) DO NOTHING`);
   // An OE match is reached through the article's link: the one the (possibly archived) key row carries.
-  const oems=await client.query(`INSERT INTO public.parts2world_article_oems(oem_key,link_id)
+  const oems=await client.query(`INSERT INTO parts2world_article_oems(oem_key,link_id)
    SELECT DISTINCT m.reference,p.link_id FROM parts2world.article_matches m JOIN parts2world.articles a USING (article_id)
-   JOIN public.parts2world_articles p ON p.brand_key=a.brand_key AND p.part_key=a.part_key WHERE m.basis='oe' AND m.queued ON CONFLICT DO NOTHING`);
+   JOIN parts2world_articles p ON p.brand_key=a.brand_key AND p.part_key=a.part_key WHERE m.basis='oe' AND m.queued ON CONFLICT DO NOTHING`);
   if(!options.client)await client.query('COMMIT');
   const queue=await rebuildJobArticles(pool,options.client);
   return {report,fedArticles:fed.rowCount,fedOems:oems.rowCount,queue};

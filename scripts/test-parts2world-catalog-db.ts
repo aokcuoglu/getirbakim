@@ -8,6 +8,8 @@ import { gtinValid, matchCatalog } from "../src/modules/enrichment/parts2world-c
 // Do not run this while a local crawl is active: the claim test selects from the shared vehicle_crawl queue. Its rows are
 // synthetic (ids from 2,000,000,001 with negative ranks), so a live claim could pick them up in the window between the
 // insert and the delete. Everything else runs in rolled-back transactions.
+// Also do not run it locally while collect, `match` or `match-catalog` run: the matchCatalog test scans every open job of
+// the shared DB and holds TRUNCATE locks on parts2world_job_articles and parts2world.article_matches until its rollback.
 // Needs DATABASE_URL. The schema file is additive and idempotent, so it is applied to the database itself; every
 // article/category write happens in a rolled-back transaction with synthetic ids, the claim test uses committed
 // synthetic vehicle_crawl rows (ids from 2,000,000,001 with negative ranks so they come first) and deletes them.

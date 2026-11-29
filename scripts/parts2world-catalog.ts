@@ -170,11 +170,11 @@ async function crawl(){
       if(rows){
        stored=await upsertArticles(db,rows);
        await db.query(`UPDATE parts2world.vehicle_crawl SET cursor=$2,requests=requests+$3,articles_seen=articles_seen+$4,articles_new=articles_new+$5,updated_at=now() WHERE vehicle_type_id=$1`,
-        [id,cursor+1,attempt===1?requests:0,stored.seen,stored.inserted]);
+        [id,cursor+1,requests,stored.seen,stored.inserted]);
       }else{
        if(attempt===1)failed.push(group);
        await db.query('UPDATE parts2world.vehicle_crawl SET cursor=$2,requests=requests+$3,failed_group_ids=$4,last_error=$5,updated_at=now() WHERE vehicle_type_id=$1',
-        [id,cursor+1,attempt===1?requests:0,failed,lastError(error)]);
+        [id,cursor+1,requests,failed,lastError(error)]);
       }
       await db.query('COMMIT');
       if(stored){seen+=stored.seen;fresh+=stored.inserted;}
