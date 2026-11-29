@@ -1,6 +1,7 @@
 /** Checkpoint rule for articles parts2world answers with HTTP 529 (#1469): the first one is an error that the next
  *  pass asks again, the second is final (not_found). Pure helpers plus the per-row job check of a collect pass. */
 import {articleInfoPattern} from './parts2world-adapter';
+import {SourceBlocked} from './parts2world-client';
 type Tried={outcome:string;error?:string};
 export const names529=(entry?:Tried)=>/\bHTTP 529\b/.test(entry?.error||'');
 /** Whether a row still needs a request. Without retry a row is open when no checkpoint (own or the other egress's)
@@ -33,10 +34,22 @@ export function canaryPathFromUrl(url?:string):string|null{
  const path=`/api/v2/tecdoc/article-info/${id}/${link}/${mod}/`;
  return mod&&link&&id&&articleInfoPattern.test(path)?path:null;
 }
-/** The canary: the newest collected article of this run, else of the earlier checkpoint, else the fixed fallback. */
-export function pickCanaryPath(runUrls:readonly(string|undefined)[],doneUrls:readonly(string|undefined)[]):string{
- for(const url of [...runUrls].reverse().concat([...doneUrls].reverse())){const path=canaryPathFromUrl(url);if(path)return path;}
- return CANARY_PATH;
+/** The canary paths in asking order: the newest collected article of this run (by `at`), else the newest of the earlier
+ *  checkpoint, then the fixed fallback (a second opinion; skipped when the first already is the fallback). */
+export function canaryPaths(runEntries:readonly {url?:string;at:string}[],doneEntries:readonly {url?:string;at:string}[]):string[]{
+ const newest=(entries:readonly {url?:string;at:string}[])=>entries.filter(e=>canaryPathFromUrl(e.url)).sort((x,y)=>y.at.localeCompare(x.at))[0];
+ const first=canaryPathFromUrl((newest(runEntries)||newest(doneEntries))?.url);
+ return first&&first!==CANARY_PATH?[first,CANARY_PATH]:[CANARY_PATH];
+}
+/** Asks the canary paths in turn. Any answer, a 404/null included (the site answered), is healthy. A block answer ends
+ *  at once; otherwise it is an outage only when every path fails. */
+export async function runCanary(ask:(path:string)=>Promise<unknown>,paths:readonly string[]):Promise<{status:'healthy'}|{status:'blocked'|'outage';error:unknown}>{
+ let last:unknown;
+ for(const path of paths){
+  try{await ask(path);return {status:'healthy'};}
+  catch(error){if(error instanceof SourceBlocked)return {status:'blocked',error};last=error;}
+ }
+ return {status:'outage',error:last};
 }
 export type Held={id:string;queue:string;message:string};
 export type Answer529={record:null|{id:string;queue:string;message:string;seenBefore:boolean};held:boolean;askCanary:boolean};
@@ -55,13 +68,15 @@ export class OutageGuard{
   if(seenBefore)this.held.push(row);
   return {record:seenBefore?null:{...row,seenBefore},held:seenBefore,askCanary:this.count>=this.limit};
  }
- /** Any other answer (found, 404, mismatch, other error) ends the run: the held rows are released for recording. */
+ /** A real answer (article JSON, mismatch included, or a 404/null) ends the run: the held rows are released for recording. */
  otherAnswer():Held[]{return this.release();}
+ /** A thrown non-529 failure (5xx, timeout, network, parse) is no answer: held rows stay held and the run goes on. */
+ otherFailure():{askCanary:boolean}{this.count++;return {askCanary:this.count>=this.limit};}
  /** The canary answered (whatever it said): the 529s are per article, the held rows are released. */
  canaryHealthy():Held[]{return this.release();}
  /** The canary failed: outage; held rows are dropped unrecorded. */
  canaryFailed():Held[]{const dropped=this.held;this.held=[];this.count=0;return dropped;}
- /** The pass ended normally. */
- finish():Held[]{return this.release();}
+ /** The pass ended normally: held rows still need a canary before they may be recorded. */
+ get needsCanaryAtEnd(){return this.held.length>0;}
  private release(){const rows=this.held;this.held=[];this.count=0;return rows;}
 }

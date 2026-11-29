@@ -48,7 +48,7 @@ import {resolve} from 'node:path';
 import {Pool} from 'pg';
 import {PARTS2WORLD,articleInfoPath,articleType,articleTypeAnswer,buildData,buildVehicles,identifyBasis,imageUrl,madeBy,makerApplicability,oemBrandMakers,oemList,oemMatchedData,partCodeMakers,parseArticleInfo,parts2worldComplete,productUrl,type CatalogType,type Supplier} from '../src/modules/enrichment/parts2world-adapter';
 import {ArticleUnavailable,Parts2WorldClient,SourceBlocked} from '../src/modules/enrichment/parts2world-client';
-import {OutageGuard,openRow,pickCanaryPath,rowStillOpenSql,seen529,unavailableEntry,type Held} from '../src/modules/enrichment/parts2world-retry';
+import {OutageGuard,canaryPaths,openRow,runCanary,rowStillOpenSql,seen529,unavailableEntry,type Held} from '../src/modules/enrichment/parts2world-retry';
 import {parts2worldLockNames} from '../src/modules/enrichment/parts2world-locks';
 import {parseEgressProxy} from '../src/modules/suppliers/egress-proxy';
 import {requireEnrichmentSchema} from '../src/modules/enrichment/schema';
@@ -303,6 +303,7 @@ async function collect(){
   if(status==='pending')await pool.query('SELECT enrichment_product_states_sync()');
   // The other egress's worker walks the same queue (#1082): rows it already tried are left to it (#1094).
   // Taken before `other` is read, and record() appends the checkpoint line before inserting the attempt, so the in-run skip has no gap (#1469).
+  // Exception (#1484): a held second-529 row has no attempt row for up to ~25 requests, so the other egress's worker may ask it again; accepted, the verdicts agree.
   const startedAt=(await pool.query<{at:Date}>('SELECT now() AS at')).rows[0].at;
   const other=retry||ids?new Map<string,Entry>():await entries(viaProxy?checkpoints.direct:checkpoints.proxy);
   const open=(row:Row)=>openRow(done.get(row.id),other.get(row.id),retry);
@@ -322,10 +323,22 @@ async function collect(){
   // A full queue pass is shown with its progress on the admin page (#403); an --ids pick is not a run.
   const finishRun=dryRun||ids?null:await startSourceRun(pool,'parts2world',status,rows.length);
   let index=0,outcome:RunOutcome='failed';
-  const guard=new OutageGuard(),runUrls:string[]=[];
+  const guard=new OutageGuard(),runCollected:{url?:string;at:string}[]=[];
   const recordHeld=async(rows:readonly Held[])=>{for(const held of rows){
    await record({supplierItemId:held.id,...unavailableEntry(held.message,true)},held.queue);
    console.log(`${held.id} → bulunamadı (ikinci HTTP 529, makale parts2world'de yok)`);}};
+  // Asks the canary (#1484). A 404/null answer counts as healthy: the site answered, the 529s are per article.
+  // Healthy: the held rows become not_found. Outage or block: they stay unrecorded (open for the next pass), the run stops.
+  const askCanary=async(lastId:string,lastQueue:string)=>{
+   const result=await runCanary(path=>client.articleInfo(path),canaryPaths(runCollected,[...done.values()]));
+   if(result.status==='healthy'){await recordHeld(guard.canaryHealthy());console.log("canary sağlıklı: ardışık 529'lar makaleye özgü, devam");return true;}
+   guard.canaryFailed();
+   if(result.status==='blocked'){
+    if(!dryRun)await recordAttempt(pool,'parts2world',lastQueue,lastId,'blocked');
+    console.error(`canary engellendi (${String(result.error)}), koşu durduruldu`);
+   }else console.error(`ardışık HTTP 529 ve canary de başarısız (${String(result.error)}): parts2world genelinde arıza, koşu durduruldu (satırlar sonraki geçişte yeniden sorulur)`);
+   process.exitCode=2;outcome='blocked';return false;
+  };
   try{
   for(const row of rows){
    index++;
@@ -365,7 +378,7 @@ async function collect(){
      manufacturer:info.brand,partNumber:info.name,matchBasis:basis,imageFile:image?.file,imageSource:image?.source,completeness:complete?'complete':'partial',data});
     const counts={image:Boolean(image),categories:data.categories.length,oems:Object.values(data.oemNumbers).flat().length,crossReferences:Object.values(data.crossReferences).flat().length,
      specifications:data.specifications.length,vehicles:data.vehicles.length,known:vehicle.known,total:vehicle.total,invalid:vehicle.invalid.length};
-    await record({supplierItemId:row.id,outcome:'collected',url:pkg.source,counts,package:pkg},queue);runUrls.push(pkg.source);
+    await record({supplierItemId:row.id,outcome:'collected',url:pkg.source,counts,package:pkg},queue);runCollected.push({url:pkg.source,at:new Date().toISOString()});
     const written=dryRun?'toplandı':await write({supplierItemId:row.id,package:pkg})==='imported'?`yazıldı (${complete?'tamamlandı':'kısmi'})`:'yazılmadı';
     console.log(`${index} ${row.code} → ${info.brand} ${info.name} · kategori ${counts.categories} · OEM ${counts.oems} · muadil ${counts.crossReferences} · özellik ${counts.specifications} · araç ${vehicle.known}/${vehicle.total} katalogda · görsel ${image?'var':'yok'} · ${written}`);
    }catch(error){
@@ -379,26 +392,17 @@ async function collect(){
       await record({supplierItemId:row.id,...entry},queue);
       console.log(`${index} ${row.code} → hata: ${error.message}`);
      }else console.log(`${index} ${row.code} → ikinci HTTP 529, karar bekletiliyor (${guard.streak}/${guard.limit})`);
-     if(result.askCanary){
-      const urls=(entries:Iterable<Entry>)=>[...entries].map(e=>e.url);
-      try{
-       await client.articleInfo(pickCanaryPath(runUrls,urls(done.values())));
-       await recordHeld(guard.canaryHealthy());
-       console.log("canary sağlıklı: ardışık 529'lar makaleye özgü, devam");
-      }catch(canaryError){
-       guard.canaryFailed();
-       console.error(canaryError instanceof SourceBlocked?`canary engellendi (${canaryError.message}), koşu durduruldu`
-        :`ardışık HTTP 529 ve canary de başarısız (${String(canaryError)}): parts2world genelinde arıza, koşu durduruldu (satırlar sonraki geçişte yeniden sorulur)`);
-       process.exitCode=2;outcome='blocked';break;
-      }
-     }
+     if(result.askCanary&&!await askCanary(row.id,queue))break;
      continue;
     }
-    await recordHeld(guard.otherAnswer());
     await record({supplierItemId:row.id,outcome:'error',error:String(error)},queue);console.log(`${index} ${row.code} → hata: ${error}`);
+    if(guard.otherFailure().askCanary&&!await askCanary(row.id,queue))break;
    }
   }
-  if(!process.exitCode){await recordHeld(guard.finish());outcome='complete';}
+  if(!process.exitCode){
+   const last=guard.heldRows.at(-1);
+   if(!last||await askCanary(last.id,last.queue))outcome='complete';
+  }
   }finally{await finishRun?.(outcome);}
  }finally{await lock.release();await alone.release();}
  console.log(JSON.stringify({requests:client.requests}));
