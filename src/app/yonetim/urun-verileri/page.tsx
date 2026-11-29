@@ -24,6 +24,9 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const sourceStates:Record<string,string>={running:"Çalışıyor",idle:"Beklemede",empty:"Kuyruk boş",blocked:"Kapalı · kaynak engelledi"};
 const runStates:Record<string,[Tone,string]>={running:["success","Çalışıyor"],quiet:["warning","Son 15 dk sessiz"],complete:["success","Bitti"],blocked:["error","Kaynak engelledi"],stopped:["neutral","Durduruldu"],failed:["error","Hatayla durdu"]};
+// Collection stopped by owner decision (Trodo; otoparcasan #1492): their products keep the source label, but the
+// sources overview lists only the collecting ones (#1494).
+const stoppedSources=new Set(["trodo","otoparcasan"]);
 const sourceOptions=[{value:"trodo",label:"Trodo"},{value:"otoparcasan",label:"otoparcasan"},{value:"spareto",label:"spareto"},{value:"parts2world",label:"parts2world"}];
 const matchOptions=[{value:"oem_reference",label:"OEM referansıyla"},{value:"exact_part",label:"Doğrudan marka / parça"},{value:"cross_reference",label:"Muadil referansıyla"}];
 const number=formatNumber;
@@ -112,7 +115,7 @@ export default async function ProductDataAdmin({searchParams}:{searchParams:Prom
           <CardHeader><CardTitle><h2>Veri kaynakları</h2></CardTitle><CardDescription>Hız son 1 saatteki, diğer sayılar son 24 saatteki aramalardır. Son 15 dakikada arama yapan kaynak çalışıyor sayılır; yapılacak işi kalmayan kaynak &ldquo;Kuyruk boş&rdquo; görünür.</CardDescription></CardHeader>
           <CardContent>
             <Table controls={false}><TableHeader><TableRow><TableHead>Kaynak</TableHead><TableHead>Durum</TableHead><TableHead className="text-right">Aranan</TableHead><TableHead className="text-right">Bulunan</TableHead><TableHead className="text-right">İsabet</TableHead><TableHead className="text-right">Hız</TableHead><TableHead className="text-right">Hata</TableHead><TableHead className="text-right">Toplam ürün</TableHead><TableHead>Son arama</TableHead></TableRow></TableHeader>
-              <TableBody>{data.sourceSummary.map(source=><TableRow key={source.source}>
+              <TableBody>{data.sourceSummary.filter(source=>!stoppedSources.has(source.source)).map(source=><TableRow key={source.source}>
                 <TableCell><div className="flex flex-col"><span className="font-medium">{sourceLabels[source.source].name}</span><span className="text-sm text-muted-foreground">{sourceLabels[source.source].role}</span>{source.source==="parts2world"&&run&&!data.run?.finished_at?<span className="text-sm text-muted-foreground tabular-nums">Tur %{Math.floor(run.percent)} · kalan {number(run.remaining)} · {eta(run.hoursLeft)}</span>:null}</div></TableCell>
                 <TableCell>{statusBadge(source.state==="running"?"success":source.state==="blocked"?"error":"neutral",sourceStates[source.state])}</TableCell>
                 <TableCell className="text-right tabular-nums">{number(source.searched)}</TableCell>
@@ -166,7 +169,7 @@ export default async function ProductDataAdmin({searchParams}:{searchParams:Prom
             <Button type="submit">Filtrele</Button>
             {(data.filters.q||data.filters.match!=="all")&&<Button variant="ghost" nativeButton={false} render={<Link href={href({q:"",match:"all",page:"1"})}/>}>Temizle</Button>}
           </form>
-          {data.filters.status==="partial"&&<Alert variant="info"><Info aria-hidden="true"/><AlertTitle>Kısmi veri mağazada yayında</AlertTitle><AlertDescription>Eşleşme doğrulandı; görsel, OEM ve özellikler ürün sayfasında görünür ve bu ürünler &quot;Zenginleştirilen&quot; sayısına dahildir. Neden Durum başlığındaki filtreden seçilir. Kendiliğinden kapanabilen: <strong>Görsel yok</strong> (saatlik yedek görev otoparcasan ve spareto&apos;dan görsel arar). Kaynak sınırı olanlar: <strong>Araç listesi yok</strong> (kaynakta uyumluluk tablosu yok), <strong>Araçların bir kısmı eşleşmedi</strong> (kaynağın saydığı bazı araç kimlikleri kendi sayfalarında yok; yeniden deneme 22 Ekim&apos;de 305 üründe sonuç vermedi) ve <strong>Geçersiz araç satırı</strong> (kaynak yalnız yıl veriyor, sözleşme ay/yıl ister). Elle yapılacak bir işlem yoktur.</AlertDescription></Alert>}
+          {data.filters.status==="partial"&&<Alert variant="info"><Info aria-hidden="true"/><AlertTitle>Kısmi veri mağazada yayında</AlertTitle><AlertDescription>Eşleşme doğrulandı; görsel, OEM ve özellikler ürün sayfasında görünür ve bu ürünler &quot;Zenginleştirilen&quot; sayısına dahildir. Neden Durum başlığındaki filtreden seçilir. Kendiliğinden kapanabilen: <strong>Görsel yok</strong> (saatlik yedek görev spareto&apos;dan görsel arar). Kaynak sınırı olanlar: <strong>Araç listesi yok</strong> (kaynakta uyumluluk tablosu yok), <strong>Araçların bir kısmı eşleşmedi</strong> (kaynağın saydığı bazı araç kimlikleri kendi sayfalarında yok; yeniden deneme 22 Ekim&apos;de 305 üründe sonuç vermedi) ve <strong>Geçersiz araç satırı</strong> (kaynak yalnız yıl veriyor, sözleşme ay/yıl ister). Elle yapılacak bir işlem yoktur.</AlertDescription></Alert>}
           {data.rows.length?<Table server><TableHeader><TableRow>
             <TableHead sortKey="name" filter={{param:"name",placeholder:"Ürün adı içeren…"}}>Ürün</TableHead>
             <TableHead sortKey="brand" filter={{param:"brand",options:data.brands}}>Marka</TableHead>
