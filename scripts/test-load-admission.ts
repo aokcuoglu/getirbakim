@@ -88,9 +88,11 @@ test("the refusal is a no-store Turkish 503 page; HEAD has no body", async () =>
   assert.equal(get.headers.get("retry-after"), "10");
   assert.equal(get.headers.get("set-cookie"), null);
   const html = await get.text();
-  assert.match(html, /<title>Yoğunluk var<\/title>/);
+  assert.match(html, /<title>Site şu anda çok yoğun<\/title>/);
   assert.match(html, /http-equiv="refresh" content="10"/);
-  assert.match(html, /Şu anda çok fazla istek alıyoruz\. Sayfa birkaç saniye içinde kendiliğinden yenilenecek\./);
+  assert.match(html, /<h1>Site şu anda çok yoğun<\/h1>/);
+  assert.match(html, /<p>Sayfa yaklaşık 10 saniye içinde kendiliğinden yenilenecek\.<\/p>/);
+  assert.match(html, /<a href="">Sayfayı şimdi yenile<\/a>/);
   assert.match(html, /<a href="\/">Ana sayfaya dön<\/a>/);
   assert.doesNotMatch(html, /<script/);
   assert.doesNotMatch(html, /style=/, "CSP-clean: no inline style");

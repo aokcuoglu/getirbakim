@@ -56,10 +56,11 @@ export function retryAfterSeconds(): number {
 
 /** A small static Turkish page (no script) that reloads itself; HEAD gets the headers only. */
 export function refusalResponse(method: string): Response {
-  const seconds = retryAfterSeconds();
-  const body = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="${seconds}"><title>Yoğunluk var</title></head><body><h1>Yoğunluk var</h1><p>Şu anda çok fazla istek alıyoruz. Sayfa birkaç saniye içinde kendiliğinden yenilenecek.</p><p><a href="/">Ana sayfaya dön</a></p></body></html>`;
+  const seconds = String(Math.trunc(retryAfterSeconds()));
+  // Refusals are GET/HEAD only, so a reload of the same URL (href="") is safe.
+  const body = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="${seconds}"><title>Site şu anda çok yoğun</title></head><body><h1>Site şu anda çok yoğun</h1><p>Sayfa yaklaşık ${seconds} saniye içinde kendiliğinden yenilenecek.</p><p><a href="">Sayfayı şimdi yenile</a></p><p><a href="/">Ana sayfaya dön</a></p></body></html>`;
   return new Response(method === "HEAD" ? null : body, {
     status: 503,
-    headers: { "Cache-Control": "no-store", "Content-Type": "text/html; charset=utf-8", "Retry-After": String(seconds) },
+    headers: { "Cache-Control": "no-store", "Content-Type": "text/html; charset=utf-8", "Retry-After": seconds },
   });
 }

@@ -7,9 +7,6 @@ export type { LoadedListing };
 export { listingMetadata } from "./listing-metadata";
 
 export async function loadListing(input: { category?: string; make?: string; model?: string; search: SearchParams }): Promise<LoadedListing> {
-  const listing = await findListing(input);
-  if (listing) return listing;
-  // An empty combination: its count was read (and cached) without throwing, so a repeat is cheap too.
-  await markListingWarm();
-  notFound();
+  // An empty combination's count was read (and cached) without throwing, so a repeat is cheap too; an unknown slug read nothing.
+  return await findListing(input, markListingWarm) ?? notFound();
 }
