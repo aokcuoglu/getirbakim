@@ -41,11 +41,13 @@ parts2world'ün araç ağacı (marka → model → tip) `data/vehicle_*.csv` dos
 Kurallar:
 - Kaynakta boş (null) olan değer bizim değerimizin üzerine yazılmaz; rapor "korunan alanlar" olarak sayar.
 - Hiçbir şey silinmez; kaynakta olmayan marka/model/tip yalnızca sayılır. Mevcut marka adları güncellenmez (adresleri besler), fark yalnızca raporlanır.
-- Tip atlama nedenleri: `unmapped_fuel` (yakıt eşlemesi yok), `invalid_power` (hp/kW pozitif tam sayı değil), `missing_start` (yapım başlangıcı yok), `invalid_month` (ay biçimi hatalı ya da bitiş başlangıçtan önce). Modeller atlanmaz; hatalı tarihli modelin tarihleri yok sayılır.
+- Tip atlama nedenleri: `unmapped_fuel` (yakıt eşlemesi yok), `invalid_power` (hp/kW boş ya da pozitif tam sayı değil), `missing_start` (yapım başlangıcı yok), `invalid_month` (ay biçimi hatalı ya da bitiş başlangıçtan önce), `invalid_row` (kimlik geçersiz ya da ad boş). Modeller atlanmaz; hatalı tarihli modelin tarihleri yok sayılır. Kimliği/adı geçersiz marka ve model satırları atlanır ve raporda `invalidRows` altında listelenir; tek bozuk satır koşuyu durdurmaz (yalnız `{"data":[…]}` zarfı yoksa koşu, yolu belirten bir hatayla durur). Tekrar eden kimlikler `duplicateIds` altında sayılır, ilki geçerlidir.
+- Alan alan birleştirmede kaynağın bir ucu bizim diğer ucumuzla ters bir tarih aralığı oluşturursa (ör. kaynakta başlangıç 2030, bizde bitiş 2019) o satırın iki tarihi de bizde kalır ve kimlik raporda `rangeConflicts` altında listelenir. Kaynakta başka markada görünen mevcut model güncellenmez (`modelBrandDiffers`). Yeni markanın adresi (slug) mevcut bir markayla çakışırsa uyarılır, gerçek koşu `--allow-slug-loss` olmadan reddedilir.
+- İlk gerçek koşuda CSV'de kenar boşluklu bir model adı varsa, kaynak adı kırpıldığı için bu bir yeniden adlandırma olarak görünür; beklenen bir durumdur (arama metni de yenilenir).
 - Model sayfası adresleri (#639) bellekte önce/sonra karşılaştırılır; kaybolan adres varsa ya da çekilemeyen dal varsa gerçek koşu reddedilir (`--allow-slug-loss` yalnız adres kaybını kabul eder).
 - `vehicle_type_specs`, görseller ve motor kodlarına dokunulmaz; ürün bağlantıları (fitment) bu komutta uzlaştırılmaz.
 
-Sıra: `--dry-run` → raporu sahibi okur → gerçek koşu (veritabanı transaction'ı, sonra CSV'ler, sonra CSV doğrulaması) → `npm run test:vehicles` → üç CSV'yi commit → tip eklendi/güncellendiyse `npm run fitment:rebuild` → crawl `--replan` (#1507 CLI). Veritabanı commit edildi ama CSV yazımı/doğrulaması başarısız olursa aynı komut önbellekten yeniden koşulabilir; idempotenttir.
+Sıra: `--dry-run` → raporu sahibi okur → gerçek koşu (önce birleşik ağacın kısıtları doğrulanır ve CSV'ler `data/` altında hazırlanıp birleşik ağaçla birebir okunduğu kanıtlanır; sonra veritabanı transaction'ı, commit'ten sonra yalnızca atomik yeniden adlandırma ve istatistik yenileme) → `npm run test:vehicles` → üç CSV'yi commit → tip eklendi/güncellendiyse `npm run fitment:rebuild` → crawl `--replan` (#1507 CLI). Veritabanı commit edildikten sonra bir şey başarısız olursa (ör. dosya yeniden adlandırma) aynı komut önbellekten yeniden koşulabilir; idempotenttir.
 
 ## Araç tercihi
 

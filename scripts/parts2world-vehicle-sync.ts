@@ -1,13 +1,14 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { Pool } from "pg";
-import { buildSourceTree, applyVehicleDiff, csvChanges, diffVehicleTree, isEmptyDiff, mergeCsv, vehicleCsvHeaders } from "../src/modules/enrichment/parts2world-vehicle-sync";
+import { applyVehicleDiff, assertTreeValid, brandSlugCollisions, buildSourceTree, csvChanges, diffVehicleTree, isEmptyDiff, mergeCsv, vehicleCsvHeaders } from "../src/modules/enrichment/parts2world-vehicle-sync";
 import { fetchVehicleTree, type TreeFetcher } from "../src/modules/enrichment/parts2world-vehicle-tree";
 import { parseEgressProxy } from "../src/modules/suppliers/egress-proxy";
 import { lockFitmentSync } from "../src/modules/store/fitment-sync";
 import { readVehicleCatalogImport, type VehicleTree } from "../src/modules/store/vehicle-catalog-import";
 import { refreshVehicleStats, upsertVehicleTree } from "../src/modules/store/vehicle-catalog-upsert";
+import { vehicleBrandSlug } from "../src/modules/store/vehicle-catalog";
 import { compareSlugSnapshots, slugSnapshot } from "../src/modules/store/vehicle-model-slug-snapshot";
 
 // npm run vehicles:parts2world -- [--dry-run] [--lane direct|proxy] [--refetch] [--allow-slug-loss] (docs/vehicle-catalog.md, #1508)
@@ -64,11 +65,13 @@ const { answers, incomplete, fetched, cached } = await fetchVehicleTree({
 const source = buildSourceTree(answers);
 const diff = diffVehicleTree(current, source);
 const merged = applyVehicleDiff(current, diff);
+assertTreeValid(merged);
+const brandCollisions = brandSlugCollisions(current, diff, vehicleBrandSlug);
 const slugs = compareSlugSnapshots(treeSlugSnapshot(current), treeSlugSnapshot(merged));
 
 await mkdir(cacheDir, { recursive: true });
 const reportFile = path.join(cacheDir, `report-${new Date().toISOString().replaceAll(":", "-")}.json`);
-await writeFile(reportFile, JSON.stringify({ fetched, cached, incomplete, diff, slugs, counts: {
+await writeFile(reportFile, JSON.stringify({ fetched, cached, incomplete, diff, slugs, brandCollisions, counts: {
   sourceBrands: source.brands.length, sourceModels: source.models.length, sourceTypes: source.types.length } }, null, 2));
 
 const skippedByReason: Record<string, number> = {};
@@ -79,9 +82,13 @@ console.log(`Yeni model: ${diff.models.insert.length}, güncellenen model: ${dif
 console.log(`Yeni tip: ${diff.types.insert.length}${diff.types.insert.length ? `\n  ${list(diff.types.insert.map(type => `${type.id} ${type.name} (model ${type.model_id})`))}` : ""}`);
 console.log(`Güncellenen tip: ${diff.types.update.filter(update => !update.searchTextOnly).length} (${fields(diff.updatedFields.types)}); yalnız arama metni değişen: ${diff.types.update.filter(update => update.searchTextOnly).length}`);
 console.log(`Kaynakta boş olduğu için bizim değerimiz korunan alanlar: ${fields(diff.keptOurs)}`);
+console.log(`Çakışan tarih aralığı (ikisi de bizde kalır): ${diff.rangeConflicts.models.length} model, ${diff.rangeConflicts.types.length} tip`);
+console.log(`Kaynakta bozuk satır: ${diff.invalidRows.length}; tekrar eden kimlik (ilki geçerli): ${diff.duplicateIds.brands.length} marka, ${diff.duplicateIds.models.length} model, ${diff.duplicateIds.types.length} tip`);
+if (diff.modelBrandDiffers.length) console.log(`Kaynakta başka markada görünen model (güncellenmez): ${diff.modelBrandDiffers.length}`);
 console.log(`Atlanan tip: ${diff.skipped.length} (${fields(skippedByReason)}); tarihi yok sayılan model: ${diff.ignoredModelDates.length}`);
 console.log(`Kaynakta olmayan (silinmez): ${diff.missingAtSource.brands.length} marka, ${diff.missingAtSource.models.length} model, ${diff.missingAtSource.types.length} tip`);
 if (diff.brandNameDiffers.length) console.log(`Adı farklı marka (güncellenmez): ${diff.brandNameDiffers.length}\n  ${list(diff.brandNameDiffers.map(brand => `${brand.id} bizde "${brand.ours}", kaynakta "${brand.source}"`))}`);
+for (const clash of brandCollisions) console.log(`UYARI marka adresi çakışması: yeni ${clash.id} ${clash.name} -> /${clash.slug}, mevcut ${clash.collidesWith.id} ${clash.collidesWith.name}`);
 console.log(`Model sayfası adresleri: korunan ${slugs.kept}, yeni ${slugs.added}, değişen ${slugs.changed.length}, kaybolan ${slugs.lost.length}`);
 for (const loss of slugs.lost) console.log(`LOST ${loss.make}/${loss.slug} -> ${loss.movedTo.join(", ") || "nowhere"}: ${loss.series.join("; ")}`);
 for (const change of slugs.changed) console.log(`CHANGED ${change.make}/${change.slug}: +[${change.added.join("; ")}] -[${change.removed.join("; ")}]`);
@@ -90,42 +97,49 @@ console.log(`Rapor: ${reportFile}`);
 if (flags.dryRun) { console.log("--dry-run: hiçbir şey yazılmadı."); process.exit(0); }
 if (incomplete.length) { console.error(`Çekilemeyen ${incomplete.length} dal var (rapora bakın); gerçek koşu reddedildi. Önbellekle yeniden deneyin.`); process.exit(1); }
 if (slugs.lost.length && !flags.allowSlugLoss) { console.error("Kaybolan model sayfası adresi var; bilerek kabul edecekseniz --allow-slug-loss verin. Gerçek koşu reddedildi."); process.exit(1); }
+if (brandCollisions.length && !flags.allowSlugLoss) { console.error("Yeni markanın adresi mevcut bir markayla çakışıyor; bilerek kabul edecekseniz --allow-slug-loss verin. Gerçek koşu reddedildi."); process.exit(1); }
 if (isEmptyDiff(diff)) { console.log("Değişiklik yok."); process.exit(0); }
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+// Stage the CSV files first (same filesystem as data/, so the renames after the commit are atomic) and prove they read back as the
+// merged tree, so nothing can fail on the CSV side after the database is committed.
+const csvFiles = [["brands", "vehicle_brands.csv"], ["models", "vehicle_models.csv"], ["types", "vehicle_types.csv"]] as const;
+const staging = await mkdtemp(path.join("data", ".parts2world-sync-"));
+let failure: unknown;
 try {
-  const client = await pool.connect();
-  try {
-    const { rows } = await client.query("SELECT current_database() AS name, current_user AS owner");
-    if (rows[0].name !== "getirbakim" || rows[0].owner !== "getirbakim_app") throw new Error("Independent database check failed");
-    await client.query("BEGIN");
-    await lockFitmentSync(client);
-    const counts = await upsertVehicleTree(client, merged);
-    const expected = { brands: diff.brands.insert.length, models: diff.models.insert.length + diff.models.update.length, types: diff.types.insert.length + diff.types.update.length };
-    if (counts.brands.changed !== expected.brands || counts.models.changed !== expected.models || counts.types.changed !== expected.types) {
-      console.warn(`UYARI: veritabanı CSV'den ayrışmış olabilir. Beklenen değişiklik ${JSON.stringify(expected)}, yazılan ${JSON.stringify({ brands: counts.brands.changed, models: counts.models.changed, types: counts.types.changed })}.`);
-    }
-    await client.query("COMMIT");
-    await refreshVehicleStats(client);
-    console.log("Veritabanı güncellendi (commit).");
-  } catch (error) { await client.query("ROLLBACK"); throw error; }
-  finally { client.release(); }
-} finally { await pool.end(); }
+  const changes = csvChanges(diff);
+  for (const [key, file] of csvFiles) {
+    await writeFile(path.join(staging, file), mergeCsv(await readFile(path.join("data", file), "utf8"), vehicleCsvHeaders[key], changes[key]));
+  }
+  if (!isDeepStrictEqual(await readVehicleCatalogImport(staging), merged)) throw new Error("CSV doğrulaması başarısız: hazırlanan dosyalardan okunan ağaç birleşik ağaçla eşleşmiyor. Hiçbir şey yazılmadı.");
 
-// CSV files after the commit; a failure here leaves the DB ahead of the files, and a rerun from the cache is idempotent.
-const changes = csvChanges(diff);
-for (const [key, file] of [["brands", "vehicle_brands.csv"], ["models", "vehicle_models.csv"], ["types", "vehicle_types.csv"]] as const) {
-  const target = path.join("data", file);
-  const text = mergeCsv(await readFile(target, "utf8"), vehicleCsvHeaders[key], changes[key]);
-  await writeFile(`${target}.tmp`, text);
-  await rename(`${target}.tmp`, target);
-}
-if (!isDeepStrictEqual(await readVehicleCatalogImport(), merged)) {
-  console.error("CSV doğrulaması başarısız: dosyalardan okunan ağaç beklenenle eşleşmiyor. Veritabanı commit edildi; önbellekten yeniden koşmak güvenlidir (idempotent).");
-  process.exit(1);
-}
-console.log(`CSV dosyaları yazıldı ve doğrulandı.
-Sonraki adımlar:
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  try {
+    const client = await pool.connect();
+    let committed = false;
+    try {
+      const { rows } = await client.query("SELECT current_database() AS name, current_user AS owner");
+      if (rows[0].name !== "getirbakim" || rows[0].owner !== "getirbakim_app") throw new Error("Independent database check failed");
+      await client.query("BEGIN");
+      await lockFitmentSync(client);
+      const counts = await upsertVehicleTree(client, merged);
+      const expected = { brands: diff.brands.insert.length, models: diff.models.insert.length + diff.models.update.length, types: diff.types.insert.length + diff.types.update.length };
+      if (counts.brands.changed !== expected.brands || counts.models.changed !== expected.models || counts.types.changed !== expected.types) {
+        console.warn(`UYARI: veritabanı CSV'den ayrışmış olabilir. Beklenen değişiklik ${JSON.stringify(expected)}, yazılan ${JSON.stringify({ brands: counts.brands.changed, models: counts.models.changed, types: counts.types.changed })}.`);
+      }
+      await client.query("COMMIT");
+      committed = true;
+      console.log("Veritabanı güncellendi (commit).");
+      for (const [, file] of csvFiles) await rename(path.join(staging, file), path.join("data", file));
+      console.log("CSV dosyaları yazıldı.");
+      try { await refreshVehicleStats(client); } catch (error) { console.warn(`UYARI: istatistik/arama sözlüğü yenilenemedi (veri yazıldı): ${error instanceof Error ? error.message : error}`); }
+    } catch (error) { if (!committed) await client.query("ROLLBACK"); throw error; }
+    finally { client.release(); }
+  } finally { await pool.end(); }
+  if (!isDeepStrictEqual(await readVehicleCatalogImport(), merged)) throw new Error("CSV doğrulaması başarısız: dosyalardan okunan ağaç beklenenle eşleşmiyor. Veritabanı commit edildi; önbellekten yeniden koşmak güvenlidir (idempotent).");
+} catch (error) { failure = error; }
+finally { await rm(staging, { recursive: true, force: true }); }
+if (failure) { console.error(failure instanceof Error ? failure.message : failure); process.exit(1); }
+console.log(`Sonraki adımlar:
   1. npm run test:vehicles
   2. data/vehicle_brands.csv, vehicle_models.csv, vehicle_types.csv dosyalarını commit edin
 ${diff.types.insert.length || diff.types.update.length ? "  3. npm run fitment:rebuild\n  4. crawl --replan (#1507 CLI)" : "  3. crawl --replan (#1507 CLI)"}`);

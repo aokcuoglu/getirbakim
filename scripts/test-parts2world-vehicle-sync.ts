@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
-  applyVehicleDiff, buildSourceTree, csvChanges, diffVehicleTree, manufacturersAnswer, mergeCsv, modelsAnswer, modificationsAnswer,
-  sourceModel, sourceType, vehicleCsvHeaders, type SourceModificationRow, type SourceTree,
+  answerRows, applyVehicleDiff, assertTreeValid, brandSlugCollisions, buildSourceTree, csvChanges, diffVehicleTree, manufacturerRow, mergeCsv, modelRow,
+  modificationRow, sourceModel, sourceType, vehicleCsvHeaders, type SourceModificationRow, type SourceTree,
 } from "../src/modules/enrichment/parts2world-vehicle-sync";
 import { fetchVehicleTree } from "../src/modules/enrichment/parts2world-vehicle-tree";
 import { brandDisplayName, readVehicleCatalogImport, vehicleFuelNames, vehicleSearchText, type VehicleTree } from "../src/modules/store/vehicle-catalog-import";
@@ -15,12 +15,12 @@ const row = (over: Partial<SourceModificationRow> = {}): SourceModificationRow =
   yearOfConstrFrom: "2017-01", yearOfConstrTo: "2019-07", ...over });
 
 test("real parts2world answers parse and map", async () => {
-  const manufacturers = manufacturersAnswer.parse(await fixture("manufacturers")).data;
+  const manufacturers = answerRows(manufacturerRow, await fixture("manufacturers"), "manufacturers").rows;
   assert.deepEqual(manufacturers.map(m => m.name), ["AION", "AUDI", "VW"]);
-  const models = modelsAnswer.parse(await fixture("models")).data;
-  const amarok = sourceModel(models[0], 121);
+  const models = answerRows(modelRow, await fixture("models"), "models/121").rows;
+  const amarok = sourceModel({ ...models[0], id: 8636 }, 121);
   assert.deepEqual(amarok, { model: { id: 8636, brand_id: 121, name: "AMAROK (2HA, 2HB, S1B, S6B, S7A, S7B, AGD)", date_from: "2010-09-01", date_to: null }, datesIgnored: false });
-  const mods = modificationsAnswer.parse(await fixture("modifications")).data;
+  const mods = answerRows(modificationRow, await fixture("modifications"), "modifications/121/1").rows;
   const eGolf = sourceType(mods[0], 5);
   assert.deepEqual(eGolf, { id: 101041, model_id: 5, name: "e-Golf", cc: null, fuel_type: "Electric", hp: 115, kwt: 85, year_of_constr_from: "2014-03-01", year_of_constr_to: "2017-02-01" });
 });
@@ -42,9 +42,8 @@ test("sourceType accepts valid rows and skips with a reason", () => {
 });
 
 test("numeric strings and long dates are accepted by the schema", () => {
-  const parsed = modificationsAnswer.parse({ data: [{ id: "7", name: " X ", cc: "1600", fuelType: "Diesel", hp: "90", kwt: "66", yearOfConstrFrom: "2010-05-01", yearOfConstrTo: null }] }).data[0];
+  const parsed = answerRows(modificationRow, { data: [{ id: "7", name: " X ", cc: "1600", fuelType: "Diesel", hp: "90", kwt: "66", yearOfConstrFrom: "2010-05-01", yearOfConstrTo: null }] }, "t").rows[0];
   assert.deepEqual(sourceType(parsed, 1), { id: 7, model_id: 1, name: "X", cc: 1600, fuel_type: "Diesel", hp: 90, kwt: 66, year_of_constr_from: "2010-05-01", year_of_constr_to: null });
-  assert.throws(() => modificationsAnswer.parse({ data: [{ name: "no id" }] }));
 });
 
 test("sourceModel never overwrites with bad dates", () => {
@@ -64,7 +63,32 @@ test("buildSourceTree records ignored dates, skips and incomplete branches; thro
   assert.deepEqual(tree.ignoredModelDates, [10]);
   assert.deepEqual(tree.skipped, [{ id: 100, model_id: 10, name: "T", reason: "unmapped_fuel" }]);
   assert.deepEqual(tree.incomplete, ["models/3"]);
-  assert.throws(() => buildSourceTree({ manufacturers: { data: [{ id: 1 }] }, models: new Map(), modifications: new Map() }), /manufacturers/);
+  assert.throws(() => buildSourceTree({ manufacturers: { rows: [] }, models: new Map(), modifications: new Map() }), /manufacturers/);
+});
+
+test("malformed rows are skipped and reported, never thrown", () => {
+  const rows = (...data: unknown[]) => answerRows(modificationRow, { data }, "t").rows;
+  const [noPower, emptyName, badId, textPower] = rows(
+    { id: 1, name: "a", fuelType: "Petrol", hp: "", kwt: null, yearOfConstrFrom: "2000-01" },
+    { id: 2, name: "  ", fuelType: "Petrol", hp: 1, kwt: 1, yearOfConstrFrom: "2000-01" },
+    { id: 0, name: "c", fuelType: "Petrol", hp: 1, kwt: 1, yearOfConstrFrom: "2000-01" },
+    { id: 4, name: "d", fuelType: "Petrol", hp: "abc", kwt: 1, yearOfConstrFrom: "2000-01" });
+  assert.deepEqual(sourceType(noPower, 1), { skip: "invalid_power" });
+  assert.deepEqual(sourceType(emptyName, 1), { skip: "invalid_row" });
+  assert.deepEqual(sourceType(badId, 1), { skip: "invalid_row" });
+  assert.deepEqual(sourceType(textPower, 1), { skip: "invalid_power" });
+  const tree = buildSourceTree({
+    manufacturers: { data: [{ id: 1, name: "A" }, { id: "x", name: "B" }, "junk", { id: 3, name: "" }, { id: 1, name: "A again" }] },
+    models: new Map<number, unknown>([[1, { data: [{ id: 10, name: "M", datefrom: "2000-01" }, { name: "no id" }, 5, { id: 10, name: "dup" }] }]]),
+    modifications: new Map<string, unknown>([["1/10", { data: [{ id: 7, name: "T", fuelType: "Petrol", hp: 1, kwt: 1, yearOfConstrFrom: "2000-01" }, null, { id: 7, name: "dup" }, { name: "x" }] }]]),
+  });
+  assert.deepEqual(tree.brands, [{ id: 1, name: "A" }]);
+  assert.deepEqual([...tree.invalidRows].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))), [
+    { where: "manufacturers", index: 2, id: null }, { where: "manufacturers", index: null, id: 3 }, { where: "manufacturers", index: null, id: null },
+    { where: "models/1", index: 2, id: null }, { where: "models/1", index: null, id: null }].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))));
+  assert.deepEqual(tree.duplicateIds, { brands: [1], models: [10], types: [7] });
+  assert.deepEqual(tree.types.map(t => t.id), [7]);
+  assert.deepEqual(tree.skipped.map(t => [t.id, t.reason]), [[null, "invalid_row"], [null, "invalid_row"]]);
 });
 
 test("vehicleSearchText and brandDisplayName literals", () => {
@@ -93,7 +117,7 @@ const source = (over: Partial<SourceTree> = {}): SourceTree => ({
   brands: [{ id: 1, name: "VW" }],
   models: [{ id: 10, brand_id: 1, name: "GOLF", date_from: "2012-01-01", date_to: "2019-01-01" }, { id: 11, brand_id: 1, name: "POLO", date_from: "2010-01-01", date_to: null }],
   types: [stype({ id: 100 }), stype({ id: 101, name: "2.0 TDI", fuel_type: "Diesel" }), stype({ id: 102, model_id: 11 })],
-  skipped: [], ignoredModelDates: [], incomplete: [], ...over,
+  skipped: [], ignoredModelDates: [], incomplete: [], invalidRows: [], duplicateIds: { brands: [], models: [], types: [] }, ...over,
 });
 
 test("identical trees give an empty diff", () => {
@@ -153,6 +177,51 @@ test("null dates keep ours; missing and skipped are reported, never deleted", ()
   assert.deepEqual(oneModel.missingAtSource.models, [11]);
 });
 
+test("a merged date range that would be inverted keeps both of our dates", () => {
+  // Source start 2030 with no end against our end 2019 (and the mirror case: source end 2005 against our start 2012).
+  const model = (over: Partial<VehicleTree["models"][number]>) => ({ ...source().models[0], ...over });
+  const fromSource = diffVehicleTree(current(), source({ models: [model({ name: "GOLF 2", date_from: "2030-01-01", date_to: null }), source().models[1]] }));
+  assert.deepEqual(fromSource.rangeConflicts.models, [10]);
+  assert.deepEqual(fromSource.models.update.map(m => [m.id, m.name, m.date_from, m.date_to]), [[10, "GOLF 2", "2012-01-01", "2019-01-01"]]);
+  assert.deepEqual(fromSource.updatedFields.models, { name: 1 });
+  const toSource = diffVehicleTree(current(), source({ models: [model({ date_from: null, date_to: "2005-01-01" }), source().models[1]] }));
+  assert.deepEqual(toSource.rangeConflicts.models, [10]);
+  assert.deepEqual(toSource.models.update, []);
+  assert.deepEqual(toSource.keptOurs, {});
+  const typeFrom = diffVehicleTree(current(), source({ types: [stype({ id: 100, year_of_constr_from: "2030-01-01", year_of_constr_to: null, hp: 99 }), ...source().types.slice(1)] }));
+  assert.deepEqual(typeFrom.rangeConflicts.types, [100]);
+  const [only] = typeFrom.types.update;
+  assert.deepEqual([only.row.hp, only.row.year_of_constr_from, only.row.year_of_constr_to], [99, "2017-01-01", "2019-07-01"]);
+  assert.deepEqual(typeFrom.updatedFields.types, { hp: 1 });
+  const typeTo = diffVehicleTree(current(), source({ types: [stype({ id: 100, year_of_constr_from: "2000-01-01", year_of_constr_to: "2005-01-01" }), ...source().types.slice(1)] }));
+  assert.deepEqual(typeTo.rangeConflicts.types, []);
+  assert.deepEqual(typeTo.updatedFields.types, { year_of_constr_from: 1, year_of_constr_to: 1 });
+  const mirror = current();
+  mirror.vehicles[0] = typeRow({ id: 100, year_of_constr_from: "2012-01-01", year_of_constr_to: null });
+  const mirrorDiff = diffVehicleTree(mirror, source({ types: [stype({ id: 100, year_of_constr_from: "2000-01-01", year_of_constr_to: "2005-01-01" }), ...source().types.slice(1)] }));
+  assert.deepEqual(mirrorDiff.rangeConflicts.types, []);
+  const mirrorConflict = diffVehicleTree(mirror, source({ types: [stype({ id: 100, year_of_constr_from: null as unknown as string, year_of_constr_to: "2005-01-01" }), ...source().types.slice(1)] }));
+  assert.deepEqual(mirrorConflict.rangeConflicts.types, [100]);
+  assert.equal(mirrorConflict.types.update.length, 0);
+});
+
+test("assertTreeValid mirrors the schema checks", () => {
+  assertTreeValid(current());
+  const bad = current();
+  bad.models[0] = { ...bad.models[0], date_from: "2030-01-01" };
+  bad.vehicles[0] = { ...bad.vehicles[0], hp: 0 };
+  assert.throws(() => assertTreeValid(bad), /2 satır\): model 10, tip 100/);
+});
+
+test("existing models under another source brand, and new brand slugs that collide, are reported", () => {
+  const diff = diffVehicleTree(current(), source({ brands: [{ id: 1, name: "VW" }, { id: 2, name: "V W" }, { id: 3, name: "V-W" }],
+    models: [{ ...source().models[0], brand_id: 2 }, source().models[1]] }));
+  assert.deepEqual(diff.modelBrandDiffers, [{ id: 10, ours: 1, source: 2 }]);
+  const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "");
+  assert.deepEqual(brandSlugCollisions(current(), diff, slug).map(c => [c.id, c.collidesWith.id]), [[2, 1], [3, 1]]);
+  assert.deepEqual(brandSlugCollisions(current(), diff, name => name).map(c => c.id), []);
+});
+
 // ---- CSV ----
 const realLine = '104196,"K 1300 S ""30 Jahre K-Modelle"" (K40)",1293,Petrol,175,129,"2012-10",,12111';
 const typesHeader = '"id","name","cc","fuel_type","hp","kwt","year_of_constr_from","year_of_constr_to","model_id"';
@@ -170,6 +239,7 @@ test("mergeCsv refuses what it cannot keep intact", () => {
   assert.throws(() => mergeCsv(ok.replaceAll("\n", "\r\n"), h, []), /CR/);
   assert.throws(() => mergeCsv(`${typesHeader}\n1,"bad,,,,,,,\n`, h, []), /odd number of quotes/);
   assert.throws(() => mergeCsv(`"id","name"\n${realLine}\n`, h, []), /header/);
+  assert.throws(() => mergeCsv(ok, h, [[1, "a"]]), /expected 9/);
   assert.throws(() => mergeCsv(ok, h, [[1, "a\nb", null, "x", 1, 1, "2000-01", null, 1]]), /newline/);
   assert.throws(() => mergeCsv(ok, h, [[1, "a", null, "x", 1, 1, "2000-01", null, 1], [1, "b", null, "x", 1, 1, "2000-01", null, 1]]), /Duplicate/);
 });
@@ -191,7 +261,7 @@ test("round trip: merged CSV files read back as the applied diff", async () => {
     models: [{ id: 10, brand_id: 1, name: 'GOLF "VII", neu', date_from: "2012-01-01", date_to: "2019-01-01" }, { id: 12, brand_id: 2, name: "S", date_from: "2020-01-01", date_to: null }],
     types: [{ id: 100, model_id: 10, name: "1.0 TSI", cc: null, fuel_type: "Petrol/Electric", hp: 90, kwt: 66, year_of_constr_from: "2017-01-01", year_of_constr_to: null },
       { id: 103, model_id: 12, name: "N", cc: null, fuel_type: "Electric", hp: 100, kwt: 74, year_of_constr_from: "2020-01-01", year_of_constr_to: null }],
-    skipped: [], ignoredModelDates: [], incomplete: [] };
+    skipped: [], ignoredModelDates: [], incomplete: [], invalidRows: [], duplicateIds: { brands: [], models: [], types: [] } };
   const diff = diffVehicleTree(before, src);
   const changes = csvChanges(diff);
   for (const [key, file] of [["brands", "vehicle_brands.csv"], ["models", "vehicle_models.csv"], ["types", "vehicle_types.csv"]] as const) {
@@ -227,6 +297,9 @@ test("fetchVehicleTree caches answers, 404s, tolerates skippable errors and resu
   const soft = await fetchVehicleTree({ fetch: async p => { if (p === "models/2/") throw new Error("soft"); return fetcher(p); }, cacheDir: dir2, skippable: e => (e as Error).message === "soft" });
   assert.deepEqual(soft.incomplete, ["models/2"]);
   assert.deepEqual(await readdir(path.join(dir2, "models")), ["1.json"]);
+
+  const dirBad = await mkdtemp(path.join(tmpdir(), "p2w-tree-"));
+  await assert.rejects(fetchVehicleTree({ fetch: async p => (p === "manufacturers/" ? answers[p] : p === "models/1/" ? { oops: true } : null), cacheDir: dirBad }), /models\/1/);
 
   const dir3 = await mkdtemp(path.join(tmpdir(), "p2w-tree-"));
   await assert.rejects(fetchVehicleTree({ fetch: async p => { if (p === "models/1/") throw new Error("hard"); return fetcher(p); }, cacheDir: dir3 }), /hard/);

@@ -2,7 +2,7 @@
 // knows paths and files only: manufacturers/ → models/{manuId}/ → modifications/{manuId}/{modelId}/.
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { manufacturersAnswer, modelsAnswer, modificationKey, type SourceAnswers } from "./parts2world-vehicle-sync";
+import { manufacturerIds, modelIds, modificationKey, type SourceAnswers } from "./parts2world-vehicle-sync";
 
 /** Resolves the JSON answer of a source path; null = the source says 404. */
 export type TreeFetcher = (path: string) => Promise<unknown | null>;
@@ -60,15 +60,15 @@ export async function fetchVehicleTree(options: {
   const manufacturers = await load("manufacturers/", "manufacturers.json", false);
   if (!manufacturers.ok || manufacturers.value === null) throw new Error("parts2world manufacturers/ answered 404");
   answers.manufacturers = manufacturers.value;
-  for (const brand of manufacturersAnswer.parse(manufacturers.value).data) {
-    const models = await load(`models/${brand.id}/`, `models/${brand.id}.json`, true);
-    if (!models.ok) { answers.incomplete.push(`models/${brand.id}`); continue; }
-    answers.models.set(brand.id, models.value);
+  for (const brandId of manufacturerIds(manufacturers.value)) {
+    const models = await load(`models/${brandId}/`, `models/${brandId}.json`, true);
+    if (!models.ok) { answers.incomplete.push(`models/${brandId}`); continue; }
+    answers.models.set(brandId, models.value);
     if (models.value === null) continue;
-    for (const model of modelsAnswer.parse(models.value).data) {
-      const mods = await load(`modifications/${brand.id}/${model.id}/`, `modifications/${brand.id}/${model.id}.json`, true);
-      if (!mods.ok) { answers.incomplete.push(`modifications/${modificationKey(brand.id, model.id)}`); continue; }
-      answers.modifications.set(modificationKey(brand.id, model.id), mods.value);
+    for (const modelId of modelIds(models.value, `models/${brandId}`)) {
+      const mods = await load(`modifications/${brandId}/${modelId}/`, `modifications/${brandId}/${modelId}.json`, true);
+      if (!mods.ok) { answers.incomplete.push(`modifications/${modificationKey(brandId, modelId)}`); continue; }
+      answers.modifications.set(modificationKey(brandId, modelId), mods.value);
     }
   }
   return { answers, incomplete: answers.incomplete, fetched, cached };
