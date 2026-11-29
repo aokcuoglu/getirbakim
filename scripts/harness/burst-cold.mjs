@@ -1,5 +1,7 @@
 // Usage: node scripts/harness/burst-cold.mjs <base-url> --log <server-log> [--count 1000] [--over-ms 60000]
-//   [--abort-ms 2000] [--health-ms 1000] [--allow-remote]
+//   [--abort-ms 2000] [--health-ms 1000] [--mode listing|search|price] [--page 1] [--allow-remote]
+//   --mode (#1481): listing (default) bursts /kategori/<cat>/<make>; search bursts /katalog?q=<category> <make>&sort=price-asc|price-desc|newest;
+//   price bursts /kategori/<cat>/<make>?sort=price-asc|price-desc. --page <n> appends &page=<n> (a deep page reaches the stored price order).
 // Cold-burst repro (#1479): fires `--count` distinct /kategori/<category>/<make> URLs evenly over `--over-ms`, each client
 // giving up after `--abort-ms` (a scraper that disconnects, as CloudFront status 000 did on 28 Nov), while /api/health is
 // polled every `--health-ms`. Afterwards it waits up to 90 s for the `Memory:` line to show `fg=0/0/` and no pool waiters,
@@ -10,20 +12,24 @@
 // --log; the URLs must be cold, so start a fresh process for each run. Dependency-free.
 import { readFileSync } from "node:fs";
 import { defaultUserAgent } from "./memory-urls.mjs";
-import { categorySlugs, coldUrls, histogram, isLocalHost, makeSlugs, settled, summarizeLog } from "./burst-urls.mjs";
+import { categorySlugs, coldUrls, histogram, isLocalHost, makeSlugs, priceUrls, searchUrls, settled, summarizeLog } from "./burst-urls.mjs";
 
 const argv = process.argv.slice(2);
 const flag = (name, fallback) => {
   const index = argv.indexOf(name);
   return index === -1 ? fallback : (argv.splice(index, 2)[1] ?? fallback);
 };
-const usage = "Usage: node scripts/harness/burst-cold.mjs <base-url> --log <server-log> [--count 1000] [--over-ms 60000] [--abort-ms 2000] [--health-ms 1000] [--allow-remote]";
+const usage = "Usage: node scripts/harness/burst-cold.mjs <base-url> --log <server-log> [--count 1000] [--over-ms 60000] [--abort-ms 2000] [--health-ms 1000] [--mode listing|search|price] [--page 1] [--allow-remote]";
 const fail = (message) => (console.error(message), process.exit(2));
 const logFile = flag("--log"), count = Number(flag("--count", 1000)), overMs = Number(flag("--over-ms", 60000));
 const abortMs = Number(flag("--abort-ms", 2000)), healthMs = Number(flag("--health-ms", 1000));
+const mode = flag("--mode", "listing"), page = flag("--page");
 const allowRemote = argv.includes("--allow-remote") && argv.splice(argv.indexOf("--allow-remote"), 1).length > 0;
 const [base] = argv;
 if (!base || !logFile || argv.length !== 1) fail(usage);
+const builders = { listing: coldUrls, search: searchUrls, price: priceUrls };
+if (!builders[mode]) fail(`Unknown --mode ${mode}.\n${usage}`);
+if (page !== undefined && !/^[1-9]\d*$/.test(page)) fail(`Invalid --page ${page}.\n${usage}`);
 if (![count, overMs, abortMs, healthMs].every((value) => Number.isFinite(value) && value > 0)) fail(`Invalid number option.\n${usage}`);
 let origin;
 try {
@@ -43,9 +49,9 @@ const text = async (path) => {
 
 const categories = [...new Set([...categorySlugs(await text("/katalog")), ...categorySlugs(await text("/kategori/yedek-parca"))])];
 const makes = makeSlugs(await text("/arac-markalari"));
-const urls = coldUrls(categories, makes, count);
-if (!urls) fail(`Only ${categories.length} categories x ${makes.length} makes = ${categories.length * makes.length} distinct URLs, fewer than --count ${count}.`);
-console.log(`Burst: ${count} distinct cold URLs (${categories.length} categories x ${makes.length} makes) over ${overMs} ms, clients abort after ${abortMs} ms`);
+const urls = builders[mode](categories, makes, count)?.map((path) => (page ? `${path}${path.includes("?") ? "&" : "?"}page=${page}` : path));
+if (!urls) fail(`Only ${categories.length} categories x ${makes.length} makes distinct ${mode} URLs, fewer than --count ${count}.`);
+console.log(`Burst: mode ${mode}${page ? ` page ${page}` : ""}, ${count} distinct cold URLs (${categories.length} categories x ${makes.length} makes) over ${overMs} ms, clients abort after ${abortMs} ms`);
 
 const readLog = () => readFileSync(logFile);
 const logOffset = readLog().length;
@@ -86,5 +92,6 @@ console.log(`Health: ${health.ok} ok, ${health.fail} failed`);
 console.log(`Pool connect timeouts in the log: ${summary.connectTimeouts}`);
 console.log(`Peak pool waiting: ${summary.peakWaiting}`);
 console.log(`Peak fg: running ${summary.peakRunning}, queued ${summary.peakQueued}; last line fg=${summary.last?.fg ? `${summary.last.fg.running}/${summary.last.fg.queued}/${summary.last.fg.shed}` : "none"}`);
+console.log(`Peak fgh: running ${summary.peakHeavyRunning}, queued ${summary.peakHeavyQueued}; last line fgh=${summary.last?.heavy ? `${summary.last.heavy.running}/${summary.last.heavy.queued}/${summary.last.heavy.shed}` : "none"}`);
 if (!quiet) console.log("Warning: the gate and pool had not settled 90 s after the burst (or no Memory: line with fg= was logged: start with MEMORY_LOG_INTERVAL_MS=5000).");
 process.exit(health.fail > 0 || summary.connectTimeouts > 0 ? 1 : 0);
