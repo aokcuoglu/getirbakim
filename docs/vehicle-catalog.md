@@ -27,7 +27,25 @@ npm run test:vehicles
 
 Aktarım `data/vehicle_brands.csv`, `vehicle_models.csv`, `vehicle_types.csv` dosyalarını okur. Hedef veritabanının `getirbakim`, kullanıcının `getirbakim_app` olduğu doğrulanır. CSV tırnakları/virgülleri, kimliklerin benzersizliği, ilişkiler, tarihler ve yakıt eşlemeleri kontrol edilir. Marka, model ve tipler bir transaction içinde, eşzamanlı aktarımları engelleyen advisory lock ile eklenir/güncellenir. Hata oluşursa transaction geri alınır. Kaynakta bulunmayan mevcut kayıtlar silinmez. Tekrar çalıştırma aynı kimlikleri günceller; veri değişmemişse sıfır kayıt güncellenir.
 
-İlk aktarım: 251 marka, 5.767 model, 37.937 tip. Testler bütün kaynak alanlarını DB kayıtlarıyla karşılaştırır; ayrıca API, arama/sayfalama, hatalı kimlik/yıl, SQL arama karakterleri ve DB ilişki/tarih kısıtlarını sınar. Bunlar yerel DB üzerinde çalışan entegrasyon testleridir.
+Tarihsel not: ilk aktarım 251 marka, 5.767 model, 37.937 tipti; katalog parts2world eşitlemesiyle büyüyebildiği için testler bu sayıları alt sınır olarak denetler. Testler bütün kaynak alanlarını DB kayıtlarıyla karşılaştırır; ayrıca API, arama/sayfalama, hatalı kimlik/yıl, SQL arama karakterleri ve DB ilişki/tarih kısıtlarını sınar. Bunlar yerel DB üzerinde çalışan entegrasyon testleridir.
+
+### parts2world ile ağaç eşitleme (#1508)
+
+```sh
+npm run vehicles:parts2world -- --dry-run
+npm run vehicles:parts2world -- [--lane direct|proxy] [--refetch] [--allow-slug-loss]
+```
+
+parts2world'ün araç ağacı (marka → model → tip) `data/vehicle_*.csv` dosyalarıyla karşılaştırılır; yeni satırlar eklenir, değişenler güncellenir. CSV gerçeğin kaynağıdır: karşılaştırma CSV'den okunan ağaca göre yapılır, veritabanına yazılan şey birleşik ağaçtır ve CSV dosyaları yalnızca değişen satırlar için yeniden yazılır (değişmeyen satırlar bayt bayt aynı kalır). Yanıtlar `artifacts/parts2world/vehicle-tree/` altında önbelleğe alınır (`manufacturers.json`, `models/<marka>.json`, `modifications/<marka>/<model>.json`; ortam değişkeni `PARTS2WORLD_VEHICLE_TREE_DIR` ile değiştirilir); yarıda kalan koşu önbellekten devam eder, `--refetch` yeniden çeker. Her koşu aynı klasöre `report-<zaman>.json` yazar (tam fark, adres karşılaştırması, çekilemeyen dallar). Ağ çekimi #1507'nin katalog istemcisi gelince bağlanır; o zamana kadar yalnızca önbellekteki yanıtlar kullanılabilir.
+
+Kurallar:
+- Kaynakta boş (null) olan değer bizim değerimizin üzerine yazılmaz; rapor "korunan alanlar" olarak sayar.
+- Hiçbir şey silinmez; kaynakta olmayan marka/model/tip yalnızca sayılır. Mevcut marka adları güncellenmez (adresleri besler), fark yalnızca raporlanır.
+- Tip atlama nedenleri: `unmapped_fuel` (yakıt eşlemesi yok), `invalid_power` (hp/kW pozitif tam sayı değil), `missing_start` (yapım başlangıcı yok), `invalid_month` (ay biçimi hatalı ya da bitiş başlangıçtan önce). Modeller atlanmaz; hatalı tarihli modelin tarihleri yok sayılır.
+- Model sayfası adresleri (#639) bellekte önce/sonra karşılaştırılır; kaybolan adres varsa ya da çekilemeyen dal varsa gerçek koşu reddedilir (`--allow-slug-loss` yalnız adres kaybını kabul eder).
+- `vehicle_type_specs`, görseller ve motor kodlarına dokunulmaz; ürün bağlantıları (fitment) bu komutta uzlaştırılmaz.
+
+Sıra: `--dry-run` → raporu sahibi okur → gerçek koşu (veritabanı transaction'ı, sonra CSV'ler, sonra CSV doğrulaması) → `npm run test:vehicles` → üç CSV'yi commit → tip eklendi/güncellendiyse `npm run fitment:rebuild` → crawl `--replan` (#1507 CLI). Veritabanı commit edildi ama CSV yazımı/doğrulaması başarısız olursa aynı komut önbellekten yeniden koşulabilir; idempotenttir.
 
 ## Araç tercihi
 
