@@ -137,18 +137,21 @@ const redirectsFile = "vehicle-model-redirects.json";
 const redirectsPath = path.join("data", redirectsFile);
 const staging = await mkdtemp(path.join("data", ".parts2world-sync-"));
 let failure: unknown;
+let redirectsChanged = false;
 try {
   const changes = csvChanges(diff);
   for (const [key, file] of csvFiles) {
     await writeFile(path.join(staging, file), mergeCsv(await readFile(path.join("data", file), "utf8"), vehicleCsvHeaders[key], changes[key]));
   }
-  if (slugs.lost.length) {
+  const currentRedirects = await readFile(redirectsPath, "utf8");
+  const existing: VehicleModelRedirects = JSON.parse(currentRedirects);
+  if (slugs.lost.length || Object.keys(existing).length) {
     const makeSlugs = new Map(merged.brands.map(brand => [String(brand.id), vehicleBrandSlug(brand.display_name)]));
     const mergedSnapshot = treeSlugSnapshot(merged);
     const live = new Set(Object.entries(mergedSnapshot.makes).flatMap(([id, make]) => Object.keys(make.slugs).map(slug => `${makeSlugs.get(id)}/${slug}`)));
     const moves = slugs.lost.flatMap(loss => { const makeSlug = makeSlugs.get(loss.makeId); return makeSlug ? [{ makeSlug, slug: loss.slug, movedTo: loss.movedTo }] : []; });
-    const existing: VehicleModelRedirects = JSON.parse(await readFile(redirectsPath, "utf8"));
-    await writeFile(path.join(staging, redirectsFile), `${JSON.stringify(mergeSlugMoves(existing, moves, live), null, 2)}\n`);
+    const next = `${JSON.stringify(mergeSlugMoves(existing, moves, live), null, 2)}\n`;
+    if (next !== currentRedirects) { await writeFile(path.join(staging, redirectsFile), next); redirectsChanged = true; }
   }
   if (!isDeepStrictEqual(await readVehicleCatalogImport(staging), merged)) throw new Error("CSV doğrulaması başarısız: hazırlanan dosyalardan okunan ağaç birleşik ağaçla eşleşmiyor. Hiçbir şey yazılmadı.");
 
@@ -169,8 +172,9 @@ try {
       await client.query("COMMIT");
       committed = true;
       console.log("Veritabanı güncellendi (commit).");
+      // The redirect table goes first: a crash before the CSV renames leaves the diff visible, so a re-run writes everything.
+      if (redirectsChanged) await rename(path.join(staging, redirectsFile), redirectsPath);
       for (const [, file] of csvFiles) await rename(path.join(staging, file), path.join("data", file));
-      if (slugs.lost.length) await rename(path.join(staging, redirectsFile), redirectsPath);
       console.log("CSV dosyaları yazıldı.");
       try { await refreshVehicleStats(client); } catch (error) { console.warn(`UYARI: istatistik/arama sözlüğü yenilenemedi (veri yazıldı): ${error instanceof Error ? error.message : error}`); }
     } catch (error) { if (!committed) await client.query("ROLLBACK"); throw error; }
@@ -182,5 +186,5 @@ finally { await rm(staging, { recursive: true, force: true }); }
 if (failure) { console.error(failure instanceof Error ? failure.message : failure); process.exit(1); }
 console.log(`Sonraki adımlar:
   1. npm run test:vehicles
-  2. data/vehicle_brands.csv, vehicle_models.csv, vehicle_types.csv dosyalarını${slugs.lost.length ? " ve data/vehicle-model-redirects.json" : ""} commit edin
+  2. data/vehicle_brands.csv, vehicle_models.csv, vehicle_types.csv dosyalarını${redirectsChanged ? " ve data/vehicle-model-redirects.json" : ""} commit edin
 ${diff.types.insert.length || diff.types.update.length ? "  3. npm run fitment:rebuild\n  4. crawl --replan (#1507 CLI)" : "  3. crawl --replan (#1507 CLI)"}`);

@@ -2,7 +2,7 @@
 // over, or null when the old address has no single successor (the make page answers). Pure; the data file is appended to by
 // `npm run vehicles:parts2world -- --allow-slug-loss` (docs/vehicle-catalog.md).
 import redirects from "../../../data/vehicle-model-redirects.json";
-import { listingPath } from "../seo/paths";
+import { listingPath, slugPattern } from "../seo/paths";
 
 export type VehicleModelRedirects = Record<string, string | null>;
 
@@ -10,7 +10,7 @@ const moved: VehicleModelRedirects = redirects;
 
 /** The permanent address of a listing whose model slug no longer exists, or undefined when nothing was moved. */
 export function movedModelPath({ category, make, model }: { category?: string; make?: string; model?: string }) {
-  if (!make || !model) return undefined;
+  if (!make || !model || (category !== undefined && !slugPattern.test(category))) return undefined;
   const key = `${make}/${model}`;
   if (!Object.hasOwn(moved, key)) return undefined;
   return listingPath({ categorySlug: category, makeSlug: make, modelSlug: moved[key] ?? undefined });

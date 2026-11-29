@@ -206,6 +206,6 @@ test("a moved model address answers its successor, or the make page (#1519)", ()
   assert.equal(movedModelPath({ make: "audi", model: "a5-fu2" }), "/yedek-parca/audi/a5-b10");
   assert.equal(movedModelPath({ category: "fren", make: "audi", model: "a5-fu2" }), "/kategori/fren/audi/a5-b10");
   assert.equal(movedModelPath({ make: "dr", model: "dr-2019" }), "/yedek-parca/dr");
-  for (const input of [{ make: "audi", model: "yok-2000" }, { make: "audi" }, { make: "audi", model: "a5-b10" }, { model: "a5-fu2" }])
+  for (const input of [{ category: "şanzıman", make: "audi", model: "a5-fu2" }, { make: "audi", model: "yok-2000" }, { make: "audi" }, { make: "audi", model: "a5-b10" }, { model: "a5-fu2" }])
     assert.equal(movedModelPath(input), undefined);
 });
