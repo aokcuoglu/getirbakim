@@ -21,7 +21,8 @@ test("every imported DB field matches its CSV source, with no duplicate or missi
   assert.deepEqual(brands.rows, data.brands.map(({ id, name, display_name }) => ({ id, name, display_name })).sort((a, b) => a.id - b.id));
   assert.deepEqual(models.rows, [...data.models].sort((a, b) => a.id - b.id));
   assert.deepEqual(vehicles.rows, [...data.vehicles].sort((a, b) => a.id - b.id));
-  assert.equal(brands.rowCount, 251); assert.equal(models.rowCount, 5767); assert.equal(vehicles.rowCount, 37937);
+  // Lower bounds: the parts2world tree sync (#1508) adds rows.
+  assert.ok((brands.rowCount ?? 0) >= 251); assert.ok((models.rowCount ?? 0) >= 5767); assert.ok((vehicles.rowCount ?? 0) >= 37937);
   for (const vehicle of data.vehicles) {
     const model = data.models.find(m => m.id === vehicle.model_id)!;
     const brand = data.brands.find(b => b.id === model.brand_id)!;
@@ -94,7 +95,7 @@ test("database constraints reject broken relationships and invalid production da
 
 test("catalog API queries the DB and validates identifiers and pagination", async () => {
   const get = (query = "") => GET(new Request(`http://localhost/api/vehicles${query}`));
-  assert.equal((await (await get()).json()).brands.length, 251);
+  assert.ok((await (await get()).json()).brands.length >= 251);
   const models = await (await get("?brandId=121")).json();
   assert.ok(models.models.every((m: { brandId: string }) => m.brandId === "121"));
   assert.ok((await (await get(`?modelId=${models.models[0].id}`)).json()).vehicles.length > 0);
