@@ -15,10 +15,11 @@ import { LoadShedError } from "@/lib/db-errors";
 // a listing-gated one either, and no caller holds two slots.
 //
 // Lanes (#1481): the default listing lane (STALE_CACHE_FOREGROUND_LOADS) and a separate `heavy` lane
-// (STALE_CACHE_FOREGROUND_HEAVY_LOADS, default 2, 0: unlimited) for the 30 s / 64MB statements (search order, price order
+// (STALE_CACHE_FOREGROUND_HEAVY_LOADS, default 3, 0: unlimited) for the 30 s / 64MB statements (search order, price order
 // build, priced page ids), so a burst of them cannot occupy every listing slot. Lanes are additive and independent; they
 // share the queue wait (STALE_CACHE_FOREGROUND_WAIT_MS) and queue cap setting (STALE_CACHE_FOREGROUND_QUEUE, default
-// 4 x the lane's limit).
+// 4 x the lane's limit). Pool math (max 15): background 4 + listing 6 + heavy 3 = 13, so the lanes together cannot
+// exhaust the pool.
 //
 // State is on globalThis like the stale-cache one: the instrumentation and server bundles each hold a copy of this module.
 type Waiter = { grant: () => void };
@@ -29,7 +30,7 @@ const gate = (holder.__foregroundLoads ??= { running: 0, queue: [], shed: 0, con
 // An older copy of the state (hot reload) has no heavy lane yet.
 const heavy = (gate.heavy ??= { running: 0, queue: [], shed: 0 });
 const defaultLoads = 6;
-const defaultHeavyLoads = 2;
+const defaultHeavyLoads = 3;
 const queuePerSlot = 4;
 const defaultWaitMs = 10_000;
 const warnEveryMs = 60_000;

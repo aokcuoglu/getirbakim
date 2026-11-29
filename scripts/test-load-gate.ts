@@ -201,7 +201,7 @@ test("a heavy shed counts only in the heavy stats", async () => {
   });
 });
 
-test("HEAVY_LOADS=0 leaves the heavy lane unlimited, and the default is 2", async () => {
+test("HEAVY_LOADS=0 leaves the heavy lane unlimited, and the default is 3", async () => {
   await withGate({ loads: 1, heavy: 0, waitMs: 0 }, async () => {
     const hold = deferred();
     const jobs = Array.from({ length: 5 }, () => foregroundLoad(() => hold.promise, { lane: "heavy" }));
@@ -210,9 +210,9 @@ test("HEAVY_LOADS=0 leaves the heavy lane unlimited, and the default is 2", asyn
     await Promise.all(jobs);
   });
   await withGate({ loads: 6, waitMs: 0 }, async () => {
-    assert.equal(foregroundLoadStats().heavy.limit, 2);
+    assert.equal(foregroundLoadStats().heavy.limit, 3);
     const hold = deferred();
-    const jobs = [foregroundLoad(() => hold.promise, { lane: "heavy" }), foregroundLoad(() => hold.promise, { lane: "heavy" })];
+    const jobs = Array.from({ length: 3 }, () => foregroundLoad(() => hold.promise, { lane: "heavy" }));
     await assert.rejects(foregroundLoad(async () => "x", { lane: "heavy" }), error => isLoadShed(error));
     hold.resolve();
     await Promise.all(jobs);
