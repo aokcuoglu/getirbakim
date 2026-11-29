@@ -37,7 +37,6 @@ const pool=new Pool({connectionString:process.env.DATABASE_URL,max:3});
 pool.on('error',error=>console.error('Veritabanı bağlantısı koptu:',String(error)));
 const [command='catalog-report',...args]=process.argv.slice(2);
 const option=(name:string)=>{const at=args.indexOf('--'+name);return at>=0?args[at+1]:undefined;};
-const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
 const connectionError=(error:unknown)=>{const e=error as {code?:string;message?:string};
  return /^(08|57P0)/.test(e.code||'')||['ECONNREFUSED','ECONNRESET','ETIMEDOUT','EPIPE','ENOTFOUND','EHOSTUNREACH'].includes(e.code||'')
   ||/Connection terminated|connection timeout|Client has encountered a connection error|terminating connection/i.test(e.message||'');};
@@ -98,7 +97,7 @@ async function crawl(){
    const now=await collectActive(pool,locks.collectSource);
    if(now!==slow)console.log(now?'collect çalışıyor: aralık ikiye katlandı':'collect bitti: aralık normale döndü');
    slow=now;
-   if(slow)await sleep(client.intervalMs);
+   client.slowdown=slow?2:1;
   };
   const budgetLeft=()=>client.requests<maxRequests;
   outcome='complete';

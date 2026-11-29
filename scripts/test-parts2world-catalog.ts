@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {catalogPathPattern} from '../src/modules/enrichment/parts2world-adapter';
 import {parts2worldCrawlLockNames,parts2worldLockNames} from '../src/modules/enrichment/parts2world-locks';
 import {TARGET_JOB_STATUSES,gtinValid,pickMatches,type Lookups,type MatchRow} from '../src/modules/enrichment/parts2world-catalog-match';
+import {Parts2WorldClient} from '../src/modules/enrichment/parts2world-client';
 import {LaneGuard,articleRow,crawlOrder,leafGroupIds,parseArticleList,parseSpareGroups} from '../src/modules/enrichment/parts2world-catalog';
 
 const fixture=(name:string)=>JSON.parse(readFileSync(`tests/fixtures/parts2world-catalog/${name}.json`,'utf8')) as unknown;
@@ -134,4 +135,17 @@ test('pickMatches: a TAIWAN code without a known maker gives no part-code OE mat
  assert.deepEqual(pickMatches([row({brand:'TAIWAN',code:'TAIWAN ABC12345',make:'UNKNOWN'})],l),[]);
  assert.equal(pickMatches([row({brand:'TAIWAN',code:'TAIWAN ABC12345',make:'FORD'})],l).length,1);
  assert.equal(pickMatches([row({brand:'OE-FD',code:'ABC-12345'})],l)[0].basis,'oe');
+});
+
+test('client slowdown: beside collect consecutive requests start at least two intervals apart (#1512)',async t=>{
+ const starts:number[]=[];
+ t.mock.method(globalThis,'fetch',async()=>{starts.push(Date.now());await new Promise(r=>setTimeout(r,60));return new Response('{"data":[]}',{status:200});});
+ const client=new Parts2WorldClient(150,0);
+ const path='/api/v2/tecdoc/manufacturers/';
+ await client.catalog(path);await client.catalog(path);
+ client.slowdown=2;
+ await client.catalog(path);await client.catalog(path);
+ const gaps=starts.slice(1).map((s,i)=>s-starts[i]);
+ assert.ok(gaps[0]>=145&&gaps[0]<290,`normal gap ${gaps[0]}`);
+ assert.ok(gaps[2]>=295,`slowed gap ${gaps[2]}`);
 });

@@ -10,6 +10,9 @@ const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
  *  instead of being retried. Answers often take several seconds. */
 export class Parts2WorldClient {
  private last=0;requests=0;
+ /** Interval multiplier: the catalog crawl sets 2 beside a running collect worker on the same IP (#1512). Counted from the
+  *  previous request's start like the interval itself, so the slowdown adds to the gap instead of overlapping it. */
+ slowdown=1;
  /** Called after every catalog/article-info request with its duration and, for a failed attempt, the error (diagnosing slow leaves, #1507). */
  onRequest?:(info:{path:string;ms:number;error?:string})=>void;
  /** proxy: send every request through that CONNECT proxy (its own egress IP); unset = direct connection. */
@@ -17,7 +20,7 @@ export class Parts2WorldClient {
  private get=(url:URL|string,init:RequestInit)=>this.proxy?proxiedFetch(this.proxy,url,init):fetch(url,init);
  /** Opens and closes one tunnel to parts2world.com so a down tunnel or a host the proxy refuses fails the run at once. */
  async preflight(){if(!this.proxy)return;(await openTunnel(this.proxy,new URL(PARTS2WORLD).hostname,443)).destroy();}
- private async pace(){const wait=this.last+this.intervalMs+Math.random()*this.jitterMs-Date.now();if(wait>0)await sleep(wait);this.last=Date.now();this.requests++;}
+ private async pace(){const wait=this.last+this.intervalMs*this.slowdown+Math.random()*this.jitterMs-Date.now();if(wait>0)await sleep(wait);this.last=Date.now();this.requests++;}
  /** One article-info answer; null for 404. */
  async articleInfo(path:string):Promise<unknown|null>{
   if(!articleInfoPattern.test(path))throw Error('Source path rejected: '+path);
