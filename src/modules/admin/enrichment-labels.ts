@@ -1,4 +1,4 @@
-import { partialGaps, sourceHosts, type PartialGap, type SourceKey } from "./enrichment-pace";
+import { partialGaps, sourceHosts, type OriginKey, type PartialGap, type SourceKey } from "./enrichment-pace";
 import type { StatusTone } from "../suppliers/run-status";
 
 export const enrichmentStatuses: Record<string, string> = {
@@ -14,6 +14,12 @@ export const sourceLabels: Record<string, { name: string; role: string }> = {
   otoparcasan: { name: "otoparcasan", role: "Durduruldu · yalnız geçmiş veriler" },
   spareto: { name: "spareto", role: "Bekleyen kuyruk + saatlik yedek" },
   parts2world: { name: "parts2world", role: "Arşivlenmiş TecDoc ürünleri · tam araç listesi" },
+};
+/** The "Verinin kaynağı" table's rows: the four sources, manual uploads and anything else. */
+export const originLabels: Record<OriginKey, { name: string; note: string }> = {
+  parts2world: { name: sourceLabels.parts2world.name, note: "" }, spareto: { name: sourceLabels.spareto.name, note: "" },
+  trodo: { name: sourceLabels.trodo.name, note: "" }, otoparcasan: { name: sourceLabels.otoparcasan.name, note: "" },
+  upload: { name: "Yönetici yüklemesi", note: "Manuel liste (xlsx)" }, other: { name: "Diğer", note: "Tanınmayan kaynak" },
 };
 export const gapLabels: Record<PartialGap, string> = {
   image: "Görsel yok", no_vehicles: "Araç listesi yok", vehicles_not_collected: "Araçlar toplanmadı",

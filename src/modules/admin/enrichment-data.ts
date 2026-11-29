@@ -4,10 +4,10 @@ import { requireAdmin } from "@/modules/auth/session";
 import { sortOrder } from "@/lib/table-sort";
 import { parseSearchQuery } from "@/modules/search/query";
 import { binder, enrichmentStateMatch } from "@/modules/search/sql";
-import { sourceHosts, summarizeSources, type PassPace, type SourceActivity, type SourceKey, type SourceRun } from "./enrichment-pace";
+import { sourceHosts, summarizeOrigins, summarizeSources, type BrandCoverage, type OriginRow, type PassPace, type SourceActivity, type SourceKey, type SourceRun } from "./enrichment-pace";
 import type { PartialGap } from "../enrichment/partial-gaps";
 import { blockedMediaSql, shownImageSql, uploadedImageSql } from "../store/product-image-sql";
-import { priceOnlyStatsSql, type PriceOnlyStats } from "../enrichment/price-only-queue";
+import { staleCache, weighJson } from "@/lib/stale-cache";
 
 import { dashboardTab, enrichmentStatuses } from "./enrichment-labels";
 export { enrichmentStatuses };
@@ -60,25 +60,23 @@ function passPace() {
   return pace.value;
 }
 
-export type PriceOnlyProgress = { published: number; brands: Omit<PriceOnlyStats, "found">[] };
-// Dinamik price-list-only codes (#1075): one pass over the enabled brands' rows (~70k, under a second), reused for a
-// minute like the pass pace. A database set up before #1075 has no brand table: the card is left out.
-const priceOnly = { at: 0, value: null as Promise<PriceOnlyProgress | null> | null, refreshing: false };
-function priceOnlyProgress() {
-  const load = () => Promise.all([
-    db.query<PriceOnlyStats>(priceOnlyStatsSql),
-    db.query<{ count: number }>("SELECT count(*)::int AS count FROM storefront_price_only_items"),
-  ]).then(([brands, published]): PriceOnlyProgress => ({
-    published: published.rows[0].count,
-    brands: brands.rows.map(({ label, total, searched, enriched, published, remaining }) => ({ label, total, searched, enriched, published, remaining })),
-  })).catch((error: { code?: string }) => { if (error.code === "42P01") return null; throw error; });
-  if (!priceOnly.value) { priceOnly.at = Date.now(); priceOnly.value = load().catch(error => { priceOnly.value = null; throw error; }); }
-  else if (Date.now() - priceOnly.at > 60_000 && !priceOnly.refreshing) {
-    priceOnly.refreshing = true;
-    load().then(value => { priceOnly.value = Promise.resolve(value); priceOnly.at = Date.now(); }).catch(() => {}).finally(() => { priceOnly.refreshing = false; });
-  }
-  return priceOnly.value;
-}
+// Verinin kaynağı: the host of each enriched product's source URL; a host outside the four sources is a manual upload
+// when its enrichment row carries source_method 'manual-upload' (manualSourceMethod in suppliers/manual-import.ts, which
+// pulls in sharp and the importer, so the literal is repeated here).
+const originWhen = (Object.keys(sourceHosts) as SourceKey[]).map(key => `WHEN '${sourceHosts[key]}' THEN '${key}'`).join(" ");
+const cachedOrigins = staleCache<OriginRow[]>(60_000, 1, { name: "enrichment-origins", weigh: weighJson });
+const originsSql = `SELECT o.origin, count(*)::int AS products, count(j.image_id)::int AS images,
+    count(*) FILTER (WHERE j.oem_count>0)::int AS oems, count(*) FILTER (WHERE j.specification_count>0)::int AS specs,
+    count(*) FILTER (WHERE j.vehicle_count>0)::int AS vehicles
+  FROM enrichment_product_states j
+  CROSS JOIN LATERAL (SELECT CASE split_part(j.source_url,'/',3) ${originWhen}
+    ELSE COALESCE((SELECT 'upload' FROM product_enrichments e WHERE e.supplier_item_id=j.supplier_item_id AND e.source_method='manual-upload'),'other') END AS origin) o
+  WHERE j.status IN ('complete','partial') GROUP BY 1`;
+// Brand coverage of the products list (same predicate and grouping as its brand filter), five minutes of reuse.
+const cachedBrandCoverage = staleCache<BrandCoverage[]>(5 * 60_000, 1, { name: "enrichment-brand-coverage", weigh: rows => 96 * rows.length });
+const brandCoverageSql = `SELECT p.brand_label AS label, count(*)::int AS total, count(*) FILTER (WHERE j.enriched)::int AS enriched
+  FROM products p LEFT JOIN enrichment_product_states j ON j.product_id=p.id
+  WHERE p.merged_into IS NULL GROUP BY p.brand_label ORDER BY 2 DESC, 1`;
 
 // The row's automatic image counts as shown unless an admin blocked it (#1136).
 const automaticShown = `(j.image_id IS NOT NULL AND j.image_id NOT IN (${blockedMediaSql}))`;
@@ -145,7 +143,7 @@ export async function enrichmentDashboard(query: { q?: string; status?: string; 
   if (brand) { values.push(brand); conditions.push(`COALESCE(j.supplier_brand,j.product_brand)=$${values.length}`); }
   if (gap) { joins += gapJoin; conditions.push(`(${gapConditions[gap]})`); }
   const from = `FROM enrichment_product_states j${joins} WHERE ${conditions.join(" AND ")}`;
-  const [active, products, metrics, total, pilot, pass, activity, written, brands, gaps, run, priceOnlyCards, latestRun] = await Promise.all([
+  const [active, products, metrics, total, pilot, pass, activity, origins, brands, gaps, run, brandRows, latestRun] = await Promise.all([
     // `images` counts the enrichment's own images (what the collectors found), not what the store shows (#596).
     db.query<{status:string;count:number;enriched:number;oem_matches:number;direct_matches:number;images:number;oem_numbers:number;vehicles:number;latest:Date|null}>(`SELECT status,count(*)::int AS count,
       count(*) FILTER(WHERE enriched)::int AS enriched,
@@ -186,7 +184,7 @@ export async function enrichmentDashboard(query: { q?: string; status?: string; 
       LEFT JOIN LATERAL (SELECT count(*) FILTER(WHERE outcome<>'blocked')::int AS searched,count(*) FILTER(WHERE outcome='found')::int AS found,
         count(*) FILTER(WHERE outcome='error')::int AS errors,count(*) FILTER(WHERE outcome<>'blocked' AND attempted_at>now()-interval '1 hour')::int AS last_hour
         FROM enrichment_source_attempts a WHERE a.source=s.source AND attempted_at>now()-interval '24 hours') r ON true`),
-    records?Promise.resolve(null):db.query<{host:string;count:number}>("SELECT split_part(source_url,'/',3) AS host,count(*)::int AS count FROM enrichment_product_states WHERE status IN ('complete','partial') GROUP BY 1"),
+    records?Promise.resolve(null):cachedOrigins("all",()=>db.query<OriginRow>(originsSql).then(result=>result.rows)),
     !records?Promise.resolve(null):db.query<{value:string;label:string;count:number}>(`SELECT COALESCE(j.supplier_brand,j.product_brand) AS value,COALESCE(j.supplier_brand,j.product_brand) AS label,count(*)::int AS count
       ${facetFrom} AND COALESCE(j.supplier_brand,j.product_brand)<>'' GROUP BY 1 ORDER BY 3 DESC,1 LIMIT 1000`, facetValues),
     records&&status==="partial"?db.query<Record<PartialGap,number>>(`SELECT ${(Object.keys(gapConditions) as PartialGap[]).map(key=>`count(*) FILTER (WHERE ${gapConditions[key]})::int AS ${key}`).join(",")}
@@ -200,7 +198,7 @@ export async function enrichmentDashboard(query: { q?: string; status?: string; 
         WHERE t.source=r.source AND (t.queue=r.queue OR (r.queue='pending' AND t.queue='price_only'))
          AND t.attempted_at>=r.started_at AND (r.finished_at IS NULL OR t.attempted_at<=r.finished_at)) a`)
       .catch(() => ({ rows: [] as SourceRun[] })),
-    records?Promise.resolve(null):priceOnlyProgress(),
+    records?Promise.resolve(null):cachedBrandCoverage("all",()=>db.query<BrandCoverage>(brandCoverageSql).then(result=>result.rows)),
     // The very latest run: finished with nothing to do = the queue is empty (#1484).
     records?Promise.resolve(null):db.query<{ empty: boolean }>("SELECT (finished_at IS NOT NULL AND total=0) AS empty FROM enrichment_source_runs WHERE source='parts2world' ORDER BY started_at DESC LIMIT 1")
       .catch(() => ({ rows: [] as { empty: boolean }[] })),
@@ -225,7 +223,7 @@ export async function enrichmentDashboard(query: { q?: string; status?: string; 
   // The page is cut first so the per-row subqueries run for its 25 rows only; in the outer SELECT they also ran for
   // every row OFFSET skipped (a deep pending page took minutes).
   const rows=records?await db.query<EnrichmentRow>(`${rowQuery(`SELECT j.* ${from} ORDER BY ${order} LIMIT ${pageSize} OFFSET $${values.length+1}`)} ORDER BY ${order}`,[...values,(page-1)*pageSize]):{rows:[] as EnrichmentRow[]};
-  const sourceSummary=summarizeSources(activity.rows,Object.fromEntries((written?.rows??[]).map(row=>[row.host,row.count])),Boolean(pass.blocked)||pilot.rows[0]?.status==='blocked',latestRun?.rows[0]?.empty?new Set<SourceKey>(['parts2world']):new Set<SourceKey>());
-  return { tab, pass, pilot:pilot.rows[0]??null, run:run?.rows[0]??null, priceOnly:priceOnlyCards, sourceSummary, counts:counts.rows, metrics:summary, rows:rows.rows, brands:brands?.rows??[], gaps:gaps?.rows[0]??null,
+  const sourceSummary=summarizeSources(activity.rows,Object.fromEntries((origins??[]).filter(row=>Object.hasOwn(sourceHosts,row.origin)).map(row=>[sourceHosts[row.origin as SourceKey],row.products])),Boolean(pass.blocked)||pilot.rows[0]?.status==='blocked',latestRun?.rows[0]?.empty?new Set<SourceKey>(['parts2world']):new Set<SourceKey>());
+  return { tab, pass, pilot:pilot.rows[0]??null, run:run?.rows[0]??null, origins:summarizeOrigins(origins??[]), brandCoverage:brandRows??[], sourceSummary, counts:counts.rows, metrics:summary, rows:rows.rows, brands:brands?.rows??[], gaps:gaps?.rows[0]??null,
     total:totalCount, page,pages,pageSize, filters:{q,status,match,source,name,code,brand,gap,sort:query.sort&&Object.hasOwn(sortColumns,query.sort)?query.sort:'',dir:query.dir==='desc'?'desc':''} };
 }

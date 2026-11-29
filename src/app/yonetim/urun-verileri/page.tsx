@@ -6,8 +6,8 @@ import { formatDateTime, formatNumber } from "@/modules/admin/format";
 import { ChevronLeft, ChevronRight, ArrowUpRight, CircleCheck, CircleHelp, Clock3, ImageIcon, Info, Layers3, Search, GitCompareArrows, CarFront } from "lucide-react";
 import { requireAdmin } from "@/modules/auth/session";
 import { enrichmentDashboard, type RecordTab } from "@/modules/admin/enrichment-data";
-import { dataSource, enrichmentStatuses, enrichmentStatusTones, gapLabels, gapText, matchLabels, sourceLabels, sourceNames } from "@/modules/admin/enrichment-labels";
-import { runProgress, type PartialGap } from "@/modules/admin/enrichment-pace";
+import { dataSource, enrichmentStatuses, enrichmentStatusTones, gapLabels, gapText, matchLabels, originLabels, sourceLabels, sourceNames } from "@/modules/admin/enrichment-labels";
+import { coverageRatio, runProgress, type PartialGap } from "@/modules/admin/enrichment-pace";
 import { normalizeSearchParams, type SearchParams } from "@/lib/search-params";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -19,11 +19,11 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Pagination, PaginationContent, PaginationItem } from "@/components/ui/pagination";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableFooter, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
+const originColumns=[{key:"products",label:"Ürün"},{key:"images",label:"Görsel"},{key:"oems",label:"OEM numarası"},{key:"specs",label:"Teknik özellik"},{key:"vehicles",label:"Araç listesi"}] as const;
 const sourceStates:Record<string,string>={running:"Çalışıyor",idle:"Beklemede",empty:"Kuyruk boş",blocked:"Kapalı · kaynak engelledi"};
-const runStates:Record<string,[Tone,string]>={running:["success","Çalışıyor"],quiet:["warning","Son 15 dk sessiz"],complete:["success","Bitti"],blocked:["error","Kaynak engelledi"],stopped:["neutral","Durduruldu"],failed:["error","Hatayla durdu"]};
 // Collection stopped by owner decision (Trodo; otoparcasan #1492): their products keep the source label, but the
 // sources overview lists only the collecting ones (#1494).
 const stoppedSources=new Set(["trodo","otoparcasan"]);
@@ -110,8 +110,8 @@ export default async function ProductDataAdmin({searchParams}:{searchParams:Prom
     </Tabs>
 
     {data.tab==="sources"?<>
-      <div className="grid items-start gap-4 xl:grid-cols-3">
-        <Card className="xl:col-span-2">
+      <div className="grid items-start gap-4 2xl:grid-cols-5">
+        <Card className="2xl:col-span-3">
           <CardHeader><CardTitle><h2>Veri kaynakları</h2></CardTitle><CardDescription>Hız son 1 saatteki, diğer sayılar son 24 saatteki aramalardır. Son 15 dakikada arama yapan kaynak çalışıyor sayılır; yapılacak işi kalmayan kaynak &ldquo;Kuyruk boş&rdquo; görünür.</CardDescription></CardHeader>
           <CardContent>
             <Table controls={false}><TableHeader><TableRow><TableHead>Kaynak</TableHead><TableHead>Durum</TableHead><TableHead className="text-right">Aranan</TableHead><TableHead className="text-right">Bulunan</TableHead><TableHead className="text-right">İsabet</TableHead><TableHead className="text-right">Hız</TableHead><TableHead className="text-right">Hata</TableHead><TableHead className="text-right">Toplam ürün</TableHead><TableHead>Son arama</TableHead></TableRow></TableHeader>
@@ -129,33 +129,40 @@ export default async function ProductDataAdmin({searchParams}:{searchParams:Prom
             </Table>
           </CardContent>
         </Card>
-        <div className="flex flex-col gap-4">
-          {run&&<Card>
-            <CardHeader><CardTitle><h2>{`parts2world turu · ${number(run.total)} ürün`}</h2></CardTitle><CardDescription className="tabular-nums">{number(run.processed)} / {number(run.total)} ürün işlendi</CardDescription><CardAction>{statusBadge(...runStates[run.state])}</CardAction></CardHeader>
-            <CardContent className="flex flex-col gap-3"><Progress value={run.percent} aria-label="parts2world turu"/><p className="text-sm tabular-nums">{run.finished_at?`Kalan ${number(run.remaining)} ürün`:`Kalan ${number(run.remaining)} ürün · ${eta(run.hoursLeft)}${parts2world?.last_hour?` (saatte ${number(parts2world.last_hour)})`:""}`} · {number(run.errors)} hata</p></CardContent>
-            <CardFooter className="text-sm text-muted-foreground tabular-nums">{`Başladı ${date(run.started_at)}${run.finished_at?` · bitti ${date(run.finished_at)}`:""} · son yanıt ${run.last?date(run.last):"henüz yok"}`}</CardFooter>
-          </Card>}
-          {data.priceOnly&&<Card>
-            <CardHeader><CardTitle><h2>Fiyat listesi ürünleri (Dinamik)</h2></CardTitle><CardDescription>Stok satırı olmayan kodlar, satıştaki ürünlerden sonra sırayla aranır. Kalan: henüz aranmamış kodlar.</CardDescription><CardAction><Badge variant="info" className="tabular-nums"><Info data-icon="inline-start" aria-hidden="true"/>{number(data.priceOnly.published)} kart yayında</Badge></CardAction></CardHeader>
-            <CardContent>{data.priceOnly.brands.length?<Table controls={false}><TableHeader><TableRow><TableHead>Marka</TableHead><TableHead className="text-right">Kod sayısı</TableHead><TableHead className="text-right">Aranan</TableHead><TableHead className="text-right">Zenginleşen</TableHead><TableHead className="text-right">Yayında</TableHead><TableHead className="text-right">Kalan</TableHead></TableRow></TableHeader>
-              <TableBody>{data.priceOnly.brands.map(brand=><TableRow key={brand.label}>
-                <TableCell className="font-medium">{brand.label}</TableCell>
-                <TableCell className="text-right tabular-nums">{number(brand.total)}</TableCell>
-                <TableCell className="text-right tabular-nums">{number(brand.searched)}</TableCell>
-                <TableCell className="text-right tabular-nums">{number(brand.enriched)}</TableCell>
-                <TableCell className="text-right tabular-nums">{number(brand.published)}</TableCell>
-                <TableCell className="text-right tabular-nums">{number(brand.remaining)}</TableCell>
+        <Card className="2xl:col-span-2">
+          <CardHeader><CardTitle><h2>Verinin kaynağı</h2></CardTitle><CardDescription>Zenginleştirilen her ana ürünün verisini yazan kaynak ve sağladığı veri türleri. Durdurulan kaynakların geçmiş verileri de sayılır.</CardDescription></CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader><TableRow><TableHead>Kaynak</TableHead>{originColumns.map(column=><TableHead key={column.key} className="text-right">{column.label}</TableHead>)}</TableRow></TableHeader>
+              <TableBody>{data.origins.map(row=><TableRow key={row.origin}>
+                <TableCell><div className="flex flex-col"><span className="font-medium">{originLabels[row.origin].name}</span>{originLabels[row.origin].note&&<span className="text-sm text-muted-foreground">{originLabels[row.origin].note}</span>}</div></TableCell>
+                {originColumns.map(column=><TableCell key={column.key} value={row[column.key]} className="text-right tabular-nums">{number(row[column.key])}</TableCell>)}
               </TableRow>)}</TableBody>
-            </Table>:<Empty><EmptyHeader><EmptyMedia variant="icon"><Layers3/></EmptyMedia><EmptyTitle>Henüz öncelikli marka açılmadı</EmptyTitle><EmptyDescription>Markalar yerelde <code>npm run enrichment:price-only -- enable &lt;MARKA&gt;</code> komutuyla açılır.</EmptyDescription></EmptyHeader></Empty>}</CardContent>
-          </Card>}
-          <Card>
-            <CardHeader><CardTitle><h2>Toplanan veri</h2></CardTitle><CardDescription>Veriler PostgreSQL&apos;de, görseller özel MinIO alanında.</CardDescription></CardHeader>
-            <CardContent><Table controls={false}><TableBody>{cards.map(card=><TableRow key={card.label}>
-              <TableCell className="whitespace-normal"><div className="flex flex-col"><span className="flex items-center gap-2 font-medium"><card.icon className="size-4 text-muted-foreground" aria-hidden="true"/>{card.label}</span><span className="text-sm text-muted-foreground">{card.note}</span></div></TableCell>
-              <TableCell className="text-right font-semibold tabular-nums">{number(card.value)}</TableCell>
-            </TableRow>)}</TableBody></Table></CardContent>
-          </Card>
-        </div>
+              <TableFooter><TableRow><TableCell className="font-medium">Toplam</TableCell>{originColumns.map(column=><TableCell key={column.key} className="text-right tabular-nums">{number(data.origins.reduce((sum,row)=>sum+row[column.key],0))}</TableCell>)}</TableRow></TableFooter>
+            </Table>
+          </CardContent>
+        </Card>
+      </div>
+      <div className="grid items-start gap-4 xl:grid-cols-3">
+        <Card className="xl:order-1 xl:col-span-2">
+          <CardHeader><CardTitle><h2>Markalara göre zenginleştirme</h2></CardTitle><CardDescription>Ürünler sayfasındaki ana ürünler, markaya göre. Zenginleştirilen: verisi tamamlanan veya kısmi olan ürünler. Sayılar en çok 5 dakika gecikir.</CardDescription><CardAction><Badge variant="outline" className="tabular-nums">{number(data.brandCoverage.length)} marka</Badge></CardAction></CardHeader>
+          <CardContent>{data.brandCoverage.length?<Table>
+            <TableHeader><TableRow><TableHead>Marka</TableHead><TableHead className="text-right">Toplam parça</TableHead><TableHead className="text-right">Zenginleştirilen</TableHead><TableHead className="text-right">Oran</TableHead></TableRow></TableHeader>
+            <TableBody>{data.brandCoverage.map(row=>{const ratio=coverageRatio(row);return <TableRow key={row.label}>
+              <TableCell className="font-medium"><Button variant="link" nativeButton={false} render={<Link href={`/yonetim/urunler?brand=${encodeURIComponent(row.label)}`}/>}>{row.label||"Markasız"}</Button></TableCell>
+              <TableCell value={row.total} className="text-right tabular-nums">{number(row.total)}</TableCell>
+              <TableCell value={row.enriched} className="text-right tabular-nums">{number(row.enriched)}</TableCell>
+              <TableCell value={ratio} className="text-right tabular-nums">%{(ratio*100).toLocaleString("tr-TR",{maximumFractionDigits:1})}</TableCell>
+            </TableRow>})}</TableBody>
+          </Table>:<Empty><EmptyHeader><EmptyMedia variant="icon"><Layers3/></EmptyMedia><EmptyTitle>Henüz ürün yok</EmptyTitle></EmptyHeader></Empty>}</CardContent>
+        </Card>
+        <Card className="xl:order-2">
+          <CardHeader><CardTitle><h2>Toplanan veri</h2></CardTitle><CardDescription>Veriler PostgreSQL&apos;de, görseller özel MinIO alanında.</CardDescription></CardHeader>
+          <CardContent><Table controls={false}><TableBody>{cards.map(card=><TableRow key={card.label}>
+            <TableCell className="whitespace-normal"><div className="flex flex-col"><span className="flex items-center gap-2 font-medium"><card.icon className="size-4 text-muted-foreground" aria-hidden="true"/>{card.label}</span><span className="text-sm text-muted-foreground">{card.note}</span></div></TableCell>
+            <TableCell className="text-right font-semibold tabular-nums">{number(card.value)}</TableCell>
+          </TableRow>)}</TableBody></Table></CardContent>
+        </Card>
       </div>
     </>:<>
       <Card role="region" aria-labelledby="enrichment-records">
