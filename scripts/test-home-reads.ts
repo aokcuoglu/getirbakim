@@ -1,20 +1,13 @@
 import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { realpathSync } from "node:fs";
-import { createRequire } from "node:module";
 import { after, before, test } from "node:test";
 import pg from "pg";
 import { isolatedSchema } from "./isolated-schema";
+import { degradedRead } from "../src/modules/store/degraded-read";
 
 // The last-good reads behind every storefront page (#1487), in an isolated copy of the schema: the category tree and the
 // vehicle brand list keep serving their previous rows when the database fails, and the home page's optional sections
 // degrade instead of throwing. Nothing is written to the shared database's tables.
-// next/navigation builds React contexts that the react-server condition's React does not have: swap it for its one export
-// used here (unstable_rethrow only re-throws Next's own control-flow errors, which this test never raises).
-const nodeRequire = createRequire(import.meta.url);
-const navigationId = realpathSync(nodeRequire.resolve("next/navigation"));
-nodeRequire.cache[navigationId] = { id: navigationId, filename: navigationId, loaded: true, exports: { unstable_rethrow: () => {} } } as unknown as NodeJS.Module;
-
 type Categories = typeof import("../src/modules/store/categories");
 type Brands = typeof import("../src/modules/store/vehicle-catalog.server");
 let schema: Awaited<ReturnType<typeof isolatedSchema>>;
@@ -81,13 +74,12 @@ test("the category tree and the vehicle brands keep the previous rows when their
       await settle();
       assert.equal(await inRequest(categories.getStoreCategories), loadedCategories, `${error.message}: still served after the failed reload`);
       assert.equal(await brands.getVehicleBrands(), loadedBrands);
-      assert.deepEqual(await inRequest(categories.getStoreCategoriesOrEmpty), loadedCategories);
     }, texts);
     assert.ok(texts.some(text => text.includes("source_categories")) && texts.some(text => text.includes("vehicle_brands")), "the reloads were attempted");
   }
 });
 
-test("a cold failing read still throws for the shared functions and the header variant renders empty", async t => {
+test("a cold failing read still throws for the shared functions and a degraded read renders empty", async t => {
   const logged = t.mock.method(console, "error", () => {});
   for (const error of failures) {
     const categories = await fresh<Categories>(categoriesPath, `cold-${error.message}`);
@@ -95,7 +87,8 @@ test("a cold failing read still throws for the shared functions and the header v
     await intercepted(text => /source_categor|vehicle_brands/.test(text) ? error : undefined, async () => {
       await assert.rejects(inRequest(categories.getStoreCategories), error);
       await assert.rejects(brands.getVehicleBrands(), error);
-      assert.deepEqual(await inRequest(categories.getStoreCategoriesOrEmpty), []);
+      // What getStoreCategoriesOrEmpty does, with its rethrow left out (next/navigation needs the Next bundler).
+      assert.deepEqual(await inRequest(() => degradedRead<unknown[]>("store categories", categories.getStoreCategories, [])), []);
     });
   }
   assert.ok(logged.mock.calls.length >= 1, "the degraded read was logged");

@@ -1,6 +1,6 @@
 import {normalizeSearchParams,type SearchParams} from "@/lib/search-params";
 import {redirect,unstable_rethrow} from "next/navigation";
-import {getStoreCategoriesOrEmpty} from "@/modules/store/categories";
+import {getStoreCategoriesOrEmpty} from "@/modules/store/categories-degraded";
 import {currentVehicle} from "@/modules/store/garage";
 import {shownVehicle} from "@/modules/store/vehicle-label";
 import {currentAccount} from "@/modules/auth/session";

@@ -357,3 +357,11 @@ test("the home page and chrome degrade through homeRead and getStoreCategoriesOr
     assert.ok(source.includes("getStoreCategoriesOrEmpty()") && !/getStoreCategories\(\)/.test(source), `${file} degrades without categories`);
   }
 });
+
+test("CLI-reachable store reads do not import next/navigation (#1487)", async () => {
+  const { readFileSync } = await import("node:fs");
+  for (const file of ["categories.ts", "catalog.ts", "home.ts", "degraded-read.ts", "listing-load.ts", "search-suggestions.ts"]) {
+    assert.ok(!readFileSync(`src/modules/store/${file}`, "utf8").includes("next/navigation"), `${file} must stay loadable outside the Next bundler`);
+  }
+  assert.ok(readFileSync("src/modules/store/categories-degraded.ts", "utf8").includes("next/navigation"));
+});

@@ -1,7 +1,7 @@
 import { BrandLogo } from "@/components/brand-logo";
 import Link from "next/link";
 import { legalLinks } from "@/content/legal";
-import {getStoreCategoriesOrEmpty} from "@/modules/store/categories";
+import {getStoreCategoriesOrEmpty} from "@/modules/store/categories-degraded";
 import { CookieConsent } from "@/components/privacy/cookie-consent";
 import {ResponsiveFooterGroup} from "./responsive-footer-group";
 import {RouteFrame} from "@/components/layout/store-route";

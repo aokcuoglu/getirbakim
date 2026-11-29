@@ -17,7 +17,7 @@ export async function degradedRead<T>(label: string, read: () => Promise<T>, fal
     const last = lastLogged.get(label);
     if (last === undefined || now - last >= 60_000) {
       lastLogged.set(label, now);
-      console.error(`Home read failed; rendering without it: ${label}`, error);
+      console.error(`Degraded read failed; rendering without it: ${label}`, error);
     }
     return fallback;
   }

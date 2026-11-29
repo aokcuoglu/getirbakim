@@ -7,7 +7,7 @@ import { SheetAccount } from "@/components/navigation/sheet-account";
 import { SearchBox } from "@/components/navigation/search-box";
 import { SiteIcon } from "@/components/site/site-icon";
 import { RouteFrame } from "@/components/layout/store-route";
-import { getStoreCategoriesOrEmpty } from "@/modules/store/categories";
+import { getStoreCategoriesOrEmpty } from "@/modules/store/categories-degraded";
 import { headerCategoryLinks } from "@/modules/store/category-tree";
 
 /**
