@@ -3,7 +3,11 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { Pool } from "pg";
 import { applyVehicleDiff, assertTreeValid, brandSlugCollisions, buildSourceTree, csvChanges, diffVehicleTree, isEmptyDiff, mergeCsv, vehicleCsvHeaders } from "../src/modules/enrichment/parts2world-vehicle-sync";
-import { fetchVehicleTree, type TreeFetcher } from "../src/modules/enrichment/parts2world-vehicle-tree";
+import { collectActive } from "../src/modules/enrichment/parts2world-catalog";
+import { ArticleUnavailable, Parts2WorldClient, SourceBlocked } from "../src/modules/enrichment/parts2world-client";
+import { parts2worldCrawlLockNames } from "../src/modules/enrichment/parts2world-locks";
+import { fetchVehicleTreeClosing, lazyTreeFetcher, vehicleTreeApiPath } from "../src/modules/enrichment/parts2world-vehicle-tree";
+import { tryExclusiveRun } from "../src/modules/enrichment/source-lock";
 import { parseEgressProxy } from "../src/modules/suppliers/egress-proxy";
 import { lockFitmentSync } from "../src/modules/store/fitment-sync";
 import { readVehicleCatalogImport, type VehicleTree } from "../src/modules/store/vehicle-catalog-import";
@@ -31,16 +35,39 @@ for (let i = 0; i < args.length; i++) {
 
 const cacheDir = path.resolve(process.env.PARTS2WORLD_VEHICLE_TREE_DIR ?? path.join("artifacts", "parts2world", "vehicle-tree"));
 
-/**
- * PHASE B SEAM: the network side of the tree fetch. Phase A has cached answers only. Phase B (#1507) wires the catalog client
- * here: `client.catalog(path)` of the parts2world client, run under `tryExclusiveRun(pool, parts2worldCrawlLockNames(lane).run)`
- * (lock names 'parts2world-crawl' / 'parts2world-crawl:proxy'), with the proxy from `parseEgressProxy` for lane "proxy".
- */
-function liveFetcher(lane: "direct" | "proxy"): TreeFetcher {
-  if (lane === "proxy" && !parseEgressProxy(process.env.SUPPLIER_EGRESS_PROXY)) throw new Error("--lane proxy needs SUPPLIER_EGRESS_PROXY");
-  return async () => {
-    throw new Error("parts2world catalog fetch is not wired yet (#1507); only cached answers under artifacts/parts2world/vehicle-tree can be used");
-  };
+/** The network side of the tree fetch: the catalog client on one egress lane, under that lane's crawl run lock (the site limits
+ *  per IP, so a catalog crawl and this sync on the same lane exclude each other) and one extra interval per request while a
+ *  collect worker runs on the same IP. Nothing is opened while every path is answered from the cache. */
+function liveFetcher(lane: "direct" | "proxy") {
+  const proxy = lane === "proxy" ? parseEgressProxy(process.env.SUPPLIER_EGRESS_PROXY) : undefined;
+  if (lane === "proxy" && !proxy) throw new Error("--lane proxy needs SUPPLIER_EGRESS_PROXY=http://user:password@host:port");
+  return lazyTreeFetcher(async () => {
+    const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
+    pool.on("error", error => console.error("Veritabanı bağlantısı koptu:", String(error)));
+    const locks = parts2worldCrawlLockNames(lane);
+    try {
+      const lock = await tryExclusiveRun(pool, locks.run);
+      if (!lock) throw new Error(`Bu hatta (${lane}) başka bir parts2world katalog taraması ya da araç eşitlemesi çalışıyor; bitince yeniden deneyin.`);
+      try {
+        const client = new Parts2WorldClient(Number(process.env.PARTS2WORLD_INTERVAL_MS || 1800), 1000, proxy);
+        await client.preflight();
+        // The client paces from the previous request's start, so a sleep before it would overlap that wait; beside a collect
+        // worker the next request starts at least two intervals after the previous one instead (jitter < interval).
+        let lastStart = 0;
+        return {
+          fetch: async relative => {
+            if (await collectActive(pool, locks.collectSource)) {
+              const wait = lastStart + 2 * client.intervalMs - Date.now();
+              if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+            }
+            lastStart = Date.now();
+            return client.catalog(vehicleTreeApiPath(relative));
+          },
+          async close() { await lock.release(); await pool.end(); },
+        };
+      } catch (error) { await lock.release(); throw error; }
+    } catch (error) { await pool.end(); throw error; }
+  });
 }
 
 function treeSlugSnapshot(tree: VehicleTree) {
@@ -58,10 +85,21 @@ const fields = (counter: Record<string, number>) => Object.entries(counter).map(
 
 const current = await readVehicleCatalogImport();
 const live = liveFetcher(flags.lane);
-const { answers, incomplete, fetched, cached } = await fetchVehicleTree({
-  fetch: live, cacheDir, refetch: flags.refetch,
-  onProgress: ({ fetched: f, cached: c }) => { if ((f + c) % 100 === 0) console.log(`  ${f + c} yol işlendi (${f} çekildi, ${c} önbellekten)`); },
-});
+let tree: Awaited<ReturnType<typeof fetchVehicleTreeClosing>>;
+try {
+  // HTTP 529 (the source has no answer for that path right now) leaves the branch out and reports it; a block (403/429/503)
+  // or a network failure stops the run, and the next run resumes from the cache written so far. The fetcher is closed by now.
+  tree = await fetchVehicleTreeClosing(live, {
+    cacheDir, refetch: flags.refetch, skippable: error => error instanceof ArticleUnavailable,
+    onProgress: ({ fetched: f, cached: c }) => { if ((f + c) % 100 === 0) console.log(`  ${f + c} yol işlendi (${f} çekildi, ${c} önbellekten)`); },
+  });
+} catch (error) {
+  const message = error instanceof Error ? error.message : String(error);
+  if (error instanceof SourceBlocked) { console.error(`${message}\nparts2world isteği engelledi; çekilen yanıtlar önbellekte, daha sonra aynı komutla devam edin.`); process.exit(2); }
+  console.error(`Ağaç çekilemedi: ${message}\nÇekilen yanıtlar önbellekte; aynı komutla devam edilebilir.`);
+  process.exit(1);
+}
+const { answers, incomplete, fetched, cached } = tree;
 const source = buildSourceTree(answers);
 const diff = diffVehicleTree(current, source);
 const merged = applyVehicleDiff(current, diff);
