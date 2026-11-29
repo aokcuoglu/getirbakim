@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { foregroundLoad, foregroundLoadStats, inBackground } from "../src/lib/load-gate";
 import { isLoadShed } from "../src/lib/db-errors";
 
-const names = ["STALE_CACHE_FOREGROUND_LOADS", "STALE_CACHE_FOREGROUND_QUEUE", "STALE_CACHE_FOREGROUND_WAIT_MS"] as const;
+const names = ["STALE_CACHE_FOREGROUND_LOADS", "STALE_CACHE_FOREGROUND_QUEUE", "STALE_CACHE_FOREGROUND_WAIT_MS", "STALE_CACHE_FOREGROUND_HEAVY_LOADS"] as const;
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms));
 const deferred = <T = void>() => {
   let resolve: (value: T) => void = () => {};
@@ -16,14 +16,16 @@ const quiet = async <T>(run: () => Promise<T>) => {
   try { return await run(); } finally { console.warn = original; }
 };
 /** Runs with the gate set to `loads`, `queue` and `waitMs`; settings are restored and the gate must be idle after. */
-const withGate = async (settings: { loads: number; queue?: number; waitMs?: number }, run: () => Promise<void>) => {
+const withGate = async (settings: { loads: number; queue?: number; waitMs?: number; heavy?: number }, run: () => Promise<void>) => {
   const previous = names.map(name => process.env[name]);
   process.env.STALE_CACHE_FOREGROUND_LOADS = String(settings.loads);
   if (settings.queue !== undefined) process.env.STALE_CACHE_FOREGROUND_QUEUE = String(settings.queue); else delete process.env.STALE_CACHE_FOREGROUND_QUEUE;
   if (settings.waitMs !== undefined) process.env.STALE_CACHE_FOREGROUND_WAIT_MS = String(settings.waitMs); else delete process.env.STALE_CACHE_FOREGROUND_WAIT_MS;
+  if (settings.heavy !== undefined) process.env.STALE_CACHE_FOREGROUND_HEAVY_LOADS = String(settings.heavy); else delete process.env.STALE_CACHE_FOREGROUND_HEAVY_LOADS;
   try {
     await quiet(run);
-    assert.deepEqual([foregroundLoadStats().running, foregroundLoadStats().queued], [0, 0], "the gate is idle again");
+    const { heavy } = foregroundLoadStats();
+    assert.deepEqual([foregroundLoadStats().running, foregroundLoadStats().queued, heavy.running, heavy.queued], [0, 0, 0, 0], "the gate is idle again");
   } finally {
     names.forEach((name, index) => { if (previous[index] === undefined) delete process.env[name]; else process.env[name] = previous[index]; });
   }
@@ -164,6 +166,81 @@ test("work that awaits inner gated statements completes with the gate full, as l
       const filter = await statement(`filter${id}`);
       const ids = await statement(`ids${id}`);
       return foregroundLoad(async () => { await pause(2); return `${filter}:${ids}`; });
+    };
+    const results = await Promise.race([Promise.all(Array.from({ length: 12 }, (_, id) => load(id))), pause(1500).then(() => "deadlock" as const)]);
+    assert.notEqual(results, "deadlock");
+    assert.equal((results as string[]).length, 12);
+  });
+});
+
+test("the heavy lane caps at its own limit while the listing lane is full, and the reverse", async () => {
+  await withGate({ loads: 1, heavy: 1, waitMs: 20 }, async () => {
+    const hold = deferred();
+    const listing = foregroundLoad(() => hold.promise);
+    assert.equal(await foregroundLoad(async () => "heavy runs", { lane: "heavy" }), "heavy runs");
+    const heavyHold = deferred();
+    const heavy = foregroundLoad(() => heavyHold.promise, { lane: "heavy" });
+    assert.deepEqual([foregroundLoadStats().running, foregroundLoadStats().heavy.running], [1, 1]);
+    await assert.rejects(foregroundLoad(async () => "x", { lane: "heavy" }), error => isLoadShed(error));
+    await assert.rejects(foregroundLoad(async () => "y"), error => isLoadShed(error));
+    hold.resolve(); heavyHold.resolve();
+    await Promise.all([listing, heavy]);
+  });
+});
+
+test("a heavy shed counts only in the heavy stats", async () => {
+  await withGate({ loads: 3, heavy: 1, queue: 0, waitMs: 0 }, async () => {
+    const before = { listing: shedBefore(), heavy: foregroundLoadStats().heavy.shed };
+    const hold = deferred();
+    const running = foregroundLoad(() => hold.promise, { lane: "heavy" });
+    await assert.rejects(foregroundLoad(async () => "x", { lane: "heavy" }), error => isLoadShed(error));
+    assert.deepEqual([shedBefore() - before.listing, foregroundLoadStats().heavy.shed - before.heavy], [0, 1]);
+    assert.equal(foregroundLoadStats().heavy.limit, 1);
+    hold.resolve();
+    await running;
+  });
+});
+
+test("HEAVY_LOADS=0 leaves the heavy lane unlimited, and the default is 2", async () => {
+  await withGate({ loads: 1, heavy: 0, waitMs: 0 }, async () => {
+    const hold = deferred();
+    const jobs = Array.from({ length: 5 }, () => foregroundLoad(() => hold.promise, { lane: "heavy" }));
+    assert.equal(foregroundLoadStats().heavy.running, 0, "unlimited loads take no slot");
+    hold.resolve();
+    await Promise.all(jobs);
+  });
+  await withGate({ loads: 6, waitMs: 0 }, async () => {
+    assert.equal(foregroundLoadStats().heavy.limit, 2);
+    const hold = deferred();
+    const jobs = [foregroundLoad(() => hold.promise, { lane: "heavy" }), foregroundLoad(() => hold.promise, { lane: "heavy" })];
+    await assert.rejects(foregroundLoad(async () => "x", { lane: "heavy" }), error => isLoadShed(error));
+    hold.resolve();
+    await Promise.all(jobs);
+  });
+});
+
+test("background work bypasses the heavy lane, and an abort leaves its queue", async () => {
+  await withGate({ loads: 1, heavy: 1, waitMs: 1000 }, async () => {
+    const hold = deferred();
+    const first = foregroundLoad(() => hold.promise, { lane: "heavy" });
+    assert.equal(await inBackground(() => foregroundLoad(async () => "background", { lane: "heavy" })), "background");
+    const controller = new AbortController();
+    const waiting = foregroundLoad(async () => "never", { lane: "heavy", signal: controller.signal });
+    await pause(5);
+    assert.equal(foregroundLoadStats().heavy.queued, 1);
+    controller.abort();
+    await assert.rejects(waiting);
+    assert.deepEqual([foregroundLoadStats().heavy.queued, foregroundLoadStats().queued], [0, 0]);
+    hold.resolve();
+    await first;
+  });
+});
+
+test("a listing statement then a heavy one in sequence under contention never deadlocks", async () => {
+  await withGate({ loads: 2, heavy: 1, queue: 0, waitMs: 2000 }, async () => {
+    const load = async (id: number) => {
+      const ids = await foregroundLoad(async () => { await pause(2); return `ids${id}`; });
+      return foregroundLoad(async () => { await pause(2); return ids; }, { lane: "heavy" });
     };
     const results = await Promise.race([Promise.all(Array.from({ length: 12 }, (_, id) => load(id))), pause(1500).then(() => "deadlock" as const)]);
     assert.notEqual(results, "deadlock");
