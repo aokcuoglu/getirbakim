@@ -223,7 +223,7 @@ export async function enrichmentDashboard(query: { q?: string; status?: string; 
   // The page is cut first so the per-row subqueries run for its 25 rows only; in the outer SELECT they also ran for
   // every row OFFSET skipped (a deep pending page took minutes).
   const rows=records?await db.query<EnrichmentRow>(`${rowQuery(`SELECT j.* ${from} ORDER BY ${order} LIMIT ${pageSize} OFFSET $${values.length+1}`)} ORDER BY ${order}`,[...values,(page-1)*pageSize]):{rows:[] as EnrichmentRow[]};
-  const sourceSummary=summarizeSources(activity.rows,Object.fromEntries((origins??[]).filter(row=>Object.hasOwn(sourceHosts,row.origin)).map(row=>[sourceHosts[row.origin as SourceKey],row.products])),Boolean(pass.blocked)||pilot.rows[0]?.status==='blocked',latestRun?.rows[0]?.empty?new Set<SourceKey>(['parts2world']):new Set<SourceKey>());
+  const sourceSummary=summarizeSources(activity.rows,Boolean(pass.blocked)||pilot.rows[0]?.status==='blocked',latestRun?.rows[0]?.empty?new Set<SourceKey>(['parts2world']):new Set<SourceKey>());
   return { tab, pass, pilot:pilot.rows[0]??null, run:run?.rows[0]??null, origins:summarizeOrigins(origins??[]), brandCoverage:brandRows??[], sourceSummary, counts:counts.rows, metrics:summary, rows:rows.rows, brands:brands?.rows??[], gaps:gaps?.rows[0]??null,
     total:totalCount, page,pages,pageSize, filters:{q,status,match,source,name,code,brand,gap,sort:query.sort&&Object.hasOwn(sortColumns,query.sort)?query.sort:'',dir:query.dir==='desc'?'desc':''} };
 }

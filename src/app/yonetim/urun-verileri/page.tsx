@@ -114,7 +114,7 @@ export default async function ProductDataAdmin({searchParams}:{searchParams:Prom
         <Card className="2xl:col-span-3">
           <CardHeader><CardTitle><h2>Veri kaynakları</h2></CardTitle><CardDescription>Hız son 1 saatteki, diğer sayılar son 24 saatteki aramalardır. Son 15 dakikada arama yapan kaynak çalışıyor sayılır; yapılacak işi kalmayan kaynak &ldquo;Kuyruk boş&rdquo; görünür.</CardDescription></CardHeader>
           <CardContent>
-            <Table controls={false}><TableHeader><TableRow><TableHead>Kaynak</TableHead><TableHead>Durum</TableHead><TableHead className="text-right">Aranan</TableHead><TableHead className="text-right">Bulunan</TableHead><TableHead className="text-right">İsabet</TableHead><TableHead className="text-right">Hız</TableHead><TableHead className="text-right">Hata</TableHead><TableHead className="text-right">Toplam ürün</TableHead><TableHead>Son arama</TableHead></TableRow></TableHeader>
+            <Table controls={false}><TableHeader><TableRow><TableHead>Kaynak</TableHead><TableHead>Durum</TableHead><TableHead className="text-right">Aranan</TableHead><TableHead className="text-right">Bulunan</TableHead><TableHead className="text-right">İsabet</TableHead><TableHead className="text-right">Hız</TableHead><TableHead className="text-right">Hata</TableHead><TableHead>Son arama</TableHead></TableRow></TableHeader>
               <TableBody>{data.sourceSummary.filter(source=>!stoppedSources.has(source.source)).map(source=><TableRow key={source.source}>
                 <TableCell><div className="flex flex-col"><span className="font-medium">{sourceLabels[source.source].name}</span><span className="text-sm text-muted-foreground">{sourceLabels[source.source].role}</span>{source.source==="parts2world"&&run&&!data.run?.finished_at?<span className="text-sm text-muted-foreground tabular-nums">Tur %{Math.floor(run.percent)} · kalan {number(run.remaining)} · {eta(run.hoursLeft)}</span>:null}</div></TableCell>
                 <TableCell>{statusBadge(source.state==="running"?"success":source.state==="blocked"?"error":"neutral",sourceStates[source.state])}</TableCell>
@@ -123,7 +123,6 @@ export default async function ProductDataAdmin({searchParams}:{searchParams:Prom
                 <TableCell className="text-right tabular-nums">{source.hitRate===null?"—":`%${Math.round(source.hitRate*100)}`}</TableCell>
                 <TableCell className="text-right tabular-nums">{source.last_hour?`${number(source.last_hour)} / saat`:"—"}</TableCell>
                 <TableCell className={`text-right tabular-nums${source.errors?" text-warning":""}`}>{number(source.errors)}</TableCell>
-                <TableCell className="text-right tabular-nums">{number(source.written)}</TableCell>
                 <TableCell className="tabular-nums text-muted-foreground">{source.last?date(source.last):"Henüz yok"}</TableCell>
               </TableRow>)}</TableBody>
             </Table>
@@ -144,6 +143,13 @@ export default async function ProductDataAdmin({searchParams}:{searchParams:Prom
         </Card>
       </div>
       <div className="grid items-start gap-4 xl:grid-cols-3">
+        <Card className="xl:order-last">
+          <CardHeader><CardTitle><h2>Toplanan veri</h2></CardTitle><CardDescription>Veriler PostgreSQL&apos;de, görseller özel MinIO alanında.</CardDescription></CardHeader>
+          <CardContent><Table controls={false}><TableBody>{cards.map(card=><TableRow key={card.label}>
+            <TableCell className="whitespace-normal"><div className="flex flex-col"><span className="flex items-center gap-2 font-medium"><card.icon className="size-4 text-muted-foreground" aria-hidden="true"/>{card.label}</span><span className="text-sm text-muted-foreground">{card.note}</span></div></TableCell>
+            <TableCell className="text-right font-semibold tabular-nums">{number(card.value)}</TableCell>
+          </TableRow>)}</TableBody></Table></CardContent>
+        </Card>
         <Card className="xl:col-span-2">
           <CardHeader><CardTitle><h2>Markalara göre zenginleştirme</h2></CardTitle><CardDescription>Ürünler sayfasındaki ana ürünler, markaya göre. Zenginleştirilen: verisi tamamlanan veya kısmi olan ürünler. Sayılar en çok 5 dakika gecikir.</CardDescription><CardAction><Badge variant="outline" className="tabular-nums">{number(data.brandCoverage.length)} marka</Badge></CardAction></CardHeader>
           <CardContent>{data.brandCoverage.length?<Table>
@@ -155,13 +161,6 @@ export default async function ProductDataAdmin({searchParams}:{searchParams:Prom
               <TableCell className="text-right tabular-nums">%{(ratio*100).toLocaleString("tr-TR",{maximumFractionDigits:1})}</TableCell>
             </TableRow>})}</TableBody>
           </Table>:<Empty><EmptyHeader><EmptyMedia variant="icon"><Layers3/></EmptyMedia><EmptyTitle>Henüz ürün yok</EmptyTitle></EmptyHeader></Empty>}</CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle><h2>Toplanan veri</h2></CardTitle><CardDescription>Veriler PostgreSQL&apos;de, görseller özel MinIO alanında.</CardDescription></CardHeader>
-          <CardContent><Table controls={false}><TableBody>{cards.map(card=><TableRow key={card.label}>
-            <TableCell className="whitespace-normal"><div className="flex flex-col"><span className="flex items-center gap-2 font-medium"><card.icon className="size-4 text-muted-foreground" aria-hidden="true"/>{card.label}</span><span className="text-sm text-muted-foreground">{card.note}</span></div></TableCell>
-            <TableCell className="text-right font-semibold tabular-nums">{number(card.value)}</TableCell>
-          </TableRow>)}</TableBody></Table></CardContent>
         </Card>
       </div>
     </>:<>
