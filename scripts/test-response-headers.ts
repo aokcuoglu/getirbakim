@@ -567,3 +567,86 @@ test("policyNonce reads the nonce back from the request policy (#1290)", () => {
   assert.equal(policyNonce(reportOnly(proxy(proxyRequest("/", browser)))), null);
   assert.ok(policyNonce(reportOnly(proxy(proxyRequest("/", { ...browser, cookie: "gb_consent=3.0.0.1700000000" })))));
 });
+
+// Admission (#1485): a saturated gate lane answers listing documents with a 503 from the proxy.
+type FakeLane = { running: number; queue: { length: number }; shed: number };
+type FakeGate = FakeLane & { heavy: FakeLane };
+const gateHolder = globalThis as typeof globalThis & { __foregroundLoads?: FakeGate; __storefrontAdmission?: { listing: number; heavy: number } };
+const idleLane = (): FakeLane => ({ running: 0, queue: { length: 0 }, shed: 0 });
+/** Runs with a fake gate (default limits 6 / 3, queue cap 24 / 12, 50 %: refuse at 18 / 9 listing, 9 / 4.5 heavy). */
+function withGate(gate: FakeGate | undefined, run: () => void) {
+  const previous = gateHolder.__foregroundLoads;
+  const names = ["STOREFRONT_ADMISSION", "STALE_CACHE_FOREGROUND_LOADS", "STALE_CACHE_FOREGROUND_HEAVY_LOADS", "STALE_CACHE_FOREGROUND_QUEUE", "STALE_CACHE_FOREGROUND_WAIT_MS"];
+  const env = names.map((name) => process.env[name]);
+  for (const name of names) delete process.env[name];
+  gateHolder.__foregroundLoads = gate;
+  try { run(); } finally {
+    gateHolder.__foregroundLoads = previous;
+    names.forEach((name, index) => { if (env[index] === undefined) delete process.env[name]; else process.env[name] = env[index]; });
+  }
+}
+const saturatedListing = (): FakeGate => ({ running: 6, queue: { length: 12 }, shed: 0, heavy: idleLane() });
+const refusals = () => ({ ...(gateHolder.__storefrontAdmission ??= { listing: 0, heavy: 0 }) });
+
+test("a saturated listing lane is refused with a 503 and Retry-After, before any nonce work (#1485)", () => {
+  withGate(saturatedListing(), () => {
+    const before = refusals();
+    const response = proxy(proxyRequest("/kategori/fren/bmw", browser));
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get("retry-after"), "10");
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.match(response.headers.get("content-type") ?? "", /^text\/html/);
+    assert.deepEqual(response.headers.getSetCookie(), []);
+    assert.equal(reportOnly(response), null);
+    assert.equal(response.headers.has("x-middleware-override-headers"), false);
+    assert.equal(refusals().listing, before.listing + 1);
+    assert.equal(refusals().heavy, before.heavy);
+    assert.equal(proxy(proxyRequest("/marka/mann?x=1", browser, "HEAD")).status, 503);
+    assert.equal(proxy(proxyRequest("/katalog?category=fren", browser)).status, 301, "a legacy address still redirects first");
+  });
+});
+
+test("personal cookies, other routes, actions and POSTs are admitted on a saturated gate (#1485)", () => {
+  withGate(saturatedListing(), () => {
+    for (const [name, cookie] of Object.entries(personalCookies)) {
+      assert.notEqual(proxy(proxyRequest("/kategori/fren/bmw", { ...browser, cookie })).status, 503, name);
+    }
+    assert.equal(proxy(proxyRequest("/kategori/fren/bmw", { ...browser, cookie: "other=1" })).status, 503, "an unrelated cookie does not exempt");
+    for (const path of ["/", "/urun/x", "/sepet", "/yonetim", "/katalog", "/arac-markalari", "/api/health"]) {
+      assert.notEqual(proxy(proxyRequest(path, browser)).status, 503, path);
+    }
+    assert.notEqual(proxy(proxyRequest("/kategori/fren/bmw", { ...browser, "next-action": "abc" }, "POST")).status, 503);
+    assert.notEqual(proxy(proxyRequest("/kategori/fren/bmw", { ...browser, "next-action": "abc" })).status, 503);
+    assert.notEqual(proxy(proxyRequest("/kategori/fren/bmw", browser, "POST")).status, 503);
+  });
+});
+
+test("heavy saturation refuses price sorts and searches, not the plain listing (#1485)", () => {
+  const gate: FakeGate = { running: 0, queue: { length: 0 }, shed: 0, heavy: { running: 3, queue: { length: 6 }, shed: 0 } };
+  withGate(gate, () => {
+    const before = refusals();
+    assert.equal(proxy(proxyRequest("/kategori/fren?sort=price-asc", browser)).status, 503);
+    assert.equal(proxy(proxyRequest("/katalog?q=filtre&page=2", browser)).status, 503);
+    assert.equal(refusals().heavy, before.heavy + 2);
+    assert.equal(refusals().listing, before.listing);
+    assert.notEqual(proxy(proxyRequest("/kategori/fren", browser)).status, 503);
+    assert.notEqual(proxy(proxyRequest("/katalog?q=filtre", browser)).status, 503);
+  });
+});
+
+test("STOREFRONT_ADMISSION=off, an idle gate and a missing gate admit and keep the nonce (#1485)", () => {
+  const nonced = (response: Response) => assert.ok(policyNonce(reportOnly(response)));
+  withGate(saturatedListing(), () => {
+    process.env.STOREFRONT_ADMISSION = "off";
+    nonced(proxy(proxyRequest("/kategori/fren/bmw", browser)));
+  });
+  withGate({ running: 0, queue: { length: 0 }, shed: 0, heavy: idleLane() }, () => nonced(proxy(proxyRequest("/kategori/fren/bmw", browser))));
+  withGate(undefined, () => nonced(proxy(proxyRequest("/kategori/fren/bmw", browser))));
+});
+
+test("the matcher never lets an RSC request or prefetch reach admission (#1485)", () => {
+  const url = "/kategori/fren/bmw";
+  assert.equal(unstable_doesMiddlewareMatch({ config, url }), true);
+  assert.equal(unstable_doesMiddlewareMatch({ config, url, headers: { rsc: "1" } }), false);
+  assert.equal(unstable_doesMiddlewareMatch({ config, url, headers: { "next-router-prefetch": "1" } }), false);
+});
