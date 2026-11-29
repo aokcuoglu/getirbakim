@@ -1,0 +1,1007 @@
+100000	\N	Car parts	Oto Yedek Parça	t
+100001	100000	Body	Kaporta	t
+100002	100000	Engine parts	Motor Parçaları	t
+100003	100002	Engine Timing	Triger Sistemi	t
+100004	100000	Exhaust System	Egzoz Sistemi	t
+100005	\N	Filters	Filtreler	t
+100006	100000	Brake System	Fren Sistemi	t
+100007	100000	Cooling System	Soğutma Sistemi	t
+100008	100000	Spark/Glow Ignition	Ateşleme/Kızdırma	t
+100010	100000	Electrics	Elektrik Aksamı	t
+100011	100000	Suspension/Damping	Süspansiyon/Amortisör	t
+100012	100000	Steering	Direksiyon	t
+100013	100000	Axle Mounting/ Steering/ Wheels	Aks Montajı/Direksiyon/Tekerlekler	t
+100014	100000	Wheel Drive	Tekerlek Tahriki	t
+100015	100000	Towbar/Attachment Parts	Çeki Demiri/Bağlantı Parçaları	t
+100016	100000	Belt Drive	Kayış Sistemi	t
+100018	\N	Wiper Blades	Silecek Ekipmanları	t
+100019	100000	Maintenance Service Parts	Bakım Servis Parçaları	t
+100025	100006	Brake Booster	Fren Servosu	f
+100026	100006	Brake Master Cylinder	Fren Ana Merkezi	f
+100027	100006	Brake Caliper	Fren Kaliperi	t
+100028	100006	Wheel Cylinders	Fren Silindirleri	f
+100029	100006	Brake Fluid Reservoir/parts	Fren Hidrolik Deposu/Parçaları	f
+100030	100626	Brake Pad	Fren Balatası	f
+100031	100627	Brake Lining/Shoe	Fren Pabucu	f
+100032	100626	Brake Disc	Fren Diski	f
+100033	100627	Brake Drum	Fren Kampanası	f
+100034	100006	Handbrake	El Freni	f
+100035	100006	Brake Hoses	Fren Hortumları	f
+100036	100006	Brake Lines	Fren Boruları	f
+100037	100006	Brake Force Regulator	Fren Basınç Ayarlayıcı	f
+100038	100006	Drive Dynamics Control	Sürüş Dinamikleri Kontrolü	f
+100039	100006	Vacuum Pump	Vakum Pompası	f
+100040	100353	Starter Parts	Marş Motoru Parçaları	f
+100041	100010	Alternator/Parts	Alternatör/Parçaları	t
+100042	100000	Batteries	Akü	f
+100043	100010	Lights	Aydınlatma	t
+100046	100004	Exhaust System Complete	Komple Egzoz Sistemi	f
+100047	100004	Catalytic Converter	Katalizör	f
+100048	100004	Oxygen Sensor	Oksijen Sensörü	f
+100050	100000	Clutch/Attachment Parts	Debriyaj/Bağlantı Parçaları	t
+100051	100050	Clutch Kit	Debriyaj Seti	f
+100052	100050	Clutch Pressure Plate	Debriyaj Baskısı	f
+100053	100050	Clutch Disc	Debriyaj Diski	f
+100054	100050	Clutch Release Bearing/Central Slave Cylinder	Debriyaj Rulmanı/Merkezi Debriyaj Silindiri	t
+100055	100054	Clutch Release Bearing	Debriyaj Rulmanı	f
+100056	100054	Sleeve	Manşon	f
+100057	100050	Flywheel	Volan	f
+100059	100050	Pilot Bearing/Thrust Washer	Pilot Yatağı/İtme Pulu	f
+100060	100079	Slave Cylinder	Debriyaj Alt Merkezi	f
+100061	100079	Master Cylinder	Debriyaj Üst Merkezi	f
+100062	100014	Drive Shaft	Aks Mili	f
+100066	100014	Mounting/Accessory Parts	Montaj/Aksesuar Parçaları	f
+100070	100014	Spider Assembly	Mafsal Takımı	f
+100071	100014	Joint/Set	Mafsal/Set	f
+100074	100014	Bellow	Körük	f
+100077	100079	Clutch Cable	Debriyaj Teli	f
+100079	100050	Clutch Control	Debriyaj Kontrolü	t
+100080	100016	V-Belt/Set	V Kayışı/Set	t
+100082	100016	V-ribbed Belt/Set	V Kanallı Kayış/Set	t
+100085	100016	Timing Belt/Set	Triger Kayışı/Set	t
+100088	100007	Water Pump/Gasket	Su Pompası/Conta	t
+100089	100088	Seal	Conta	f
+100091	100088	Water Pump	Su Pompası	f
+100094	100007	Thermostat/Seal	Termostat/Conta	t
+100095	100094	Thermostat	Termostat	f
+100096	100094	Seal	Conta	f
+100099	100007	Radiator hoses and pipes	Radyatör hortum ve boruları	f
+100102	100007	Radiator/Oil Cooler	Radyatör/Yağ Soğutucu	t
+100103	100102	Radiator/Parts	Radyatör/Parçaları	f
+100104	100102	Interior Heat Exchanger	Kalorifer Petek	f
+100105	100102	Radiator Mounting Parts	Radyatör Montaj Parçaları	f
+100108	100102	Oil Cooler	Yağ Soğutucu	f
+100112	100102	Expansion Tank	Genleşme Deposu	f
+100113	100011	Coil Springs	Helezon Yaylar	f
+100121	100011	Shock Absorber	Amortisör	f
+100133	100018	Wiper Blade/-Rubber	Silecek Lastiği	f
+100134	100018	Wiper Motor	Silecek Motoru	f
+100135	100018	Washer Fluid Pump	Cam Yıkama Pompası	f
+100136	100018	Wiper Arm/Bearing	Silecek Kolu/Yatağı	f
+100137	100018	Wiper Linkage/Drive	Silecek Mekanizması	f
+100143	100010	Headlight/Parts	Far/Parçaları	t
+100145	100043	Direction Indicator/Parts	Sinyal Lambası/Parçaları	t
+100147	100043	Licence Plate Light/Parts	Plaka Lambası/Parçaları	t
+100148	100008	Ignition Distributor/Parts	Ateşleme Distribütörü/Parçaları	f
+100150	100008	Ignition Coil/Ignition Coil Unit	Ateşleme Bobini/Ateşleme Bobini Ünitesi	f
+100151	100008	Spark Plug	Buji	f
+100152	100008	Glow Plug	Kızdırma Buji	f
+100153	100008	Ignition Cable/Connecting Parts	Ateşleme Kablosu/Bağlantı Parçaları	f
+100165	100743	Wheelhouse	Çamurluk Davlumbazı	f
+100168	100743	Floor Panel	Taban Paneli	f
+100169	100743	Footboard/Door Pillar	Basamak/Kapı Direği	f
+100184	100746	Bonnet/Parts/Noise Insulation	Kaput/Parçaları/Ses Yalıtımı	f
+100187	100743	Bumper/Parts	Tampon/Parçaları	f
+100189	100746	Doors/Parts	Kapılar/Parçaları	f
+100191	100743	Radiator Support/Grille	Radyatör Desteği/Izgara	f
+100192	100746	Tailgate/Cargo Bay Hatch & Boot Lid/Cargo Bay Cover	Bagaj Kapağı/Yük Bölmesi Kapağı	f
+100197	100601	Tie Rod Assembly	Rot Takımı	f
+100198	100012	Joints	Mafsallar	f
+100199	100012	Steering Gear/Pump	Direksiyon Kutusu/Pompa	f
+100200	100012	Steering Damper	Direksiyon Amortisörü	f
+100201	100012	Bellow/Seal	Körük/Conta	f
+100202	100012	Steering Column	Direksiyon Kolonu	f
+100203	100012	Pitman Arm	Pitman Kolu	f
+100206	100013	Wheel Hub/Mounting	Tekerlek Göbeği/Montajı	t
+100207	100013	Steering Knuckle/Repair Kit	Direksiyon Mafsalı/Tamir Takımı	t
+100208	100013	Steering Link/Control/Trailing Arm Mounting	Direksiyon Bağlantısı/Kontrol/Salıncak Kolu Montajı	t
+100209	100013	Struts/Rods	Amortisörler/Rotlar	f
+100210	100013	Stabiliser Bar/Mounting Parts	Viraj Demiri/Montaj Parçaları	t
+100211	100013	Joints	Mafsallar	t
+100212	100013	Axle Cross Member/Axle Beam/Axle Beam Mounting	Aks Travers/Aks Kirişi/Aks Kirişi Montajı	t
+100213	100013	Wheel/Wheel Fastening	Tekerlek/Tekerlek Bağlantısı	f
+100214	100000	Fuel Supply System	Yakıt Besleme Sistemi	t
+100216	100001	Fuel Tank, parts	Yakıt Deposu, parçaları	f
+100217	100001	Radiator Mounting	Radyatör Montajı	f
+100219	100001	Trim/Protection/Decorative Strips/Emblems	Trim/Koruma/Dekoratif Şeritler/Amblemler	t
+100222	100004	Assembly Parts	Montaj Parçaları	t
+100223	100002	Gaskets	Contalar	t
+100224	100223	Full Gasket Set	Komple Conta Takımı	f
+100225	100223	Cylinder Head Gasket	Silindir Kapak Contası	f
+100227	100223	Cylinder Head Cover Gasket	Külbütör Kapağı Contası	f
+100228	100223	Valve Stem Seal	Supap Lastiği	f
+100229	100223	Intake Manifold Gasket	Emme Manifoldu Contası	f
+100231	100223	Exhaust Manifold Gasket/seal ring	Egzoz Manifoldu Contası/sızdırmazlık halkası	f
+100233	100223	Crankcase Gasket	Karter Contası	f
+100234	100223	Oil Sump Gasket	Yağ Karter Contası	f
+100235	100223	Timing Case Gasket	Triger Kapağı Contası	f
+100237	100054	Central Slave Cylinder	Merkezi Debriyaj Silindiri	f
+100238	100000	Transmission	Şanzıman	t
+100239	100238	Manual Transmission	Manuel Şanzıman	t
+100240	100238	Automatic Transmission	Otomatik Şanzıman	t
+100241	100000	Heating/Ventilation	Isıtma/Havalandırma	t
+100243	100000	Air Conditioning	Klima	t
+100244	100223	Turbocharger Gasket	Turboşarj Contası	f
+100245	100002	Lubrication	Yağlama	t
+100246	100008	Ignition Module/Control Unit	Ateşleme Modülü/Kontrol Ünitesi	f
+100247	100008	Control Unit/Relay/Sensors	Kontrol Ünitesi/Röle/Sensörler	f
+100249	100008	Pulse Generator	Darbe Jeneratörü	f
+100250	100214	Fuel Tank, fuel tank accessories	Yakıt Deposu, yakıt deposu aksesuarları	f
+100251	100214	Pump/Accessories	Pompa/Aksesuarlar	t
+100252	100214	Valves	Valfler	f
+100253	100214	Fuel Filter/Housing	Yakıt Filtresi/Muhafazası	f
+100254	100000	Fuel Mixture Formation	Yakıt Karışımı Oluşumu	t
+100258	100214	Fuel Lines	Yakıt Hatları	f
+100259	100005	Oil Filter	Yağ Filtresi	f
+100260	100005	Air Filter	Hava Filtresi	f
+100261	100005	Fuel Filter	Yakıt Filtresi	f
+100263	100005	Cabin Air Filter	Polen Filtresi	f
+100267	100214	Supply Unit Complete	Komple Besleme Ünitesi	f
+100268	100214	Fuel Sender Unit	Yakıt Seviye Sensörü	f
+100269	100214	Pulsation Damper	Titreşim Sönümleyici	f
+100270	100214	Pressure Regulator/Switch	Basınç Regülatörü/Anahtarı	f
+100275	100043	Tail Light Assembly/Parts	Arka Lamba Takımı/Parçaları	t
+100276	100787	High Beam Headlight/Parts	Uzun Far/Parçaları	t
+100277	100787	Front Fog Light/Parts	Ön Sis Farı/Parçaları	t
+100279	100143	Headlight Levelling	Far Ayarı	f
+100280	100787	Worklight/Parts	Çalışma Lambası/Parçaları	t
+100284	100043	Stop Light/Parts	Fren Lambası/Parçaları	t
+100285	100043	Rear Fog Light/Parts	Arka Sis Lambası/Parçaları	t
+100287	100043	Reverse Light/Parts	Geri Vites Lambası/Parçaları	t
+100289	100043	Rotating Beacon/Parts	Döner Tepe Lambası/Parçaları	t
+100290	100043	Side Marker/End Outline Marker Light/Parts	Yan İşaret Lambası / Dış Hat İşaret Lambası / Parçaları	t
+100291	100043	Door Light	Kapı Lambası	f
+100292	100043	Interior Lights	İç Aydınlatma Lambaları	t
+100295	100010	Reflectors/Side Reflectors	Reflektörler / Yan Reflektörler	f
+100298	100079	Hoses/Pipes	Hortumlar / Borular	f
+100307	100010	Light Switches/Relays/Controls	Far Anahtarları / Röleler / Kumandalar	t
+100314	100004	Muffler	Susturucu	f
+100315	100004	Exhaust Pipes	Egzoz Boruları	f
+100316	100222	Assembly Kit	Montaj Kiti	f
+100317	100222	Individual Assembly Parts	Tekil Montaj Parçaları	t
+100318	100004	Soot/Particulate Filter	Kurum / Partikül Filtresi	f
+100320	100010	Signal Horn/Trumpet Horn	Sinyal Kornası / Havalı Korna	f
+100321	100317	Seal	Conta	f
+100322	100010	Instruments	Göstergeler	t
+100323	100317	Pipe Clamp	Boru Kelepçesi	f
+100324	100317	Rubber Ring	Kauçuk Halka	f
+100325	100317	Rubber Buffer	Kauçuk Tampon	f
+100327	100317	Holder	Tutucu	f
+100328	100008	Glow Control Unit	Kızdırma Kontrol Ünitesi	f
+100329	100317	Clamping Piece	Sıkıştırma Parçası	f
+100331	100317	Bracket	Braket	f
+100332	100317	Spring	Yay	f
+100333	100317	Bolt/Screw/Nut/Rings	Cıvata / Vida / Somun / Rondelalar	f
+100334	100007	Switch/Sensor	Anahtar / Sensör	f
+100335	100000	Comfort Systems	Konfor Sistemleri	t
+100337	100007	Radiator fans	Radyatör fanı	f
+100338	100007	Air Cooling	Hava Soğutma	f
+100339	100000	Information/ Communication Systems	Bilgi / İletişim Sistemleri	t
+100340	100011	Level Control/Suspension Hydraulics	Seviye Kontrolü / Süspansiyon Hidroliği	f
+100341	100000	Interior Equipment	İç Donanım	t
+100342	100000	Headlight Cleaning	Far Temizleme	f
+100343	100000	Carrier Equipment	Taşıyıcı Ekipman	t
+100344	100007	Relay	Röle	f
+100346	100241	Cabin Air Filter	Polen Filtresi	f
+100347	100241	Interior Heat Exchanger	Kalorifer Petek	f
+100348	100241	Heater Flap Box	Kalorifer Kapak Kutusu	f
+100349	100241	Blower/Parts	Fan / Parçaları	f
+100350	100041	Alternator	Alternatör	f
+100351	100041	Regulator	Regülatör	f
+100352	100041	Generator/ Alternator Parts	Jeneratör / Alternatör Parçaları	f
+100353	100010	Starter System	Marş Sistemi	t
+100354	100243	Compressor/Parts	Kompresör / Parçaları	f
+100355	100243	Condenser	Kondenser	f
+100356	100243	Evaporator	Evaporatör	f
+100357	100243	Dryer	Kurutucu	f
+100358	100243	Valves	Valfler	f
+100359	100353	Starter	Marş Motoru	f
+100360	100243	Hoses/Pipe	Hortumlar / Boru	f
+100362	100353	Solenoid Switch	Solenoid Anahtar	f
+100363	100243	Relay	Röle	f
+100366	100243	Switch	Anahtar	f
+100370	100011	Suspension Kit, complete	Komple Süspansiyon Kiti	f
+100371	100011	Suspension Strut/Shock Absorber Mount	Süspansiyon Dikmesi / Amortisör Bağlantısı	f
+100372	100381	Attachment Parts	Bağlantı Parçaları	f
+100373	100002	Cylinder Head/Attachment Parts	Silindir Kapağı / Bağlantı Parçaları	t
+100374	100373	Cylinder Head Gasket	Silindir Kapak Contası	f
+100375	100373	Cylinder Head Cover/-Gasket	Silindir Kapağı Kapağı / Contası	f
+100376	100373	Intake-/Exhaust Manifold Gasket/-seal ring	Emme / Egzoz Manifoldu Contası / Sızdırmazlık Halkası	f
+100377	100373	Valve Guide/Stem Seal/Parts	Valf Kılavuzu / Sap Contası / Parçaları	f
+100378	100373	Cylinder Head Bolts	Silindir Kapağı Cıvataları	f
+100379	100373	Oil Filler Cap/Seal	Yağ Doldurma Kapağı / Contası	f
+100380	100373	Cylinder Head	Silindir Kapağı	f
+100381	100011	Suspension Strut/Shock Absorber/Attachment Parts	Süspansiyon Dikmesi / Amortisör / Bağlantı Parçaları	t
+100382	100006	Pressure Accumulator/Switch	Basınç Akümülatörü / Anahtarı	f
+100383	100002	Air Supply	Hava Beslemesi	t
+100384	100383	Air Filter/ Housing	Hava Filtresi / Muhafazası	f
+100385	100383	Accelerator Cable/Linkage	Gaz Teli / Bağlantısı	f
+100386	100383	Intake Manifold	Emme Manifoldu	f
+100387	100383	Control Flap	Kontrol Klapesi	f
+100388	100383	Bypass Valve Throttle	Baypas Valfi	f
+100390	100383	Charging (supercharged/turbocharged)	Şarj (Süperşarjlı / Turboşarjlı)	t
+100391	100390	Charger/parts	Şarj Cihazı / Parçaları	f
+100392	100390	Charger Gasket	Şarj Cihazı Contası	f
+100393	100390	Charge Air Cooler	Şarj Hava Soğutucusu	f
+100394	100390	Charge Air Control	Şarj Hava Kontrolü	f
+100396	100003	Timing Belt/Tensioner/Guide	Triger Kayışı / Gergi / Kılavuz	t
+100397	100003	Camshaft	Eksantrik Mili	f
+100398	100003	Rocker Arm/Finger Follower	Külbütör Kolu / Parmak Takipçisi	f
+100399	100003	Tappet/Push Rod/Push Rod Protection Tube	İtici / İtici Çubuk / İtici Çubuk Koruma Borusu	f
+100400	100000	Axle Drive	Aks Tahriki	t
+100401	100003	Timing Case/Gasket	Triger Kutusu / Contası	f
+100403	100003	Timing Chain/Tensioner/Guide	Triger Zinciri / Gergi / Kılavuz	t
+100404	100396	Timing Belt	Triger Kayışı	f
+100405	100396	Timing Belt Kit	Triger Kayışı Kiti	f
+100406	100396	Tensioner Pulley	Gergi Kasnağı	f
+100407	100396	Deflection Pulley/Guide Pulley	Yönlendirme Kasnağı / Kılavuz Kasnağı	f
+100409	100396	Tensioner	Gergi	f
+100410	100396	Belt Tensioner (Tensioner Unit)	Kayış Gergi	f
+100411	100403	Timing Chain	Triger Zinciri	f
+100413	100403	Timing Chain Guides	Triger Zincir Kılavuzları	f
+100414	100403	Timing Chain Tensioner	Triger Zincir Gergisi	f
+100415	100400	Differential	Diferansiyel	f
+100416	100400	Transfer Case	Transfer Kutusu	t
+100417	100000	Security Systems	Güvenlik Sistemleri	t
+100419	100417	Alarm System	Alarm Sistemi	f
+100420	100417	Alarm Equipment	Alarm Ekipmanları	f
+100421	100417	Safety Belt System	Emniyet Kemeri Sistemi	f
+100422	100003	Valve Train	Supap Mekanizması	t
+100423	100422	Valves/Parts	Supaplar/Parçaları	f
+100424	100422	Valve Actuation	Supap Kumandası	f
+100425	100003	Timing Gear	Triger Dişlisi	f
+100427	100143	Headlight Bulb	Far Ampulü	f
+100430	100143	Headlight Parts	Far Parçaları	f
+100431	100082	V-ribbed Belt	V Kayışı	f
+100432	100082	V-ribbed Belt Set	V Kayış Seti	f
+100433	100143	Headlight/Insert	Far/İç Parça	f
+100434	100082	Tensioner Pulley	Gergi Kasnağı	f
+100435	100082	Deflection Pulley/Guide Pulley	Yönlendirme Kasnağı / Kılavuz Kasnağı	f
+100438	100082	Tensioner	Gergi	f
+100439	100276	High Beam Headlight/Insert	Uzun Far/İç Parça	f
+100440	100277	Front Fog Light/Insert	Ön Sis Farı/İç Parça	f
+100441	100082	Belt Tensioner (Tensioner Unit)	Kayış Gergi	f
+100442	100276	High Beam Headlight Bulb	Uzun Far Ampulü	f
+100443	100276	High Beam Headlight Parts	Uzun Far Parçaları	f
+100444	100277	Fog Light Parts	Sis Farı Parçaları	f
+100447	100277	Fog Light Bulb	Sis Farı Ampulü	f
+100448	100280	Worklight Bulb	Çalışma Lambası Ampulü	f
+100450	100080	V-Belt	V Kayışı	f
+100451	100080	V-Belt Set	V Kayış Seti	f
+100452	100085	Timing Belt	Triger Kayışı	f
+100453	100085	Timing Belt Kit	Triger Kayışı Kiti	f
+100454	100275	Tail Light Assembly	Arka Stop Lambası	f
+100455	100085	Tensioner Pulley	Gergi Kasnağı	f
+100456	100275	Tail Light Assembly Parts	Arka Stop Lambası Parçaları	f
+100457	100085	Deflection Pulley/Guide Pulley	Yönlendirme Kasnağı / Kılavuz Kasnağı	f
+100459	100085	Tensioner	Gergi	f
+100461	100085	Belt Tensioner (Tensioner Unit)	Kayış Gergi	f
+100463	100145	Direction Indicator	Sinyal Lambası	f
+100464	100147	Licence Plate Light	Plaka Lambası	f
+100465	100285	Rear Fog Light	Arka Sis Lambası	f
+100466	100287	Reverse Light	Geri Vites Lambası	f
+100468	100290	Park/Position Light	Park Lambası	f
+100469	100290	End Outline Marker Light	Gabari Lambası	f
+100470	100245	Oil Filter	Yağ Filtresi	f
+100471	100284	Stop Light Parts	Stop Lambası Parçaları	f
+100472	100245	Oil Filter Housing/Seal	Yağ Filtresi Muhafazası/Contası	f
+100474	100245	Oil Cooler/Attachment Parts	Yağ Soğutucu/Bağlantı Parçaları	t
+100475	100245	Oil Sump/Attachment Parts	Yağ Karteri/Bağlantı Parçaları	t
+100476	100245	Oil Pump/Attachment Parts	Yağ Pompası/Bağlantı Parçaları	t
+100477	100245	Oil Strainer/Gasket	Yağ Süzgeci/Conta	f
+100478	100245	Oil Pressure Switch/Sensor/Valve	Yağ Basınç Şalteri/Sensörü/Valfi	f
+100479	100245	Oil Dipstick	Yağ Çubuğu	f
+100480	100145	Direction Indicator Parts	Sinyal Lambası Parçaları	f
+100481	100245	Oil Hoses/Lines	Yağ Hortumları/Boruları	f
+100482	100147	Licence Plate Light Parts	Plaka Lambası Parçaları	f
+100483	100474	Oil Cooler	Yağ Soğutucu	f
+100484	100285	Rear Fog Light Parts	Arka Sis Lambası Parçaları	f
+100488	100474	Seal	Conta	f
+100489	100475	Oil Sump	Yağ Karteri	f
+100490	100475	Seal	Conta	f
+100491	100475	Drain Screw	Boşaltma Tapası	f
+100492	100476	Oil Pump	Yağ Pompası	f
+100493	100476	Seal	Conta	f
+100494	100476	Pickup Tube	Yağ Emme Borusu	f
+100496	100284	Stop Light Bulb	Stop Lambası Ampulü	f
+100498	100145	Direction Indicator Bulb	Sinyal Lambası Ampulü	f
+100499	100147	Licence Plate Light Bulb	Plaka Lambası Ampulü	f
+100500	100285	Rear Fog Light Bulb	Arka Sis Lambası Ampulü	f
+100501	100287	Reverse Light Bulb	Geri Vites Lambası Ampulü	f
+100502	100289	Rotating Beacon Bulb	Döner Tepe Lambası Ampulü	f
+100503	100290	Bulb	Ampul	f
+100505	100292	Interior Lighting	İç Aydınlatma	f
+100506	100292	Engine Bay Lighting	Motor Bölmesi Aydınlatması	f
+100507	100292	Boot-/Cargo Area Lights	Bagaj/Yük Bölmesi Lambaları	f
+100508	100292	Lighting Controls	Aydınlatma Kumandaları	f
+100509	100307	Light Switch/ Lever	Far Anahtarı/Kolu	f
+100510	100307	Relay	Röle	f
+100511	100010	Flasher Unit/Relay	Flaşör Ünitesi/Rölesi	f
+100512	100245	Oil Sump	Yağ Karteri	f
+100513	100245	Oil Thermostat	Yağ Termostatı	f
+100514	100002	Crankcase	Karter	t
+100515	100002	Crankshaft Drive	Krank Mili Tahriki	t
+100517	100515	Crankshaft	Krank Mili	t
+100518	100515	Flywheel	Volan	f
+100519	100515	Connecting Rod	Biyel Kolu	t
+100520	100515	Piston	Piston	t
+100521	100515	Radial Shaft Seal/Set	Radyal Mil Keçesi/Seti	f
+100522	100517	Crankshaft Bearing	Krank Mili Yatağı	f
+100524	100519	Connecting Rod	Biyel Kolu	f
+100525	100519	Connecting Rod Bearing	Biyel Kolu Yatağı	f
+100527	100519	Small End Bushes	Biyel Kolu Burçları	f
+100528	100519	Connecting Rod Bolt/Nut	Biyel Kolu Cıvatası/Somunu	f
+100529	100520	Piston	Piston	f
+100530	100520	Piston Complete	Komple Piston	f
+100531	100520	Piston Ring Set	Piston Segman Takımı	f
+100533	100514	Crankcase	Karter	f
+100534	100514	Cylinder Liners/Set	Silindir Gömlekleri/Seti	f
+100535	100002	Engine Mounting System	Motor Bağlantı Sistemi	t
+100536	100535	Engine Bracket	Motor Braketi	f
+100538	100535	Engine Mounting	Motor Takozu	f
+100539	100535	Engine Mounting Rubber Buffer	Motor Takoz Lastiği	f
+100541	100002	Exhaust Emission Control	Egzoz Emisyon Kontrolü	t
+100542	100541	Exhaust Gas Recirculation	Egzoz Gazı Geri Dönüşümü	t
+100543	100542	Pressure Transducer	Basınç Sensörü	f
+100545	100542	EGR Exhaust Control	EGR Egzoz Kontrolü	f
+100549	100542	Valves, exhaust gas recirculation	EGR Valfleri	f
+100551	100542	EGR Valve/Intake Manifold	EGR Valfi/Emme Manifoldu	f
+100552	100541	Secondary Air Injection	İkincil Hava Enjeksiyonu	t
+100553	100322	Sensors/Switches	Sensörler/Anahtarlar	f
+100555	100322	Gauges	Göstergeler	f
+100556	100552	Secondary Air Valve	İkincil Hava Valfi	f
+100557	100552	Secondary Air Suction System	İkincil Hava Emiş Sistemi	f
+100558	100552	Secondary Air Pump System	İkincil Hava Pompası Sistemi	f
+100559	100552	Change-over Valve	Yönlendirme Valfi	f
+100560	100552	Secondary Air Pump	İkincil Hava Pompası	f
+100561	100322	Speedometer Cable	Kilometre Teli	f
+100565	100012	Control/Regulation	Kontrol/Düzenleme	f
+100566	100744	Mirrors	Aynalar	f
+100567	100745	Windows	Camlar	f
+100568	100745	Window Seals	Cam Fitilleri	f
+100571	100208	Steering Links (control arm, trailing link, diagonal arm)	Direksiyon Bağlantı Kolları	f
+100572	100208	Mounting/Fastening	Montaj/Sabitleme	f
+100573	100210	Stabiliser Bar	Viraj Demiri	f
+100574	100210	Stabiliser Linkage	Viraj Demiri Bağlantısı	f
+100577	100210	Coupling Rod	Bağlantı Çubuğu	f
+100578	100206	Wheel Hub	Porya	f
+100579	100206	Wheel Bearing	Tekerlek Rulmanı	f
+100580	100206	Radial Shaft Seal	Radyal Mil Keçesi	f
+100581	100211	Ball Joint	Rotil	f
+100583	100211	Knuckle Joint	Mafsal	f
+100585	100212	Axle Beam	Aks Kirişi	f
+100586	100212	Axle Mounting	Aks Bağlantısı	f
+100587	100207	Steering Knuckle	Dingil Mafsalı	f
+100588	100207	Kingpin	Dingil Pimi	f
+100589	100207	Repair Kit	Tamir Takımı	f
+100590	100210	Self-Aligning Support	Oynar Destek	f
+100591	100012	Filter, power steering	Direksiyon Hidrolik Filtresi	f
+100592	100012	Steering Hose/ -Pipe	Direksiyon Hortumu/Borusu	f
+100593	100012	Steering Mounting	Direksiyon Bağlantısı	f
+100594	100012	Steering Linkage	Direksiyon Bağlantı Elemanları	f
+100596	100210	Mounting Parts	Bağlantı Parçaları	f
+100597	100019	Service Intervals	Servis Aralıkları	f
+100598	100019	Additional Work	Ek İşler	f
+100601	100012	Tie Rod Assembly/ Parts	Rot Kolu Takımı/Parçaları	t
+100602	100601	Repair Kit	Tamir Takımı	f
+100603	100601	Parts, tie rod assy.	Rot Kolu Takımı Parçaları	f
+100608	100015	Electric Parts	Elektrik Parçaları	f
+100609	100015	Parts/Attachment Parts	Parçalar/Ek Parçalar	f
+100610	100018	Water Tank/ Pipe, windscreen	Ön Cam Su Deposu/Borusu	f
+100611	100018	Washer Fluid Jet	Cam Suyu Fıskiyesi	f
+100612	100018	Window Cleaning System	Cam Temizleme Sistemi	f
+100613	100018	Switch/ Relay	Anahtar/Röle	f
+100614	100335	Parking Heater	Park Isıtıcısı	f
+100615	100335	Cruise Control	Hız Sabitleyici	f
+100617	100335	Central Locking	Merkezi Kilit	f
+100618	100335	park distance control/Back-up Alarm	Park Mesafe Kontrolü/Geri Vites Alarmı	f
+100619	100335	Alarm System	Alarm Sistemi	f
+100625	100335	Pumps	Pompalar	f
+100626	100006	Disc Brake	Disk Fren	t
+100627	100006	Drum Brake	Kampana Fren	t
+100630	100626	Accessories/Parts	Aksesuarlar/Parçalar	f
+100631	100006	Wear Indicator	Aşınma Göstergesi	f
+100633	100627	Repair Kit	Tamir Takımı	f
+100634	100627	Accessories/Parts	Aksesuarlar/Parçalar	f
+100635	100006	Control Levers/Cables	Kontrol Kolları/Kabloları	f
+100673	100341	Seats	Koltuklar	f
+100680	100417	Immobilizer	İmmobilizer	f
+100682	100223	Fuel Circuit Seals	Yakıt Devresi Contaları	f
+100683	100223	Coolant Circuit Seals	Soğutma Devresi Contaları	f
+100684	100223	Oil Circuit Seals	Yağ Devresi Contaları	f
+100685	100000	Locking System	Kilitleme Sistemi	t
+100686	100685	Central Locking System	Merkezi Kilitleme Sistemi	f
+100687	100685	Exterior Locks	Dış Kilitler	f
+100688	100685	Interior Locks	İç Kilitler	f
+100689	100685	Lock Set	Kilit Takımı	f
+100690	100685	Lock Barrel/Set	Kilit Göbeği/Takımı	f
+100691	100685	Handles	Kapı Kolları	f
+100693	100339	Instruments	Göstergeler	f
+100694	100339	Audio System	Ses Sistemi	f
+100695	100339	Aerial	Anten	f
+100696	100339	Communication	İletişim	f
+100697	100339	Navigation	Navigasyon	f
+100699	100743	Covers/Caps	Kapaklar	f
+100700	100002	Complete/Partial Engine	Komple/Yarım Motor	t
+100701	100700	Complete Engine	Komple Motor	f
+100702	100700	Partial Engine	Yarım Motor	f
+100703	100400	Propshaft	Kardan Mili	t
+100704	100383	Throttle Valve/Sensor	Gaz Kelebeği/Sensörü	t
+100706	100704	Throttle Sensor	Gaz Kelebeği Sensörü	f
+100707	100703	Universal Joint	Üniversal Mafsal	f
+100708	100010	Central Electrics	Merkezi Elektrik Sistemi	f
+100712	100079	Clutch Pedal	Debriyaj Pedalı	f
+100714	100004	Heat Shield	Isı Kalkanı	f
+100715	100004	Manifold	Manifold	f
+100716	100317	Welded Sleeve	Kaynaklı Manşon	f
+100717	100251	Fuel Pump	Yakıt Pompası	f
+100718	100251	Accessories/Parts	Aksesuarlar/Parçalar	f
+100719	100251	Repair Kit	Tamir Takımı	f
+100723	100143	Xenon Light	Xenon Far	f
+100724	100307	Controls	Kumandalar	f
+100725	100241	Control Units	Kontrol Üniteleri	f
+100726	100241	Actuators	Aktüatörler	f
+100727	100010	Control Units	Kontrol Üniteleri	f
+100728	100243	Control Unit	Kontrol Ünitesi	f
+100729	100541	Lambda Control	Lambda Kontrolü	f
+100730	100341	Accessories	Aksesuarlar	f
+100733	\N	Accessories and Equipment	Aksesuarlar ve Ekipmanlar	t
+100735	100013	Mounting, suspension strut	Amortisör Bağlantısı	f
+100740	100219	Trim/Protection Strips	Döşeme/Koruma Şeritleri	f
+100743	100001	Body Parts/Wing/Bumper	Kaporta Parçaları/Çamurluk/Tampon	t
+100744	100001	Glazing/Mirrors	Camlar/Aynalar	t
+100745	100744	Glazing	Camlar	t
+100746	100001	Hatches/Bonnets/Doors/Sunroof/Panoramic Roof	Bagaj Kapakları/Motor Kaputları/Kapılar/Sunroof/Panoramik Tavan	t
+100751	100335	Window Regulator	Cam Krikosu	f
+100753	100290	Side Marker Lights	Yan İşaret Lambaları	f
+100754	100002	Engine Electrics	Motor Elektrik Sistemi	f
+100757	100008	Series Resistor	Seri Direnç	f
+100758	100013	Dome-/Transverse Link Strut	Kule Gergisi	f
+100759	100517	Thrust Washers/Thrust Bearing	Eksenel Rondelalar/Eksenel Rulman	f
+100761	100212	Axle Cross Member/Subframe	Aks Travers/Alt Şasi	f
+100762	100417	Air Bag System	Hava Yastığı Sistemi	f
+100765	100080	Deflection Pulley	Yönlendirme Kasnağı	f
+100766	100685	Parts	Parçalar	f
+100768	100400	Switches/Valves	Anahtarlar/Valfler	f
+100769	100239	Gaskets/Seals	Contalar/Keçeler	f
+100770	100240	Gaskets/Seals	Contalar/Keçeler	f
+100772	100239	Transmission Mounting	Şanzıman Takozu	f
+100773	100240	Transmission Mounting	Şanzıman Takozu	f
+100774	100239	Transmission Housing/Parts	Şanzıman Gövdesi/Parçaları	f
+100775	100240	Transmission Housing/Parts	Şanzıman Gövdesi/Parçaları	f
+100776	100240	Transmission Control/Hydraulics	Şanzıman Kontrolü/Hidrolik Sistemi	f
+100777	100241	Hoses/Pipes	Hortumlar / Borular	f
+100778	100746	Sunroof/Parts	Sunroof/Parçaları	f
+100779	100243	Controls/Regulation	Kontroller/Regülasyon	f
+100780	100079	Clutch Levers/Linkage	Debriyaj Kolları/Mekanizması	f
+100785	100010	Relay	Röle	f
+100787	100010	Auxiliary Headlight/Parts	Ek Far/Parçaları	t
+100788	100373	Radiator Hoses/Gasket	Radyatör Hortumları/Conta	f
+100789	100223	Shaft Seal/Set	Şaft Keçesi/Seti	f
+100790	100254	Exhaust Emission Control	Egzoz Emisyon Kontrolü	t
+100791	100790	Exhaust Gas Recirculation	Egzoz Gazı Geri Dönüşümü	t
+100792	100790	Secondary Air Injection	İkincil Hava Enjeksiyonu	t
+100793	100790	Lambda Control	Lambda Kontrolü	f
+100794	100243	Sensors	Sensörler	f
+100803	100206	Stub Axle	Dingil Mili	f
+100805	100703	Propshaft	Kardan Mili	f
+100806	100027	Parts	Parçalar	f
+100807	100027	Brake Caliper Mounting	Fren Kaliperi Bağlantısı	f
+100808	100006	Filter	Filtre	f
+100809	100243	Mounting	Bağlantı	f
+100810	100011	Leaf Spring Suspension	Yaprak Yaylı Süspansiyon	f
+100811	100791	EGR Valve/Intake Manifold	EGR Valfi/Emme Manifoldu	f
+100812	100791	EGR Pressure Transducer	EGR Basınç Sensörü	f
+100815	100791	EGR Exhaust Control	EGR Egzoz Kontrolü	f
+100816	100791	Valves, exhaust gas recirculation	EGR Valfleri	f
+100818	100383	Charger Management	Şarj Yönetimi	f
+100821	100792	Valve	Valf	f
+100822	100792	Secondary Air Valve	İkincil Hava Valfi	f
+100823	100792	Secondary Air Suction System	İkincil Hava Emiş Sistemi	f
+100824	100792	Secondary Air Pump System	İkincil Hava Pompası Sistemi	f
+100825	100792	Secondary Air Pump	İkincil Hava Pompası	f
+100826	100001	Gas Springs	Gazlı Amortisörler	f
+100827	100008	Vacuum System	Vakum Sistemi	f
+100831	100079	Master/Slave Cylinder Set	Merkez/Yardımcı Silindir Seti	f
+100834	100013	Tyre-Pressure Monitoring System	Lastik Basınç İzleme Sistemi	f
+100836	100335	Door Closing Aid/Door Actuation	Kapı Kapatma Yardımı/Kapı Aktüatörü	f
+100838	100245	Camshaft Lubrication	Eksantrik Mili Yağlaması	f
+100839	100703	Bearing/Mounting	Rulman/Bağlantı	f
+100848	100008	Switch	Anahtar	f
+100850	100335	Rain Sensor	Yağmur Sensörü	f
+100852	100003	Intermediate Shaft	Ara Mil	f
+100854	100733	Cigarette Lighter	Çakmak	f
+100858	100733	Warning Triangle	Reflektör	f
+100862	100733	Boot/Cargo Area/Loading surface	Bagaj/Yük Alanı/Yükleme Yüzeyi	f
+100863	100335	Seat Heating	Koltuk Isıtma	f
+100865	100243	Series Resistor	Seri Direnç	f
+100867	100284	Auxiliary Stop Light	Üçüncü Fren Lambası	f
+100869	100787	Dynamic Bending Light/Parts	Dinamik Viraj Aydınlatması/Parçaları	f
+100870	100043	Daytime Running Light	Gündüz Sürüş Lambası	f
+100872	100004	Charger	Şarj Cihazı	f
+100874	100007	Cooling Module	Soğutma Modülü	f
+100875	100396	Vibration Damper	Titreşim Sönümleyici	f
+100876	100082	Vibration Damper	Titreşim Sönümleyici	f
+100877	100085	Vibration Damper	Titreşim Sönümleyici	f
+100884	100010	Indicator	Sinyal Lambası	f
+100885	100476	Drive Chain	Tahrik Zinciri	f
+100886	100517	Oil baffle	Yağ Saptırıcı	f
+100887	100080	Tensioner	Gergi	f
+101340	100001	Auxiliary Headlight/Parts	Ek Far/Parçaları	t
+101341	101340	Front Fog Light/Parts	Ön Sis Farı/Parçaları	t
+101342	101341	Front Fog Light/Insert	Ön Sis Farı/İç Parça	f
+101343	101341	Fog Light Bulb	Sis Farı Ampulü	f
+101344	101341	Fog Light Parts	Sis Farı Parçaları	f
+101345	101340	High Beam Headlight/Parts	Uzun Far/Parçaları	t
+101346	101345	High Beam Headlight/Insert	Uzun Far/İç Parça	f
+101347	101345	High Beam Headlight Bulb	Uzun Far Ampulü	f
+101349	101340	Worklight/Parts	Çalışma Lambası/Parçaları	t
+101351	101349	Worklight Bulb	Çalışma Lambası Ampulü	f
+101407	100001	Lights	Aydınlatma	t
+101408	101407	Tail Light Assembly/Parts	Arka Lamba Takımı/Parçaları	t
+101409	101408	Tail Light Assembly	Arka Stop Lambası	f
+101410	101408	Tail Light Assembly Parts	Arka Stop Lambası Parçaları	f
+101411	101407	Tail Light/Parts	Stop Lambası/Parçaları	t
+101412	101411	Tail Light	Stop Lambası	f
+101413	101411	Tail Light Parts	Stop Lambası Parçaları	f
+101414	101411	Tail Light Bulb	Stop Lambası Ampulü	f
+101415	101407	Stop Light/Parts	Fren Lambası/Parçaları	t
+101416	101415	Auxiliary Stop Light	Üçüncü Fren Lambası	f
+101419	101415	Stop Light Bulb	Stop Lambası Ampulü	f
+101420	101407	Direction Indicator/Parts	Sinyal Lambası/Parçaları	t
+101421	101420	Direction Indicator	Sinyal Lambası	f
+101422	101420	Direction Indicator Parts	Sinyal Lambası Parçaları	f
+101423	101420	Direction Indicator Bulb	Sinyal Lambası Ampulü	f
+101424	101407	Licence Plate Light/Parts	Plaka Lambası/Parçaları	t
+101425	101424	Licence Plate Light	Plaka Lambası	f
+101427	101424	Licence Plate Light Bulb	Plaka Lambası Ampulü	f
+101428	101407	Rear Fog Light/Parts	Arka Sis Lambası/Parçaları	t
+101429	101428	Rear Fog Light	Arka Sis Lambası	f
+101431	101428	Rear Fog Light Bulb	Arka Sis Lambası Ampulü	f
+101432	101407	Reverse Light/Parts	Geri Vites Lambası/Parçaları	t
+101433	101432	Reverse Light	Geri Vites Lambası	f
+101435	101432	Reverse Light Bulb	Geri Vites Lambası Ampulü	f
+101441	101407	Side Marker/End Outline Marker Light/Parts	Yan İşaret Lambası / Dış Hat İşaret Lambası / Parçaları	t
+101442	101441	Park/Position Light	Park Lambası	f
+101443	101441	End Outline Marker Light	Gabari Lambası	f
+101444	101441	Side Marker Lights	Yan İşaret Lambaları	f
+101445	101441	Bulb	Ampul	f
+101452	101407	Door Light	Kapı Lambası	f
+101454	100001	Racks/Carriers/Frames	Portbagaj/Taşıyıcılar/Çerçeveler	f
+101465	100001	Headlight/Parts	Far/Parçaları	t
+101466	101465	Headlight/Insert	Far/İç Parça	f
+101467	101465	Headlight Bulb	Far Ampulü	f
+101468	101465	Headlight Parts	Far Parçaları	f
+101470	100241	Coolant Water Preheating	Soğutma Suyu Ön Isıtma	f
+101482	100016	Accessories/Small Parts	Aksesuarlar/Küçük Parçalar	f
+101485	100403	Slide Rail	Kızak Rayı	f
+101495	100275	Tail Light Assembly Bulb	Stop Lambası Takımı Ampulü	f
+101504	100743	Support Frame/Subframe	Destek Çerçevesi/Alt Şasi	f
+101648	100001	Vehicle Front	Araç Önü	t
+101649	101648	Bumper/Parts	Tampon/Parçaları	f
+101651	101648	Fuel Tank, parts	Yakıt Deposu, parçaları	f
+101652	101648	Wheelhouse	Çamurluk Davlumbazı	f
+101654	101648	Bonnet/Parts/Noise Insulation	Kaput/Parçaları/Ses Yalıtımı	f
+101655	101648	Windscreen	Ön Cam	f
+101656	101648	Headlight/Parts	Far/Parçaları	t
+101657	101656	Headlight/Insert	Far/İç Parça	f
+101658	101656	Headlight Bulb	Far Ampulü	f
+101659	101656	Headlight Parts	Far Parçaları	f
+101661	101648	Front Fog Light/Parts	Ön Sis Farı/Parçaları	t
+101662	101661	Front Fog Light/Insert	Ön Sis Farı/İç Parça	f
+101663	101661	Fog Light Bulb	Sis Farı Ampulü	f
+101664	101661	Fog Light Parts	Sis Farı Parçaları	f
+101665	101648	High Beam Headlight/Parts	Uzun Far/Parçaları	t
+101666	101665	High Beam Headlight/Insert	Uzun Far/İç Parça	f
+101667	101665	High Beam Headlight Bulb	Uzun Far Ampulü	f
+101669	101648	Direction Indicator/Parts	Sinyal Lambası/Parçaları	t
+101670	101669	Direction Indicator	Sinyal Lambası	f
+101672	101669	Direction Indicator Bulb	Sinyal Lambası Ampulü	f
+101673	101648	Parts/Attachment Parts	Parçalar/Ek Parçalar	t
+101674	101673	Covers/Caps	Kapaklar	f
+101675	101673	Front Fairing/ Grille	Ön Kaporta/Izgara	f
+101679	101673	Trim/Protection Strips	Döşeme/Koruma Şeritleri	f
+101690	100001	Passenger Cabin	Yolcu Kabini	t
+101692	101690	Footboard/Door Pillar	Basamak/Kapı Direği	f
+101694	101690	Doors/Parts	Kapılar/Parçaları	f
+101695	101690	Sunroof/Parts	Sunroof/Parçaları	f
+101698	101690	Mirrors	Aynalar	f
+101699	101690	Auxiliary Stop Light	Üçüncü Fren Lambası	f
+101700	101690	Parts/Attachment Parts	Parçalar/Ek Parçalar	t
+101703	101700	Gas Springs	Gazlı Amortisörler	f
+101705	100001	Vehicle Rear	Araç Arkası	t
+101706	101705	Bumper/Parts	Tampon/Parçaları	f
+101710	101705	Wheelhouse	Çamurluk Davlumbazı	f
+101715	101705	Tail Light Assembly/Parts	Arka Lamba Takımı/Parçaları	t
+101716	101715	Tail Light Assembly	Arka Stop Lambası	f
+101717	101715	Tail Light Assembly Parts	Arka Stop Lambası Parçaları	f
+101718	101705	Tail Light/Parts	Stop Lambası/Parçaları	t
+101719	101718	Tail Light	Stop Lambası	f
+101720	101718	Tail Light Parts	Stop Lambası Parçaları	f
+101721	101718	Tail Light Bulb	Stop Lambası Ampulü	f
+101722	101705	Stop Light/Parts	Fren Lambası/Parçaları	t
+101723	101722	Auxiliary Stop Light	Üçüncü Fren Lambası	f
+101726	101722	Stop Light Bulb	Stop Lambası Ampulü	f
+101727	101705	Direction Indicator/Parts	Sinyal Lambası/Parçaları	t
+101728	101727	Direction Indicator	Sinyal Lambası	f
+101730	101727	Direction Indicator Bulb	Sinyal Lambası Ampulü	f
+101731	101705	Licence Plate Light/Parts	Plaka Lambası/Parçaları	t
+101732	101731	Licence Plate Light	Plaka Lambası	f
+101734	101731	Licence Plate Light Bulb	Plaka Lambası Ampulü	f
+101735	101705	Rear Fog Light/Parts	Arka Sis Lambası/Parçaları	t
+101736	101735	Rear Fog Light	Arka Sis Lambası	f
+101738	101735	Rear Fog Light Bulb	Arka Sis Lambası Ampulü	f
+101739	101705	Reverse Light/Parts	Geri Vites Lambası/Parçaları	t
+101740	101739	Reverse Light	Geri Vites Lambası	f
+101742	101739	Reverse Light Bulb	Geri Vites Lambası Ampulü	f
+101745	101705	Parts/Attachment Parts	Parçalar/Ek Parçalar	t
+101746	101745	Covers/Caps	Kapaklar	f
+101752	101745	Gas Springs	Gazlı Amortisörler	f
+101760	101690	Fuel Tank, parts	Yakıt Deposu, parçaları	f
+101763	101705	Fuel Tank, parts	Yakıt Deposu, parçaları	f
+101765	100001	Full Illustration, car body panels	Tam İllüstrasyon, araç kaporta panelleri	f
+101766	101648	Side Marker/End Outline Marker Light/Parts	Yan İşaret Lambası / Dış Hat İşaret Lambası / Parçaları	t
+101767	101766	Park/Position Light	Park Lambası	f
+101768	101766	End Outline Marker Light	Gabari Lambası	f
+101769	101766	Side Marker Lights	Yan İşaret Lambaları	f
+101770	101766	Bulb	Ampul	f
+101773	101673	Racks/Carriers/Frames	Portbagaj/Taşıyıcılar/Çerçeveler	f
+101775	101673	Radiator Mounting	Radyatör Montajı	f
+101777	101673	Gas Springs	Gazlı Amortisörler	f
+101781	101705	Back Door/Parts	Arka Kapı/Parçaları	f
+101783	101705	Bonnet/Parts/Noise Insulation	Kaput/Parçaları/Ses Yalıtımı	f
+101784	101705	Rear Window	Arka Cam	f
+101785	101705	Side Marker/End Outline Marker Light/Parts	Yan İşaret Lambası / Dış Hat İşaret Lambası / Parçaları	t
+101786	101785	Park/Position Light	Park Lambası	f
+101787	101785	End Outline Marker Light	Gabari Lambası	f
+101788	101785	Side Marker Lights	Yan İşaret Lambaları	f
+101789	101785	Bulb	Ampul	f
+101794	100292	Glove Compartment Lighting	Torpido Gözü Aydınlatması	f
+101803	100292	Reading Light	Okuma Lambası	f
+101808	100239	Transmission Control	Şanzıman Kontrolü	f
+101809	100239	Repair/Maintenance	Tamir/Bakım	f
+101810	100240	Repair/Maintenance	Tamir/Bakım	f
+101812	100240	Transmission	Şanzıman	f
+101814	100240	Torque Converter	Tork Konvertörü	f
+101826	100010	Starter Generator	Marş Jeneratörü	f
+101830	100011	Coil Spring Suspension	Helezon Yaylı Süspansiyon	f
+101833	100003	Timing Gears	Triger Dişlileri	f
+101835	100012	Article Search via Graphic	Görsel Üzerinden Makale Arama	f
+101837	100013	Article Search via Graphic	Görsel Üzerinden Makale Arama	f
+101853	100240	Oil Sump/Attachment Parts	Yağ Karteri/Bağlantı Parçaları	t
+101854	101853	Oil Sump	Yağ Karteri	f
+101855	101853	Seal	Conta	f
+101857	100012	Hydraulic Oil fluid reservoir	Hidrolik Yağ Deposu	f
+101884	100011	Air Suspension	Havalı Süspansiyon	f
+101924	100006	Valves	Valfler	f
+101971	100016	Belt Pulley	Kayış Kasnağı	f
+101994	100245	Oil	Yağ	f
+101996	100400	Oil	Yağ	f
+102015	100396	Timing Belt Cover	Triger Kayışı Kapağı	f
+102016	100085	Timing Belt Cover	Triger Kayışı Kapağı	f
+102027	100396	Pulley Kit	Kasnak Takımı	f
+102029	100085	Pulley Kit	Kasnak Takımı	f
+102037	100082	Pulley Kit	Kasnak Takımı	f
+102073	100012	Steering Angle Sensor	Direksiyon Açı Sensörü	f
+102076	100390	Charge Air Hose	Şarj Hava Hortumu	f
+102080	100054	Release Fork	Debriyaj Çatalı	f
+102082	100207	Steering Knuckle Gasket	Direksiyon Mafsal Contası	f
+102201	100011	Oil	Yağ	f
+102203	100012	Oil	Yağ	f
+102205	100007	Antifreeze	Antifriz	f
+102208	100006	Brake Fluid	Fren Hidroliği	f
+102211	100088	Belt Pulley	Kayış Kasnağı	f
+102219	100241	Valves/Controls	Valfler/Kontroller	f
+102224	100006	High Performance Brakes	Yüksek Performans Frenleri	t
+102225	102224	High Performance Brake Kit	Yüksek Performans Fren Takımı	f
+102226	102224	High Performance Brake Disc	Yüksek Performans Fren Diski	f
+102227	102224	High Performance Brake Pad	Yüksek Performans Fren Balatası	f
+102228	102224	High Performance Brake Caliper	Yüksek Performans Fren Kaliperi	t
+102229	102228	Brake Caliper Mounting	Fren Kaliperi Bağlantısı	f
+102231	102224	Brake Hoses	Fren Hortumları	f
+102235	100383	Radiator Hoses	Radyatör Hortumları	f
+102239	100016	Alternator Freewheel Clutch	Alternatör Kasnak Debriyajı	f
+102244	100626	Brake Kit	Fren Takımı	f
+102248	100006	Stop Light Switch	Fren Lambası Anahtarı	f
+102250	100206	Mounting, wheel bearing housing	Tekerlek yatağı muhafazası montajı	f
+102336	100010	Fuse Box/Holder	Sigorta Kutusu/Tutucu	f
+102339	100704	Throttle Body	Gaz Kelebeği Gövdesi	f
+102370	100050	Torsion Damper	Torsiyon Damperi	f
+102406	101420	Side Direction Indicator	Yan Sinyal Lambası	f
+102414	100746	Convertible Roof/Parts	Açılır Tavan/Parçaları	f
+102438	100016	Article Search via Graphic	Görsel Üzerinden Makale Arama	f
+102447	100007	Control Unit	Kontrol Ünitesi	f
+102450	100373	Vacuum Pump	Vakum Pompası	f
+102451	100004	Exhaust Gas Door	Egzoz Gazı Kapağı	f
+102603	100214	Fuel Cooler	Yakıt Soğutucu	f
+102671	100787	Cornering Light/Parts	Viraj Lambası/Parçaları	f
+102673	100079	Pressure Accumulator	Basınç Akümülatörü	f
+102683	100517	Crankshaft	Krank Mili	f
+102685	100239	Synchroniser Ring	Senkromeç Halkası	f
+102690	100341	Ashtray	Küllük	f
+102691	100341	Window Regulator	Cam Krikosu	f
+102693	100341	Gas Springs	Gazlı Amortisörler	f
+102694	100341	Handles	Kapı Kolları	f
+102695	100341	Hand/Foot Lever System	El/Ayak Kol Sistemi	f
+102696	100341	Glove Compartment	Torpido Gözü	f
+102697	100341	Boot	Bagaj	f
+102698	100341	Sun Visor	Güneşlik	f
+102706	100341	Panelling	Kaplama	f
+102731	100746	Fuel Filler Flap/parts	Yakıt Deposu Kapağı/Parçaları	f
+102736	100335	Engine Preheater System (electric)	Motor Ön Isıtma Sistemi (elektrikli)	f
+102747	100010	Sensors	Sensörler	f
+102754	100079	Clutch Actuation System	Debriyaj Kumanda Sistemi	f
+102760	100746	Folding Roof	Katlanır Tavan	f
+102763	100627	Brake Kit	Fren Takımı	f
+102766	100012	Oil Pressure Switch	Yağ Basınç Sensörü	f
+102771	100002	Article Search via Graphic	Görsel Üzerinden Makale Arama	f
+102773	100238	Article Search via Graphic	Görsel Üzerinden Makale Arama	f
+102778	100373	Shaft Seal Rings	Mil Keçe Halkaları	f
+102781	100239	Holder	Tutucu	f
+102783	100240	Holder	Tutucu	f
+102784	100050	Gaskets/Gasket Sets	Contalar/Conta Takımları	f
+102793	100254	Mixture Formation	Karışım Oluşumu	t
+102794	102793	Mechanical Shutoff	Mekanik Kapatma	f
+102795	102793	Seal	Conta	f
+102796	102793	Throttle Valve/Throttle Body/Vacuum Pipe	Gaz Kelebeği/Gaz Kelebeği Gövdesi/Vakum Borusu	f
+102797	102793	Pressure Accumulator	Basınç Akümülatörü	f
+102798	102793	Injection Pump	Enjeksiyon Pompası	f
+102799	102793	Injector/Nozzle/Nozzle and Holder Assembly/UI	Enjektör/Meme/Meme ve Tutucu Takımı/UI	f
+102800	102793	Nozzle and Holder Assembly/Nozzle Parts	Meme ve Tutucu Takımı/Meme Parçaları	f
+102801	102793	Accelerator Pedal	Gaz Pedalı	f
+102802	102793	Accelerator Cable/Linkages	Gaz Teli/Bağlantıları	f
+102803	102793	Fuel Injection Pump/high-pressure Pump	Yakıt Enjeksiyon Pompası / Yüksek Basınç Pompası	f
+102804	102793	Fuel Line/Distribution/Allocation	Yakıt Hattı / Dağıtım / Tahsis	f
+102805	102793	Idle Control	Rölanti Kontrolü	f
+102806	102793	Mass Air Flow Sensor/Volume Air Flow Sensor	Kütle Hava Akış Sensörü / Hacim Hava Akış Sensörü	f
+102807	102793	Repair Kit	Tamir Takımı	f
+102808	102793	Switch/ Relay	Anahtar/Röle	f
+102809	102793	Sensor/Probe	Sensör / Prob	f
+102810	102793	Control Unit	Kontrol Ünitesi	f
+102811	102793	Valves/Valve Unit	Valfler / Valf Ünitesi	f
+102872	100383	Intake-Air Preheating	Emme Havası Ön Isıtma	f
+102877	100050	Clutch Housing	Debriyaj Muhafazası	f
+102898	100016	Flexible Coupling Sleeve	Esnek Kaplin Manşonu	f
+102901	100005	Filter Set	Filtre Seti	f
+102903	100254	Carburettor System	Karbüratör Sistemi	t
+102905	102903	Repair Kit	Tamir Takımı	f
+102906	102903	Carburettor Parts	Karbüratör Parçaları	f
+102907	102903	Gaskets	Contalar	f
+102908	102903	Flange	Flanş	f
+102909	102903	Valves	Valfler	f
+102910	102903	Control Linkage/Damper/Chambers	Kontrol Bağlantısı / Amortisör / Odalar	f
+102911	102903	Switch/ Relay	Anahtar/Röle	f
+102912	102903	Cable Harness	Kablo Demeti	f
+102922	100243	Repair Kit	Tamir Takımı	f
+102930	100239	Sensor	Sensör	f
+102931	100240	Sensor	Sensör	f
+102964	100627	Handbrake	El Freni	f
+102965	100627	Wheel Cylinders	Fren Silindirleri	f
+102992	100791	EGR Module	EGR Modülü	f
+102993	100542	EGR Module	EGR Modülü	f
+102998	100341	Dashboard	Gösterge Paneli	f
+103004	100341	Centre Console	Orta Konsol	f
+103009	100343	Coupling Carrier	Kaplin Taşıyıcı	f
+103019	100004	Urea Injection	Üre Enjeksiyonu	t
+103020	103019	Dosage Module	Dozaj Modülü	f
+103021	103019	Injector	Enjektör	f
+103022	103019	Feed Module	Besleme Modülü	f
+103035	101648	Engine Cover	Motor Kapağı	f
+103036	101705	Engine Cover	Motor Kapağı	f
+103037	100002	Engine Cover	Motor Kapağı	f
+103047	100790	Sensor/Probe	Sensör / Prob	f
+103062	103019	Sensor	Sensör	f
+103065	100239	Transmission	Şanzıman	f
+103066	100010	Cable Set/parts	Kablo Seti / Parçaları	f
+103072	100245	Oil Jet	Yağ Jeti	f
+103077	100214	Water Sensor	Su Sensörü	f
+103086	100214	Fuel Preheater	Yakıt Ön Isıtıcı	f
+103089	103019	Tank Unit	Depo Ünitesi	f
+103091	103019	Control Unit	Kontrol Ünitesi	f
+103099	100000	Wheels/Tyres	Jantlar / Lastikler	t
+103102	103099	Accessories	Aksesuarlar	f
+103103	100239	Transmission Control/Hydraulics	Şanzıman Kontrolü/Hidrolik Sistemi	f
+103109	100240	Cooler	Soğutucu	f
+103110	100239	Cooler	Soğutucu	f
+103120	100515	Intermediate/Balance Shaft	Ara Mil / Denge Mili	f
+103129	100002	Tools	Aletler	f
+103130	100016	Tools	Aletler	f
+103133	100012	Steering Box	Direksiyon Kutusu	f
+103136	100010	Tools	Aletler	f
+103139	100008	Tools	Aletler	f
+103141	100417	Tools	Aletler	f
+103148	100214	Tools	Aletler	f
+103150	102793	Tools	Aletler	f
+103156	100050	Tools	Aletler	f
+103157	100238	Tools	Aletler	f
+103159	100013	Tools	Aletler	f
+103168	100000	Compressed-air System	Basınçlı Hava Sistemi	t
+103171	103168	Air Dryer/Cartridge	Hava Kurutucu / Kartuş	f
+103197	103168	Hoses/Connector Pipes	Hortumlar / Bağlantı Boruları	f
+103198	103168	Valves/compressed-air system	Valfler / Basınçlı Hava Sistemi	t
+103200	103198	Other Valves	Diğer Valfler	f
+103202	100000	Power Take-off	Güç Çıkışı	t
+103203	103202	Gaskets	Contalar	f
+103210	100627	Adjuster/Accessories	Ayarlayıcı / Aksesuarlar	f
+103235	100542	Gaskets	Contalar	f
+103236	100542	EGR Vacuum Control Valve	EGR Vakum Kontrol Valfi	f
+103237	100542	Cooler	Soğutucu	f
+103239	100791	Gaskets	Contalar	f
+103240	100791	Vacuum Control Valve	Vakum Kontrol Valfi	f
+103241	100791	Cooler	Soğutucu	f
+103270	100520	Repair Kit	Tamir Takımı	f
+103278	100403	Timing Chain Kit	Triger Zincir Seti	f
+103397	100002	Engine Guard/Skid Plate	Karter Koruma	f
+103399	100341	Cupholder	Bardak Tutucu	f
+103401	103019	Radiator Hoses	Radyatör Hortumları	f
+103414	100004	Sensor/Probe	Sensör / Prob	f
+103421	100390	Low Temperature Cooler	Düşük Sıcaklık Soğutucu	f
+103428	100010	Multifunctional Relay	Çok Fonksiyonlu Röle	f
+103436	100240	Cable Pull	Çekme Kablosu	f
+103444	100552	Gaskets	Contalar	f
+103445	100792	Gaskets	Contalar	f
+103456	100400	Multi-Plate Clutch (all-wheel drive)	Çok Plakalı Debriyaj (dört tekerlekten çekiş)	f
+103475	100240	Oil Change Parts Kit	Yağ Değişim Parça Kiti	f
+103479	103099	Tyre-Pressure Monitoring System	Lastik Basınç İzleme Sistemi	f
+103509	100007	Article Search via Graphic	Görsel Üzerinden Makale Arama	f
+103543	100390	Oil Filter	Yağ Filtresi	f
+104155	100335	Tailgate Actuation	Bagaj Kapağı Çalıştırma	f
+104156	100335	Motor/Relay/Switch	Motor / Röle / Anahtar	t
+104157	104156	Window Regulator	Cam Krikosu	f
+104158	104156	Sunroof	Açılır Tavan	f
+104159	104156	Mirror	Ayna	f
+104160	104156	Rear Window	Arka Cam	f
+104161	104156	park distance control/Back-up Alarm	Park Mesafe Kontrolü/Geri Vites Alarmı	f
+104162	104156	Parking Heater	Park Isıtıcısı	f
+104163	104156	Cruise Control System	Hız Sabitleme Sistemi	f
+104164	104156	Central Locking	Merkezi Kilit	f
+104166	104156	Alarm	Alarm	f
+104167	104156	Windscreen	Ön Cam	f
+104169	104156	Fuel Filler Flap Release	Yakıt Depo Kapağı Açma	f
+104273	100004	Soot/Particulate Filter Regeneration	Kurum / Partikül Filtresi Rejenerasyonu	t
+104275	104273	Injection Pump	Enjeksiyon Pompası	f
+104302	100002	Belt Drive	Kayış Sistemi	t
+104303	104302	V-Belt/Set	V Kayışı/Set	t
+104304	104303	V-Belt	V Kayışı	f
+104305	104303	V-Belt Set	V Kayış Seti	f
+104306	104303	Deflection Pulley	Yönlendirme Kasnağı	f
+104307	104303	Tensioner	Gergi	f
+104308	104302	V-ribbed Belt/Set	V Kanallı Kayış/Set	t
+104309	104308	V-ribbed Belt	V Kayışı	f
+104310	104308	V-ribbed Belt Set	V Kayış Seti	f
+104311	104308	Tensioner Pulley	Gergi Kasnağı	f
+104312	104308	Deflection Pulley/Guide Pulley	Yönlendirme Kasnağı / Kılavuz Kasnağı	f
+104313	104308	Tensioner	Gergi	f
+104314	104308	Belt Tensioner (Tensioner Unit)	Kayış Gergi	f
+104315	104308	Vibration Damper	Titreşim Sönümleyici	f
+104316	104308	Pulley Kit	Kasnak Takımı	f
+104317	104302	Timing Belt/Set	Triger Kayışı/Set	t
+104318	104317	Timing Belt	Triger Kayışı	f
+104319	104317	Timing Belt Kit	Triger Kayışı Kiti	f
+104320	104317	Tensioner Pulley	Gergi Kasnağı	f
+104321	104317	Deflection Pulley/Guide Pulley	Yönlendirme Kasnağı / Kılavuz Kasnağı	f
+104322	104317	Tensioner	Gergi	f
+104323	104317	Belt Tensioner (Tensioner Unit)	Kayış Gergi	f
+104324	104317	Vibration Damper	Titreşim Sönümleyici	f
+104325	104317	Timing Belt Cover	Triger Kayışı Kapağı	f
+104326	104317	Pulley Kit	Kasnak Takımı	f
+104327	104302	Article Search via Graphic	Görsel Üzerinden Makale Arama	f
+104328	104302	Accessories/Small Parts	Aksesuarlar/Küçük Parçalar	f
+104329	104302	Belt Pulley	Kayış Kasnağı	f
+104330	104302	Alternator Freewheel Clutch	Alternatör Kasnak Debriyajı	f
+104331	104302	Flexible Coupling Sleeve	Esnek Kaplin Manşonu	f
+104332	104302	Tools	Aletler	f
+104364	104273	Radiator Hoses	Radyatör Hortumları	f
+104377	100002	Cylinders/Pistons	Silindirler / Pistonlar	f
+104391	100012	Steering Wheel/Parts	Direksiyon Simidi / Parçaları	f
+104511	100050	Clutch Peak Torque Limiter	Debriyaj Tepe Tork Sınırlayıcı	f
+104631	100733	Pedal Pad Set	Pedal Pedi Seti	f
+104704	102793	Pressure Transducer	Basınç Sensörü	f
+104718	100050	Clutch Conversion Kit	Debriyaj Dönüşüm Kiti	f
+104729	100004	Retrofit Set, engine sound system	Retrofit Seti, Motor Ses Sistemi	f
+104730	100733	Retrofit Set, engine sound system	Retrofit Seti, Motor Ses Sistemi	f
+104739	100417	Lane Changing Assist	Şerit Değiştirme Asistanı	f
+104741	100010	Multifunction switch/operating unit	Çok Fonksiyonlu Anahtar / Kumanda Ünitesi	f
+104813	100050	Hydraulic Fluid	Hidrolik Sıvı	f
+104956	100088	Thermal Management Module	Termal Yönetim Modülü	f
+104958	100341	Fastening Clips	Bağlantı Klipsleri	f
+104959	100743	Fastening Clips	Bağlantı Klipsleri	f
+105409	103099	Tools	Aletler	f
+105494	100240	Oil Pump	Yağ Pompası	f
+105577	100001	Electric Motor	Elektrik Motoru	f
+105582	104156	Tailgate	Bagaj Kapağı	f
+105584	104156	Bonnet	Motor Kaputu	f
+105860	100514	Intermediate/Balance Shaft	Ara Mil / Denge Mili	f
+105862	100514	Breather	Karter Havalandırma	f
+105864	100514	Oil Distributor	Yağ Dağıtıcı	f
+105997	100240	Oil Dipstick	Yağ Çubuğu	f
+706083	100012	Oil Cooler	Yağ Soğutucu	f
+706086	100239	Bearing	Rulman	f
+706089	100214	AKF System	AKF Sistemi	f
+706209	100000	Hybrid/Electric Drive	Hibrit / Elektrikli Tahrik	t
+706210	706209	Cooling System	Soğutma Sistemi	t
+706211	706209	Charge Connector	Şarj Konnektörü	t
+706212	706210	Radiator for traction battery	Çekiş aküsü radyatörü	f
+706213	706210	Fan for traction battery	Çekiş aküsü fanı	f
+706214	706211	Charging Cable	Şarj Kablosu	f
+706215	706210	Radiator for electric motor	Elektrik motoru radyatörü	f
+706216	706209	Heat Generator	Isı Üreticisi	t
+706218	706216	Heat Generator for interior heating	İç ısıtma için ısı üreticisi	f
+706219	706209	Traction Battery	Çekiş Aküsü	f
+706233	100238	Oil	Yağ	f
+706358	100515	Tools	Aletler	f
+706365	100000	Special Tools	Özel Takımlar	t
+706380	706365	Special Tools, axle mounting/steering/wheels	Özel Takımlar, aks montajı/direksiyon/tekerlekler	t
+706381	706380	Wheel Hub/Mounting	Tekerlek Göbeği/Montajı	f
+706382	706380	Silent Bearing	Sessiz Rulman	f
+706383	706380	Joints	Mafsallar	f
+706384	706380	Control Arm	Salıncak Kolu	f
+706407	100241	Auxiliary Water Pump	Yardımcı Su Pompası	f
+706421	706211	Charge Socket	Şarj Soketi	f
+706448	100417	Starter Parts	Marş Motoru Parçaları	f
+706454	100517	Gaskets	Contalar	f
+706455	100417	Driver Assistance System	Sürücü Destek Sistemi	f
+706472	103019	Urea	Üre	f
+706479	100214	Additive	Katkı Maddesi	f
+706483	100240	Drive Chain	Tahrik Zinciri	f
+706489	100341	Taximeter/Mirror Taximeter/Accessories	Taksimetre/Aynalı Taksimetre/Aksesuarlar	f
+706492	104273	Additive Pump	Katkı Maddesi Pompası	f
+706495	100292	Footwell Lighting	Ayak Bölgesi Aydınlatması	f
+706502	100552	Cable Repair Set	Kablo Tamir Seti	f
+706503	100792	Cable Repair Set	Kablo Tamir Seti	f
+706510	100335	Keyless System	Anahtarsız Sistem	f
+706519	100733	Other	Diğer	f
+706520	100400	Control Unit	Kontrol Ünitesi	f
+706530	103202	Belt Drive	Kayış Sistemi	f
+706557	706210	Water Pump for traction battery	Çekiş aküsü su pompası	f
+706566	706209	Inverter	İnverter	f
+706567	706209	Charger	Şarj Cihazı	f
+706569	706209	Transmission	Şanzıman	t
+706570	706569	Filters	Filtreler	f
+706584	100238	Automated manual transmission (AMT)	Otomatikleştirilmiş Manuel Şanzıman	t
+706585	706584	Seals, seal rings	Contalar, conta halkaları	f
+706586	706584	Transmission Housing/Parts	Şanzıman Gövdesi/Parçaları	f
+706603	706584	Repair/Maintenance	Tamir/Bakım	f
+706621	706584	Transmission Control/Hydraulics	Şanzıman Kontrolü/Hidrolik Sistemi	f
+706633	706584	Oil Pump	Yağ Pompası	f
+706636	706584	Sensors/Switches	Sensörler/Anahtarlar	f
+706645	100390	Resonator	Rezonatör	f
+706682	706209	Electric Motor	Elektrik Motoru	f
+706689	100390	Charge air pipe	Şarj havası borusu	f
+706695	706210	Filter for traction battery	Çekiş aküsü filtresi	f
+706706	706210	Water pump for electrical drive	Elektrikli tahrik su pompası	f
+706707	104273	Additive	\N	f
+706718	104273	Tank Unit	Depo Ünitesi	f
+706725	100005	Hydraulic Filter	Hidrolik Filtre	f
+706731	706209	Security Box	Güvenlik Kutusu	f
+706732	706209	Battery module	Akü modülü	f
+706742	100143	High Beam Headlight Bulb	Uzun Far Ampulü	f
+706744	706210	Expansion Tank	Genleşme Deposu	f
+706747	706210	Hoses/Pipes/Flanges	Hortumlar/Borular/Flanşlar	f
+706759	706209	Lubrication	Yağlama	f
+706762	706569	Repair/Maintenance	Tamir/Bakım	f
+706764	706569	Gaskets	Contalar	f
+706766	100317	Locking clip	Kilitleme klipsi	f
+706789	100335	Control Unit	Kontrol Ünitesi	f
+706816	706210	Sensors	Sensörler	f
+706835	100238	Dual-Clutch Transmission	Çift Kavramalı Şanzıman	t
+706838	100335	Camera	Kamera	f
+706844	706835	Seals, seal rings	Contalar, conta halkaları	f
+706846	706835	Transmission Housing/Parts	Şanzıman Gövdesi/Parçaları	f
+706908	100416	Seals, seal rings	Contalar, conta halkaları	f
+706909	100416	Transmission	Şanzıman	f
+706910	100416	Transmission Housing/Parts	Şanzıman Gövdesi/Parçaları	f
+706919	100416	Swing Arm Joint	Salıncak Kolu Mafsalı	f
+706933	100416	Shafts	Miller	f
+706940	100010	Voltage Transformer	Voltaj Trafosu	f
+706941	\N	Others	Diğerleri	f

@@ -5,7 +5,7 @@ import { migrateSupplierSnapshots } from "../src/modules/suppliers/sync";
 
 // The schema files scripts/setup.ts applies, in its order.
 export const setupFiles = ["schema", "brand-launch", "vehicle-schema", "vehicle-oil-specs", "commerce", "search", "search-analytics", "garage", "account-addresses", "account-tokens", "product-enrichment",
-  "manual-supplier", "manufacturer-logos", "vehicle-type-specs", "enrichment-worker", "product-fitments", "source-categories", "product-matching", "product-overrides",
+  "manual-supplier", "manufacturer-logos", "vehicle-type-specs", "enrichment-worker", "product-fitments", "source-categories", "parts2world-catalog", "product-matching", "product-overrides",
   "product-override-images", "product-override-references", "product-override-specs", "product-override-fitments", "storefront-catalog", "restock-requests", "enrichment-products", "enrichment-states", "enrichment-search", "enrichment-shared-links", "enrichment-tombstones", "storefront-make-fits", "newsletter", "indexnow", "partner"];
 
 /** Applies every setup file on `client` in scripts/setup.ts's order, with the supplier snapshot migration before commerce. */
