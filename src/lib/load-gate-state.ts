@@ -40,7 +40,7 @@ export const countRefusal = (lane: "listing" | "heavy") => { refusals()[lane]++;
 
 const aborts = () => (holder.__proxyAborts ??= { watched: 0, aborted: 0 });
 
-/** Proxied requests seen and how many of them were aborted by the client before the response finished (`abt=<aborted>/<watched>`, #1486 step 0). */
+/** Proxied requests seen and how many of them had their connection closed before the response finished (a client giving up or a server-side socket reset; Next cannot tell them apart) (`abt=<aborted>/<watched>`, #1486 step 0). */
 export const proxyAborts = () => ({ ...aborts() });
 /**
  * Counts one proxied request and, when its signal aborts (Next aborts it only when the connection closes before the response
