@@ -16,15 +16,19 @@ test('spare groups: parsed, leaves only and sorted',()=>{
 });
 
 test('article list: unknown keys are stripped, a null list is empty',()=>{
- const list=parseArticleList(fixture('articles'));
+ const {articles:list,invalid}=parseArticleList(fixture('articles'));
  assert.equal(list.length,3);
+ assert.equal(invalid,0);
  assert.equal('price' in list[0],false);
- assert.deepEqual(parseArticleList({data:null}),[]);
- assert.throws(()=>parseArticleList({data:[{id:'x'}]}));
+ assert.deepEqual(parseArticleList({data:null}),{articles:[],invalid:0});
+ assert.throws(()=>parseArticleList({data:'x'}));
+ const mixed=parseArticleList({data:[{id:'x'},...(fixture('articles') as {data:unknown[]}).data.slice(0,1)]});
+ assert.equal(mixed.articles.length,1);
+ assert.equal(mixed.invalid,1);
 });
 
 test('articleRow: keys, EAN filter, OE keys, image allowlist, first-seen ids',()=>{
- const row=articleRow(parseArticleList(fixture('articles'))[0],5600,100354)!;
+ const row=articleRow(parseArticleList(fixture('articles')).articles[0],5600,100354)!;
  assert.equal(row.article_id,82059348);
  assert.equal(row.first_link_id,82059380);
  assert.equal(row.first_car_id,5600);

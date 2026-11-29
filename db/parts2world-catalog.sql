@@ -27,7 +27,8 @@ BEGIN
   status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','running','done','partial','empty')),
   lane text, leaf_group_ids integer[], cursor integer NOT NULL DEFAULT 0, failed_group_ids integer[] NOT NULL DEFAULT '{}',
   requests integer NOT NULL DEFAULT 0, articles_seen integer NOT NULL DEFAULT 0, articles_new integer NOT NULL DEFAULT 0,
-  last_error text, started_at timestamptz, finished_at timestamptz, updated_at timestamptz NOT NULL DEFAULT now()
+  last_error text, started_at timestamptz, finished_at timestamptz, updated_at timestamptz NOT NULL DEFAULT now(),
+  group_attempts integer NOT NULL DEFAULT 0
  );
 
  -- One row per TecDoc articleId (articleLinkId differs per vehicle: the cause of the v1 duplicates).
@@ -52,6 +53,10 @@ BEGIN
   requests integer NOT NULL DEFAULT 0, vehicles_done integer NOT NULL DEFAULT 0, articles_new integer NOT NULL DEFAULT 0, detail text
  );
 
+ -- Failed spare-groups requests of a vehicle (parked as partial after 3).
+ IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='parts2world.vehicle_crawl'::regclass AND attname='group_attempts' AND NOT attisdropped) THEN
+  ALTER TABLE parts2world.vehicle_crawl ADD COLUMN group_attempts integer NOT NULL DEFAULT 0;
+ END IF;
  IF NOT EXISTS (SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='parts2world.vehicle_crawl'::regclass AND c.relname='vehicle_crawl_queue_idx') THEN
   CREATE INDEX vehicle_crawl_queue_idx ON parts2world.vehicle_crawl(status,phase,rank);
  END IF;

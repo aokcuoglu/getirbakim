@@ -10,6 +10,8 @@ const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
  *  instead of being retried. Answers often take several seconds. */
 export class Parts2WorldClient {
  private last=0;requests=0;
+ /** Called after every catalog/article-info request with its duration and, for a failed attempt, the error (diagnosing slow leaves, #1507). */
+ onRequest?:(info:{path:string;ms:number;error?:string})=>void;
  /** proxy: send every request through that CONNECT proxy (its own egress IP); unset = direct connection. */
  constructor(readonly intervalMs=2500,readonly jitterMs=1000,private readonly proxy?:EgressProxy){}
  private get=(url:URL|string,init:RequestInit)=>this.proxy?proxiedFetch(this.proxy,url,init):fetch(url,init);
@@ -24,11 +26,13 @@ export class Parts2WorldClient {
  /** One catalog answer (vehicle tree, spare groups, article list, #1507); null for 404. Same status rules as articleInfo. */
  async catalog(path:string):Promise<unknown|null>{
   if(!catalogPathPattern.test(path))throw Error('Source path rejected: '+path);
-  return this.json(path,120000);
+  // An article list of a leaf group can take minutes; the small tree answers do not.
+  return this.json(path,path.includes('/articles/')?300000:120000);
  }
  private async json(path:string,timeoutMs:number):Promise<unknown|null>{
   for(let attempt=0;;attempt++){
    await this.pace();
+   const startedAt=Date.now();
    try{
     const response=await this.get(PARTS2WORLD+path,{redirect:'error',signal:AbortSignal.timeout(timeoutMs),
      headers:{'User-Agent':UA,Accept:'application/json, text/plain, */*','Accept-Language':'en',Referer:PARTS2WORLD+'/tecdoc/'}});
@@ -36,9 +40,13 @@ export class Parts2WorldClient {
     if(response.status===404){await response.body?.cancel();return null;}
     if(response.status===529){await response.body?.cancel();throw new ArticleUnavailable(`HTTP 529 for ${path}`);}
     if(!response.ok){await response.body?.cancel();throw Error(`HTTP ${response.status} for ${path}`);}
-    return await response.json();
+    const body=await response.json();
+    this.onRequest?.({path,ms:Date.now()-startedAt});
+    return body;
    }catch(error){
-    if(error instanceof SourceBlocked||error instanceof ArticleUnavailable||attempt>=1)throw error;
+    this.onRequest?.({path,ms:Date.now()-startedAt,error:String(error).slice(0,200)});
+    // A timeout is not retried: the same slow answer would cost another full timeout.
+    if(error instanceof SourceBlocked||error instanceof ArticleUnavailable||(error as Error).name==='TimeoutError'||attempt>=1)throw error;
     await sleep(30000);
    }
   }

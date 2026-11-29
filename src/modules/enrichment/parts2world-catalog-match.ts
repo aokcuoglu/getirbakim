@@ -1,6 +1,6 @@
 /** Matches the local parts2world catalog clone to our open products (#1507) and feeds the matched articles into the
  *  existing collect queue (public.parts2world_articles / _article_oems -> parts2world_job_articles). */
-import type {Pool} from 'pg';
+import type {Pool,PoolClient} from 'pg';
 import {matchesSupplierPart,partCodeOems,supplierOemReferences} from '../store/enrichment-contract';
 import {partCodeMakers} from './parts2world-adapter';
 import {candidateKeys,oemKey,rebuildJobArticles,supplierColumns} from './parts2world-match';
@@ -9,6 +9,7 @@ import {candidateKeys,oemKey,rebuildJobArticles,supplierColumns} from './parts2w
 export const TARGET_JOB_STATUSES=['pending','not_found','partial'] as const;
 export type MatchRow={id:string;status:string;code:string;brand:string;oem:string;make:string;masterBrand:string|null;barcodes:string[]};
 export type CatalogMatch={supplierItemId:string;articleId:number;basis:'part_number'|'oe'|'ean';reference:string|null;queued:boolean};
+const KEY_CHUNK=5000;
 export type Lookups={byKey:Map<string,{articleId:number;brand:string;part:string}>;byOe:Map<string,number>;byEan:Map<string,number>};
 
 /** TypeScript port of gtin_valid() in db/product-matching.sql: 8 or 12-14 digits, not all zeros, GS1 check digit. */
@@ -41,41 +42,53 @@ export function pickMatches(rows:MatchRow[],lookups:Lookups):CatalogMatch[]{
  return matches;
 }
 
-/** Reads the lookups the rows can hit: key pairs on the btree index, OE and EAN keys on the GIN indexes (lowest article id wins). */
-async function lookupsFor(pool:Pool,rows:MatchRow[]):Promise<Lookups>{
+/** Reads the lookups the rows can hit: key pairs on the btree index, OE and EAN keys on the GIN indexes (lowest article id wins).
+ *  The GIN lookups are one probe per value: min(article_id) behind OFFSET 0 keeps the planner from flattening the subquery into
+ *  a join, which would scan the table instead of using the `@>` index. */
+async function lookupsFor(db:Pick<Pool,'query'>,rows:MatchRow[]):Promise<Lookups>{
  const keys=[...new Set(rows.flatMap(row=>candidateKeys(row)))].map(k=>k.split('|') as [string,string]);
  const oes=[...new Set(rows.flatMap(oeReferences))],eans=[...new Set(rows.flatMap(rowBarcodes))];
  const byKey=new Map<string,{articleId:number;brand:string;part:string}>();
- if(keys.length)for(const a of (await pool.query<{brand_key:string;part_key:string;article_id:string;brand:string;part_number:string}>(
-  `SELECT DISTINCT ON (a.brand_key,a.part_key) a.brand_key,a.part_key,a.article_id::text,a.brand,a.part_number
-   FROM unnest($1::text[],$2::text[]) AS k(b,p) JOIN parts2world.articles a ON a.brand_key=k.b AND a.part_key=k.p ORDER BY a.brand_key,a.part_key,a.article_id`,
-  [keys.map(k=>k[0]),keys.map(k=>k[1])])).rows)byKey.set(`${a.brand_key}|${a.part_key}`,{articleId:Number(a.article_id),brand:a.brand,part:a.part_number});
- const lateral=async(column:'oe_keys'|'eans',values:string[])=>new Map(values.length?(await pool.query<{k:string;article_id:string}>(
-  `SELECT k,a.article_id::text FROM unnest($1::text[]) AS k JOIN LATERAL (SELECT article_id FROM parts2world.articles WHERE ${column} @> ARRAY[k] ORDER BY article_id LIMIT 1) a ON true`,[values])).rows.map(r=>[r.k,Number(r.article_id)] as const):[]);
+ for(let at=0;at<keys.length;at+=KEY_CHUNK){
+  const chunk=keys.slice(at,at+KEY_CHUNK);
+  for(const a of (await db.query<{brand_key:string;part_key:string;article_id:string;brand:string;part_number:string}>(
+   `SELECT DISTINCT ON (a.brand_key,a.part_key) a.brand_key,a.part_key,a.article_id::text,a.brand,a.part_number
+    FROM unnest($1::text[],$2::text[]) AS k(b,p) JOIN parts2world.articles a ON a.brand_key=k.b AND a.part_key=k.p ORDER BY a.brand_key,a.part_key,a.article_id`,
+   [chunk.map(k=>k[0]),chunk.map(k=>k[1])])).rows)byKey.set(`${a.brand_key}|${a.part_key}`,{articleId:Number(a.article_id),brand:a.brand,part:a.part_number});
+ }
+ const lateral=async(column:'oe_keys'|'eans',values:string[])=>{
+  const found=new Map<string,number>();
+  for(let at=0;at<values.length;at+=KEY_CHUNK)for(const r of (await db.query<{k:string;article_id:string|null}>(
+   `SELECT k,(SELECT min(article_id)::text FROM (SELECT article_id FROM parts2world.articles WHERE ${column} @> ARRAY[k] OFFSET 0) hits) AS article_id
+    FROM unnest($1::text[]) AS k`,[values.slice(at,at+KEY_CHUNK)])).rows)if(r.article_id)found.set(r.k,Number(r.article_id));
+  return found;
+ };
  return {byKey,byOe:await lateral('oe_keys',oes),byEan:await lateral('eans',eans)};
 }
 
 export type MatchReport={scanned:number;matched:number;byBasisStatus:Record<string,number>;queued:number;notQueued:number};
-/** Rebuilds parts2world.article_matches for the open products and feeds the queued ones into the collect queue; a dry run only counts. */
-export async function matchCatalog(pool:Pool,options:{dryRun?:boolean}={}){
+/** Rebuilds parts2world.article_matches for the open products and feeds the queued ones into the collect queue; a dry run only counts.
+ *  With `options.client` the caller owns the transaction (tests roll it back); otherwise one is opened here. */
+export async function matchCatalog(pool:Pool,options:{dryRun?:boolean;client?:PoolClient}={}){
+ const db:Pick<Pool,'query'>=options.client??pool;
  const all:CatalogMatch[]=[],status=new Map<string,string>();let scanned=0,after='00000000-0000-0000-0000-000000000000';
  for(;;){
-  const rows=(await pool.query<MatchRow>(`SELECT j.supplier_item_id AS id,j.status,${supplierColumns},
+  const rows=(await db.query<MatchRow>(`SELECT j.supplier_item_id AS id,j.status,${supplierColumns},
     CASE WHEN s.supplier='dinamik' THEN ARRAY[s.product_data->>'barkod1',s.product_data->>'barkod2',s.product_data->>'barkod3'] ELSE ARRAY[]::text[] END AS barcodes
    FROM product_enrichment_jobs j JOIN supplier_items s ON s.id=j.supplier_item_id
    WHERE j.status=ANY($1::text[]) AND j.supplier_item_id>$2 ORDER BY j.supplier_item_id LIMIT 20000`,[TARGET_JOB_STATUSES,after])).rows;
   if(!rows.length)break;
   scanned+=rows.length;after=rows[rows.length-1].id;
   for(const row of rows)status.set(row.id,row.status);
-  all.push(...pickMatches(rows,await lookupsFor(pool,rows)));
+  all.push(...pickMatches(rows,await lookupsFor(db,rows)));
  }
  const byBasisStatus:Record<string,number>={};
  for(const m of all){const key=`${m.basis}:${status.get(m.supplierItemId)}`;byBasisStatus[key]=(byBasisStatus[key]||0)+1;}
  const report:MatchReport={scanned,matched:all.length,byBasisStatus,queued:all.filter(m=>m.queued).length,notQueued:all.filter(m=>!m.queued).length};
  if(options.dryRun)return {report};
- const client=await pool.connect();
+ const client=options.client??await pool.connect();
  try{
-  await client.query('BEGIN');
+  if(!options.client)await client.query('BEGIN');
   await client.query('TRUNCATE parts2world.article_matches');
   for(let at=0;at<all.length;at+=5000){
    const chunk=all.slice(at,at+5000);
@@ -92,8 +105,8 @@ export async function matchCatalog(pool:Pool,options:{dryRun?:boolean}={}){
   const oems=await client.query(`INSERT INTO public.parts2world_article_oems(oem_key,link_id)
    SELECT DISTINCT m.reference,p.link_id FROM parts2world.article_matches m JOIN parts2world.articles a USING (article_id)
    JOIN public.parts2world_articles p ON p.brand_key=a.brand_key AND p.part_key=a.part_key WHERE m.basis='oe' AND m.queued ON CONFLICT DO NOTHING`);
-  await client.query('COMMIT');
-  const queue=await rebuildJobArticles(pool);
+  if(!options.client)await client.query('COMMIT');
+  const queue=await rebuildJobArticles(pool,options.client);
   return {report,fedArticles:fed.rowCount,fedOems:oems.rowCount,queue};
- }catch(error){await client.query('ROLLBACK').catch(()=>undefined);throw error;}finally{client.release();}
+ }catch(error){if(!options.client)await client.query('ROLLBACK').catch(()=>undefined);throw error;}finally{if(!options.client)client.release();}
 }

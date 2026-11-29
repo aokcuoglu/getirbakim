@@ -24,14 +24,14 @@
 //   catalog-report   queue, storage per article, projections and match counts as JSON.
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {Pool} from 'pg';
+import {DatabaseError,Pool} from 'pg';
 import {Parts2WorldClient,SourceBlocked} from '../src/modules/enrichment/parts2world-client';
 import {parts2worldCrawlLockNames} from '../src/modules/enrichment/parts2world-locks';
 import {parseEgressProxy} from '../src/modules/suppliers/egress-proxy';
 import {requireEnrichmentSchema} from '../src/modules/enrichment/schema';
 import {tryExclusiveRun} from '../src/modules/enrichment/source-lock';
 import {matchCatalog} from '../src/modules/enrichment/parts2world-catalog-match';
-import {LaneGuard,claimVehicle,collectActive,leafGroupIds,parseArticleList,parseSpareGroups,planCrawl,articleRow,upsertArticles,upsertCategories,type ArticleRow,type CrawlVehicle} from '../src/modules/enrichment/parts2world-catalog';
+import {LaneGuard,SPARE_GROUP_ATTEMPTS,claimVehicle,collectActive,leafGroupIds,parseArticleList,parseSpareGroups,planCrawl,articleRow,upsertArticles,upsertCategories,type ArticleRow,type CrawlVehicle} from '../src/modules/enrichment/parts2world-catalog';
 
 const pool=new Pool({connectionString:process.env.DATABASE_URL,max:3});
 pool.on('error',error=>console.error('Veritabanı bağlantısı koptu:',String(error)));
@@ -84,18 +84,20 @@ async function crawl(){
  const stop=()=>{stopping=true;};
  process.on('SIGINT',stop);process.on('SIGTERM',stop);
  const client=new Parts2WorldClient(Number(process.env.PARTS2WORLD_INTERVAL_MS||1800),1000,proxy);
- let runId=0,vehiclesDone=0,articlesNew=0,outcome:RunOutcome='failed',detail:string|null=null;
+ let runId=0,vehiclesDone=0,articlesNew=0,outcome:RunOutcome='failed',detail:string|null=null,invalidTotal=0;
  try{
+  client.onRequest=({path,ms,error})=>{if(error)console.log(`istek başarısız: ${path} (${(ms/1000).toFixed(1)} sn): ${error}`);else if(ms>=10000)console.log(`yavaş istek: ${path} ${(ms/1000).toFixed(1)} sn`);};
   await client.preflight();
   const known=(await pool.query<{n:number}>('SELECT count(*)::int AS n FROM parts2world.vehicle_crawl')).rows[0].n;
   if(!known||args.includes('--replan'))console.log(JSON.stringify({planned:await planCrawl(pool)}));
   runId=(await pool.query<{id:number}>('INSERT INTO parts2world.crawl_runs(lane) VALUES($1) RETURNING id',[lane])).rows[0].id;
   const guard=new LaneGuard(10),handled:number[]=[];
-  let slow=false,probedAt=-50;
-  // Beside a running collect worker on this IP the crawl takes one extra interval per request (the site limits per IP).
+  let slow=false;
+  // Beside a running collect worker on this IP the crawl takes one extra interval per request (the site limits per IP); the lock is probed before every request.
   const pause=async()=>{
-   if(client.requests-probedAt>=50){probedAt=client.requests;const now=await collectActive(pool,locks.collectSource);
-    if(now!==slow)console.log(now?'collect çalışıyor: aralık ikiye katlandı':'collect bitti: aralık normale döndü');slow=now;}
+   const now=await collectActive(pool,locks.collectSource);
+   if(now!==slow)console.log(now?'collect çalışıyor: aralık ikiye katlandı':'collect bitti: aralık normale döndü');
+   slow=now;
    if(slow)await sleep(client.intervalMs);
   };
   const budgetLeft=()=>client.requests<maxRequests;
@@ -112,7 +114,7 @@ async function crawl(){
   }
   async function walkVehicle(v:CrawlVehicle){
    const id=v.vehicle_type_id;
-   let leaves=v.leaf_group_ids,cursor=v.cursor;const failed=[...v.failed_group_ids];let seen=0,fresh=0,counted=client.requests;
+   let leaves=v.leaf_group_ids,cursor=v.cursor;const failed=[...v.failed_group_ids];let seen=0,fresh=0,invalid=0,counted=client.requests;
    const delta=()=>{const n=client.requests-counted;counted=client.requests;return n;};
    const lastError=(error:unknown)=>String(error).slice(0,500);
    if(!leaves){
@@ -123,10 +125,18 @@ async function crawl(){
      await upsertCategories(pool,groups);
      leaves=leafGroupIds(groups);
     }catch(error){
-     if(error instanceof SourceBlocked||connectionError(error)||(error as Error).name==='DatabaseError')throw error;
-     await pool.query('UPDATE parts2world.vehicle_crawl SET requests=requests+$2,last_error=$3,updated_at=now() WHERE vehicle_type_id=$1',[id,delta(),lastError(error)]);
-     console.log(`araç ${id}: grup listesi alınamadı (${lastError(error)})`);
-     if(guard.failure().stop)throw new LaneOutage('10 failed requests in a row');
+     if(error instanceof SourceBlocked||connectionError(error)||error instanceof DatabaseError)throw error;
+     const attempts=(await pool.query<{n:number}>('UPDATE parts2world.vehicle_crawl SET requests=requests+$2,last_error=$3,group_attempts=group_attempts+1,updated_at=now() WHERE vehicle_type_id=$1 RETURNING group_attempts AS n',[id,delta(),lastError(error)])).rows[0].n;
+     console.log(`araç ${id}: grup listesi alınamadı (${attempts}. deneme: ${lastError(error)})`);
+     const stopLane=guard.failure().stop;
+     // A vehicle whose group list keeps failing is parked, so it does not come first on every run; --retry-failed asks again.
+     if(attempts>=SPARE_GROUP_ATTEMPTS){
+      await pool.query(`UPDATE parts2world.vehicle_crawl SET status='partial',finished_at=now(),updated_at=now() WHERE vehicle_type_id=$1`,[id]);
+      console.log(`araç ${id}: ${attempts} denemede grup listesi alınamadı, kısmi olarak park edildi`);
+      if(stopLane)throw new LaneOutage('10 failed requests in a row');
+      return {state:'partial' as const,fresh};
+     }
+     if(stopLane)throw new LaneOutage('10 failed requests in a row');
      return {state:'running' as const,fresh};
     }
     guard.success();
@@ -144,32 +154,45 @@ async function crawl(){
     let rows:ArticleRow[]|null=null,error:unknown;
     try{
      const raw=await client.catalog(`/api/v2/tecdoc/articles/${id}/${group}/`);
-     rows=raw===null?[]:parseArticleList(raw).flatMap(article=>articleRow(article,id,group)??[]);
+     const parsed=raw===null?{articles:[],invalid:0}:parseArticleList(raw);
+     rows=parsed.articles.flatMap(article=>articleRow(article,id,group)??[]);
+     if(parsed.invalid){invalid+=parsed.invalid;console.log(`araç ${id} grup ${group}: ${parsed.invalid} geçersiz makale atlandı`);}
     }catch(caught){
      if(caught instanceof SourceBlocked)throw caught;
      error=caught;
     }
-    const db=await pool.connect();
-    try{
-     await db.query('BEGIN');
-     if(rows){
-      const stored=await upsertArticles(db,rows);
-      seen+=stored.seen;fresh+=stored.inserted;
-      await db.query(`UPDATE parts2world.vehicle_crawl SET cursor=$2,requests=requests+$3,articles_seen=articles_seen+$4,articles_new=articles_new+$5,updated_at=now() WHERE vehicle_type_id=$1`,
-       [id,cursor+1,delta(),stored.seen,stored.inserted]);
-     }else{
-      failed.push(group);
-      await db.query('UPDATE parts2world.vehicle_crawl SET cursor=$2,requests=requests+$3,failed_group_ids=$4,last_error=$5,updated_at=now() WHERE vehicle_type_id=$1',
-       [id,cursor+1,delta(),failed,lastError(error)]);
-     }
-     await db.query('COMMIT');
-    }catch(dbError){await db.query('ROLLBACK').catch(()=>undefined);throw dbError;}finally{db.release();}
+    const requests=delta();
+    for(let attempt=1;;attempt++){
+     const db=await pool.connect();
+     let stored:{seen:number;inserted:number}|undefined;
+     try{
+      await db.query('BEGIN');
+      if(rows){
+       stored=await upsertArticles(db,rows);
+       await db.query(`UPDATE parts2world.vehicle_crawl SET cursor=$2,requests=requests+$3,articles_seen=articles_seen+$4,articles_new=articles_new+$5,updated_at=now() WHERE vehicle_type_id=$1`,
+        [id,cursor+1,attempt===1?requests:0,stored.seen,stored.inserted]);
+      }else{
+       if(attempt===1)failed.push(group);
+       await db.query('UPDATE parts2world.vehicle_crawl SET cursor=$2,requests=requests+$3,failed_group_ids=$4,last_error=$5,updated_at=now() WHERE vehicle_type_id=$1',
+        [id,cursor+1,attempt===1?requests:0,failed,lastError(error)]);
+      }
+      await db.query('COMMIT');
+      if(stored){seen+=stored.seen;fresh+=stored.inserted;}
+      break;
+     }catch(dbError){
+      await db.query('ROLLBACK').catch(()=>undefined);
+      // A concurrent writer can deadlock this group's upsert; the rows are sorted, so one more try is enough.
+      if(dbError instanceof DatabaseError&&dbError.code==='40P01'&&attempt===1){console.log(`araç ${id} grup ${group}: kilitlenme, bir kez daha deneniyor`);continue;}
+      throw dbError;
+     }finally{db.release();}
+    }
     if(rows)guard.success();
     else{console.log(`araç ${id} grup ${group}: istek başarısız (${lastError(error)})`);if(guard.failure().stop){cursor++;throw new LaneOutage('10 failed requests in a row');}}
    }
    const status=failed.length?'partial':'done';
    await pool.query(`UPDATE parts2world.vehicle_crawl SET status=$2,finished_at=now(),updated_at=now() WHERE vehicle_type_id=$1`,[id,status]);
-   console.log(`araç ${id}: ${leaves.length} yaprak grup, ${seen} makale, ${fresh} yeni${failed.length?`, ${failed.length} grup başarısız`:''}`);
+   console.log(`araç ${id}: ${leaves.length} yaprak grup, ${seen} makale, ${fresh} yeni${failed.length?`, ${failed.length} grup başarısız`:''}${invalid?`, ${invalid} geçersiz makale`:''}`);
+   if(invalid)invalidTotal+=invalid;
    return {state:status as 'done'|'partial',fresh};
   }
  }catch(error){
@@ -178,6 +201,7 @@ async function crawl(){
   else if(error instanceof LaneOutage){outcome='outage';console.error('Art arda 10 istek başarısız; hat durduruldu');process.exitCode=2;}
   else{outcome='failed';console.error(connectionError(error)?'Veritabanı bağlantısı yok:':'Hata:',String(error));process.exitCode=2;}
  }finally{
+  if(invalidTotal)detail=`${detail??''}${detail?' | ':''}${invalidTotal} geçersiz makale atlandı`;
   if(runId)await pool.query('UPDATE parts2world.crawl_runs SET finished_at=now(),outcome=$2,requests=$3,vehicles_done=$4,articles_new=$5,detail=$6 WHERE id=$1',
    [runId,outcome,client.requests,vehiclesDone,articlesNew,detail]).catch(()=>undefined);
   await alone.release();

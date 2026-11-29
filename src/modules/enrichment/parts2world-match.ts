@@ -1,4 +1,4 @@
-import type {Pool} from 'pg';
+import type {Pool,PoolClient} from 'pg';
 import {manufacturerBrandKey,matchesSupplierPart,partCodeOems,supplierOemReferences,supplierPartKeys} from '../store/enrichment-contract';
 import {partCodeMakers,type Supplier} from './parts2world-adapter';
 // The parts2world match step (moved unchanged from scripts/parts2world-enrichment.ts, #1507): rebuilds
@@ -17,13 +17,15 @@ export function candidateKeys(row:Supplier){
  for(const brand of [row.brand,row.masterBrand])if(brand)for(const part of supplierPartKeys(row.code))keys.add(`${manufacturerBrandKey(brand)}|${part}`);
  return [...keys];
 }
-export async function rebuildJobArticles(pool:Pool){
+/** With a `client` the caller owns the transaction (tests); otherwise the queue is replaced in a transaction of its own. */
+export async function rebuildJobArticles(pool:Pool,client?:PoolClient){
+ const db=client??pool;
  const articles=new Map<string,{brand:string;part:string}>();
- for(const row of (await pool.query<{brand_key:string;part_key:string;brand:string;part_number:string}>('SELECT brand_key,part_key,brand,part_number FROM parts2world_articles')).rows)
+ for(const row of (await db.query<{brand_key:string;part_key:string;brand:string;part_number:string}>('SELECT brand_key,part_key,brand,part_number FROM parts2world_articles')).rows)
   articles.set(`${row.brand_key}|${row.part_key}`,{brand:row.brand,part:row.part_number});
  const found:{id:string;key:string;oem:string|null}[]=[];let viaOem=0,viaSupplierOem=0,scanned=0,after='00000000-0000-0000-0000-000000000000';
  for(;;){
-  const rows=(await pool.query<Supplier&{id:string}>(`SELECT j.supplier_item_id AS id,${supplierColumns} FROM product_enrichment_jobs j JOIN supplier_items s ON s.id=j.supplier_item_id
+  const rows=(await db.query<Supplier&{id:string}>(`SELECT j.supplier_item_id AS id,${supplierColumns} FROM product_enrichment_jobs j JOIN supplier_items s ON s.id=j.supplier_item_id
    WHERE j.status IN ('pending','partial','not_found','review') AND j.supplier_item_id>$1 ORDER BY j.supplier_item_id LIMIT 20000`,[after])).rows;
   if(!rows.length)break;
   for(const row of rows){
@@ -39,7 +41,7 @@ export async function rebuildJobArticles(pool:Pool){
    .filter(row=>row.brand!=='TAIWAN'||partCodeMakers(row))
    .map(row=>({row,refs:partCodeOems(row.brand,row.code).map(r=>r.reference).filter(r=>oemKey(r).length>=5)})).filter(o=>o.refs.length);
   if(open.length){
-   const hits=new Map((await pool.query<{key:string;article:string}>(`SELECT DISTINCT ON (o.oem_key) o.oem_key AS key,a.brand_key||'|'||a.part_key AS article
+   const hits=new Map((await db.query<{key:string;article:string}>(`SELECT DISTINCT ON (o.oem_key) o.oem_key AS key,a.brand_key||'|'||a.part_key AS article
     FROM parts2world_article_oems o JOIN parts2world_articles a ON a.link_id=o.link_id WHERE o.oem_key=ANY($1::text[]) ORDER BY o.oem_key,o.link_id`,
     [[...new Set(open.flatMap(o=>o.refs.map(oemKey)))]])).rows.map(h=>[h.key,h.article]));
    for(const {row,refs} of open){const ref=refs.find(r=>hits.has(oemKey(r)));
@@ -50,7 +52,7 @@ export async function rebuildJobArticles(pool:Pool){
   const taken=new Set(found.map(f=>f.id)),listed=rows.filter(row=>!taken.has(row.id)&&row.oem)
    .map(row=>({row,refs:supplierOemReferences(row.oem).filter(r=>r.length>=5)})).filter(o=>o.refs.length);
   if(listed.length){
-   const hits=new Map((await pool.query<{key:string;article:string}>(`SELECT DISTINCT ON (o.oem_key) o.oem_key AS key,a.brand_key||'|'||a.part_key AS article
+   const hits=new Map((await db.query<{key:string;article:string}>(`SELECT DISTINCT ON (o.oem_key) o.oem_key AS key,a.brand_key||'|'||a.part_key AS article
     FROM parts2world_article_oems o JOIN parts2world_articles a ON a.link_id=o.link_id WHERE o.oem_key=ANY($1::text[]) ORDER BY o.oem_key,o.link_id`,
     [[...new Set(listed.flatMap(o=>o.refs))]])).rows.map(h=>[h.key,h.article]));
    for(const {row,refs} of listed){const ref=refs.find(r=>hits.has(r));
@@ -58,16 +60,17 @@ export async function rebuildJobArticles(pool:Pool){
   }
   after=rows[rows.length-1].id;
  }
- const client=await pool.connect();
+ const writer=client??await pool.connect();
  try{
-  await client.query('BEGIN');await client.query('TRUNCATE parts2world_job_articles');
+  if(!client)await writer.query('BEGIN');
+  await writer.query('TRUNCATE parts2world_job_articles');
   for(let at=0;at<found.length;at+=5000){const chunk=found.slice(at,at+5000);
-   await client.query(`INSERT INTO parts2world_job_articles(supplier_item_id,brand_key,part_key,oem_reference)
+   await writer.query(`INSERT INTO parts2world_job_articles(supplier_item_id,brand_key,part_key,oem_reference)
     SELECT id,split_part(key,'|',1),split_part(key,'|',2),oem FROM unnest($1::uuid[],$2::text[],$3::text[]) AS r(id,key,oem)`,
     [chunk.map(r=>r.id),chunk.map(r=>r.key),chunk.map(r=>r.oem)]);}
-  await client.query('COMMIT');
- }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
- const byStatus=(await pool.query<{status:string;count:number}>(`SELECT j.status,count(*)::int AS count FROM parts2world_job_articles m
+  if(!client)await writer.query('COMMIT');
+ }catch(error){if(!client)await writer.query('ROLLBACK');throw error;}finally{if(!client)writer.release();}
+ const byStatus=(await db.query<{status:string;count:number}>(`SELECT j.status,count(*)::int AS count FROM parts2world_job_articles m
   JOIN product_enrichment_jobs j USING(supplier_item_id) GROUP BY 1 ORDER BY 2 DESC`)).rows;
  return {articles:articles.size,scanned,matched:found.length,viaOem,viaSupplierOem,byStatus:Object.fromEntries(byStatus.map(r=>[r.status,r.count]))};
 }

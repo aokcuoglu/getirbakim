@@ -12,10 +12,15 @@ const articleSchema=z.object({id:z.number().int().positive(),articleLinkId:z.num
  partProperties:z.union([z.record(z.string(),z.unknown()),z.array(z.unknown())]).nullish(),
  partImages:z.array(z.object({image:z.string()})).nullish(),eanNumbers:z.array(z.unknown()).nullish(),
  oenNumbers:z.array(z.object({brand:z.string(),code:z.string()})).nullish()});
-export const articleListSchema=z.object({data:z.array(articleSchema).nullable()});
+export const articleListSchema=z.object({data:z.array(z.unknown()).nullable()});
 export type ListedArticle=z.infer<typeof articleSchema>;
 export const parseSpareGroups=(raw:unknown)=>spareGroupsSchema.parse(raw).data??[];
-export const parseArticleList=(raw:unknown)=>articleListSchema.parse(raw).data??[];
+/** The valid articles of a list answer; an article the schema rejects is skipped and counted instead of failing the leaf. */
+export function parseArticleList(raw:unknown){
+ const articles:ListedArticle[]=[];let invalid=0;
+ for(const item of articleListSchema.parse(raw).data??[]){const parsed=articleSchema.safeParse(item);if(parsed.success)articles.push(parsed.data);else invalid++;}
+ return {articles,invalid};
+}
 
 /** Ids of the groups with no children, ascending: only those are asked for articles (a root group takes minutes). */
 export const leafGroupIds=(groups:SpareGroup[])=>groups.filter(g=>!g.hasChilds).map(g=>g.id).sort((a,b)=>a-b);
@@ -40,19 +45,23 @@ export function articleRow(article:ListedArticle,carId:number,groupId:number):Ar
   image_urls:[...new Set((article.partImages||[]).map(i=>i.image).filter(path=>imagePath.test(path)))]};
 }
 
-/** Inserts new articles; one row per article id. An article seen again keeps its first-seen link, car, group and
- *  content and only moves last_seen_at, at most once a week (no write amplification on the shared rows). */
+/** Inserts new articles; one row per article id. ON CONFLICT DO NOTHING takes no row lock on the articles already stored
+ *  (DO UPDATE ... WHERE would lock every conflicting row even when the WHERE is false, and two lanes could deadlock).
+ *  Rows go in id order. An article seen again keeps its first-seen link, car, group and content; only last_seen_at
+ *  moves, in a separate UPDATE at most once a week. */
 export async function upsertArticles(db:Db,rows:ArticleRow[]){
- const byId=new Map(rows.map(r=>[r.article_id,r]));
- if(!byId.size)return {seen:0,inserted:0};
- const result=await db.query<{inserted:boolean}>(`INSERT INTO parts2world.articles AS a(article_id,first_link_id,first_car_id,first_group_id,brand,brand_id,part_number,brand_key,part_key,
+ const sorted=[...new Map(rows.map(r=>[r.article_id,r])).values()].sort((a,b)=>a.article_id-b.article_id);
+ if(!sorted.length)return {seen:0,inserted:0};
+ const inserted=await db.query<{article_id:string}>(`INSERT INTO parts2world.articles(article_id,first_link_id,first_car_id,first_group_id,brand,brand_id,part_number,brand_key,part_key,
    spare_info,spare_info_id,properties,eans,oe_numbers,oe_keys,image_urls)
-  SELECT article_id,first_link_id,first_car_id,first_group_id,brand,brand_id,part_number,brand_key,part_key,spare_info,spare_info_id,properties,eans,oe_numbers,oe_keys,image_urls
-  FROM jsonb_to_recordset($1::jsonb) AS r(article_id bigint,first_link_id bigint,first_car_id integer,first_group_id integer,brand text,brand_id integer,part_number text,
-   brand_key text,part_key text,spare_info text,spare_info_id integer,properties jsonb,eans text[],oe_numbers jsonb,oe_keys text[],image_urls text[])
-  ON CONFLICT (article_id) DO UPDATE SET last_seen_at=EXCLUDED.last_seen_at WHERE a.last_seen_at<now()-interval '7 days'
-  RETURNING (xmax=0) AS inserted`,[JSON.stringify([...byId.values()])]);
- return {seen:byId.size,inserted:result.rows.filter(r=>r.inserted).length};
+  SELECT r.article_id,r.first_link_id,r.first_car_id,r.first_group_id,r.brand,r.brand_id,r.part_number,r.brand_key,r.part_key,r.spare_info,r.spare_info_id,r.properties,r.eans,r.oe_numbers,r.oe_keys,r.image_urls
+  FROM ROWS FROM (jsonb_to_recordset($1::jsonb) AS (article_id bigint,first_link_id bigint,first_car_id integer,first_group_id integer,brand text,brand_id integer,part_number text,
+   brand_key text,part_key text,spare_info text,spare_info_id integer,properties jsonb,eans text[],oe_numbers jsonb,oe_keys text[],image_urls text[])) WITH ORDINALITY AS r ORDER BY ordinality
+  ON CONFLICT (article_id) DO NOTHING RETURNING article_id`,[JSON.stringify(sorted)]);
+ const fresh=new Set(inserted.rows.map(r=>r.article_id));
+ const older=sorted.map(r=>r.article_id).filter(id=>!fresh.has(String(id)));
+ if(older.length)await db.query(`UPDATE parts2world.articles SET last_seen_at=now() WHERE article_id=ANY($1::bigint[]) AND last_seen_at<now()-interval '7 days'`,[older]);
+ return {seen:sorted.length,inserted:inserted.rowCount??0};
 }
 
 /** Stores the group tree; Turkish names (name_tr) are never touched. */
@@ -94,8 +103,8 @@ export async function planCrawl(db:Db){
  return {types:types.length,phaseA:order.filter(o=>o.phase==='A').length};
 }
 
-export type CrawlVehicle={vehicle_type_id:number;leaf_group_ids:number[]|null;cursor:number;failed_group_ids:number[];requests:number;articles_seen:number;articles_new:number};
-const vehicleColumns='vehicle_type_id,leaf_group_ids,cursor,failed_group_ids,requests,articles_seen,articles_new';
+export type CrawlVehicle={vehicle_type_id:number;leaf_group_ids:number[]|null;cursor:number;failed_group_ids:number[];requests:number;articles_seen:number;articles_new:number;group_attempts:number};
+const vehicleColumns='vehicle_type_id,leaf_group_ids,cursor,failed_group_ids,requests,articles_seen,articles_new,group_attempts';
 /** The next vehicle for a lane: its own running row first (a crashed or blocked pass resumes where it stopped), else the
  *  best queued one. Two lanes never take the same row (SKIP LOCKED). `retry` takes partial rows instead and walks only
  *  their failed groups; `skip` lists vehicles this pass already handled. */
@@ -106,10 +115,11 @@ export async function claimVehicle(db:Db,lane:string,phase:'A'|'B'|null,options:
    AND vehicle_type_id<>ALL($3::int[]) ORDER BY phase,rank,vehicle_type_id LIMIT 1`,[lane,phase,skip]);
   if(own.rows[0])return own.rows[0];
  }
- const reset=options.retry?',leaf_group_ids=failed_group_ids,cursor=0,failed_group_ids=\'{}\'':'';
+ // A retry walks only the failed groups; a vehicle parked without a group list (spare-groups kept failing) asks for it again.
+ const reset=options.retry?",leaf_group_ids=CASE WHEN leaf_group_ids IS NULL THEN NULL ELSE failed_group_ids END,cursor=0,failed_group_ids='{}',group_attempts=0":'';
  const claimed=await db.query<CrawlVehicle>(`UPDATE parts2world.vehicle_crawl SET status='running',lane=$1,started_at=COALESCE(started_at,now()),updated_at=now()${reset}
   WHERE vehicle_type_id=(SELECT vehicle_type_id FROM parts2world.vehicle_crawl WHERE status=$4 AND ($2::text IS NULL OR phase=$2) AND vehicle_type_id<>ALL($3::int[])
-   ${options.retry?'AND cardinality(failed_group_ids)>0':''} ORDER BY phase,rank,vehicle_type_id FOR UPDATE SKIP LOCKED LIMIT 1)
+   ${options.retry?'AND (cardinality(failed_group_ids)>0 OR leaf_group_ids IS NULL)':''} ORDER BY phase,rank,vehicle_type_id FOR UPDATE SKIP LOCKED LIMIT 1)
   RETURNING ${vehicleColumns}`,[lane,phase,skip,options.retry?'partial':'queued']);
  return claimed.rows[0]??null;
 }
@@ -126,9 +136,15 @@ export class LaneGuard{
  *  on a dedicated connection, never kept (a crawl only slows down beside collect, #1507). */
 export async function collectActive(pool:Pool,lockName:string){
  const client=await pool.connect();
+ let broken=false;
  try{
   const free=(await client.query<{locked:boolean}>('SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS locked',[lockName])).rows[0].locked;
   if(free)await client.query('SELECT pg_advisory_unlock(hashtextextended($1,0))',[lockName]);
   return !free;
- }finally{client.release();}
+ }catch(error){broken=true;throw error;}
+ // A connection whose unlock failed may still hold the lock: drop it instead of returning it to the pool.
+ finally{client.release(broken);}
 }
+
+/** Attempts after which a vehicle whose spare-groups request keeps failing is parked as partial (re-asked by --retry-failed). */
+export const SPARE_GROUP_ATTEMPTS=3;
