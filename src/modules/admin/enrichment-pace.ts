@@ -16,15 +16,16 @@ export function passForecast(pace: PassPace, pending: number) {
 
 export type SourceKey = "trodo" | "otoparcasan" | "spareto" | "parts2world";
 export type SourceActivity = { source: SourceKey; searched: number; found: number; errors: number; last_hour: number; last: Date | null; last_outcome: string | null };
-type SourceSummary = SourceActivity & { written: number; hitRate: number | null; state: "running" | "idle" | "blocked" };
+type SourceSummary = SourceActivity & { written: number; hitRate: number | null; state: "running" | "idle" | "empty" | "blocked" };
 export const sourceHosts: Record<SourceKey, string> = { trodo: "www.trodo.com", otoparcasan: "otoparcasan.com", spareto: "spareto.com", parts2world: "www.parts2world.com" };
 /** One row per source in a fixed order. A source runs when it finished a search in the last 15 minutes; Trodo is
- *  blocked when its host circuit is open, a fallback source when its last run stopped on a block answer. */
-export function summarizeSources(activity: SourceActivity[], written: Record<string, number>, trodoBlocked: boolean, now = Date.now()): SourceSummary[] {
+ *  blocked when its host circuit is open, a fallback source when its last run stopped on a block answer. A source in
+ *  `emptyQueue` (its latest run finished with no work, #1484) is "empty" instead of idle; running and blocked win. */
+export function summarizeSources(activity: SourceActivity[], written: Record<string, number>, trodoBlocked: boolean, emptyQueue: ReadonlySet<SourceKey> = new Set(), now = Date.now()): SourceSummary[] {
   return (Object.keys(sourceHosts) as SourceKey[]).map(source => {
     const row = activity.find(a => a.source === source) ?? { source, searched: 0, found: 0, errors: 0, last_hour: 0, last: null, last_outcome: null };
     const blocked = source === "trodo" ? trodoBlocked : row.last_outcome === "blocked";
-    const state = blocked ? "blocked" : row.last && now - row.last.getTime() < 15 * 60_000 ? "running" : "idle";
+    const state = blocked ? "blocked" : row.last && now - row.last.getTime() < 15 * 60_000 ? "running" : emptyQueue.has(source) ? "empty" : "idle";
     return { ...row, written: written[sourceHosts[source]] ?? 0, hitRate: row.searched ? row.found / row.searched : null, state };
   });
 }

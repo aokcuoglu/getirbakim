@@ -738,6 +738,33 @@ test("vehicleFitCount is the live count with the kill switch of its sort at 0, a
 });
 
 
+test("a shed order statement (#1481) rejects that request but neither holds the key nor logs a build failure: the next request builds the order", async t => {
+  const errors = t.mock.method(console, "error", () => {});
+  for (const [name, query] of [["price", { q: "fren", sort: asc }], ["ranked", { q: "fren", sort: newest }]] as [string, CatalogQuery][]) {
+    const proc = await otherProcess(`order-shed-${name}`);
+    const expected = shape(await live(() => browse(query, {}))).ids;
+    await intercepted(text => (isOrder(text) ? failure("LOAD_SHED") : undefined), async () => {
+      await assert.rejects(browse(query, {}, proc), /simulated LOAD_SHED/, `${name}: the request fails`);
+    });
+    assert.equal(errors.mock.calls.filter(call => String(call.arguments[0]).startsWith("Search order: build failed")).length, 0, `${name}: no build failure logged`);
+    const next = await sent(async () => assert.deepEqual(shape(await browse(query, {}, proc)).ids, expected));
+    assert.equal(next.orders, 1, `${name}: not held, the order is built by the next request`);
+  }
+});
+
+test("vehicleFitCount with a shed order rejects and does not hold the key (#1481)", async t => {
+  t.mock.method(console, "error", () => {});
+  const proc = await otherProcess("fit-count-shed");
+  const query: CatalogQuery = { q: "fren", availability: "in_stock", sort: asc };
+  const want = await live(() => fitCount(query));
+  await intercepted(text => (isOrder(text) ? failure("LOAD_SHED") : undefined), async () => {
+    await assert.rejects(fitCount(query, proc), /simulated LOAD_SHED/);
+  });
+  const next = await sent(async () => assert.equal(await fitCount(query, proc), want));
+  assert.equal(next.orders, 1, "not held: the order is built");
+});
+
+
 // The facets of a scoped search (#1441): one entry per scope, the brand, property, availability, sort and page variants sharing it.
 const facetsOf = (query: CatalogQuery, context: { vehicleTypeId?: string } = {}, from: Catalog = catalog) => inRequest(() => from.catalogFacets(query, context));
 const noFacetOff = <T>(run: () => Promise<T>) => withEnv({ SEARCH_FACETS_CACHE: "0" }, run);
@@ -1045,6 +1072,21 @@ test("a failing summary on the deep load reads that request live and holds the k
   await intercepted(text => text.startsWith("WITH main AS MATERIALIZED") ? failure("53200") : undefined, async () => {
     await assert.rejects(browse(query, {}, other), /simulated 53200/);
   });
+});
+
+test("a shed summary on the deep load (#1479) fails that request but neither holds the key nor logs a build failure: the next request loads the order", async t => {
+  const errors = t.mock.method(console, "error", () => {});
+  const proc = await otherProcess("deep-shed");
+  const query: CatalogQuery = { q: "kampana", page: "21" };
+  const expected = shape(await live(() => browse(query, {}))).ids;
+  await browse({ q: "kampana" }, {}, proc);
+  let summaries = 0;
+  await intercepted(text => text.startsWith("WITH hits AS MATERIALIZED") && ++summaries === 1 ? failure("LOAD_SHED") : undefined, async () => {
+    await assert.rejects(browse(query, {}, proc), /simulated LOAD_SHED/);
+  });
+  assert.equal(errors.mock.calls.filter(call => String(call.arguments[0]).startsWith("Search order: build failed")).length, 0);
+  const next = await sent(async () => assert.deepEqual(shape(await browse(query, {}, proc)).ids, expected));
+  assert.equal(summaryTexts(next), 1, "not held: the order is built again, not read live");
 });
 
 test("a plain deep order and a price order share SEARCH_PRICE_ORDER_MAX_IDS", async () => {

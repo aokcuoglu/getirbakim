@@ -16,9 +16,9 @@ test("formatMemoryLine prints one line with megabytes and cache stats", () => {
 });
 
 test("the line ends with the pool and background load counts when given (#1471)", () => {
-  const load = { pool: { total: 4, idle: 1, waiting: 7, max: 4 }, background: { running: 2, queued: 9, dropped: 3, limit: 2 } };
+  const load = { pool: { total: 4, idle: 1, waiting: 7, max: 4 }, background: { running: 2, queued: 9, dropped: 3, limit: 2 }, foreground: { running: 1, queued: 5, shed: 8, limit: 6, heavy: { running: 2, queued: 3, shed: 4, limit: 2 } }, admission: { listing: 6, heavy: 2 }, aborts: { aborted: 3, watched: 70 } };
   const line = formatMemoryLine(usage, stats([{ name: "a", entries: 12, weight: 3 * 1048576 }]), null, 6, load);
-  assert.ok(line.endsWith(" topEntries=a:12 pool=4/1/7 bg=2/9/3"), line);
+  assert.ok(line.endsWith(" topEntries=a:12 pool=4/1/7 bg=2/9/3 fg=1/5/8 fgh=2/3/4 adm=6/2 abt=3/70"), line);
 });
 
 test("the line names the top caches by weight and by entries, and counts hits and evictions since the last line", () => {
@@ -39,7 +39,7 @@ test("startMemoryLog logs the limits once and then the line every interval", (co
   assert.match(lines[0], /^Memory limits: heapLimit=\d+MB total=\d+MB constrained=/);
   context.mock.timers.tick(3000);
   assert.equal(lines.length, 4);
-  assert.match(lines[3], /^Memory: rss=\d+MB .* caches=\d+\/\d+MB hit=\d+% evicted=\d+ top= topEntries= pool=\d+\/\d+\/\d+ bg=\d+\/\d+\/\d+$/);
+  assert.match(lines[3], /^Memory: rss=\d+MB .* caches=\d+\/\d+MB hit=\d+% evicted=\d+ top= topEntries= pool=\d+\/\d+\/\d+ bg=\d+\/\d+\/\d+ fg=\d+\/\d+\/\d+ fgh=\d+\/\d+\/\d+ adm=\d+\/\d+ abt=\d+\/\d+$/);
   stop();
   context.mock.timers.tick(3000);
   assert.equal(lines.length, 4);

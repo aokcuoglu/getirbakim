@@ -8,6 +8,7 @@ import { Breadcrumb,BreadcrumbItem,BreadcrumbLink,BreadcrumbList,BreadcrumbPage,
 import { StoreIcon } from "@/components/site/store-icon";
 import { after } from "next/server";
 import { headers } from "next/headers";
+import { markListingWarm } from "@/lib/listing-warm-render";
 import { isCrawlerUserAgent } from "@/lib/crawler-user-agent";
 import { recordSearch } from "@/modules/search/analytics";
 import { typeNameFirstPage } from "@/modules/search/type-names";
@@ -96,6 +97,8 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
  const askedFirstPage=!(Number(params.page)>1);
  const vehicleFits=async(typeId:string)=>askedFirstPage?vehicleLead(params,typeId):{items:[],total:await vehicleFitCount(params,typeId)};
  const [result,facetData,account,vehicleBrands,fitsRead,oilSpec]=await Promise.all([browseProducts(params,{vehicleTypeId}),catalogFacets(params,{vehicleTypeId}),currentAccount(),getVehicleBrands(),vehicleTypeId&&!params.fits?vehicleFits(vehicleTypeId):{items:[],total:0},getVehicleOilSpec(vehicleTypeId)]);
+ // The listing data loaded without throwing: the proxy may admit this URL while the gate is saturated (#1485).
+ await markListingWarm();
  const leadPage=!params.fits&&result.page===1;
  const fits=vehicleTypeId&&leadPage&&!askedFirstPage?await vehicleLead(params,vehicleTypeId):fitsRead;
  // When every listed product fits, the lead would only repeat the results' first cards.

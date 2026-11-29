@@ -495,7 +495,7 @@ test("partner search failures (#1395): a timeout is 503 SEARCH_UNAVAILABLE with 
   assert.equal(unavailable.headers.get("cache-control"), "no-store");
   assert.deepEqual(await unavailable.json(), { error: { code: "SEARCH_UNAVAILABLE", message: "Search is temporarily unavailable. Retry later." } });
   assert.equal(partnerUnavailable(12).headers.get("retry-after"), "12");
-  for (const [error, kind] of [[{ code: "57014" }, "57014"], [new Error("timeout exceeded when trying to connect"), "pool"]] as const) {
+  for (const [error, kind] of [[{ code: "57014" }, "57014"], [new Error("timeout exceeded when trying to connect"), "pool"], [{ code: "LOAD_SHED" }, "shed"]] as const) {
     const failure = partnerSearchFailure(error);
     assert.deepEqual([failure.timeout, failure.response.status, failure.response.headers.get("retry-after")], [kind, 503, "5"]);
     assert.equal((await failure.response.json()).error.code, "SEARCH_UNAVAILABLE");

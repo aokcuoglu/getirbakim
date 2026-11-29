@@ -2,6 +2,72 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.44.0 — 2026-11-29
+
+Release of `dev` since v0.43.1 (10 pull requests). This release:
+- bounds cold listing, search and price-order database work per process so that a crawler burst sheds load instead of exhausting the pool;
+- answers saturated listing requests from cookie-less clients with 503 + `Retry-After` from the proxy instead of a 500 render;
+- keeps the edge-cached home page rendering (200, sections hidden) when its database reads fail;
+- keeps crawlers off RSC payload URLs;
+- stops the Trodo and otoparcasan enrichment sources and guards parts2world retry passes.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`.
+
+### Added
+- **Proxy admission for saturated listing pages:**
+  - **When it applies:** cookie-less GET/HEAD documents on `/kategori/*`, `/yedek-parca/*`, `/marka/*` and `/katalog` with a query get **503** when their gate lane has `running + queued >= limit + 50% of the queue cap` (`STOREFRONT_ADMISSION_QUEUE_PERCENT`). Price-sorted and sorted/paged search URLs also check the heavy lane.
+  - **The response:**
+    - `Retry-After` is the gate wait clamped to 5–30 s, 10 s by default.
+    - `Cache-Control: no-store`, and no cookie is set.
+    - The body is a small Turkish page, "Site şu anda çok yoğun", which reloads itself.
+  - **Never refused:**
+    - any request with a personal cookie (session, vehicle, garage, cart, consent);
+    - `/`, products, bare `/katalog`, cart, checkout, account, sign-in, `/yonetim` and `/api`;
+    - client-side navigation.
+  - **Warm URLs:** URLs rendered successfully in the last 10 minutes in the same process are always admitted. The key is the path plus the listing parameters only, and the proxy signs it with a per-process token. In a local burst, 0% of warm requests were refused (20% without the warm set).
+  - **Switch and log:** `STOREFRONT_ADMISSION=off` turns admission off (on by default). The `Memory:` line ends with `adm=<listing>/<heavy>` ([#1497](https://github.com/aokcuoglu/getirbakim/pull/1497), [#1485](https://github.com/aokcuoglu/getirbakim/issues/1485)).
+- **Client-abort counter:** the proxy counts the document requests it matches and how many of them were aborted before their response finished. The `Memory:` line ends with `abt=<aborted>/<watched>`, cumulative since process start.
+  - Nothing is cancelled. It measures whether viewer disconnects at CloudFront (`ClientCommError`) and the ALB (460) reach the task, before renders are made abortable ([#1499](https://github.com/aokcuoglu/getirbakim/pull/1499), [#1486](https://github.com/aokcuoglu/getirbakim/issues/1486)).
+
+### Changed
+- **Foreground gate for cold listing work:**
+  - **The problem:** on 2026-11-28 a scraper started 1,145 cold `/kategori/<cat>/<make>` renders in one minute. 91% were aborted by the client, but each still ran its listing queries: 912 pool connect timeouts, 63 ALB 5xx, one task replaced.
+  - **Listing lane:** the heavy listing statements share 6 slots per process (`STALE_CACHE_FOREGROUND_LOADS`), with a queue of 24 (`STALE_CACHE_FOREGROUND_QUEUE`) and a 10 s wait (`STALE_CACHE_FOREGROUND_WAIT_MS`). They wait one at a time; a request that does not get a slot is shed instead of queueing on the pool.
+  - **What a shed request gets:** the previous or stored value when there is one, otherwise the existing error page. A shed never sets a back-off or a failure cache.
+  - **Background refreshes** keep their own cap from v0.43.1.
+  - **Log:** the `Memory:` line adds `fg=<running>/<queued>/<shed>` ([#1483](https://github.com/aokcuoglu/getirbakim/pull/1483), [#1479](https://github.com/aokcuoglu/getirbakim/issues/1479)).
+- **Heavy lane:** search orders, first-page price orders and the stored price-order build (30 s, 64 MB sorts) get a separate 3-slot lane (`STALE_CACHE_FOREGROUND_HEAVY_LOADS`). Fast listing reads no longer wait behind them.
+  - The home product rails are gated in the listing lane. A shed rail hides instead of failing `/`.
+  - **Log:** the `Memory:` line adds `fgh=<running>/<queued>/<shed>` ([#1489](https://github.com/aokcuoglu/getirbakim/pull/1489), [#1481](https://github.com/aokcuoglu/getirbakim/issues/1481)).
+- **robots.txt:** every group disallows `/*?_rsc=` and `/*&_rsc=`. On 26–27 Nov, about 85% of OAI-SearchBot's requests went to RSC payloads ([#1480](https://github.com/aokcuoglu/getirbakim/pull/1480), [#1478](https://github.com/aokcuoglu/getirbakim/issues/1478)).
+- **Enrichment sources:** Trodo and otoparcasan collection are stopped, by owner decision after repeated HTTP 403 blocks. Their past data stays.
+  - The hourly fallback and image fill use spareto only.
+  - The admin sources table lists only collecting sources and labels the stopped ones "Durduruldu · yalnız geçmiş veriler" ([#1491](https://github.com/aokcuoglu/getirbakim/pull/1491), [#1493](https://github.com/aokcuoglu/getirbakim/pull/1493), [#1495](https://github.com/aokcuoglu/getirbakim/pull/1495)).
+
+### Fixed
+- **Home page failing into an edge-cached 500:** the anonymous `/` is cached at CloudFront for 60 s, and a 500 kept that header.
+  - **Last-good values:** store categories (60 s) and vehicle brands (10 min) are now served from an in-process last-good cache.
+  - **Section degradation:** every home section hides when its read fails, so `/` renders 200.
+  - **Header and footer:** the category navigation degrades the same way on every storefront page.
+  - **Verified:** a production build with the database cut, warm and cold ([#1496](https://github.com/aokcuoglu/getirbakim/pull/1496), [#1487](https://github.com/aokcuoglu/getirbakim/issues/1487)).
+- **parts2world retry passes:** a site-wide outage no longer closes reopened articles for good.
+  - Every HTTP 529 and every failure counts toward one streak. Rows that get a second 529 are held until a real answer or a healthy canary article confirms the site works.
+  - The sources tab shows "Kuyruk boş" for an empty queue ([#1488](https://github.com/aokcuoglu/getirbakim/pull/1488), [#1484](https://github.com/aokcuoglu/getirbakim/issues/1484); local enrichment workers, no production effect).
+
+### Deploy and operations
+- **No migration or operations step:** there is no `db:setup` change, and the vehicle oil specs are unchanged.
+- **New optional variables:** `STALE_CACHE_FOREGROUND_LOADS` (6), `STALE_CACHE_FOREGROUND_QUEUE` (4 × limit), `STALE_CACHE_FOREGROUND_WAIT_MS` (10000), `STALE_CACHE_FOREGROUND_HEAVY_LOADS` (3), `STOREFRONT_ADMISSION` (on), `STOREFRONT_ADMISSION_QUEUE_PERCENT` (50). The defaults apply when they are unset.
+- **Connections:** gated statements use at most 4 background + 6 listing + 3 heavy = 13 of the 15 pool connections per task.
+- **Rollback:**
+  - `STOREFRONT_ADMISSION=off` turns off proxy admission.
+  - `STALE_CACHE_FOREGROUND_HEAVY_LOADS=0` makes the heavy lane unlimited.
+  - `STALE_CACHE_FOREGROUND_LOADS=0` turns off the foreground gate.
+- **After release:**
+  - Watch `fg=`, `fgh=` and `adm=` on the `Memory:` lines. Shed should stay 0 outside bursts.
+  - Compare `abt=` with CloudFront `ClientCommError` and ALB 460 counts during the next weekday burst (#1486).
+  - Request one refused URL through CloudFront and confirm the 503 is not served from cache (`x-cache`, `Age`).
+  - No CloudFront change: a short error caching TTL cannot shorten an `s-maxage`'d 5xx and would remove serve-stale. The ≤60 s bound for an unexpected render 500 on `/` is accepted (#1487).
+
 ## v0.43.1 — 2026-11-28
 
 Patch release of `dev` since v0.43.0 (3 pull requests). This release:

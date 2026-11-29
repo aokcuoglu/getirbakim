@@ -5,6 +5,8 @@ import { after, before, test } from "node:test";
 import pg from "pg";
 import { isolatedSchema } from "./isolated-schema";
 import { storefrontCompanies } from "../src/modules/suppliers/storefront-sources";
+import { foregroundLoad } from "../src/lib/load-gate";
+import { isLoadShed } from "../src/lib/db-errors";
 import type { CatalogQuery } from "../src/modules/store/catalog-query";
 
 // Stored whole price orders of the deep price-sorted pages (#1369) in an isolated copy of the schema: a plain listing's
@@ -1304,6 +1306,83 @@ test("a filtered build that runs into its time limit builds no more for an hour;
   }
   assert.equal(copy.filteredTimeoutBackoffMs, 60 * 60 * 1000);
   await schema.pool.query("DELETE FROM storefront_listing_price_orders WHERE epoch=5000");
+});
+
+/** `run` with the foreground gate's heavy lane full and no queueing: a heavy statement started meanwhile is shed (#1481). */
+async function heavyLaneFull(run: () => Promise<void>) {
+  await withEnv({ STALE_CACHE_FOREGROUND_HEAVY_LOADS: "1", STALE_CACHE_FOREGROUND_WAIT_MS: "0" }, async () => {
+    let open: () => void = () => {};
+    const held = foregroundLoad(() => new Promise<void>(resolve => { open = resolve; }), { lane: "heavy" });
+    try {
+      await run();
+    } finally {
+      open();
+      await held;
+    }
+  });
+}
+
+test("a build shed by the heavy lane rejects, sets no back-off and stores nothing; the next build stores the order at once (#1481)", async t => {
+  const logged = t.mock.method(console, "error", () => {});
+  const copy = await import(`../src/modules/store/listing-price-order.ts?${"shed-plain"}`) as typeof priceOrder;
+  const build = () => copy.buildPriceOrder("test|shed-plain", 5001, brandRowsSql(), [storefrontCompanies(), "BOSCH"], ascending, {});
+  await heavyLaneFull(async () => {
+    await assert.rejects(build(), error => isLoadShed(error));
+    await assert.rejects(build(), error => isLoadShed(error), "the shed is not remembered as a failed build");
+  });
+  assert.equal(logged.mock.callCount(), 0, "no build failure logged");
+  assert.ok((await build()).total > 0, "built straight away, no back-off");
+  await schema.pool.query("DELETE FROM storefront_listing_price_orders WHERE epoch=5001");
+});
+
+test("a filtered build shed by the heavy lane evicts nothing: the idle row goes only with the build that runs (#1481)", () => withEnv(anyFiltered, async () => {
+  const copy = await import(`../src/modules/store/listing-price-order.ts?${"shed-filtered"}`) as typeof priceOrder;
+  const build = (key: string) => copy.buildPriceOrder(key, 5002, brandRowsSql(), [storefrontCompanies(), "BOSCH"], ascending, { filtered: true, expected: rows });
+  const count = async () => Number((await schema.pool.query<{ count: string }>("SELECT count(*) FROM storefront_listing_price_orders WHERE epoch=5002")).rows[0].count);
+  assert.ok((await build("test|shed-filtered-a")).total > 0);
+  await priceOrder.sliceTouchesSettled();
+  await schema.pool.query("UPDATE storefront_listing_price_orders SET computed_at=now()-interval '2 hours',last_sliced_at=now()-interval '2 hours' WHERE epoch=5002");
+  await heavyLaneFull(async () => {
+    await assert.rejects(build("test|shed-filtered-b"), error => isLoadShed(error));
+  });
+  assert.equal(await count(), 1, "the idle row was not evicted by the shed build");
+  assert.ok((await build("test|shed-filtered-b")).total > 0);
+  assert.equal(await count(), 1, "the build that ran evicted the idle row and stored its own");
+  await schema.pool.query("DELETE FROM storefront_listing_price_orders WHERE epoch=5002");
+}));
+
+test("a filtered listing's deep page reads live while the heavy lane sheds its build, other rows stay, and the next page builds (#1481)", () => withEnv({ ...anyFiltered, LISTING_EPOCH_WAIT_MS: "250" }, async () => {
+  await schema.pool.query("TRUNCATE storefront_listing_price_orders");
+  await invalidateListings();
+  const proc = await otherProcess("filtered-shed");
+  const [query, next] = [brandListing("price-asc", 21), brandListing("price-asc", 22)];
+  const [live, liveNext] = [await livePage(query), await livePage(next)];
+  await heavyLaneFull(async () => {
+    assert.deepEqual(await pageIds(query, proc), live, "the live page");
+  });
+  assert.deepEqual(await storedRows(), [], "nothing stored");
+  const after = await sent(async () => assert.deepEqual(await until(() => pageIds(next, proc), ids => same(ids, liveNext)), liveNext));
+  assert.equal(after.builds, 1, "the next page builds the order");
+  assert.equal((await until(storedRows, found => found.length === 1)).length, 1);
+  await schema.pool.query("TRUNCATE storefront_listing_price_orders");
+}));
+
+test("a first-pages build shed by the heavy lane caches no fallback: the failure reaches that request and the next one reads the order (#1481)", async t => {
+  t.mock.method(console, "error", () => {});
+  const sort = "price-asc", order = await liveOrder(sort);
+  await schema.pool.query("TRUNCATE storefront_listing_price_orders");
+  await invalidateListings();
+  assert.deepEqual(await pageIds(bosch(sort, 21)), pageOf(order, 21), "deep use: the first pages now rebuild the order");
+  await schema.pool.query("TRUNCATE storefront_listing_price_orders");
+  await schema.pool.query("DELETE FROM storefront_listing_cache WHERE namespace='page-ids'");
+  const proc = await otherProcess("first-pages-shed");
+  await heavyLaneFull(async () => {
+    await assert.rejects(pageIds(bosch(sort, 1), proc), error => isLoadShed(error));
+  });
+  assert.deepEqual(await storedRows(), [], "nothing stored");
+  assert.deepEqual(await until(() => pageIds(bosch(sort, 1), proc), ids => same(ids, pageOf(order, 1))), pageOf(order, 1), "the next request reads the order's page");
+  await schema.pool.query("TRUNCATE storefront_listing_price_orders");
+  await invalidateListings();
 });
 
 // Next to last: a missing `filtered` column turns the filtered orders off for five minutes in this process.

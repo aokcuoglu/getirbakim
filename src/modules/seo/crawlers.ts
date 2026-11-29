@@ -34,9 +34,12 @@ export const aiCrawlers = [
   "CCBot", "Amazonbot", "meta-externalagent", "DuckAssistBot", "MistralAI-User",
 ];
 
+/** RSC payload URLs (`?_rsc=`): flight data for client navigation, never a page; bots find them in prefetch links. */
+export const rscPayloadRules = ["/*?_rsc=", "/*&_rsc="];
+
 export function robotsPolicy({ staging, site }: { staging: boolean; site: string }): MetadataRoute.Robots {
   if (staging) return { rules: { userAgent: "*", disallow: "/" } };
-  const body = { allow: ["/", ...publicMediaPaths], disallow: [...privatePaths, ...listingParamRules()] };
+  const body = { allow: ["/", ...publicMediaPaths], disallow: [...privatePaths, ...listingParamRules(), ...rscPayloadRules] };
   return { rules: [{ userAgent: "*", ...body }, { userAgent: aiCrawlers, ...body }], sitemap: `${site}/sitemap.xml` };
 }
 

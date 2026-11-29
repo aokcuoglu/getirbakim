@@ -145,7 +145,7 @@ export async function enrichmentDashboard(query: { q?: string; status?: string; 
   if (brand) { values.push(brand); conditions.push(`COALESCE(j.supplier_brand,j.product_brand)=$${values.length}`); }
   if (gap) { joins += gapJoin; conditions.push(`(${gapConditions[gap]})`); }
   const from = `FROM enrichment_product_states j${joins} WHERE ${conditions.join(" AND ")}`;
-  const [active, products, metrics, total, pilot, pass, activity, written, brands, gaps, run, priceOnlyCards] = await Promise.all([
+  const [active, products, metrics, total, pilot, pass, activity, written, brands, gaps, run, priceOnlyCards, latestRun] = await Promise.all([
     // `images` counts the enrichment's own images (what the collectors found), not what the store shows (#596).
     db.query<{status:string;count:number;enriched:number;oem_matches:number;direct_matches:number;images:number;oem_numbers:number;vehicles:number;latest:Date|null}>(`SELECT status,count(*)::int AS count,
       count(*) FILTER(WHERE enriched)::int AS enriched,
@@ -191,16 +191,19 @@ export async function enrichmentDashboard(query: { q?: string; status?: string; 
       ${facetFrom} AND COALESCE(j.supplier_brand,j.product_brand)<>'' GROUP BY 1 ORDER BY 3 DESC,1 LIMIT 1000`, facetValues),
     records&&status==="partial"?db.query<Record<PartialGap,number>>(`SELECT ${(Object.keys(gapConditions) as PartialGap[]).map(key=>`count(*) FILTER (WHERE ${gapConditions[key]})::int AS ${key}`).join(",")}
       FROM enrichment_product_states j${gapJoin} WHERE ${facetWhere}`, facetValues):Promise.resolve(null),
-    // parts2world's latest queue run: products searched (any outcome but a block answer) since it started (#403). A
+    // parts2world's latest queue run that had work (an empty 30-minute pass must not hide it; #1484): products searched (any outcome but a block answer) since it started (#403). A
     // pending run also counts the price-list-only codes it searched (#1075).
     records?Promise.resolve(null):db.query<SourceRun>(`SELECT r.queue,r.total,r.started_at,r.finished_at,r.outcome,a.processed,a.errors,a.last FROM
-      (SELECT * FROM enrichment_source_runs WHERE source='parts2world' ORDER BY started_at DESC LIMIT 1) r
+      (SELECT * FROM enrichment_source_runs WHERE source='parts2world' AND total>0 ORDER BY started_at DESC LIMIT 1) r
       CROSS JOIN LATERAL (SELECT count(DISTINCT t.supplier_item_id) FILTER(WHERE t.outcome<>'blocked')::int AS processed,
         count(*) FILTER(WHERE t.outcome='error')::int AS errors,max(t.attempted_at) AS last FROM enrichment_source_attempts t
         WHERE t.source=r.source AND (t.queue=r.queue OR (r.queue='pending' AND t.queue='price_only'))
          AND t.attempted_at>=r.started_at AND (r.finished_at IS NULL OR t.attempted_at<=r.finished_at)) a`)
       .catch(() => ({ rows: [] as SourceRun[] })),
     records?Promise.resolve(null):priceOnlyProgress(),
+    // The very latest run: finished with nothing to do = the queue is empty (#1484).
+    records?Promise.resolve(null):db.query<{ empty: boolean }>("SELECT (finished_at IS NOT NULL AND total=0) AS empty FROM enrichment_source_runs WHERE source='parts2world' ORDER BY started_at DESC LIMIT 1")
+      .catch(() => ({ rows: [] as { empty: boolean }[] })),
   ]);
   const counts={rows:active.rows};
   const pending=products.rows[0].count-counts.rows.reduce((sum,row)=>sum+row.count,0);
@@ -222,7 +225,7 @@ export async function enrichmentDashboard(query: { q?: string; status?: string; 
   // The page is cut first so the per-row subqueries run for its 25 rows only; in the outer SELECT they also ran for
   // every row OFFSET skipped (a deep pending page took minutes).
   const rows=records?await db.query<EnrichmentRow>(`${rowQuery(`SELECT j.* ${from} ORDER BY ${order} LIMIT ${pageSize} OFFSET $${values.length+1}`)} ORDER BY ${order}`,[...values,(page-1)*pageSize]):{rows:[] as EnrichmentRow[]};
-  const sourceSummary=summarizeSources(activity.rows,Object.fromEntries((written?.rows??[]).map(row=>[row.host,row.count])),Boolean(pass.blocked)||pilot.rows[0]?.status==='blocked');
+  const sourceSummary=summarizeSources(activity.rows,Object.fromEntries((written?.rows??[]).map(row=>[row.host,row.count])),Boolean(pass.blocked)||pilot.rows[0]?.status==='blocked',latestRun?.rows[0]?.empty?new Set<SourceKey>(['parts2world']):new Set<SourceKey>());
   return { tab, pass, pilot:pilot.rows[0]??null, run:run?.rows[0]??null, priceOnly:priceOnlyCards, sourceSummary, counts:counts.rows, metrics:summary, rows:rows.rows, brands:brands?.rows??[], gaps:gaps?.rows[0]??null,
     total:totalCount, page,pages,pageSize, filters:{q,status,match,source,name,code,brand,gap,sort:query.sort&&Object.hasOwn(sortColumns,query.sort)?query.sort:'',dir:query.dir==='desc'?'desc':''} };
 }

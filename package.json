@@ -1,6 +1,6 @@
 {
   "name": "getirbakim",
-  "version": "0.43.1",
+  "version": "0.44.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -13,6 +13,7 @@
     "harness:cls": "node scripts/harness/measure-cls.mjs",
     "harness:html": "node scripts/harness/measure-html.mjs",
     "harness:memory": "node scripts/harness/measure-memory.mjs",
+    "harness:burst": "node scripts/harness/burst-cold.mjs",
     "harness:css": "node scripts/harness/measure-css.mjs",
     "harness:css-chunks": "node scripts/harness/css-chunks.mjs",
     "harness:test": "node --test scripts/harness/*.test.mjs scripts/flow/*.test.mjs",
@@ -117,6 +118,7 @@
     "test:cart-count": "node --import tsx --test scripts/test-cart-count.ts",
     "test:vehicle-families": "node --import tsx --test scripts/test-vehicle-families.ts",
     "test:home": "node --import tsx --test scripts/test-home.ts",
+    "test:home-reads": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-home-reads.ts",
     "test:store-button": "node --import tsx --test scripts/test-store-button.ts",
     "test:html-weight": "node --import tsx --test scripts/test-store-html-weight.tsx",
     "test:product-references": "node --import tsx --test scripts/test-product-references.tsx",
@@ -227,7 +229,7 @@
     "test:type-categories": "node --env-file-if-exists=.env.local --import tsx --test scripts/test-type-categories.ts",
     "test:parts2world": "node --import tsx --test scripts/test-parts2world.ts scripts/test-parts2world-proxy.ts",
     "test:health-route": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test --test-force-exit scripts/test-health-route.ts",
-    "test:stale-cache": "node --conditions=react-server --import tsx --test scripts/test-stale-cache.ts scripts/test-memory-log.ts",
+    "test:stale-cache": "node --conditions=react-server --import tsx --test scripts/test-stale-cache.ts scripts/test-memory-log.ts scripts/test-load-gate.ts scripts/test-load-admission.ts scripts/test-listing-warm.ts",
     "test:cache-handler": "node --import tsx --test --test-force-exit scripts/test-cache-handler.ts",
     "test:return-to": "node --import tsx --test scripts/test-return-to.ts",
     "test:enrichment-worker": "node --env-file=.env.local --import tsx --test scripts/test-enrichment-worker.ts",

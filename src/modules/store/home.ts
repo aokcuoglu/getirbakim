@@ -1,5 +1,6 @@
 import "server-only";
 import {boundedQuery,db} from "@/lib/db";
+import {foregroundLoad} from "@/lib/load-gate";
 import {catalogRowsByIds, categoryMovedAwaySql, withBestOffers, type CatalogProduct} from "./catalog";
 import {getStoreCategories} from "./categories";
 import type {StoreCategory} from "./category-tree";
@@ -24,8 +25,8 @@ const automaticArm=`s.company=ANY($1::text[]) AND s.presence='present' AND s.cod
         AND NOT EXISTS (SELECT 1 FROM commerce_item_overrides h WHERE h.supplier_item_id=s.id AND h.hidden)
         -- On the links side: on s.id the planner seq-scans supplier_items for the category rails (~7x slower).
         AND e.supplier_item_id NOT IN (${hiddenAutomaticItemsSql})`;
-// #1320 check: the category rails take 6.6-19 ms with the 1-row estimate present; the #1240 plan is not (the donor-category rule is a hashed SubPlan filter). The "all" rail takes 407 ms, is bounded by the enrichment count and cached 10 min by cachedHomeIds; no SQL change.
-export const homeProductIds=(categoryIds:number[]|null)=>cachedHomeIds(categoryIds?.join(",")??"all",async()=>(await boundedQuery<{id:string}>(`home.productIds categories=${categoryIds?.join(",") ?? "all"}`, `
+// #1320 check: the category rails take 6.6-19 ms with the 1-row estimate present; the #1240 plan is not (the donor-category rule is a hashed SubPlan filter). The "all" rail takes 407 ms, is bounded by the enrichment count and cached 10 min by cachedHomeIds; no SQL change. It runs in the foreground gate's listing lane (#1481): a shed read rejects, and the home page renders without that rail.
+export const homeProductIds=(categoryIds:number[]|null)=>cachedHomeIds(categoryIds?.join(",")??"all",async()=>(await foregroundLoad(()=>boundedQuery<{id:string}>(`home.productIds categories=${categoryIds?.join(",") ?? "all"}`, `
     SELECT id::text AS id FROM (
      (SELECT s.id,e.imported_at AS shown_at FROM supplier_items s JOIN storefront_enrichments e ON e.supplier_item_id=s.id
       WHERE ${automaticArm}
@@ -51,7 +52,7 @@ export const homeProductIds=(categoryIds:number[]|null)=>cachedHomeIds(categoryI
               AND (e.match_basis->>'type'='exact_part' OR e.match_basis->>'supplierOem'=e.donor_oem)
               AND pc.source='trodo' AND pc.category_id=ANY($2::int[]))))
       ORDER BY u.uploaded_at DESC,s.id LIMIT 24)
-    ) picked GROUP BY id ORDER BY max(shown_at) DESC,id LIMIT 24`,[storefrontCompanies(),categoryIds])).rows.map(row=>row.id));
+    ) picked GROUP BY id ORDER BY max(shown_at) DESC,id LIMIT 24`,[storefrontCompanies(),categoryIds]))).rows.map(row=>row.id));
 
 export async function getHomeProducts(categoryId?:number):Promise<CatalogProduct[]> {
   const categoryIds=categoryId?(await getStoreCategories()).filter(category=>category.path.includes(categoryId)).map(category=>category.id):null;
@@ -65,6 +66,8 @@ export async function getHomeProductCategories(products:{id:string}[]) {
 }
 /** The deepest category of each card: the admin's category when set (#667), else the enrichment donor's. */
 export async function homeProductCategories(products:{id:string}[],categories:StoreCategory[]) {
+  // No cards (their reads degraded or the list is empty): nothing to look up, so no statement.
+  if(!products.length)return new Map<string,{name:string;slug:string;depth:number}>();
   const ids=products.map(product=>product.id);
   const rows=(await db.query<{supplier_item_id:string;category_id:number;admin:boolean}>(`SELECT e.supplier_item_id,pc.category_id,false AS admin FROM storefront_enrichments e
     JOIN product_source_categories pc ON pc.supplier_item_id=e.donor_item_id WHERE pc.source='trodo' AND e.supplier_item_id=ANY($1::uuid[])
