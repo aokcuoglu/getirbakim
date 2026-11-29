@@ -543,6 +543,50 @@ eski kodla (kategorisiz) çalışır; durdurup bıraktığınızda yeniden başl
 olduğu için spareto'dan ağır); IndexNow/`lastmod` ve ana sayfa rafı da etkilenir. Yazan backfill'i 04:30 sync'inin hemen
 öncesinde ve spareto backfill'i ile aynı gece koşmayın; önce `npm run storefront:sync -- --dry-run` özetine bakın.
 
+### parts2world katalog klonu (#1507)
+
+parts2world'de parça numarasıyla arama yoktur; `article-info` makale kimliği, makale bağlantı kimliği ve araç tipi ister.
+v1 arşivinden gelen kimlik havuzu tükendi (≈589 bin ürün `pending`, kaynak yok). Çözüm: sitenin TecDoc kataloğunun hafif,
+yerel bir kopyası (araç → yaprak yedek parça grubu → makale listesi), ürünlerimizle eşleştirilip mevcut `collect` kuyruğuna
+beslenir. Veri yalnız yerelde tutulur; AWS'de tablolar boştur (şema `db/parts2world-catalog.sql`, `CREATE` yetkisi yoksa
+bildirimle atlanır).
+
+- **Tablolar (`parts2world` şeması):** `categories` (yedek parça grubu ağacı; Türkçe adlar `name_tr`),
+  `vehicle_crawl` (araç tipi başına faz, sıra, yaprak grup listesi, imleç, durum, başarısız gruplar),
+  `articles` (TecDoc `articleId` başına TEK satır: ilk görülen link/araç/grup, marka, parça no, anahtarlar, `spare_info`,
+  özellikler, EAN[], OE numaraları ve `oe_keys`, görsel yolları), `article_matches` (ürün ↔ makale; dayanak `part_number|oe|ean`,
+  `queued`), `crawl_runs` (hat başına koşu günlüğü). **Saklanmaz:** uygulanabilirlik (applicability), `compabilityParts`,
+  `partInfo`, belgeler, görsel dosyaları.
+- **Komutlar** (`npm run enrichment:parts2world-catalog -- <komut>`; başlık yorumu `scripts/parts2world-catalog.ts`):
+  `seed-categories [--file]` (`data/parts2world-categories-tr.tsv`, 1.007 düğüm), `crawl --lane direct|proxy [--phase A|B|all]
+  [--limit N] [--max-requests N] [--retry-failed] [--replan]`, `match-catalog [--dry-run]`, `catalog-report`.
+- **Sıra:** faz A her modelin tek temsilci tipi, faz B kalan tipler. Her fazda 2000 ve sonrası üretilenler (veya hâlâ
+  üretilenler) önce, sonra bizim `product_vehicle_fitments` yoğunluğu (azalan), sonra `id`. Her araç için bir `spare-groups`
+  isteği, sonra yalnız YAPRAK gruplar için `articles/{araç}/{grup}/` (kök gruplar 1–2,5 dk sürer, hiç istenmez).
+- **Durdurma kuralları:** HTTP 403/429/503 hattı hemen durdurur (`crawl_runs.outcome='blocked'`, çıkış kodu 2; araç `running`
+  imleçle kalır). 529 veya başka istek hatası grubu `failed_group_ids`'e yazıp devam eder; art arda 10 hata `outage` ile
+  durdurur. Veritabanı kopması `failed`. SIGINT/SIGTERM mevcut isteği bitirir (`stopped`). Araç sonunda `done`, başarısız grup
+  varsa `partial` (`--retry-failed` yalnız onları yeniden yürür), yaprak yoksa `empty`.
+- **Kilitler ve hız:** hat başına `parts2world-crawl` / `parts2world-crawl:proxy` (aynı hatta iki tarama olmaz). `collect`'in
+  `parts2world-source[:proxy]` kilidi yalnız yoklanır (50 istekte bir, hemen bırakılır, hiç tutulmaz); `collect` aynı IP'de
+  koşuyorsa tarama istek başına bir aralık daha bekler. Aralık `PARTS2WORLD_INTERVAL_MS` (varsayılan 1800) + en çok 1 sn sapma.
+- **Yazım:** makale tekilleştirilir (`articleId`); tekrar görülünce içerik ve ilk link/araç/grup değişmez, yalnız `last_seen_at`
+  ve en çok haftada bir. `categories.name_tr` taramada hiç ezilmez.
+- **Eşleştirme:** yalnız `pending`, `not_found`, `partial` işler (asla `complete`, `review` değil). Dayanak sırası: (1) marka +
+  parça no (sözleşmenin anahtar kuralı, baştaki sıfırlar, marka takma adları, `matchesSupplierPart` ile doğrulanır), (2) OE
+  (parça kodunun OE'si, sonra tedarikçi OE'leri; TAIWAN yalnız üretici biliniyorsa), (3) EAN (Dinamik barkodları, GTIN kontrol
+  hanesi). EAN içe aktarma sözleşmesinde dayanak olmadığından yalnız saklanır ve raporlanır, kuyruğa BESLENMEZ. Beslenenler
+  `public.parts2world_articles` / `parts2world_article_oems`'e eklenir (arşiv satırı aynı anahtarda kazanır; anahtar başına en
+  düşük `article_id`), ardından `match` mantığı (`rebuildJobArticles`) `parts2world_job_articles`'i yeniden kurar. OE ile
+  eşleşen ürün yalnız araç ve görsel alır (#422), `collect` eski kurallarıyla çalışır.
+- **`index` / `index-oems`** `parts2world_articles` / `parts2world_article_oems`'i boşaltır: beslenen satırlar gider, ardından
+  `match-catalog` yeniden koşulmalıdır.
+- **Rapor:** `catalog-report` kuyruğu faz × durum, istek sayısını, son 20 aracın yeni makale payını, hat başına son koşuyu,
+  kategori sayısını, makale başına depolamayı (heap, indeks, toast, ortalama `properties`/`oe_numbers` boyutu; 1M/2M/3M
+  projeksiyonu) ve dayanak × iş durumu eşleşme sayılarını JSON basar.
+- **İşlem sırası:** `db:setup` → `seed-categories` → araç ağacı eşitlemesi (ayrı iş) → `crawl --replan` → `crawl --lane direct`
+  ve `crawl --lane proxy` (iki hat yan yana) → `catalog-report` → `match-catalog` → mevcut `collect`.
+
 ### Bekletmeli yazım: `--hold` ve `release-categories` (#855)
 
 Yukarıdaki iki backfill (spareto ≈33,7 bin, parts2world ≈41–42 bin kayıt) ilk yazımda `imported_at`'i ilerletir ve

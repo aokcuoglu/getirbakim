@@ -15,6 +15,12 @@
 //                    SUPPLIER_EGRESS_PROXY. HTTP 403/429/503 stops the lane at once; 10 failed requests in a row stop it as an
 //                    outage; Ctrl-C finishes the current request. Beside a running collect worker on the same IP it
 //                    waits one extra interval per request. --limit is in vehicles, --retry-failed re-walks failed groups only.
+//   match-catalog [--dry-run]
+//                    matches the clone to open products (job status pending, not_found, partial; never complete or review) by
+//                    part number (brand + part rule), OE number, then EAN; rewrites parts2world.article_matches, feeds the
+//                    part number and OE matches into parts2world_articles / parts2world_article_oems and rebuilds
+//                    parts2world_job_articles, so `enrichment:parts2world collect` fetches them. EAN matches are stored, not
+//                    queued. --dry-run counts only. Run it again after `enrichment:parts2world index|index-oems` (they truncate fed rows).
 //   catalog-report   queue, storage per article, projections and match counts as JSON.
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
@@ -24,6 +30,7 @@ import {parts2worldCrawlLockNames} from '../src/modules/enrichment/parts2world-l
 import {parseEgressProxy} from '../src/modules/suppliers/egress-proxy';
 import {requireEnrichmentSchema} from '../src/modules/enrichment/schema';
 import {tryExclusiveRun} from '../src/modules/enrichment/source-lock';
+import {matchCatalog} from '../src/modules/enrichment/parts2world-catalog-match';
 import {LaneGuard,claimVehicle,collectActive,leafGroupIds,parseArticleList,parseSpareGroups,planCrawl,articleRow,upsertArticles,upsertCategories,type ArticleRow,type CrawlVehicle} from '../src/modules/enrichment/parts2world-catalog';
 
 const pool=new Pool({connectionString:process.env.DATABASE_URL,max:3});
@@ -178,6 +185,11 @@ async function crawl(){
  console.log(JSON.stringify({lane,requests:client.requests,vehiclesDone,articlesNew,outcome}));
 }
 
+async function matchCommand(){
+ await requireEnrichmentSchema(pool,[...catalogTables,'parts2world_articles','parts2world_article_oems','parts2world_job_articles','product_enrichment_jobs']);
+ console.log(JSON.stringify(await matchCatalog(pool,{dryRun:args.includes('--dry-run')}),null,1));
+}
+
 async function catalogReport(){
  await requireEnrichmentSchema(pool,catalogTables);
  const rows=async<T>(sql:string,params:unknown[]=[])=>(await pool.query(sql,params)).rows as T[];
@@ -207,6 +219,7 @@ async function catalogReport(){
 try{
  if(command==='seed-categories')await seedCategories();
  else if(command==='crawl')await crawl();
+ else if(command==='match-catalog')await matchCommand();
  else if(command==='catalog-report')await catalogReport();
- else throw Error('Usage: parts2world-catalog.ts seed-categories [--file F]|crawl --lane direct|proxy [--phase A|B|all] [--limit N] [--max-requests N] [--retry-failed] [--replan]|catalog-report');
+ else throw Error('Usage: parts2world-catalog.ts seed-categories [--file F]|crawl --lane direct|proxy [--phase A|B|all] [--limit N] [--max-requests N] [--retry-failed] [--replan]|match-catalog [--dry-run]|catalog-report');
 }finally{await pool.end();}

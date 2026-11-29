@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {catalogPathPattern} from '../src/modules/enrichment/parts2world-adapter';
 import {parts2worldCrawlLockNames,parts2worldLockNames} from '../src/modules/enrichment/parts2world-locks';
+import {TARGET_JOB_STATUSES,gtinValid,pickMatches,type Lookups,type MatchRow} from '../src/modules/enrichment/parts2world-catalog-match';
 import {LaneGuard,articleRow,crawlOrder,leafGroupIds,parseArticleList,parseSpareGroups} from '../src/modules/enrichment/parts2world-catalog';
 
 const fixture=(name:string)=>JSON.parse(readFileSync(`tests/fixtures/parts2world-catalog/${name}.json`,'utf8')) as unknown;
@@ -86,4 +87,47 @@ test('crawl locks differ from collect locks per lane',()=>{
   assert.notEqual(parts2worldCrawlLockNames(lane).run,parts2worldLockNames(lane).run);
   assert.equal(parts2worldCrawlLockNames(lane).collectSource,parts2worldLockNames(lane).source);
  }
+});
+
+const row=(over:Partial<MatchRow>):MatchRow=>({id:'00000000-0000-0000-0000-000000000001',status:'pending',code:'AIAK001',brand:'AVA',oem:'',make:'',masterBrand:null,barcodes:[],...over});
+const lookups=(over:Partial<Lookups>={}):Lookups=>({byKey:new Map(),byOe:new Map(),byEan:new Map(),...over});
+
+test('gtinValid: check digit, length and zeros',()=>{
+ assert.equal(gtinValid('4045385095063'),true);
+ assert.equal(gtinValid('4045385095064'),false);
+ assert.equal(gtinValid('00000000'),false);
+ assert.equal(gtinValid('123456789'),false);
+});
+
+test('pickMatches: basis priority part number, OE, EAN',()=>{
+ const article={articleId:11,brand:'AVA',part:'AIAK001'};
+ const all=lookups({byKey:new Map([['AVA|AIAK001',article]]),byOe:new Map([['ABC12345',22]]),byEan:new Map([['4045385095063',33]])});
+ const both=row({oem:'ABC12345',barcodes:['4045385095063']});
+ assert.deepEqual(pickMatches([both],all),[{supplierItemId:both.id,articleId:11,basis:'part_number',reference:null,queued:true}]);
+ const oe=row({code:'NOPE',oem:'ABC 12345',barcodes:['4045385095063']});
+ assert.deepEqual(pickMatches([oe],all),[{supplierItemId:oe.id,articleId:22,basis:'oe',reference:'ABC12345',queued:true}]);
+ const ean=row({code:'NOPE',barcodes:['4045385095063','1234']});
+ assert.deepEqual(pickMatches([ean],all),[{supplierItemId:ean.id,articleId:33,basis:'ean',reference:'4045385095063',queued:false}]);
+ assert.deepEqual(pickMatches([row({code:'NOPE',barcodes:['4045385095064']})],all),[]);
+});
+
+test('pickMatches: a key hit must be confirmed by brand and part, leading zeros and aliases hold',()=>{
+ const febi={articleId:5,brand:'FEBI',part:'02562'};
+ const hit=lookups({byKey:new Map([['FEBIBILSTEIN|2562',febi]])});
+ assert.equal(pickMatches([row({brand:'FEBI',code:'2562'})],hit).length,1);
+ assert.equal(pickMatches([row({brand:'BOSCH',code:'2562'})],hit).length,0);
+});
+
+test('pickMatches: only pending, not_found and partial jobs are matched',()=>{
+ assert.deepEqual([...TARGET_JOB_STATUSES],['pending','not_found','partial']);
+ const l=lookups({byKey:new Map([['AVA|AIAK001',{articleId:1,brand:'AVA',part:'AIAK001'}]])});
+ for(const status of['complete','review','imported'])assert.deepEqual(pickMatches([row({status})],l),[],status);
+ for(const status of TARGET_JOB_STATUSES)assert.equal(pickMatches([row({status})],l).length,1,status);
+});
+
+test('pickMatches: a TAIWAN code without a known maker gives no part-code OE match',()=>{
+ const l=lookups({byOe:new Map([['ABC12345',9]])});
+ assert.deepEqual(pickMatches([row({brand:'TAIWAN',code:'TAIWAN ABC12345',make:'UNKNOWN'})],l),[]);
+ assert.equal(pickMatches([row({brand:'TAIWAN',code:'TAIWAN ABC12345',make:'FORD'})],l).length,1);
+ assert.equal(pickMatches([row({brand:'OE-FD',code:'ABC-12345'})],l)[0].basis,'oe');
 });
