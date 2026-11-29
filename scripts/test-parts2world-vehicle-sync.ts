@@ -8,7 +8,7 @@ import {
   modificationRow, sourceModel, sourceType, vehicleCsvHeaders, type SourceModificationRow, type SourceTree,
 } from "../src/modules/enrichment/parts2world-vehicle-sync";
 import { catalogPathPattern } from "../src/modules/enrichment/parts2world-adapter";
-import { fetchVehicleTree, lazyTreeFetcher, vehicleTreeApiPath } from "../src/modules/enrichment/parts2world-vehicle-tree";
+import { fetchVehicleTree, fetchVehicleTreeClosing, lazyTreeFetcher, vehicleTreeApiPath } from "../src/modules/enrichment/parts2world-vehicle-tree";
 import { brandDisplayName, readVehicleCatalogImport, vehicleFuelNames, vehicleSearchText, type VehicleTree } from "../src/modules/store/vehicle-catalog-import";
 
 const fixture = async (name: string) => JSON.parse(await readFile(path.join("tests", "fixtures", `parts2world-${name}.json`), "utf8")) as unknown;
@@ -328,4 +328,15 @@ test("lazyTreeFetcher opens the network side once, only for an uncached path, an
   const failing = lazyTreeFetcher(async () => { throw new Error("locked"); });
   await assert.rejects(failing.fetch("manufacturers/"), /locked/);
   await failing.close();
+});
+
+test("fetchVehicleTreeClosing closes the fetcher on success and when the source blocks", async () => {
+  let closes = 0;
+  const blocked = lazyTreeFetcher(async () => ({ fetch: async () => { throw new Error("HTTP 403"); }, close: async () => { closes++; } }));
+  await assert.rejects(fetchVehicleTreeClosing(blocked, { cacheDir: await mkdtemp(path.join(tmpdir(), "p2w-blocked-")) }), /HTTP 403/);
+  assert.equal(closes, 1);
+  const fine = lazyTreeFetcher(async () => ({ fetch: async p => (p === "manufacturers/" ? { data: [] } : null), close: async () => { closes++; } }));
+  const tree = await fetchVehicleTreeClosing(fine, { cacheDir: await mkdtemp(path.join(tmpdir(), "p2w-fine-")) });
+  assert.equal(tree.fetched, 1);
+  assert.equal(closes, 2);
 });

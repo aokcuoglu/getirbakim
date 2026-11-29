@@ -86,3 +86,11 @@ export async function fetchVehicleTree(options: {
   }
   return { answers, incomplete: answers.incomplete, fetched, cached };
 }
+
+/** fetchVehicleTree on a lazy fetcher that is always closed (lock released, pool ended) before the result or error returns. */
+export async function fetchVehicleTreeClosing(
+  live: { fetch: TreeFetcher; close(): Promise<void> },
+  options: Omit<Parameters<typeof fetchVehicleTree>[0], "fetch">,
+): Promise<FetchedTree> {
+  try { return await fetchVehicleTree({ ...options, fetch: live.fetch }); } finally { await live.close(); }
+}

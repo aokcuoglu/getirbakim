@@ -6,7 +6,7 @@ import { applyVehicleDiff, assertTreeValid, brandSlugCollisions, buildSourceTree
 import { collectActive } from "../src/modules/enrichment/parts2world-catalog";
 import { ArticleUnavailable, Parts2WorldClient, SourceBlocked } from "../src/modules/enrichment/parts2world-client";
 import { parts2worldCrawlLockNames } from "../src/modules/enrichment/parts2world-locks";
-import { fetchVehicleTree, lazyTreeFetcher, vehicleTreeApiPath } from "../src/modules/enrichment/parts2world-vehicle-tree";
+import { fetchVehicleTreeClosing, lazyTreeFetcher, vehicleTreeApiPath } from "../src/modules/enrichment/parts2world-vehicle-tree";
 import { tryExclusiveRun } from "../src/modules/enrichment/source-lock";
 import { parseEgressProxy } from "../src/modules/suppliers/egress-proxy";
 import { lockFitmentSync } from "../src/modules/store/fitment-sync";
@@ -43,6 +43,7 @@ function liveFetcher(lane: "direct" | "proxy") {
   if (lane === "proxy" && !proxy) throw new Error("--lane proxy needs SUPPLIER_EGRESS_PROXY=http://user:password@host:port");
   return lazyTreeFetcher(async () => {
     const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
+    pool.on("error", error => console.error("Veritabanı bağlantısı koptu:", String(error)));
     const locks = parts2worldCrawlLockNames(lane);
     try {
       const lock = await tryExclusiveRun(pool, locks.run);
@@ -50,9 +51,16 @@ function liveFetcher(lane: "direct" | "proxy") {
       try {
         const client = new Parts2WorldClient(Number(process.env.PARTS2WORLD_INTERVAL_MS || 1800), 1000, proxy);
         await client.preflight();
+        // The client paces from the previous request's start, so a sleep before it would overlap that wait; beside a collect
+        // worker the next request starts at least two intervals after the previous one instead (jitter < interval).
+        let lastStart = 0;
         return {
           fetch: async relative => {
-            if (await collectActive(pool, locks.collectSource)) await new Promise(resolve => setTimeout(resolve, client.intervalMs));
+            if (await collectActive(pool, locks.collectSource)) {
+              const wait = lastStart + 2 * client.intervalMs - Date.now();
+              if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+            }
+            lastStart = Date.now();
             return client.catalog(vehicleTreeApiPath(relative));
           },
           async close() { await lock.release(); await pool.end(); },
@@ -77,19 +85,20 @@ const fields = (counter: Record<string, number>) => Object.entries(counter).map(
 
 const current = await readVehicleCatalogImport();
 const live = liveFetcher(flags.lane);
-let tree: Awaited<ReturnType<typeof fetchVehicleTree>>;
+let tree: Awaited<ReturnType<typeof fetchVehicleTreeClosing>>;
 try {
   // HTTP 529 (the source has no answer for that path right now) leaves the branch out and reports it; a block (403/429/503)
-  // stops the run, and the next run resumes from the cache written so far.
-  tree = await fetchVehicleTree({
-    fetch: live.fetch, cacheDir, refetch: flags.refetch, skippable: error => error instanceof ArticleUnavailable,
+  // or a network failure stops the run, and the next run resumes from the cache written so far. The fetcher is closed by now.
+  tree = await fetchVehicleTreeClosing(live, {
+    cacheDir, refetch: flags.refetch, skippable: error => error instanceof ArticleUnavailable,
     onProgress: ({ fetched: f, cached: c }) => { if ((f + c) % 100 === 0) console.log(`  ${f + c} yol işlendi (${f} çekildi, ${c} önbellekten)`); },
   });
 } catch (error) {
-  if (!(error instanceof SourceBlocked)) throw error;
-  console.error(`${error.message}\nparts2world isteği engelledi; çekilen yanıtlar önbellekte, daha sonra aynı komutla devam edin.`);
-  process.exit(2);
-} finally { await live.close(); }
+  const message = error instanceof Error ? error.message : String(error);
+  if (error instanceof SourceBlocked) { console.error(`${message}\nparts2world isteği engelledi; çekilen yanıtlar önbellekte, daha sonra aynı komutla devam edin.`); process.exit(2); }
+  console.error(`Ağaç çekilemedi: ${message}\nÇekilen yanıtlar önbellekte; aynı komutla devam edilebilir.`);
+  process.exit(1);
+}
 const { answers, incomplete, fetched, cached } = tree;
 const source = buildSourceTree(answers);
 const diff = diffVehicleTree(current, source);
