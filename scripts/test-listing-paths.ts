@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { NextRequest } from "next/server";
 import { config, proxy } from "../src/proxy";
 import { legacyRedirect } from "../src/modules/seo/legacy-redirects";
+import { movedModelPath } from "../src/modules/store/vehicle-model-redirects";
 import { resolveListing } from "../src/modules/store/listing-resolve";
 import type { StoreCategory } from "../src/modules/store/category-tree";
 import type { VehicleBrand } from "../src/modules/store/vehicle-catalog";
@@ -199,4 +200,12 @@ test("every listing path has its route and the old routes are gone", () => {
   for (const route of ["katalog/page.tsx", "arac-markalari/page.tsx", "yedek-parca/[make]/page.tsx", "yedek-parca/[make]/[model]/page.tsx", "kategori/[category]/page.tsx", "kategori/[category]/[make]/page.tsx", "marka/[manufacturer]/page.tsx"])
     assert.ok(existsSync(join(store, route)), route);
   for (const route of ["automakers", "car-parts"]) assert.ok(!existsSync(join(store, route)), route);
+});
+
+test("a moved model address answers its successor, or the make page (#1519)", () => {
+  assert.equal(movedModelPath({ make: "audi", model: "a5-fu2" }), "/yedek-parca/audi/a5-b10");
+  assert.equal(movedModelPath({ category: "fren", make: "audi", model: "a5-fu2" }), "/kategori/fren/audi/a5-b10");
+  assert.equal(movedModelPath({ make: "dr", model: "dr-2019" }), "/yedek-parca/dr");
+  for (const input of [{ category: "şanzıman", make: "audi", model: "a5-fu2" }, { make: "audi", model: "yok-2000" }, { make: "audi" }, { make: "audi", model: "a5-b10" }, { model: "a5-fu2" }])
+    assert.equal(movedModelPath(input), undefined);
 });

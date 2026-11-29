@@ -47,7 +47,7 @@ Kurallar:
 - Model sayfası adresleri (#639) bellekte önce/sonra karşılaştırılır; kaybolan adres varsa ya da çekilemeyen dal varsa gerçek koşu reddedilir (`--allow-slug-loss` yalnız adres kaybını kabul eder).
 - `vehicle_type_specs`, görseller ve motor kodlarına dokunulmaz; ürün bağlantıları (fitment) bu komutta uzlaştırılmaz.
 
-Sıra: `--dry-run` → raporu sahibi okur → gerçek koşu (önce birleşik ağacın kısıtları doğrulanır ve CSV'ler `data/` altında hazırlanıp birleşik ağaçla birebir okunduğu kanıtlanır; sonra veritabanı transaction'ı, commit'ten sonra yalnızca atomik yeniden adlandırma ve istatistik yenileme) → `npm run test:vehicles` → üç CSV'yi commit → tip eklendi/güncellendiyse `npm run fitment:rebuild` → crawl `--replan` (#1507 CLI). Veritabanı commit edildikten sonra bir şey başarısız olursa (ör. dosya yeniden adlandırma) aynı komut önbellekten yeniden koşulabilir; idempotenttir.
+Sıra: `--dry-run` → raporu sahibi okur → gerçek koşu (önce birleşik ağacın kısıtları doğrulanır ve CSV'ler `data/` altında hazırlanıp birleşik ağaçla birebir okunduğu kanıtlanır; sonra veritabanı transaction'ı, commit'ten sonra yalnızca atomik yeniden adlandırma ve istatistik yenileme) → `npm run test:vehicles` → üç CSV'yi (ve adres kaybı olduysa `data/vehicle-model-redirects.json`'ı) commit → tip eklendi/güncellendiyse `npm run fitment:rebuild` → crawl `--replan` (#1507 CLI). Veritabanı commit edildikten sonra bir şey başarısız olursa (ör. dosya yeniden adlandırma) aynı komut önbellekten yeniden koşulabilir; idempotenttir.
 
 ## Araç tercihi
 
@@ -88,7 +88,9 @@ TecDoc serileri Avrupa adıyla yazar; bazı birimler Türkiye'de başka adla bil
 
 ### Adres kararlılığı ve içe aktarım kontrolü
 
-Adres, birimin en erken serisinin adından ve yıllarından türer; TecDoc adı, kodu veya tarihi değişirse ya da katalog yeni seri kazanırsa adres taşınabilir. Daha yeni bir seri (sonraki nesil) var olan adresleri değiştirmez, en çok açık uçlu birimi böler ve önceki parça adresini korur. Bir birimin en erken serisinden önce başlayan veya iki yıl aralığını/şasi kodunu köprüleyen tek seri eklemesi adresi taşır; yerel katalogda 141 böyle tek seri ekleme ölçüldü (2026-11-15). Bu bilinen sınırdır; kalıcı yönlendirme tablosu ancak canlıda böyle bir taşınma görülürse eklenir.
+Adres, birimin en erken serisinin adından ve yıllarından türer; TecDoc adı, kodu veya tarihi değişirse ya da katalog yeni seri kazanırsa adres taşınabilir. Daha yeni bir seri (sonraki nesil) var olan adresleri değiştirmez, en çok açık uçlu birimi böler ve önceki parça adresini korur. Bir birimin en erken serisinden önce başlayan veya iki yıl aralığını/şasi kodunu köprüleyen tek seri eklemesi adresi taşır; yerel katalogda 141 böyle tek seri ekleme ölçüldü (2026-11-15). Bu bilinen sınırdır; taşınan adresler `data/vehicle-model-redirects.json` dosyasındaki kalıcı yönlendirme tablosuyla karşılanır.
+
+`data/vehicle-model-redirects.json`, `"<marka slug>/<eski model slug>": "<yeni model slug>" | null` biçiminde bir nesnedir. Kural: adresin serileri tek bir yeni adrese gittiyse değer o slug'dır; hiçbir yere ya da birden fazla adrese gittiyse `null` yazılır ve yönlendirme marka sayfasına gider. `npm run vehicles:parts2world -- --allow-slug-loss` gerçek koşusu kaybolan adresleri bu dosyaya ekler (var olan hedefleri zincir oluşmadan yeni slug'a çevirir, yeniden var olan adresleri siler) ve dosyayı CSV'lerden önce yazar; adres kaybı olmasa da tablo doluysa yeniden var olan adresleri budar, içerik değişmediyse dosyaya dokunmaz. Liste sayfası rotası, bulunamayan bir model adresi tabloda varsa 308 ile yönlendirir (kategori korunur, sorgu dizesi düşer); tabloda yoksa 404 verir.
 
 Her araç kataloğu içe aktarımından önce ve sonra (yalnız okur, yazma yapmaz):
 
@@ -97,6 +99,6 @@ npm run vehicles:slugs -- snapshot data/model-slugs-before.json   # içe aktarı
 npm run vehicles:slugs -- compare data/model-slugs-before.json    # içe aktarımdan sonra
 ```
 
-`compare` var olan adreslerden kaybolanları (`LOST`, sayfa 404 olur; serilerin gittiği yeni slug `->` sonrasında yazılır) ve aynı adreste başka serilerle kalanları (`CHANGED`) listeler, özet satırı `kept/new/changed/lost` verir; kaybolan varsa çıkış kodu 1'dir. `LOST` adresler yayına çıkmadan önce yönlendirme veya aktarım düzeltmesiyle ele alınmalıdır.
+`compare` var olan adreslerden kaybolanları (`LOST`, sayfa 404 olur; serilerin gittiği yeni slug `->` sonrasında yazılır) ve aynı adreste başka serilerle kalanları (`CHANGED`) listeler, özet satırı `kept/new/changed/lost` verir; kaybolan varsa çıkış kodu 1'dir. `LOST` adresler yayına çıkmadan önce yönlendirme veya aktarım düzeltmesiyle ele alınmalıdır. `vehicles:parts2world` bunu kendisi yazar; elle `vehicles:slugs compare` ile (ör. `db:vehicles` içe aktarımı) görülen `LOST` adresler için `data/vehicle-model-redirects.json`'a elle girdi eklenmesi gerekir.
 
 Araç kataloğu parça uyumluluk ilişkisi değildir. Ürünlerin TecDoc tiplerine bağlanması ve katalogda araca göre filtrelenmesi ayrı bir çalışmadır. Plaka sorgulama servisi bağlı değildir.
