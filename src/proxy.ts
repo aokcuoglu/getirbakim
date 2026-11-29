@@ -1,6 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { CSP_REPORT_ONLY_HEADER, REPORTING_ENDPOINTS, cspReportOnly, cspReportOnlyEnabled, newNonce } from "@/lib/csp";
-import { HOME_CACHE_CONTROL, anonymousHome } from "@/lib/edge-cache";
+import { HOME_CACHE_CONTROL, PERSONAL_COOKIES, anonymousHome } from "@/lib/edge-cache";
+import { admissionEnabled, admissionLanes, refusalResponse, saturatedLane, type AdmissionLanes } from "@/lib/load-admission";
+import { LISTING_KEY_HEADER, isWarm, listingKey, listingKeyHeaderValue } from "@/lib/listing-warm";
+import { countRefusal, gateLoad } from "@/lib/load-gate-state";
 import { RETURN_TO_HEADER } from "@/modules/auth/return-to";
 import { SESSION_COOKIE, SESSION_SEEN_COOKIE, sessionCookieDue, sessionCookieOptions } from "@/modules/auth/session-cookie";
 import { legacyRedirect } from "@/modules/seo/legacy-redirects";
@@ -27,6 +30,12 @@ import { legacyRedirect } from "@/modules/seo/legacy-redirects";
 // Set-Cookie (Next clears an invalid __prerender_bypass / __next_preview_data that way), and without a client's own CSP
 // header: Next takes its script nonce from one (app-render), and that nonce would be cached for everyone.
 // RSC requests and prefetches for "/" without gb_session never run the proxy (matcher), so they keep private, no-store.
+// Admission (#1485, src/lib/load-admission.ts): a listing document (category, make, model, manufacturer pages, /katalog
+// with a query) whose gate lane already holds limit + a share of its queue cap (STOREFRONT_ADMISSION_QUEUE_PERCENT) of
+// statements gets a 503 + Retry-After here, before a render starts. Only GET/HEAD documents of visitors without a
+// personal cookie are refused: a signed-in, garage, cart or consenting visitor is always admitted. RSC requests and
+// prefetches never get here (the document matcher skips them), so client navigation and prefetch keep their path.
+// STOREFRONT_ADMISSION=off disables it (restart, no new build). The proxy shares the gate state through globalThis.
 const publicCachedPath = /^\/(?:api\/(?:categories|category-media|product-media|product-fitments|product-references)|feeds|stats)(?:\/|$)/;
 const strippedHomeHeaders = ["cookie", "content-security-policy", "content-security-policy-report-only"];
 function cachedHome(request: NextRequest) {
@@ -44,6 +53,18 @@ function cachedHome(request: NextRequest) {
 // HTML, so they need no nonce. RSC requests are left out by the matcher: Next strips the rsc header (and _rsc) before
 // the proxy sees the request. A signed-in RSC request still runs the proxy for the cookie and gets the (ignored)
 // header. CSP_REPORT_ONLY=off turns it off with a restart, no new build.
+// Admission skips a listing whose data a render loaded within the last 10 minutes (src/lib/listing-warm.ts): the key is
+// computed here from the URL (only the parameters a listing reads) and handed to the render in LISTING_KEY_HEADER with a
+// per-process token; the header is always overwritten or deleted here, and the render ignores a value without the token
+// (requests this proxy skips, RSC and prefetch, carry the client's own). The render marks the key once its data loaded.
+function refused(request: NextRequest, lanes: AdmissionLanes | null, key: string | null) {
+ if (!admissionEnabled() || (request.method !== "GET" && request.method !== "HEAD") || request.headers.has("next-action")) return null;
+ if (PERSONAL_COOKIES.some((name) => request.cookies.has(name))) return null;
+ const lane = lanes && saturatedLane(lanes, gateLoad());
+ if (!lane || (key && isWarm(key))) return null;
+ countRefusal(lane);
+ return refusalResponse(request.method);
+}
 function cspNonceWanted(request: NextRequest) {
  return cspReportOnlyEnabled() && !request.nextUrl.pathname.startsWith("/api/") && !request.headers.has("next-action");
 }
@@ -52,13 +73,19 @@ export function proxy(request: NextRequest) {
  const target = legacyRedirect(request.nextUrl.pathname, request.nextUrl.searchParams);
  if (target) return NextResponse.redirect(new URL(target, request.url), 301);
  if (anonymousHome(request)) return cachedHome(request);
+ const { pathname, searchParams } = request.nextUrl;
+ const lanes = admissionLanes(pathname, searchParams);
+ const key = lanes ? listingKey(pathname, searchParams) : null;
+ const refusal = refused(request, lanes, key);
+ if (refusal) return refusal;
  const path = request.nextUrl.pathname;
  const workspace = path === "/yonetim" || path.startsWith("/yonetim/");
  const nonce = cspNonceWanted(request) ? newNonce() : null;
  const policy = nonce ? cspReportOnly({ nonce, dev: process.env.NODE_ENV === "development" }) : null;
  let response: NextResponse;
- if (workspace || policy) {
+ if (workspace || policy || key || request.headers.has(LISTING_KEY_HEADER)) {
   const headers = new Headers(request.headers);
+  if (key) headers.set(LISTING_KEY_HEADER, listingKeyHeaderValue(key)); else headers.delete(LISTING_KEY_HEADER);
   if (workspace) {
    const url = request.nextUrl.clone();
    url.searchParams.delete("_rsc");

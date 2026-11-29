@@ -1,6 +1,7 @@
 import "server-only";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { LoadShedError } from "@/lib/db-errors";
+import { heavyLimitNow, limitNow, queueCap, waitMs, type Lane as LaneShape } from "@/lib/load-gate-state";
 
 // Process-wide gate on the heavy foreground listing statements (#1479). #1471 caps background loads; a cold key still runs
 // its statements for a visitor, and a distributed burst of distinct cold URLs started hundreds at once and exhausted the
@@ -22,27 +23,15 @@ import { LoadShedError } from "@/lib/db-errors";
 // exhaust the pool.
 //
 // State is on globalThis like the stale-cache one: the instrumentation and server bundles each hold a copy of this module.
+// Settings and the read-only view the proxy uses for admission (#1485) live in load-gate-state.ts.
 type Waiter = { grant: () => void };
-type Lane = { running: number; queue: Waiter[]; shed: number; warnedAt?: number };
-type Gate = Lane & { heavy?: Lane; context: AsyncLocalStorage<true> };
-const holder = globalThis as typeof globalThis & { __foregroundLoads?: Gate };
+type Lane = LaneShape & { queue: Waiter[] };
+type GateState = Lane & { heavy?: Lane; context: AsyncLocalStorage<true> };
+const holder = globalThis as typeof globalThis & { __foregroundLoads?: GateState };
 const gate = (holder.__foregroundLoads ??= { running: 0, queue: [], shed: 0, context: new AsyncLocalStorage<true>() });
 // An older copy of the state (hot reload) has no heavy lane yet.
 const heavy = (gate.heavy ??= { running: 0, queue: [], shed: 0 });
-const defaultLoads = 6;
-const defaultHeavyLoads = 3;
-const queuePerSlot = 4;
-const defaultWaitMs = 10_000;
 const warnEveryMs = 60_000;
-const setting = (name: string) => {
-  const text = process.env[name]?.trim();
-  const value = text ? Number(text) : NaN;
-  return Number.isInteger(value) && value >= 0 ? value : undefined;
-};
-const limitNow = () => setting("STALE_CACHE_FOREGROUND_LOADS") ?? defaultLoads;
-const heavyLimitNow = () => setting("STALE_CACHE_FOREGROUND_HEAVY_LOADS") ?? defaultHeavyLoads;
-const queueCap = (limit: number) => setting("STALE_CACHE_FOREGROUND_QUEUE") ?? queuePerSlot * limit;
-const waitMs = () => setting("STALE_CACHE_FOREGROUND_WAIT_MS") ?? defaultWaitMs;
 const laneStats = (lane: Lane, limit: number) => ({ running: lane.running, queued: lane.queue.length, shed: lane.shed, limit });
 
 /** Statements running, queued and shed so far, and the cap, for the memory log line (`fg=`; the heavy lane is `fgh=`). */

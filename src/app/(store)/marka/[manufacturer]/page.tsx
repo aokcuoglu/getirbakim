@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import type { SearchParams } from "@/lib/search-params";
 import { pageMetadata } from "@/lib/site";
+import { markListingWarm } from "@/lib/listing-warm-render";
 import { manufacturerPath, slugPattern } from "@/modules/seo/paths";
 import { listingTotal, primeListing } from "@/modules/store/catalog";
 import { parseCatalogQuery, type CatalogQuery } from "@/modules/store/catalog-query";
@@ -31,7 +32,10 @@ const load = cache(async (slug: string, search: SearchParams) => {
   // check on purpose: a manufacturer without listed products is rare, and its empty listing is cheap to read.
   primeListing(query);
   const total = await listingTotal({ manufacturer: slug });
-  if (!total) notFound();
+  if (!total) {
+    await markListingWarm();
+    notFound();
+  }
   return { manufacturer: match.manufacturer, query, total };
 });
 
