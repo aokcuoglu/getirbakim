@@ -38,16 +38,16 @@ const shell="mx-auto w-full max-w-[1350px] px-[15px]";
 
 export const metadata=pageMetadata({title:homeTitle,absoluteTitle:true,description:siteDescription,path:"/"});
 
-// The brand read is the only gated listing read on this page (#1479). A shed one renders the page without the manufacturer
-// strip instead of failing it: the proxy marks the anonymous home public, and an edge would keep a 500 for a minute.
-const shedAsEmpty=(brands:Promise<string[]>)=>brands.catch(error=>{if(isLoadShed(error))return [];throw error;});
+// The brand read and the product rails' id reads are gated listing reads (#1479, #1481). A shed one renders the page without
+// that strip or rail instead of failing it: the proxy marks the anonymous home public, and an edge would keep a 500 for a minute.
+const shedAsEmpty=<T,>(items:Promise<T[]>)=>items.catch(error=>{if(isLoadShed(error))return [];throw error;});
 
 // The response without personal cookies is cached at the edge (#1349): a new per-visitor input here (cookie, header,
 // query) goes into PERSONAL_COOKIES / anonymousHome (src/lib/edge-cache.ts) and the CloudFront cache key in getirbakim-infra.
 export default async function Home({searchParams}:{searchParams:Promise<SearchParams>}) {
   const {q}=normalizeSearchParams(await searchParams);
   if(q)redirect(searchPath({q}));
-  const [vehicle,allCategories,vehicleBrands,brands,products,account,collections,directory]=await Promise.all([currentVehicle(),getStoreCategories(),getVehicleBrands(),shedAsEmpty(catalogBrands()),getHomeProducts(),currentAccount(),Promise.all([967,1023,11058].map(async categoryId=>({categoryId,products:await getHomeProducts(categoryId)}))),manufacturerDirectory()]);
+  const [vehicle,allCategories,vehicleBrands,brands,products,account,collections,directory]=await Promise.all([currentVehicle(),getStoreCategories(),getVehicleBrands(),shedAsEmpty(catalogBrands()),shedAsEmpty(getHomeProducts()),currentAccount(),Promise.all([967,1023,11058].map(async categoryId=>({categoryId,products:await shedAsEmpty(getHomeProducts(categoryId))}))),manufacturerDirectory()]);
   const tabs=homeCategoryTabs(allCategories);
   const makes=popularVehicleMakes.flatMap(name=>vehicleBrands.filter(brand=>brand.name===name));
   // Each entry links its manufacturer page under the master brand name (#660, #811); one without a page is left out.

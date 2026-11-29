@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { boundedQuery, db, preparedQuery } from "@/lib/db";
+import { foregroundLoad } from "@/lib/load-gate";
 import type { StaleCacheStore } from "@/lib/stale-cache";
 import { storefrontCompanies } from "@/modules/suppliers/storefront-sources";
 import { listingCacheEnabled } from "./listing-cache-store";
@@ -238,7 +239,8 @@ const evictFilteredSql = `DELETE FROM storefront_listing_price_orders p USING (
  * follows, read before the listing's filter was built: the process cache's load value, catalog.ts), with boundedQuery's
  * 30 s limit and priceOrderWorkMem. Returns the stored total and its first `head` ids (none by default), `{ total: 0,
  * head: [] }` when nothing was stored: no rows, more than priceOrderMaxIds, a newer row kept, the table missing, or a
- * failed build. Never throws: the page then reads live. A failed build (a statement timeout, 57014, or any other error)
+ * failed build. Never throws for a database failure: the page then reads live. It rejects with a LoadShedError when the
+ * foreground gate's heavy lane sheds the build (#1481; nothing was evicted, no back-off is set): callers let that propagate. A failed build (a statement timeout, 57014, or any other error)
  * is remembered for the key: its builds return nothing without a query until failedBuildBackoffMs after the failed one
  * started, so a listing whose build cannot finish reads live instead of starting another 30 s build per request or epoch
  * reload.
@@ -284,39 +286,47 @@ async function storeOrder(key: string, hash: string, epoch: number, started: num
     }
   }
   let maxIds = priceOrderMaxIds();
+  let budget = 0;
   if (filtered) {
-    const budget = filteredPriceOrderBudget();
+    budget = filteredPriceOrderBudget();
     if (expected > budget) return nothingStored();
-    try {
-      await db.query(evictFilteredSql, [hash, filteredIdleMs, budget - expected]);
-    } catch (error) {
-      if (!filteredColumnMissing(error, /"(filtered|last_sliced_at)"/)) failed("evict", error);
-      return nothingStored();
-    }
     // A count older than the build (the count cache's) cannot take the order past the budget.
     maxIds = Math.min(maxIds, budget);
   }
-  const at = values.length;
-  try {
-    const { rows } = await boundedQuery<BuiltPriceOrder>(`catalog.priceOrder ${key}`,
-      priceOrderBuildSql(pricedSql, order, `$${at + 1}`, `$${at + 2}`, `$${at + 3}`, `$${at + 4}`, { filtered }), [...values, hash, epoch, maxIds, head],
-      30_000, { workMem: priceOrderWorkMem, write: true });
-    // Keys nobody reads any more (a removed category, an old version) are dropped now and then.
-    if (++builds % pruneEvery === 0) db.query("DELETE FROM storefront_listing_price_orders WHERE computed_at<now()-interval '2 days'").catch(error => failed("prune", error));
-    return rows[0] ?? nothingStored();
-  } catch (error) {
-    if (filtered && filteredColumnMissing(error, /"filtered"/)) return nothingStored();
-    if (missingTable(error)) {
-      failed("build", error);
+  // The eviction and the build are one section of the heavy lane (#1481), so a shed happens before the eviction runs and
+  // never reaches the catch below (no failedBuilds back-off): the LoadShedError propagates to the caller, which must not
+  // cache it as "nothing stored". The fresh-row check above stays ungated: a single-row read by key, no cache load.
+  return foregroundLoad(async () => {
+    if (filtered) {
+      try {
+        await db.query(evictFilteredSql, [hash, filteredIdleMs, budget - expected]);
+      } catch (error) {
+        if (!filteredColumnMissing(error, /"(filtered|last_sliced_at)"/)) failed("evict", error);
+        return nothingStored();
+      }
+    }
+    const at = values.length;
+    try {
+      const { rows } = await boundedQuery<BuiltPriceOrder>(`catalog.priceOrder ${key}`,
+        priceOrderBuildSql(pricedSql, order, `$${at + 1}`, `$${at + 2}`, `$${at + 3}`, `$${at + 4}`, { filtered }), [...values, hash, epoch, maxIds, head],
+        30_000, { workMem: priceOrderWorkMem, write: true });
+      // Keys nobody reads any more (a removed category, an old version) are dropped now and then.
+      if (++builds % pruneEvery === 0) db.query("DELETE FROM storefront_listing_price_orders WHERE computed_at<now()-interval '2 days'").catch(error => failed("prune", error));
+      return rows[0] ?? nothingStored();
+    } catch (error) {
+      if (filtered && filteredColumnMissing(error, /"filtered"/)) return nothingStored();
+      if (missingTable(error)) {
+        failed("build", error);
+        return nothingStored();
+      }
+      // Expired failures go first, so the map holds only listings whose build failed within the back-off.
+      for (const [failedKey, until] of failedBuilds) if (until <= started) failedBuilds.delete(failedKey);
+      const backoffMs = filtered && errorCode(error) === "57014" ? filteredTimeoutBackoffMs : failedBuildBackoffMs;
+      failedBuilds.set(hash, started + backoffMs);
+      logError("build", `build failed (${errorCode(error) ?? "no code"}); the listing reads live for ${backoffMs / 60_000} minutes`, error);
       return nothingStored();
     }
-    // Expired failures go first, so the map holds only listings whose build failed within the back-off.
-    for (const [failedKey, until] of failedBuilds) if (until <= started) failedBuilds.delete(failedKey);
-    const backoffMs = filtered && errorCode(error) === "57014" ? filteredTimeoutBackoffMs : failedBuildBackoffMs;
-    failedBuilds.set(hash, started + backoffMs);
-    logError("build", `build failed (${errorCode(error) ?? "no code"}); the listing reads live for ${backoffMs / 60_000} minutes`, error);
-    return nothingStored();
-  }
+  }, { lane: "heavy" });
 }
 
 /**

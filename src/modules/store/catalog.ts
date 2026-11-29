@@ -929,6 +929,8 @@ async function catalogFilter(query:CatalogQuery,context:CatalogContext={}) {
  * _WAIT_MS): over the limit it waits briefly, then is shed (isLoadShed) before it reaches the pool, and the stale cache
  * serves a previous or stored value when it has one. The gate wraps only the statement: callers build their filters and
  * ids first, and a gated section never awaits another gated one. A `signal` also lets a queued statement leave on abort.
+ * The 30 s / 64MB statements (search order, price order builds, priced page ids; #1481) run in the gate's separate heavy
+ * lane (STALE_CACHE_FOREGROUND_HEAVY_LOADS) so a burst of them cannot take every listing slot.
  */
 export type ReadOptions={timeoutMs?:number;signal?:AbortSignal};
 function listingQuery<T extends QueryResultRow>({workMem}:{workMem?:string},label:string,sql:string,values:unknown[],read?:ReadOptions){
@@ -1157,6 +1159,7 @@ const plainSearch=(raw:string,mode:SearchMode)=>cachedPlainSearches(`${mode}|${n
 // every page slices it and reads its cards live, instead of the hit read, a live count and the page per request. The key is
 // the search, its mode, the filters and the sort (no sort reads as relevance); the epoch is the fits value when the search reads
 // vehicle fits (a make, model, garage vehicle filter or a search that may name a vehicle) and the listing epoch otherwise.
+// The order statement runs in the foreground gate's heavy lane (#1481); a shed one rejects the request without holding the key.
 // One cache and one budget (SEARCH_PRICE_ORDER_MAX_IDS) for every sort. Waits, fallbacks and budget as the other search
 // caches (boundedWait, weight in ids). A failed order statement throws SearchOrderBuildError: the page reads that request
 // live (the path without this cache), and the key is held for ten minutes, an hour after a statement timeout (#1390).
@@ -1224,10 +1227,13 @@ async function searchOrder(query:CatalogQuery,context:CatalogContext):Promise<Se
     statement=priceOrderTextSql(`SELECT catalog.id,catalog.updated_at,catalog.unavailable,${rank} AS rank ${filter.from}`,`unavailable,rank DESC,${listingOrder(query)}`);
    }
    try{
-    const row=(await boundedQuery<{ids:string}>(`catalog.searchOrder ${key}`,statement,values,30_000,{workMem:priceOrderWorkMem})).rows[0];
+    // The heavy lane (#1481): these 30 s / 64MB statements do not take the listing lane's slots.
+    const row=(await foregroundLoad(()=>boundedQuery<{ids:string}>(`catalog.searchOrder ${key}`,statement,values,30_000,{workMem:priceOrderWorkMem}),{lane:"heavy"})).rows[0];
     const packed=packIds(row.ids);
     return {packed,total:idCount(packed),...notes};
    }catch(error){
+    // The foreground gate shed the build (#1481): the database never failed, so the key is neither held nor logged; the next request tries again.
+    if(isLoadShed(error))throw error;
     (isStatementTimeout(error)?timedOutSearchOrders:failedSearchOrders).hold(key,new SearchOrderBuildError(`search order failed for ${key}`,error));
     console.error(`Search order: build failed; reading live (${key})`,error instanceof Error?error.message:error);
     throw new SearchOrderBuildError(`search order failed for ${key}`,error);
@@ -1342,8 +1348,8 @@ type ListingFilter=PricedScope&{from:string;idSets:number};
  * filter's clause (listingQuery); the id array needs none.
  */
 async function listedIds({values,where,from,workMem}:ListingFilter,label:string):Promise<{total:number;scope:PricedScope|null}>{
- const row=(await boundedQuery<{count:string;ids:string|null}>(`catalog.pricedListedIds ${label}`,
-  listedIdsSql(from),values,30_000,{workMem})).rows[0];
+ const row=(await foregroundLoad(()=>boundedQuery<{count:string;ids:string|null}>(`catalog.pricedListedIds ${label}`,
+  listedIdsSql(from),values,30_000,{workMem}))).rows[0];
  const total=Number(row.count);
  return {total,scope:row.ids?{where:"WHERE catalog.id=ANY($2::uuid[])",values:[values[0],row.ids]}:total?{where,values,workMem}:null};
 }
@@ -1488,7 +1494,7 @@ export async function browseProducts(query:CatalogQuery,context:CatalogContext={
    const scope=await pricedScope(total,await filter(),pricedKey);
    if(!scope)return [];
    return (await foregroundLoad(()=>boundedQuery<{id:string}>(`catalog.pricedPageIds ${pricedKey}`,
-   `SELECT id::text FROM (SELECT id,unavailable,price_kurus FROM (${storefrontCatalogSql}) catalog ${scope.where} ORDER BY ${order} LIMIT ${cachedPages*pageSize}) page`,scope.values,30_000,{workMem:"64MB"}))).rows.map(row=>row.id);},
+   `SELECT id::text FROM (SELECT id,unavailable,price_kurus FROM (${storefrontCatalogSql}) catalog ${scope.where} ORDER BY ${order} LIMIT ${cachedPages*pageSize}) page`,scope.values,30_000,{workMem:"64MB"}),{lane:"heavy"})).rows.map(row=>row.id);},
    readOptions(query,eligible));
   const items=await storefrontRowsByIds(ordered.slice((page-1)*pageSize,(page-1)*pageSize+take));
   return {items:await withBestOffers(items),total,page,pages,pageSize};
@@ -1533,7 +1539,8 @@ export async function browseProducts(query:CatalogQuery,context:CatalogContext={
   if(filteredDeep&&Number.isFinite(waitMs)){
    loading.catch(()=>{});
    let timer:ReturnType<typeof setTimeout>|undefined;
-   stored=await Promise.race([loading,new Promise<undefined>(resolve=>{timer=setTimeout(()=>resolve(undefined),waitMs);})]).finally(()=>clearTimeout(timer));
+   // A shed build (#1481) reads live here too: this path never waits or fails for a build.
+   stored=await Promise.race([loading.catch(error=>{if(isLoadShed(error))return undefined;throw error;}),new Promise<undefined>(resolve=>{timer=setTimeout(()=>resolve(undefined),waitMs);})]).finally(()=>clearTimeout(timer));
   }
   else stored=await loading;
   const ids=stored&&stored.total>0?await priceOrderSlice(pricedKey,(page-1)*pageSize,take):null;
