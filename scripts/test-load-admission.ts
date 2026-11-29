@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { admissionEnabled, admissionLanes, admissionQueuePercent, refusalResponse, retryAfterSeconds, saturatedLane } from "../src/lib/load-admission";
-import { admissionRefusals, countRefusal, gateLoad } from "../src/lib/load-gate-state";
+import { admissionRefusals, countRefusal, gateLoad, noteProxyRequest, proxyAborts } from "../src/lib/load-gate-state";
 import { foregroundLoad } from "../src/lib/load-gate";
 
 const lanes = (path: string, query = "") => admissionLanes(path, new URLSearchParams(query));
@@ -123,4 +123,18 @@ test("gateLoad reflects a real queued foreground load and refusals are counted p
   countRefusal("heavy");
   countRefusal("heavy");
   assert.deepEqual(admissionRefusals(), { listing: before.listing + 1, heavy: before.heavy + 2 });
+});
+
+test("proxy aborts: every request is watched, an abort counts once, a finished request never counts (#1486)", () => {
+  const before = proxyAborts();
+  const live = new AbortController();
+  noteProxyRequest(live.signal);
+  noteProxyRequest(new AbortController().signal);
+  noteProxyRequest(undefined);
+  assert.deepEqual(proxyAborts(), { watched: before.watched + 3, aborted: before.aborted });
+  live.abort();
+  live.abort();
+  assert.deepEqual(proxyAborts(), { watched: before.watched + 3, aborted: before.aborted + 1 });
+  noteProxyRequest(AbortSignal.abort());
+  assert.deepEqual(proxyAborts(), { watched: before.watched + 4, aborted: before.aborted + 2 });
 });

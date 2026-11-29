@@ -26,8 +26,8 @@ test("cold URLs are distinct category x make paths, null when there are too few"
 
 test("a Memory line is parsed into pool, background and foreground numbers", () => {
   const line = "Memory: rss=1MB hit=0% pool=15/2/9 bg=1/2/3 fg=6/4/11";
-  assert.deepEqual(parseMemoryLine(line), { pool: { total: 15, idle: 2, waiting: 9 }, bg: [1, 2, 3], fg: { running: 6, queued: 4, shed: 11 }, heavy: null, adm: null });
-  assert.deepEqual(parseMemoryLine("Memory: rss=1MB"), { pool: null, bg: null, fg: null, heavy: null, adm: null });
+  assert.deepEqual(parseMemoryLine(line), { pool: { total: 15, idle: 2, waiting: 9 }, bg: [1, 2, 3], fg: { running: 6, queued: 4, shed: 11 }, heavy: null, adm: null, abt: null });
+  assert.deepEqual(parseMemoryLine("Memory: rss=1MB"), { pool: null, bg: null, fg: null, heavy: null, adm: null, abt: null });
   assert.deepEqual(parseMemoryLine("Memory: pool=15/2/9 bg=1/2/3 fg=6/4/11 fgh=2/5/7").heavy, { running: 2, queued: 5, shed: 7 });
   assert.deepEqual(parseMemoryLine("Memory: pool=15/2/9 bg=1/2/3 fg=6/4/11 fgh=2/5/7").fg, { running: 6, queued: 4, shed: 11 });
 });
@@ -87,4 +87,10 @@ test("the histogram counts statuses", () => {
 test("only the local machine may be burst without --allow-remote", () => {
   for (const host of ["localhost", "127.0.0.1", "::1", "[::1]"]) assert.ok(isLocalHost(host), host);
   for (const host of ["getirbakim.com", "192.168.1.6", "localhost.example.com"]) assert.ok(!isLocalHost(host), host);
+});
+
+test("the abort counter is parsed from abt= and leaves adm= alone (#1486)", () => {
+  const parsed = parseMemoryLine("Memory: pool=15/2/9 bg=1/2/3 fg=6/4/11 fgh=2/5/7 adm=40/3 abt=5/900");
+  assert.deepEqual(parsed.abt, { aborted: 5, watched: 900 });
+  assert.deepEqual(parsed.adm, { listing: 40, heavy: 3 });
 });
