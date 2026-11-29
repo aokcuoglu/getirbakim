@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { db } from "@/lib/db";
+import { staleCache } from "@/lib/stale-cache";
 import { binder, correctSearch, vehicleTypeMatch } from "@/modules/search/sql";
 import { exactTsQuery, parseSearchQuery, searchTooShort, type ParsedSearch } from "@/modules/search/query";
 import { vehicleBrandSlug, vehicleDetails, type CatalogVehicle, type VehicleSpecs, type VehicleBrand, type VehicleModel } from "./vehicle-catalog";
@@ -31,10 +32,12 @@ function formatVehicle(row: VehicleRow): CatalogVehicle {
 }
 
 // One read per request: a make page asks for the list in its metadata, its page and the catalog view (#638).
-export const getVehicleBrands = cache(async (): Promise<VehicleBrand[]> => {
+// Last-good (#1487): the cached list is shared across requests; callers must not sort it in place.
+const cachedVehicleBrands = staleCache<VehicleBrand[]>(10 * 60_000, 1, { name: "vehicle-brands", weigh: rows => 128 * rows.length });
+export const getVehicleBrands = cache((): Promise<VehicleBrand[]> => cachedVehicleBrands("all", async () => {
   const { rows } = await db.query<VehicleBrand>("SELECT id::text, display_name AS name FROM vehicle_brands");
   return rows.sort((a, b) => a.name.localeCompare(b.name, "tr"));
-});
+}));
 
 export async function getVehicleBrandBySlug(slug: string) {
   return (await getVehicleBrands()).find(brand => vehicleBrandSlug(brand.name) === slug);

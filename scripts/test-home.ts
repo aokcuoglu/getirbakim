@@ -310,3 +310,58 @@ test("home static blocks and tabs source guards (#1295)", async () => {
   const controls = readFileSync("src/components/home-controls.tsx", "utf8");
   assert.ok(controls.includes("useCategoryTree") && !controls.includes("<TabsTrigger") && !controls.includes("<TabsList"));
 });
+
+test("degradedRead falls back, stays silent for a shed read and logs once a minute per label (#1487)", async t => {
+  const { degradedRead } = await import("@/modules/store/degraded-read");
+  const { LoadShedError } = await import("@/lib/db-errors");
+  const logged = t.mock.method(console, "error", () => {});
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  assert.deepEqual(await degradedRead("one", async () => { throw new Error("down"); }, ["fallback"]), ["fallback"]);
+  assert.deepEqual(await degradedRead("one", () => { throw new Error("sync"); }, ["fallback"]), ["fallback"], "a synchronous throw degrades too");
+  assert.equal(logged.mock.calls.length, 1, "the second failure of a label inside a minute is not logged again");
+  assert.deepEqual(await degradedRead("two", async () => { throw new Error("down"); }, 0), 0);
+  assert.equal(logged.mock.calls.length, 2, "another label logs");
+  t.mock.timers.tick(60_001);
+  await degradedRead("one", async () => { throw new Error("down"); }, 0);
+  assert.equal(logged.mock.calls.length, 3, "after a minute the label logs again");
+  assert.equal(await degradedRead("shed", async () => { throw new LoadShedError(); }, "shed fallback"), "shed fallback");
+  assert.equal(logged.mock.calls.length, 3, "a shed read is silent");
+  assert.equal(await degradedRead("ok", async () => "value", "fallback"), "value");
+});
+
+test("degradedRead hears rethrow first and lets it propagate (#1487)", async t => {
+  t.mock.method(console, "error", () => {});
+  const { degradedRead } = await import("@/modules/store/degraded-read");
+  const seen: unknown[] = [];
+  const bailout = new Error("bailout");
+  await assert.rejects(degradedRead("rethrow", async () => { throw bailout; }, 1, error => { seen.push(error); throw error; }), bailout);
+  assert.equal(seen.length === 1 && seen[0], bailout);
+  const quiet = await degradedRead<number>("quiet", async () => { throw new Error("x"); }, 2, (error: unknown) => { seen.push(error); });
+  assert.equal(quiet, 2);
+  assert.equal(seen.length, 2);
+});
+
+test("the home page and chrome degrade through homeRead and getStoreCategoriesOrEmpty (#1487)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const page = readFileSync("src/app/(store)/page.tsx", "utf8");
+  assert.ok(!page.includes("shedAsEmpty"));
+  const wrapped = page.slice(page.indexOf("export default async function Home"));
+  for (const read of ["getVehicleBrands", "catalogBrands", "getHomeProducts", "manufacturerDirectory", "getManufacturerLogos", "getCatalogProductImages", "getCatalogProductDetails", "getHomeProductCategories"]) {
+    const calls = [...wrapped.matchAll(new RegExp(`${read}\\b`, "g"))].map(match => wrapped.slice(Math.max(0, match.index - 60), match.index));
+    const uses = calls.length, inside = calls.filter(before => /^homeRead\(("[^"]*"|`[^`]*`),(\(\)=>)?$/.test(before.slice(before.lastIndexOf("homeRead(")))).length;
+    assert.ok(uses > 0 && inside === uses, `${read} is read ${uses} times, ${inside} inside homeRead`);
+  }
+  assert.ok(wrapped.includes("getStoreCategoriesOrEmpty()") && !wrapped.includes("getStoreCategories()"));
+  for (const file of ["src/components/layout/site-header.tsx", "src/components/site-footer.tsx"]) {
+    const source = readFileSync(file, "utf8");
+    assert.ok(source.includes("getStoreCategoriesOrEmpty()") && !/getStoreCategories\(\)/.test(source), `${file} degrades without categories`);
+  }
+});
+
+test("CLI-reachable store reads do not import next/navigation (#1487)", async () => {
+  const { readFileSync } = await import("node:fs");
+  for (const file of ["categories.ts", "catalog.ts", "home.ts", "degraded-read.ts", "listing-load.ts", "search-suggestions.ts"]) {
+    assert.ok(!readFileSync(`src/modules/store/${file}`, "utf8").includes("next/navigation"), `${file} must stay loadable outside the Next bundler`);
+  }
+  assert.ok(readFileSync("src/modules/store/categories-degraded.ts", "utf8").includes("next/navigation"));
+});

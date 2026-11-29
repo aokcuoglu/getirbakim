@@ -7,7 +7,7 @@ import { SheetAccount } from "@/components/navigation/sheet-account";
 import { SearchBox } from "@/components/navigation/search-box";
 import { SiteIcon } from "@/components/site/site-icon";
 import { RouteFrame } from "@/components/layout/store-route";
-import { getStoreCategories } from "@/modules/store/categories";
+import { getStoreCategoriesOrEmpty } from "@/modules/store/categories-degraded";
 import { headerCategoryLinks } from "@/modules/store/category-tree";
 
 /**
@@ -18,7 +18,7 @@ import { headerCategoryLinks } from "@/modules/store/category-tree";
  * brings back the logo/tools and search rows, without the category strip, on the way up (#1089).
  */
 export async function SiteHeader() {
-  const categories = await getStoreCategories();
+  const categories = await getStoreCategoriesOrEmpty();
   return <RouteFrame pin className="site-chrome">
     <div className="site-topbar">
       <div className="site-topbar-inner">
