@@ -93,6 +93,8 @@ test("the refusal is a no-store Turkish 503 page; HEAD has no body", async () =>
   assert.match(html, /Şu anda çok fazla istek alıyoruz\. Sayfa birkaç saniye içinde kendiliğinden yenilenecek\./);
   assert.match(html, /<a href="\/">Ana sayfaya dön<\/a>/);
   assert.doesNotMatch(html, /<script/);
+  assert.doesNotMatch(html, /style=/, "CSP-clean: no inline style");
+  assert.match(html, /<meta name="viewport" content="width=device-width, initial-scale=1">/);
   const head = refusalResponse("HEAD");
   assert.equal(head.status, 503);
   assert.equal(await head.text(), "");

@@ -14,6 +14,7 @@ import { cspReportLine, parseCspReports } from "../src/lib/csp-report";
 import { HOME_CACHE_CONTROL, PERSONAL_COOKIES, acceptsGzip, anonymousHome } from "../src/lib/edge-cache";
 import { ORDER_LINK_COOKIE, orderLinkGrant, signOrderLink } from "../src/modules/store/order-link";
 import { RETURN_TO_HEADER } from "../src/modules/auth/return-to";
+import { LISTING_KEY_HEADER, markWarm } from "../src/lib/listing-warm";
 import { config, proxy } from "../src/proxy";
 
 // The response headers of next.config.ts (#1216): security headers everywhere, public asset caching, no-referrer.
@@ -649,4 +650,27 @@ test("the matcher never lets an RSC request or prefetch reach admission (#1485)"
   assert.equal(unstable_doesMiddlewareMatch({ config, url }), true);
   assert.equal(unstable_doesMiddlewareMatch({ config, url, headers: { rsc: "1" } }), false);
   assert.equal(unstable_doesMiddlewareMatch({ config, url, headers: { "next-router-prefetch": "1" } }), false);
+});
+
+test("a warm listing key is admitted on a saturated gate, a cold one refused, tracking params share the key (#1485)", () => {
+  withGate(saturatedListing(), () => {
+    assert.equal(proxy(proxyRequest("/kategori/warm-a/bmw", browser)).status, 503);
+    markWarm("/kategori/warm-a/bmw?page=2");
+    const warm = proxy(proxyRequest("/kategori/warm-a/bmw?utm_source=x&page=2&gclid=1", browser));
+    assert.notEqual(warm.status, 503);
+    assert.equal(warm.headers.get(`x-middleware-request-${LISTING_KEY_HEADER}`), "/kategori/warm-a/bmw?page=2");
+    assert.equal(proxy(proxyRequest("/kategori/warm-a/bmw?page=3", browser)).status, 503);
+  });
+});
+
+test("the listing key header is always set by the proxy, a client value never gets through (#1485)", () => {
+  withGate(undefined, () => {
+    const spoofed = { ...browser, [LISTING_KEY_HEADER]: "/kategori/victim/bmw" };
+    const listing = proxy(proxyRequest("/kategori/fren/bmw?gclid=1", spoofed));
+    assert.equal(listing.headers.get(`x-middleware-request-${LISTING_KEY_HEADER}`), "/kategori/fren/bmw");
+    const other = proxy(proxyRequest("/urun/x", spoofed));
+    assert.equal(forwarded(other).has(LISTING_KEY_HEADER), false);
+    assert.equal(other.headers.get(`x-middleware-request-${LISTING_KEY_HEADER}`), null);
+    assert.equal(forwarded(proxy(proxyRequest("/urun/x", browser))).has(LISTING_KEY_HEADER), false);
+  });
 });
