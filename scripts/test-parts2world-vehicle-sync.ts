@@ -7,7 +7,8 @@ import {
   answerRows, applyVehicleDiff, assertTreeValid, brandSlugCollisions, buildSourceTree, csvChanges, diffVehicleTree, manufacturerRow, mergeCsv, modelRow,
   modificationRow, sourceModel, sourceType, vehicleCsvHeaders, type SourceModificationRow, type SourceTree,
 } from "../src/modules/enrichment/parts2world-vehicle-sync";
-import { fetchVehicleTree } from "../src/modules/enrichment/parts2world-vehicle-tree";
+import { catalogPathPattern } from "../src/modules/enrichment/parts2world-adapter";
+import { fetchVehicleTree, lazyTreeFetcher, vehicleTreeApiPath } from "../src/modules/enrichment/parts2world-vehicle-tree";
 import { brandDisplayName, readVehicleCatalogImport, vehicleFuelNames, vehicleSearchText, type VehicleTree } from "../src/modules/store/vehicle-catalog-import";
 
 const fixture = async (name: string) => JSON.parse(await readFile(path.join("tests", "fixtures", `parts2world-${name}.json`), "utf8")) as unknown;
@@ -304,4 +305,27 @@ test("fetchVehicleTree caches answers, 404s, tolerates skippable errors and resu
   const dir3 = await mkdtemp(path.join(tmpdir(), "p2w-tree-"));
   await assert.rejects(fetchVehicleTree({ fetch: async p => { if (p === "models/1/") throw new Error("hard"); return fetcher(p); }, cacheDir: dir3 }), /hard/);
   assert.deepEqual(await readdir(dir3), ["manufacturers.json"]);
+});
+
+test("vehicleTreeApiPath gives paths the catalog client accepts", () => {
+  for (const relative of ["manufacturers/", "models/121/", "modifications/121/8636/"]) assert.match(vehicleTreeApiPath(relative), catalogPathPattern, relative);
+  assert.doesNotMatch(vehicleTreeApiPath("models/x/"), catalogPathPattern);
+});
+
+test("lazyTreeFetcher opens the network side once, only for an uncached path, and closes it", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "p2w-lazy-"));
+  const answers: Record<string, unknown> = { "manufacturers/": { data: [{ id: 1, name: "AUDI" }] }, "models/1/": { data: [] } };
+  let starts = 0, closes = 0;
+  const lazy = () => lazyTreeFetcher(async () => { starts++; return { fetch: async p => answers[p] ?? null, close: async () => { closes++; } }; });
+  const first = lazy();
+  await fetchVehicleTree({ fetch: first.fetch, cacheDir: dir });
+  await first.close();
+  assert.deepEqual([starts, closes], [1, 1]);
+  const cachedOnly = lazy();
+  await fetchVehicleTree({ fetch: cachedOnly.fetch, cacheDir: dir });
+  await cachedOnly.close();
+  assert.deepEqual([starts, closes], [1, 1], "a run answered from the cache opens nothing");
+  const failing = lazyTreeFetcher(async () => { throw new Error("locked"); });
+  await assert.rejects(failing.fetch("manufacturers/"), /locked/);
+  await failing.close();
 });

@@ -6,6 +6,19 @@ import { manufacturerIds, modelIds, modificationKey, type SourceAnswers } from "
 
 /** Resolves the JSON answer of a source path; null = the source says 404. */
 export type TreeFetcher = (path: string) => Promise<unknown | null>;
+/** Full API path of a tree path (client.catalog only accepts paths matching catalogPathPattern). */
+export const vehicleTreeApiPath = (relative: string) => `/api/v2/tecdoc/${relative}`;
+
+/** A fetcher that opens the network side (run lock, tunnel check) only when the first uncached path is asked for, so a run
+ *  answered from the cache needs neither the database nor the source. `close` releases what `start` took; safe if never started. */
+export function lazyTreeFetcher(start: () => Promise<{ fetch: TreeFetcher; close(): Promise<void> }>) {
+  let opened: ReturnType<typeof start> | null = null;
+  return {
+    fetch: (async (sourcePath: string) => (await (opened ??= start())).fetch(sourcePath)) as TreeFetcher,
+    async close() { if (opened) await opened.then(side => side.close(), () => undefined); },
+  };
+}
+
 export type TreeProgress = { path: string; fetched: number; cached: number };
 
 export type FetchedTree = { answers: Required<SourceAnswers>; incomplete: string[]; fetched: number; cached: number };
