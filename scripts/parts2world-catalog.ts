@@ -31,7 +31,7 @@ import {parseEgressProxy} from '../src/modules/suppliers/egress-proxy';
 import {requireEnrichmentSchema} from '../src/modules/enrichment/schema';
 import {tryExclusiveRun} from '../src/modules/enrichment/source-lock';
 import {matchCatalog} from '../src/modules/enrichment/parts2world-catalog-match';
-import {LaneGuard,SPARE_GROUP_ATTEMPTS,claimVehicle,collectActive,leafGroupIds,parseArticleList,parseSpareGroups,planCrawl,articleRow,upsertArticles,upsertCategories,type ArticleRow,type CrawlVehicle} from '../src/modules/enrichment/parts2world-catalog';
+import {LaneGuard,SPARE_GROUP_ATTEMPTS,claimVehicle,collectActive,leafGroupIds,parseArticleList,parseSpareGroups,planCrawl,articleRow,storeVehicleCategories,upsertArticles,upsertCategories,type ArticleRow,type CrawlVehicle} from '../src/modules/enrichment/parts2world-catalog';
 
 const pool=new Pool({connectionString:process.env.DATABASE_URL,max:3});
 pool.on('error',error=>console.error('Veritabanı bağlantısı koptu:',String(error)));
@@ -144,6 +144,7 @@ async function crawl(){
      console.log(`araç ${id}: grup yok`);
      return {state:'empty' as const,fresh};
     }
+    await storeVehicleCategories(pool,id,leaves);
     await pool.query('UPDATE parts2world.vehicle_crawl SET leaf_group_ids=$2,requests=requests+$3,updated_at=now() WHERE vehicle_type_id=$1',[id,leaves,delta()]);
    }
    for(;cursor<leaves.length;cursor++){

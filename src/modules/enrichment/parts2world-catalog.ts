@@ -58,10 +58,21 @@ export async function upsertArticles(db:Db,rows:ArticleRow[]){
   FROM ROWS FROM (jsonb_to_recordset($1::jsonb) AS (article_id bigint,first_link_id bigint,first_car_id integer,first_group_id integer,brand text,brand_id integer,part_number text,
    brand_key text,part_key text,spare_info text,spare_info_id integer,properties jsonb,eans text[],oe_numbers jsonb,oe_keys text[],image_urls text[])) WITH ORDINALITY AS r ORDER BY ordinality
   ON CONFLICT (article_id) DO NOTHING RETURNING article_id`,[JSON.stringify(sorted)]);
+ // Every (article, group) sighting, also of known articles: the same article is listed under several groups (#1517).
+ const links=[...new Map(rows.map(r=>[`${r.article_id}:${r.first_group_id}`,[r.article_id,r.first_group_id] as const])).values()].sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+ await db.query('INSERT INTO parts2world.article_categories(article_id,category_id) SELECT * FROM unnest($1::bigint[],$2::int[]) ON CONFLICT DO NOTHING',
+  [links.map(l=>l[0]),links.map(l=>l[1])]);
  const fresh=new Set(inserted.rows.map(r=>r.article_id));
  const older=sorted.map(r=>r.article_id).filter(id=>!fresh.has(String(id)));
  if(older.length)await db.query(`UPDATE parts2world.articles SET last_seen_at=now() WHERE article_id=ANY($1::bigint[]) AND last_seen_at<now()-interval '7 days'`,[older]);
  return {seen:sorted.length,inserted:inserted.rowCount??0};
+}
+
+/** Stores the leaf categories of a vehicle type (#1517); existing links stay. */
+export async function storeVehicleCategories(db:Db,vehicleTypeId:number,groupIds:number[]){
+ if(!groupIds.length)return;
+ await db.query('INSERT INTO parts2world.vehicle_categories(vehicle_type_id,category_id) SELECT $1,g FROM unnest($2::int[]) AS g ON CONFLICT DO NOTHING',
+  [vehicleTypeId,[...new Set(groupIds)].sort((a,b)=>a-b)]);
 }
 
 /** Stores the group tree; Turkish names (name_tr) are never touched. */
