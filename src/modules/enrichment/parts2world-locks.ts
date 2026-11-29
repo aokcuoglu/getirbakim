@@ -5,3 +5,9 @@ export function parts2worldLockNames(egress:Parts2WorldEgress){
  const suffix=egress==='proxy'?':proxy':'';
  return {run:'parts2world-collect'+suffix,source:'parts2world-source'+suffix};
 }
+/** Locks of a catalog crawl or vehicle sync (#1507) on one egress lane: its own run lock, plus the name of the collect
+ *  worker's source lock, which the crawl only probes (never holds) to slow down beside a running collect. */
+export function parts2worldCrawlLockNames(egress:Parts2WorldEgress){
+ const suffix=egress==='proxy'?':proxy':'';
+ return {run:'parts2world-crawl'+suffix,collectSource:parts2worldLockNames(egress).source};
+}

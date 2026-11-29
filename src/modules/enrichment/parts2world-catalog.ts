@@ -1,0 +1,134 @@
+/** parts2world catalog clone (#1507): parsing, article rows, crawl order and the SQL helpers of the `parts2world`
+ *  schema (db/parts2world-catalog.sql). Pure functions plus helpers taking a Pool or PoolClient. */
+import {z} from 'zod';
+import type {Pool,PoolClient} from 'pg';
+import {manufacturerBrandKey,partKey} from '../store/enrichment-contract';
+type Db=Pool|PoolClient;
+
+export const spareGroupsSchema=z.object({data:z.array(z.object({id:z.number().int().positive(),name:z.string(),hasChilds:z.boolean(),parentId:z.number().int().nullable()})).nullable()});
+export type SpareGroup=NonNullable<z.infer<typeof spareGroupsSchema>['data']>[number];
+const articleSchema=z.object({id:z.number().int().positive(),articleLinkId:z.number().int().positive(),name:z.string(),brand:z.string(),
+ brandId:z.number().int().nullish(),spareInfo:z.string().nullish(),spareInfoId:z.number().int().nullish(),
+ partProperties:z.union([z.record(z.string(),z.unknown()),z.array(z.unknown())]).nullish(),
+ partImages:z.array(z.object({image:z.string()})).nullish(),eanNumbers:z.array(z.unknown()).nullish(),
+ oenNumbers:z.array(z.object({brand:z.string(),code:z.string()})).nullish()});
+export const articleListSchema=z.object({data:z.array(articleSchema).nullable()});
+export type ListedArticle=z.infer<typeof articleSchema>;
+export const parseSpareGroups=(raw:unknown)=>spareGroupsSchema.parse(raw).data??[];
+export const parseArticleList=(raw:unknown)=>articleListSchema.parse(raw).data??[];
+
+/** Ids of the groups with no children, ascending: only those are asked for articles (a root group takes minutes). */
+export const leafGroupIds=(groups:SpareGroup[])=>groups.filter(g=>!g.hasChilds).map(g=>g.id).sort((a,b)=>a-b);
+
+export type ArticleRow={article_id:number;first_link_id:number;first_car_id:number;first_group_id:number;brand:string;brand_id:number|null;
+ part_number:string;brand_key:string;part_key:string;spare_info:string|null;spare_info_id:number|null;properties:Record<string,unknown>|null;
+ eans:string[];oe_numbers:[string,string][];oe_keys:string[];image_urls:string[]};
+const imagePath=/^\/_debug\/tecdoc-images\/[0-9a-f/]+\.(?:jpe?g|png|webp)$/i;
+/** The stored row of a listed article, or null when its brand or part number has no key (nothing could match it). */
+export function articleRow(article:ListedArticle,carId:number,groupId:number):ArticleRow|null{
+ const brandKey=manufacturerBrandKey(article.brand),key=partKey(article.name);
+ if(!brandKey||!key)return null;
+ const pairs=new Map<string,[string,string]>();
+ for(const o of article.oenNumbers||[]){const brand=o.brand.trim(),code=o.code.trim();if(brand&&code)pairs.set(brand+'\u0000'+code,[brand,code]);}
+ const oeKeys=new Set<string>();
+ for(const [,code] of pairs.values()){const k=code.toUpperCase().replace(/[^A-Z0-9]/g,'');if(k.length>=5)oeKeys.add(k);}
+ return {article_id:article.id,first_link_id:article.articleLinkId,first_car_id:carId,first_group_id:groupId,brand:article.brand,brand_id:article.brandId??null,
+  part_number:article.name,brand_key:brandKey,part_key:key,spare_info:article.spareInfo?.trim()||null,spare_info_id:article.spareInfoId??null,
+  properties:article.partProperties&&!Array.isArray(article.partProperties)?article.partProperties:null,
+  eans:[...new Set((article.eanNumbers||[]).map(String).filter(v=>/^\d{8,14}$/.test(v)))],
+  oe_numbers:[...pairs.values()],oe_keys:[...oeKeys],
+  image_urls:[...new Set((article.partImages||[]).map(i=>i.image).filter(path=>imagePath.test(path)))]};
+}
+
+/** Inserts new articles; one row per article id. An article seen again keeps its first-seen link, car, group and
+ *  content and only moves last_seen_at, at most once a week (no write amplification on the shared rows). */
+export async function upsertArticles(db:Db,rows:ArticleRow[]){
+ const byId=new Map(rows.map(r=>[r.article_id,r]));
+ if(!byId.size)return {seen:0,inserted:0};
+ const result=await db.query<{inserted:boolean}>(`INSERT INTO parts2world.articles AS a(article_id,first_link_id,first_car_id,first_group_id,brand,brand_id,part_number,brand_key,part_key,
+   spare_info,spare_info_id,properties,eans,oe_numbers,oe_keys,image_urls)
+  SELECT article_id,first_link_id,first_car_id,first_group_id,brand,brand_id,part_number,brand_key,part_key,spare_info,spare_info_id,properties,eans,oe_numbers,oe_keys,image_urls
+  FROM jsonb_to_recordset($1::jsonb) AS r(article_id bigint,first_link_id bigint,first_car_id integer,first_group_id integer,brand text,brand_id integer,part_number text,
+   brand_key text,part_key text,spare_info text,spare_info_id integer,properties jsonb,eans text[],oe_numbers jsonb,oe_keys text[],image_urls text[])
+  ON CONFLICT (article_id) DO UPDATE SET last_seen_at=EXCLUDED.last_seen_at WHERE a.last_seen_at<now()-interval '7 days'
+  RETURNING (xmax=0) AS inserted`,[JSON.stringify([...byId.values()])]);
+ return {seen:byId.size,inserted:result.rows.filter(r=>r.inserted).length};
+}
+
+/** Stores the group tree; Turkish names (name_tr) are never touched. */
+export async function upsertCategories(db:Db,groups:SpareGroup[]){
+ for(let at=0;at<groups.length;at+=2000){
+  const chunk=groups.slice(at,at+2000);
+  await db.query(`INSERT INTO parts2world.categories AS c(id,parent_id,name,has_childs)
+   SELECT * FROM unnest($1::int[],$2::int[],$3::text[],$4::boolean[])
+   ON CONFLICT (id) DO UPDATE SET parent_id=EXCLUDED.parent_id,name=EXCLUDED.name,has_childs=EXCLUDED.has_childs,updated_at=now()
+   WHERE (c.parent_id,c.name,c.has_childs) IS DISTINCT FROM (EXCLUDED.parent_id,EXCLUDED.name,EXCLUDED.has_childs)`,
+   [chunk.map(g=>g.id),chunk.map(g=>g.parentId),chunk.map(g=>g.name),chunk.map(g=>g.hasChilds)]);
+ }
+}
+
+export type CrawlType={id:number;modelId:number;fitments:number;yearTo:string|null};
+/** Crawl order: types still produced or produced into 2000+ first, then our fitment density, then id. Phase A is one
+ *  representative type per model (the first of its model in that order), phase B the rest; rank counts within a phase. */
+export function crawlOrder(types:CrawlType[]){
+ const recent=(t:CrawlType)=>t.yearTo===null||t.yearTo>='2000-01'?0:1;
+ const sorted=[...types].sort((a,b)=>recent(a)-recent(b)||b.fitments-a.fitments||a.id-b.id);
+ const models=new Set<number>(),rank={A:0,B:0};
+ return sorted.map(t=>{const phase=models.has(t.modelId)?'B' as const:'A' as const;models.add(t.modelId);return {id:t.id,phase,rank:rank[phase]++};});
+}
+
+/** Inserts vehicle types the crawl does not know yet and rewrites phase/rank/fitments of the still queued ones. */
+export async function planCrawl(db:Db){
+ const types=(await db.query<CrawlType>(`SELECT t.id,t.model_id AS "modelId",COALESCE(f.n,0)::int AS fitments,to_char(t.year_of_constr_to,'YYYY-MM') AS "yearTo"
+  FROM vehicle_types t LEFT JOIN (SELECT vehicle_type_id,count(*)::int AS n FROM product_vehicle_fitments WHERE vehicle_type_id IS NOT NULL GROUP BY 1) f ON f.vehicle_type_id=t.id`)).rows;
+ const fitments=new Map(types.map(t=>[t.id,t.fitments]));
+ const order=crawlOrder(types);
+ for(let at=0;at<order.length;at+=5000){
+  const chunk=order.slice(at,at+5000);
+  await db.query(`INSERT INTO parts2world.vehicle_crawl AS v(vehicle_type_id,phase,rank,fitments)
+   SELECT * FROM unnest($1::int[],$2::text[],$3::int[],$4::int[])
+   ON CONFLICT (vehicle_type_id) DO UPDATE SET phase=EXCLUDED.phase,rank=EXCLUDED.rank,fitments=EXCLUDED.fitments,updated_at=now()
+   WHERE v.status='queued' AND (v.phase,v.rank,v.fitments) IS DISTINCT FROM (EXCLUDED.phase,EXCLUDED.rank,EXCLUDED.fitments)`,
+   [chunk.map(o=>o.id),chunk.map(o=>o.phase),chunk.map(o=>o.rank),chunk.map(o=>fitments.get(o.id)??0)]);
+ }
+ return {types:types.length,phaseA:order.filter(o=>o.phase==='A').length};
+}
+
+export type CrawlVehicle={vehicle_type_id:number;leaf_group_ids:number[]|null;cursor:number;failed_group_ids:number[];requests:number;articles_seen:number;articles_new:number};
+const vehicleColumns='vehicle_type_id,leaf_group_ids,cursor,failed_group_ids,requests,articles_seen,articles_new';
+/** The next vehicle for a lane: its own running row first (a crashed or blocked pass resumes where it stopped), else the
+ *  best queued one. Two lanes never take the same row (SKIP LOCKED). `retry` takes partial rows instead and walks only
+ *  their failed groups; `skip` lists vehicles this pass already handled. */
+export async function claimVehicle(db:Db,lane:string,phase:'A'|'B'|null,options:{retry?:boolean;skip?:number[]}={}):Promise<CrawlVehicle|null>{
+ const skip=options.skip??[];
+ if(!options.retry){
+  const own=await db.query<CrawlVehicle>(`SELECT ${vehicleColumns} FROM parts2world.vehicle_crawl WHERE status='running' AND lane=$1 AND ($2::text IS NULL OR phase=$2)
+   AND vehicle_type_id<>ALL($3::int[]) ORDER BY phase,rank,vehicle_type_id LIMIT 1`,[lane,phase,skip]);
+  if(own.rows[0])return own.rows[0];
+ }
+ const reset=options.retry?',leaf_group_ids=failed_group_ids,cursor=0,failed_group_ids=\'{}\'':'';
+ const claimed=await db.query<CrawlVehicle>(`UPDATE parts2world.vehicle_crawl SET status='running',lane=$1,started_at=COALESCE(started_at,now()),updated_at=now()${reset}
+  WHERE vehicle_type_id=(SELECT vehicle_type_id FROM parts2world.vehicle_crawl WHERE status=$4 AND ($2::text IS NULL OR phase=$2) AND vehicle_type_id<>ALL($3::int[])
+   ${options.retry?'AND cardinality(failed_group_ids)>0':''} ORDER BY phase,rank,vehicle_type_id FOR UPDATE SKIP LOCKED LIMIT 1)
+  RETURNING ${vehicleColumns}`,[lane,phase,skip,options.retry?'partial':'queued']);
+ return claimed.rows[0]??null;
+}
+
+/** Stops a lane after `limit` failures in a row (HTTP 529 or another request error); any success starts the count again. */
+export class LaneGuard{
+ private streak=0;
+ constructor(readonly limit=10){}
+ success(){this.streak=0;}
+ failure():{stop:boolean}{this.streak++;return {stop:this.streak>=this.limit};}
+}
+
+/** Whether the collect worker of this egress is running: its source lock is held. The lock is taken and released at once
+ *  on a dedicated connection, never kept (a crawl only slows down beside collect, #1507). */
+export async function collectActive(pool:Pool,lockName:string){
+ const client=await pool.connect();
+ try{
+  const free=(await client.query<{locked:boolean}>('SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS locked',[lockName])).rows[0].locked;
+  if(free)await client.query('SELECT pg_advisory_unlock(hashtextextended($1,0))',[lockName]);
+  return !free;
+ }finally{client.release();}
+}

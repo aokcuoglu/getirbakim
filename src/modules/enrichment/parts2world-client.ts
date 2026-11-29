@@ -1,4 +1,4 @@
-import {PARTS2WORLD,articleInfoPattern} from './parts2world-adapter';
+import {PARTS2WORLD,articleInfoPattern,catalogPathPattern} from './parts2world-adapter';
 import {openTunnel,proxiedFetch,type EgressProxy} from '../suppliers/egress-proxy';
 export class SourceBlocked extends Error {}
 /** The article answered HTTP 529 ("The website is not working properly"): a per-article failure, not a block (#1469). */
@@ -19,10 +19,18 @@ export class Parts2WorldClient {
  /** One article-info answer; null for 404. */
  async articleInfo(path:string):Promise<unknown|null>{
   if(!articleInfoPattern.test(path))throw Error('Source path rejected: '+path);
+  return this.json(path,90000);
+ }
+ /** One catalog answer (vehicle tree, spare groups, article list, #1507); null for 404. Same status rules as articleInfo. */
+ async catalog(path:string):Promise<unknown|null>{
+  if(!catalogPathPattern.test(path))throw Error('Source path rejected: '+path);
+  return this.json(path,120000);
+ }
+ private async json(path:string,timeoutMs:number):Promise<unknown|null>{
   for(let attempt=0;;attempt++){
    await this.pace();
    try{
-    const response=await this.get(PARTS2WORLD+path,{redirect:'error',signal:AbortSignal.timeout(90000),
+    const response=await this.get(PARTS2WORLD+path,{redirect:'error',signal:AbortSignal.timeout(timeoutMs),
      headers:{'User-Agent':UA,Accept:'application/json, text/plain, */*','Accept-Language':'en',Referer:PARTS2WORLD+'/tecdoc/'}});
     if([403,429,503].includes(response.status)){await response.body?.cancel();throw new SourceBlocked(`parts2world.com answered HTTP ${response.status} for ${path}`);}
     if(response.status===404){await response.body?.cancel();return null;}
