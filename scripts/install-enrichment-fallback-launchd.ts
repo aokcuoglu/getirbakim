@@ -2,8 +2,8 @@ import { spawnSync } from "node:child_process";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
-// Runs scripts/enrichment-fallback.ts every hour: otoparcasan.com and spareto.com search the products the Trodo
-// worker could not find. launchd never starts a second copy while a pass is still running. A calendar slot (not
+// Runs scripts/enrichment-fallback.ts every hour: spareto.com searches the products the Trodo worker could not find
+// and fills missing photos. launchd never starts a second copy while a pass is still running. A calendar slot (not
 // StartInterval, which does not fire while the Mac sleeps) is caught up on wake.
 if (process.platform !== "darwin") throw new Error("This installer requires macOS.");
 const root = resolve(import.meta.dirname, "..");

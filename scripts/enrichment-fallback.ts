@@ -1,6 +1,6 @@
-// One pass of the fallback sources for products the Trodo worker could not find: otoparcasan.com first, then
-// spareto.com, each for jobs that are not_found or review, then photos for partial products without one (both
-// sources, image only). The collectors skip products they already tried and
+// One pass of the fallback source for products the Trodo worker could not find: spareto.com for jobs that are
+// not_found or review, then photos for partial products without one (image only). otoparcasan.com was dropped:
+// it blocked the worker from 2026-11-15 and its collection was stopped (#1492). The collectors skip products they already tried and
 // products another source has meanwhile enriched, so a scheduled pass only searches new misses.
 // A step that fails (a blocked source, a database outage) is reported and the next step still runs.
 import {spawnSync} from 'node:child_process';
@@ -8,7 +8,6 @@ import {resolve} from 'node:path';
 
 const root=resolve(import.meta.dirname,'..');
 const steps:[string,string,string][]=[
- ['otoparcasan','scripts/otoparcasan-enrichment.ts','not_found'],['otoparcasan','scripts/otoparcasan-enrichment.ts','review'],
  ['spareto','scripts/spareto-enrichment.ts','not_found'],['spareto','scripts/spareto-enrichment.ts','review'],
  ['image-fill','scripts/enrichment-image-fill.ts','partial'],
 ];
