@@ -59,15 +59,29 @@ export function priceUrls(categories, makes, count, seed = 1479) {
   return all.length < count ? null : shuffle(all, seed).slice(0, count);
 }
 
+/**
+ * `n` distinct plain `/kategori/<cat>/<make>` URLs that are not in `exclude` (the burst slice), for the warm set (#1485): they
+ * are fetched once before the burst and re-requested during it, so their answers show whether admission turns away pages
+ * that are already cached. Shuffled with its own seed; null when the product has fewer than `n` URLs left.
+ */
+export function warmUrls(categories, makes, exclude, n, seed = 1485) {
+  const taken = new Set(exclude);
+  const rest = unique(categories.flatMap((category) => makes.map((make) => `/kategori/${category}/${make}`))).filter((path) => !taken.has(path));
+  return rest.length < n ? null : shuffle(rest, seed).slice(0, n);
+}
+
+/** The Cookie header `--warm-cookie` sends: a consent cookie, which the proxy treats as a personal request (always admitted). */
+export const warmCookie = (nowSeconds) => `gb_consent=3.0.0.${nowSeconds}`;
+
 const field = (line, pattern) => {
   const match = pattern.exec(line);
   return match ? match.slice(1).map(Number) : null;
 };
 
-/** The numbers of one `Memory:` line: pool open/idle/waiting, background r/q/d, foreground r/q/s, heavy lane r/q/s (`fgh=`); null where absent. */
+/** The numbers of one `Memory:` line: pool open/idle/waiting, background r/q/d, foreground r/q/s, heavy lane r/q/s (`fgh=`), admission refusals listing/heavy (`adm=`, #1485); null where absent. */
 export function parseMemoryLine(line) {
-  const pool = field(line, /pool=(\d+)\/(\d+)\/(\d+)/), bg = field(line, /bg=(\d+)\/(\d+)\/(\d+)/), fg = field(line, /fg=(\d+)\/(\d+)\/(\d+)/), heavy = field(line, /fgh=(\d+)\/(\d+)\/(\d+)/);
-  return { pool: pool && { total: pool[0], idle: pool[1], waiting: pool[2] }, bg, fg: fg && { running: fg[0], queued: fg[1], shed: fg[2] }, heavy: heavy && { running: heavy[0], queued: heavy[1], shed: heavy[2] } };
+  const pool = field(line, /pool=(\d+)\/(\d+)\/(\d+)/), bg = field(line, /bg=(\d+)\/(\d+)\/(\d+)/), fg = field(line, /fg=(\d+)\/(\d+)\/(\d+)/), heavy = field(line, /fgh=(\d+)\/(\d+)\/(\d+)/), adm = field(line, /adm=(\d+)\/(\d+)/);
+  return { pool: pool && { total: pool[0], idle: pool[1], waiting: pool[2] }, bg, fg: fg && { running: fg[0], queued: fg[1], shed: fg[2] }, heavy: heavy && { running: heavy[0], queued: heavy[1], shed: heavy[2] }, adm: adm && { listing: adm[0], heavy: adm[1] } };
 }
 
 /** What the log shows from `fromOffset` on: pool connect timeouts, the peak waiting clients, the peak foreground numbers, the last line. */

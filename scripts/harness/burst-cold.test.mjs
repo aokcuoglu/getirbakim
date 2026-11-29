@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { categorySlugs, coldUrls, histogram, isLocalHost, makeSlugs, parseMemoryLine, priceUrls, searchUrls, settled, shuffle, summarizeLog } from "./burst-urls.mjs";
+import { categorySlugs, coldUrls, histogram, isLocalHost, makeSlugs, parseMemoryLine, priceUrls, searchUrls, settled, shuffle, summarizeLog, warmCookie, warmUrls } from "./burst-urls.mjs";
 
 test("category and make slugs come from one-segment links only", () => {
   const html = '<a href="/kategori/fren">a</a><a href="/kategori/fren">dup</a><a href="/kategori/fren/bmw">deep</a><a href="/kategori/motor?page=2">q</a><a href="/kategori/filtre">b</a>';
@@ -26,10 +26,29 @@ test("cold URLs are distinct category x make paths, null when there are too few"
 
 test("a Memory line is parsed into pool, background and foreground numbers", () => {
   const line = "Memory: rss=1MB hit=0% pool=15/2/9 bg=1/2/3 fg=6/4/11";
-  assert.deepEqual(parseMemoryLine(line), { pool: { total: 15, idle: 2, waiting: 9 }, bg: [1, 2, 3], fg: { running: 6, queued: 4, shed: 11 }, heavy: null });
-  assert.deepEqual(parseMemoryLine("Memory: rss=1MB"), { pool: null, bg: null, fg: null, heavy: null });
+  assert.deepEqual(parseMemoryLine(line), { pool: { total: 15, idle: 2, waiting: 9 }, bg: [1, 2, 3], fg: { running: 6, queued: 4, shed: 11 }, heavy: null, adm: null });
+  assert.deepEqual(parseMemoryLine("Memory: rss=1MB"), { pool: null, bg: null, fg: null, heavy: null, adm: null });
   assert.deepEqual(parseMemoryLine("Memory: pool=15/2/9 bg=1/2/3 fg=6/4/11 fgh=2/5/7").heavy, { running: 2, queued: 5, shed: 7 });
   assert.deepEqual(parseMemoryLine("Memory: pool=15/2/9 bg=1/2/3 fg=6/4/11 fgh=2/5/7").fg, { running: 6, queued: 4, shed: 11 });
+});
+
+test("the admission counter is parsed from adm= and leaves the other tokens alone (#1485)", () => {
+  const line = "Memory: pool=15/2/9 bg=1/2/3 fg=6/4/11 fgh=2/5/7 adm=40/3";
+  assert.deepEqual(parseMemoryLine(line).adm, { listing: 40, heavy: 3 });
+  assert.deepEqual(parseMemoryLine(line).heavy, { running: 2, queued: 5, shed: 7 });
+  assert.equal(summarizeLog(`${line}\nMemory: pool=15/2/9 bg=1/2/3 fg=0/0/11 fgh=0/0/7 adm=55/4\n`).last.adm.listing, 55);
+});
+
+test("warm URLs avoid the burst slice, are distinct and deterministic, and null when too few (#1485)", () => {
+  const categories = ["a", "b", "c"], makes = ["x", "y", "z"];
+  const burst = coldUrls(categories, makes, 5);
+  const warm = warmUrls(categories, makes, burst, 4);
+  assert.equal(warm.length, 4);
+  assert.equal(new Set(warm).size, 4);
+  assert.ok(warm.every((url) => !burst.includes(url) && /^\/kategori\/[abc]\/[xyz]$/.test(url)));
+  assert.deepEqual(warmUrls(categories, makes, burst, 4), warm);
+  assert.equal(warmUrls(categories, makes, burst, 5), null);
+  assert.equal(warmCookie(1700000000), "gb_consent=3.0.0.1700000000");
 });
 
 test("search and price URLs are distinct, deterministic, and null when there are too few", () => {
