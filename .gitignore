@@ -47,3 +47,4 @@ next-env.d.ts
 
 # Local research output; only reviewed fixtures belong under tests/fixtures.
 /artifacts/
+/data/.parts2world-sync-*
