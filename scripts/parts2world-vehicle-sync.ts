@@ -10,14 +10,16 @@ import { fetchVehicleTreeClosing, lazyTreeFetcher, vehicleTreeApiPath } from "..
 import { tryExclusiveRun } from "../src/modules/enrichment/source-lock";
 import { parseEgressProxy } from "../src/modules/suppliers/egress-proxy";
 import { lockFitmentSync } from "../src/modules/store/fitment-sync";
-import { readVehicleCatalogImport, type VehicleTree } from "../src/modules/store/vehicle-catalog-import";
+import { readVehicleCatalogImport } from "../src/modules/store/vehicle-catalog-import";
 import { refreshVehicleStats, upsertVehicleTree } from "../src/modules/store/vehicle-catalog-upsert";
 import { vehicleBrandSlug } from "../src/modules/store/vehicle-catalog";
-import { compareSlugSnapshots, slugSnapshot } from "../src/modules/store/vehicle-model-slug-snapshot";
+import { mergeSlugMoves, type VehicleModelRedirects } from "../src/modules/store/vehicle-model-redirects";
+import { compareSlugSnapshots, treeSlugSnapshot } from "../src/modules/store/vehicle-model-slug-snapshot";
 
 // npm run vehicles:parts2world -- [--dry-run] [--lane direct|proxy] [--refetch] [--allow-slug-loss] (docs/vehicle-catalog.md, #1508)
 // Compares the parts2world vehicle tree (manufacturers → models → modifications) with data/vehicle_*.csv, adds new rows and
 // updates changed ones in the database and the CSV files. Never deletes; the source's null never overwrites our value.
+// With --allow-slug-loss, lost model page addresses are appended to data/vehicle-model-redirects.json (#1519).
 const usage = "Usage: vehicles:parts2world -- [--dry-run] [--lane direct|proxy] [--refetch] [--allow-slug-loss]";
 const args = process.argv.slice(2);
 const flags = { dryRun: false, refetch: false, allowSlugLoss: false, lane: "direct" as "direct" | "proxy" };
@@ -68,16 +70,6 @@ function liveFetcher(lane: "direct" | "proxy") {
       } catch (error) { await lock.release(); throw error; }
     } catch (error) { await pool.end(); throw error; }
   });
-}
-
-function treeSlugSnapshot(tree: VehicleTree) {
-  const makes = tree.brands.map(brand => ({ id: String(brand.id), name: brand.name, models: [] as { id: string; brandId: string; name: string; dateFrom: string | null; dateTo: string | null }[] }));
-  const byBrand = new Map(makes.map(make => [make.id, make]));
-  for (const model of tree.models) {
-    byBrand.get(String(model.brand_id))?.models.push({ id: String(model.id), brandId: String(model.brand_id), name: model.name,
-      dateFrom: model.date_from?.slice(0, 7) ?? null, dateTo: model.date_to?.slice(0, 7) ?? null });
-  }
-  return slugSnapshot(makes);
 }
 
 const list = (values: unknown[], cap = 50) => values.slice(0, cap).join("\n  ") + (values.length > cap ? `\n  … ve ${values.length - cap} tane daha` : "");
@@ -141,12 +133,22 @@ if (isEmptyDiff(diff)) { console.log("Değişiklik yok."); process.exit(0); }
 // Stage the CSV files first (same filesystem as data/, so the renames after the commit are atomic) and prove they read back as the
 // merged tree, so nothing can fail on the CSV side after the database is committed.
 const csvFiles = [["brands", "vehicle_brands.csv"], ["models", "vehicle_models.csv"], ["types", "vehicle_types.csv"]] as const;
+const redirectsFile = "vehicle-model-redirects.json";
+const redirectsPath = path.join("data", redirectsFile);
 const staging = await mkdtemp(path.join("data", ".parts2world-sync-"));
 let failure: unknown;
 try {
   const changes = csvChanges(diff);
   for (const [key, file] of csvFiles) {
     await writeFile(path.join(staging, file), mergeCsv(await readFile(path.join("data", file), "utf8"), vehicleCsvHeaders[key], changes[key]));
+  }
+  if (slugs.lost.length) {
+    const makeSlugs = new Map(merged.brands.map(brand => [String(brand.id), vehicleBrandSlug(brand.display_name)]));
+    const mergedSnapshot = treeSlugSnapshot(merged);
+    const live = new Set(Object.entries(mergedSnapshot.makes).flatMap(([id, make]) => Object.keys(make.slugs).map(slug => `${makeSlugs.get(id)}/${slug}`)));
+    const moves = slugs.lost.flatMap(loss => { const makeSlug = makeSlugs.get(loss.makeId); return makeSlug ? [{ makeSlug, slug: loss.slug, movedTo: loss.movedTo }] : []; });
+    const existing: VehicleModelRedirects = JSON.parse(await readFile(redirectsPath, "utf8"));
+    await writeFile(path.join(staging, redirectsFile), `${JSON.stringify(mergeSlugMoves(existing, moves, live), null, 2)}\n`);
   }
   if (!isDeepStrictEqual(await readVehicleCatalogImport(staging), merged)) throw new Error("CSV doğrulaması başarısız: hazırlanan dosyalardan okunan ağaç birleşik ağaçla eşleşmiyor. Hiçbir şey yazılmadı.");
 
@@ -168,6 +170,7 @@ try {
       committed = true;
       console.log("Veritabanı güncellendi (commit).");
       for (const [, file] of csvFiles) await rename(path.join(staging, file), path.join("data", file));
+      if (slugs.lost.length) await rename(path.join(staging, redirectsFile), redirectsPath);
       console.log("CSV dosyaları yazıldı.");
       try { await refreshVehicleStats(client); } catch (error) { console.warn(`UYARI: istatistik/arama sözlüğü yenilenemedi (veri yazıldı): ${error instanceof Error ? error.message : error}`); }
     } catch (error) { if (!committed) await client.query("ROLLBACK"); throw error; }
@@ -179,5 +182,5 @@ finally { await rm(staging, { recursive: true, force: true }); }
 if (failure) { console.error(failure instanceof Error ? failure.message : failure); process.exit(1); }
 console.log(`Sonraki adımlar:
   1. npm run test:vehicles
-  2. data/vehicle_brands.csv, vehicle_models.csv, vehicle_types.csv dosyalarını commit edin
+  2. data/vehicle_brands.csv, vehicle_models.csv, vehicle_types.csv dosyalarını${slugs.lost.length ? " ve data/vehicle-model-redirects.json" : ""} commit edin
 ${diff.types.insert.length || diff.types.update.length ? "  3. npm run fitment:rebuild\n  4. crawl --replan (#1507 CLI)" : "  3. crawl --replan (#1507 CLI)"}`);

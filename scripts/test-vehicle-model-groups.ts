@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { slugPattern } from "../src/modules/seo/paths";
 import { vehicleBrandSlug, type VehicleModel } from "../src/modules/store/vehicle-catalog";
-import { compareSlugSnapshots, slugSnapshot } from "../src/modules/store/vehicle-model-slug-snapshot";
+import { compareSlugSnapshots, slugSnapshot, treeSlugSnapshot } from "../src/modules/store/vehicle-model-slug-snapshot";
+import { mergeSlugMoves } from "../src/modules/store/vehicle-model-redirects";
+import { readVehicleCatalogImport } from "../src/modules/store/vehicle-catalog-import";
+import redirectData from "../data/vehicle-model-redirects.json";
 import { modelAliases, vehicleMakeLabel, vehicleModelGroupFamilies, vehicleModelGroupYears, vehicleModelGroups, vehicleModelLabels } from "../src/modules/store/vehicle-model-groups";
 
 // Model page units and their addresses (#639). The catalog rows below are copied from the local vehicle_models
@@ -486,6 +489,33 @@ test("slug snapshots list the addresses a catalog change loses or changes", () =
   const lost = compareSlugSnapshots(after, slugSnapshot(make(catalog["FORD USA"].filter(row => row[1] !== "MUSTANG Coupe (C)" && row[1] !== "MUSTANG Convertible (C)"))));
   assert.deepEqual(lost.lost.map(entry => entry.slug), ["mustang-c"]);
   assert.deepEqual(lost.lost[0].movedTo, []);
+  assert.equal(lost.lost[0].makeId, "1");
+});
+
+test("mergeSlugMoves adds single targets and make-page nulls, repoints chains, drops live addresses and keeps its input", () => {
+  const existing = { "audi/a": "b", "audi/old": "gone", "audi/back": "x", "kia/old": "gone" };
+  const frozen = structuredClone(existing);
+  const merged = mergeSlugMoves(existing, [
+    { makeSlug: "audi", slug: "gone", movedTo: ["new"] },
+    { makeSlug: "audi", slug: "multi", movedTo: ["p", "q"] },
+    { makeSlug: "audi", slug: "none", movedTo: [] },
+  ], new Set(["audi/back"]));
+  assert.deepEqual(merged, { "audi/a": "b", "audi/old": "new", "kia/old": "gone", "audi/gone": "new", "audi/multi": null, "audi/none": null });
+  assert.deepEqual(existing, frozen);
+  const toMakePage = mergeSlugMoves({ "audi/old": "gone" }, [{ makeSlug: "audi", slug: "gone", movedTo: [] }], new Set());
+  assert.deepEqual(toMakePage, { "audi/old": null, "audi/gone": null });
+});
+
+test("every redirect in data/vehicle-model-redirects.json is dead and points at a live slug of its make", async () => {
+  const tree = await readVehicleCatalogImport();
+  const snapshot = treeSlugSnapshot(tree);
+  const live = new Map(tree.brands.map(brand => [vehicleBrandSlug(brand.display_name), new Set(Object.keys(snapshot.makes[String(brand.id)].slugs))]));
+  for (const [key, target] of Object.entries(redirectData as Record<string, string | null>)) {
+    const [make, slug] = key.split("/");
+    assert.ok(live.has(make), `${key}: unknown make`);
+    assert.ok(!live.get(make)?.has(slug), `${key} is live`);
+    if (target !== null) assert.ok(live.get(make)?.has(target), `${key} -> ${target} is not live`);
+  }
 });
 
 test("a taken slug goes to the earliest unit; a later one adds its lowest model id", () => {

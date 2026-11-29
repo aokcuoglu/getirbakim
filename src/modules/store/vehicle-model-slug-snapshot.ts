@@ -3,6 +3,7 @@
 // Pure: the script reads the database.
 import { vehicleModelGroups } from "./vehicle-model-groups";
 import type { VehicleModel } from "./vehicle-catalog";
+import type { VehicleTree } from "./vehicle-catalog-import";
 
 /** Make id → model slug → the unit's series (id and name); names make the report readable. */
 export type SlugSnapshot = { makes: Record<string, { name: string; slugs: Record<string, { id: string; name: string }[]> }> };
@@ -13,7 +14,7 @@ export function slugSnapshot(makes: { id: string; name: string; models: VehicleM
 }
 
 export type SlugChange = { make: string; slug: string; added: string[]; removed: string[] };
-export type SlugLoss = { make: string; slug: string; series: string[]; movedTo: string[] };
+export type SlugLoss = { makeId: string; make: string; slug: string; series: string[]; movedTo: string[] };
 export type SlugComparison = { lost: SlugLoss[]; changed: SlugChange[]; added: number; kept: number };
 
 /**
@@ -29,7 +30,7 @@ export function compareSlugSnapshots(before: SlugSnapshot, after: SlugSnapshot):
     for (const [slug, series] of Object.entries(make.slugs)) {
       const current = now[slug];
       if (!current) {
-        lost.push({ make: make.name, slug, series: series.map(item => `${item.id} ${item.name}`),
+        lost.push({ makeId, make: make.name, slug, series: series.map(item => `${item.id} ${item.name}`),
           movedTo: [...new Set(series.map(item => where.get(item.id)).filter((value): value is string => Boolean(value)))] });
         continue;
       }
@@ -45,4 +46,14 @@ export function compareSlugSnapshots(before: SlugSnapshot, after: SlugSnapshot):
     added += Object.keys(make.slugs).filter(slug => !old[slug]).length;
   }
   return { lost, changed, added, kept };
+}
+
+export function treeSlugSnapshot(tree: VehicleTree) {
+  const makes = tree.brands.map(brand => ({ id: String(brand.id), name: brand.name, models: [] as { id: string; brandId: string; name: string; dateFrom: string | null; dateTo: string | null }[] }));
+  const byBrand = new Map(makes.map(make => [make.id, make]));
+  for (const model of tree.models) {
+    byBrand.get(String(model.brand_id))?.models.push({ id: String(model.id), brandId: String(model.brand_id), name: model.name,
+      dateFrom: model.date_from?.slice(0, 7) ?? null, dateTo: model.date_to?.slice(0, 7) ?? null });
+  }
+  return slugSnapshot(makes);
 }
