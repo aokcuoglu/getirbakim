@@ -130,9 +130,9 @@ export default async function ProductDataAdmin({searchParams}:{searchParams:Prom
           </CardContent>
         </Card>
         <Card className="2xl:col-span-2">
-          <CardHeader><CardTitle><h2>Verinin kaynağı</h2></CardTitle><CardDescription>Zenginleştirilen her ana ürünün verisini yazan kaynak ve sağladığı veri türleri. Durdurulan kaynakların geçmiş verileri de sayılır.</CardDescription></CardHeader>
+          <CardHeader><CardTitle><h2>Verinin kaynağı</h2></CardTitle><CardDescription>Zenginleştirilen her ana ürünün verisini yazan kaynak ve sağladığı veri türleri. Durdurulan kaynakların geçmiş verileri de sayılır. Sayılar en çok 1 dakika gecikir.</CardDescription></CardHeader>
           <CardContent>
-            <Table>
+            <Table controls={false}>
               <TableHeader><TableRow><TableHead>Kaynak</TableHead>{originColumns.map(column=><TableHead key={column.key} className="text-right">{column.label}</TableHead>)}</TableRow></TableHeader>
               <TableBody>{data.origins.map(row=><TableRow key={row.origin}>
                 <TableCell><div className="flex flex-col"><span className="font-medium">{originLabels[row.origin].name}</span>{originLabels[row.origin].note&&<span className="text-sm text-muted-foreground">{originLabels[row.origin].note}</span>}</div></TableCell>
@@ -144,19 +144,19 @@ export default async function ProductDataAdmin({searchParams}:{searchParams:Prom
         </Card>
       </div>
       <div className="grid items-start gap-4 xl:grid-cols-3">
-        <Card className="xl:order-1 xl:col-span-2">
+        <Card className="xl:col-span-2">
           <CardHeader><CardTitle><h2>Markalara göre zenginleştirme</h2></CardTitle><CardDescription>Ürünler sayfasındaki ana ürünler, markaya göre. Zenginleştirilen: verisi tamamlanan veya kısmi olan ürünler. Sayılar en çok 5 dakika gecikir.</CardDescription><CardAction><Badge variant="outline" className="tabular-nums">{number(data.brandCoverage.length)} marka</Badge></CardAction></CardHeader>
           <CardContent>{data.brandCoverage.length?<Table>
-            <TableHeader><TableRow><TableHead>Marka</TableHead><TableHead className="text-right">Toplam parça</TableHead><TableHead className="text-right">Zenginleştirilen</TableHead><TableHead className="text-right">Oran</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>Marka</TableHead><TableHead className="text-right">Toplam ürün</TableHead><TableHead className="text-right">Zenginleştirilen</TableHead><TableHead className="text-right">Oran</TableHead></TableRow></TableHeader>
             <TableBody>{data.brandCoverage.map(row=>{const ratio=coverageRatio(row);return <TableRow key={row.label}>
-              <TableCell className="font-medium"><Button variant="link" nativeButton={false} render={<Link href={`/yonetim/urunler?brand=${encodeURIComponent(row.label)}`}/>}>{row.label||"Markasız"}</Button></TableCell>
+              <TableCell className="font-medium">{row.label?<Button variant="link" nativeButton={false} render={<Link href={`/yonetim/urunler?brand=${encodeURIComponent(row.label)}`} prefetch={false}/>}>{row.label}</Button>:"Markasız"}</TableCell>
               <TableCell value={row.total} className="text-right tabular-nums">{number(row.total)}</TableCell>
               <TableCell value={row.enriched} className="text-right tabular-nums">{number(row.enriched)}</TableCell>
-              <TableCell value={ratio} className="text-right tabular-nums">%{(ratio*100).toLocaleString("tr-TR",{maximumFractionDigits:1})}</TableCell>
+              <TableCell className="text-right tabular-nums">%{(ratio*100).toLocaleString("tr-TR",{maximumFractionDigits:1})}</TableCell>
             </TableRow>})}</TableBody>
           </Table>:<Empty><EmptyHeader><EmptyMedia variant="icon"><Layers3/></EmptyMedia><EmptyTitle>Henüz ürün yok</EmptyTitle></EmptyHeader></Empty>}</CardContent>
         </Card>
-        <Card className="xl:order-2">
+        <Card>
           <CardHeader><CardTitle><h2>Toplanan veri</h2></CardTitle><CardDescription>Veriler PostgreSQL&apos;de, görseller özel MinIO alanında.</CardDescription></CardHeader>
           <CardContent><Table controls={false}><TableBody>{cards.map(card=><TableRow key={card.label}>
             <TableCell className="whitespace-normal"><div className="flex flex-col"><span className="flex items-center gap-2 font-medium"><card.icon className="size-4 text-muted-foreground" aria-hidden="true"/>{card.label}</span><span className="text-sm text-muted-foreground">{card.note}</span></div></TableCell>
