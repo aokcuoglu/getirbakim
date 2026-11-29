@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {articleIdsFromUrl,articleInfoPath,articleInfoPattern,articleType,articleTypeAnswer,buildData,buildVehicles,identify,identifyBasis,imageUrl,madeBy,makerApplicability,oemBrandMakers,oemList,oemMatchedData,partCodeMakers,type SourceVehicle,parseArticleInfo,parts2worldComplete,productUrl,type CatalogType} from '../src/modules/enrichment/parts2world-adapter';
-import {OUTAGE_STREAK,names529,openRow,outageStreak,seen529,unavailableEntry} from '../src/modules/enrichment/parts2world-retry';
+import {CANARY_PATH,OUTAGE_STREAK,OutageGuard,canaryPaths,canaryPathFromUrl,names529,openRow,runCanary,seen529,unavailableEntry} from '../src/modules/enrichment/parts2world-retry';
+import {ArticleUnavailable,SourceBlocked} from '../src/modules/enrichment/parts2world-client';
 import {createFitmentMatcher} from '../src/modules/store/fitment-matcher';
 import {enrichmentImportSchema,manufacturerBrandKey,matchesEnrichment,matchesSupplierPart} from '../src/modules/store/enrichment-contract';
 
@@ -206,10 +207,73 @@ test('a first 529 is retried, a second is final (#1469)',()=>{
  assert.ok(openRow({outcome:'collected'},undefined,true));assert.ok(openRow(final,undefined,true));assert.ok(!openRow({outcome:'imported'},undefined,true));
 });
 
-test('only consecutive first-time 529s build an outage streak (#1469)',()=>{
- let streak=0;
- for(let i=0;i<OUTAGE_STREAK-1;i++)streak=outageStreak(streak,true);
- assert.equal(streak,OUTAGE_STREAK-1);
- assert.equal(outageStreak(streak,false),0,'a second 529 or any other outcome resets');
- assert.equal(outageStreak(streak,true),OUTAGE_STREAK);
+const row=(n:number)=>({id:`r${n}`,queue:'pending',message:`HTTP 529 for ${n}`});
+const fill=(guard:OutageGuard,count:number,seen:boolean)=>{let last;for(let i=0;i<count;i++)last=guard.answer529(row(i),seen);return last!;};
+
+test('first-time 529s are recorded at once and still count toward the canary (#1484)',()=>{
+ const guard=new OutageGuard(),first=guard.answer529(row(1),false);
+ assert.deepEqual(first,{record:{...row(1),seenBefore:false},held:false,askCanary:false});
+ assert.equal(guard.heldRows.length,0);
+ assert.equal(fill(new OutageGuard(),OUTAGE_STREAK,false).askCanary,true);
+});
+
+test('second 529s are held until the run breaks, the canary is healthy or the pass ends (#1484)',()=>{
+ const guard=new OutageGuard(),second=fill(guard,3,true);
+ assert.equal(second.record,null);assert.equal(second.held,true);
+ assert.deepEqual(guard.otherAnswer().map(h=>h.id),['r0','r1','r2'],'a non-529 answer flushes the held rows');
+ assert.equal(guard.streak,0);assert.equal(guard.heldRows.length,0);
+ fill(guard,2,true);
+ assert.equal(guard.needsCanaryAtEnd,true,'end of pass with held rows needs a canary');
+ assert.equal(guard.canaryHealthy().length,2);assert.equal(guard.needsCanaryAtEnd,false);
+});
+
+test('a healthy canary releases the held rows and resets the count; a failing one drops them (#1484)',()=>{
+ const healthy=new OutageGuard();
+ assert.equal(fill(healthy,OUTAGE_STREAK,true).askCanary,true);
+ assert.equal(healthy.canaryHealthy().length,OUTAGE_STREAK);
+ assert.equal(healthy.streak,0);
+ assert.equal(healthy.answer529(row(99),true).askCanary,false,'the count starts over');
+ const outage=new OutageGuard();
+ fill(outage,OUTAGE_STREAK,true);
+ outage.canaryFailed();
+ assert.equal(outage.heldRows.length,0);assert.equal(outage.needsCanaryAtEnd,false,'dropped rows are never recorded');
+});
+
+test('held 529 rows stay open for the next pass because only their first-529 error entry exists (#1484)',()=>{
+ const first=unavailableEntry('HTTP 529 for x',false);
+ assert.ok(openRow({outcome:first.outcome,error:first.error},undefined,false));
+ assert.ok(openRow({outcome:first.outcome,error:first.error},undefined,true));
+});
+
+test('the canary path comes from the newest collected product URL, else the fallback (#1484)',()=>{
+ const url=(mod:number,id:number)=>`https://www.parts2world.com/tecdoc/#/product?mod=${mod}&link=${id}&id=${id}`;
+ assert.equal(canaryPathFromUrl(url(10205,38010428)),'/api/v2/tecdoc/article-info/38010428/38010428/10205/');
+ assert.equal(canaryPathFromUrl('https://x/tecdoc/#/product?mod=a&link=1&id=2'),null);
+ assert.equal(canaryPathFromUrl('not a url'),null);
+ assert.equal(canaryPathFromUrl(undefined),null);
+ const at=(n:number)=>`2026-11-29T10:0${n}:00Z`;
+ assert.deepEqual(canaryPaths([{url:url(1,2),at:at(5)},{url:url(3,4),at:at(1)}],[{url:url(5,6),at:at(9)}]),['/api/v2/tecdoc/article-info/2/2/1/',CANARY_PATH],'newest by at, not order');
+ assert.deepEqual(canaryPaths([],[{url:url(5,6),at:at(2)},{url:url(7,8),at:at(3)},{url:undefined,at:at(9)}]),['/api/v2/tecdoc/article-info/8/8/7/',CANARY_PATH]);
+ assert.deepEqual(canaryPaths([],[]),[CANARY_PATH]);
+ assert.deepEqual(canaryPaths([{url:url(10205,38010428),at:at(1)}],[]),[CANARY_PATH],'no second ask when the first is the fallback');
+ assert.ok(articleInfoPattern.test(CANARY_PATH));
+});
+
+test('a thrown non-529 failure keeps held rows and counts toward the streak (#1484)',()=>{
+ const guard=new OutageGuard();
+ fill(guard,OUTAGE_STREAK-1,true);
+ assert.equal(guard.otherFailure().askCanary,true);
+ assert.equal(guard.heldRows.length,OUTAGE_STREAK-1,'nothing released');
+ assert.equal(guard.otherAnswer().length,OUTAGE_STREAK-1,'only a real answer releases');
+});
+
+test('the canary falls back to the fixed article before declaring an outage (#1484)',async()=>{
+ const asked:string[]=[];
+ const fails=async(path:string)=>{asked.push(path);throw new ArticleUnavailable('HTTP 529');};
+ const both=await runCanary(fails,['/a/',CANARY_PATH]);
+ assert.equal(both.status,'outage');assert.deepEqual(asked,['/a/',CANARY_PATH]);
+ const second=await runCanary(async path=>{if(path==='/a/')throw new Error('timeout');return null;},['/a/',CANARY_PATH]);
+ assert.equal(second.status,'healthy','a null (404) answer is healthy');
+ const blocked=await runCanary(async()=>{throw new SourceBlocked('429');},['/a/',CANARY_PATH]);
+ assert.equal(blocked.status,'blocked');
 });

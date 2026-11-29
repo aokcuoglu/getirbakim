@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { partialGaps, passForecast, runProgress, summarizeSources, type PassPace, type SourceRun } from "../src/modules/admin/enrichment-pace";
+import { partialGaps, passForecast, runProgress, summarizeSources, type PassPace, type SourceKey, type SourceRun } from "../src/modules/admin/enrichment-pace";
 import { dashboardTab, gapText } from "../src/modules/admin/enrichment-labels";
 import { completeWithImage, imageNote, keepsRicherPartial } from "../src/modules/enrichment/partial-gaps";
 
@@ -32,11 +32,21 @@ test("each source gets its own row, state and hit rate", () => {
     { source: "spareto", searched: 300, found: 84, errors: 1, last_hour: 0, last: ago(1), last_outcome: "not_found" },
     { source: "trodo", searched: 527, found: 480, errors: 2, last_hour: 0, last: ago(3), last_outcome: null },
     { source: "otoparcasan", searched: 12, found: 3, errors: 0, last_hour: 0, last: ago(50), last_outcome: "found" },
-  ], { "www.trodo.com": 8655, "otoparcasan.com": 4381, "spareto.com": 212, "": 3 }, false, now);
+  ], { "www.trodo.com": 8655, "otoparcasan.com": 4381, "spareto.com": 212, "": 3 }, false, new Set(), now);
   assert.deepEqual(rows.map(r => [r.source, r.state, r.written]), [["trodo", "running", 8655], ["otoparcasan", "idle", 4381], ["spareto", "running", 212], ["parts2world", "idle", 0]]);
   assert.equal(rows[2].hitRate, 0.28);
-  const blocked = summarizeSources([{ source: "spareto", searched: 0, found: 0, errors: 0, last_hour: 0, last: ago(1), last_outcome: "blocked" }], {}, true, now);
+  const blocked = summarizeSources([{ source: "spareto", searched: 0, found: 0, errors: 0, last_hour: 0, last: ago(1), last_outcome: "blocked" }], {}, true, new Set(), now);
   assert.deepEqual(blocked.map(r => [r.state, r.hitRate, r.written]), [["blocked", null, 0], ["idle", null, 0], ["blocked", null, 0], ["idle", null, 0]]);
+});
+
+test("a source whose latest run found an empty queue shows empty unless it runs or is blocked (#1484)", () => {
+  const now = Date.parse("2026-10-18T12:00:00Z"), ago = (minutes: number) => new Date(now - minutes * 60_000);
+  const idle = { searched: 0, found: 0, errors: 0, last_hour: 0, last: ago(60), last_outcome: "not_found" };
+  const empty = new Set<SourceKey>(["parts2world", "spareto"]);
+  const rows = summarizeSources([{ source: "parts2world", ...idle }, { source: "spareto", ...idle, last: ago(1) }, { source: "otoparcasan", ...idle }], {}, false, empty, now);
+  assert.deepEqual(rows.map(r => [r.source, r.state]), [["trodo", "idle"], ["otoparcasan", "idle"], ["spareto", "running"], ["parts2world", "empty"]]);
+  const blocked = summarizeSources([{ source: "parts2world", ...idle, last_outcome: "blocked" }], {}, false, empty, now);
+  assert.equal(blocked[3].state, "blocked");
 });
 
 test("a source run shows its progress, state and time left at the last hour's pace (#403)", () => {
