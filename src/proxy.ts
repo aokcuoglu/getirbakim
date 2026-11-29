@@ -3,7 +3,7 @@ import { CSP_REPORT_ONLY_HEADER, REPORTING_ENDPOINTS, cspReportOnly, cspReportOn
 import { HOME_CACHE_CONTROL, PERSONAL_COOKIES, anonymousHome } from "@/lib/edge-cache";
 import { admissionEnabled, admissionLanes, refusalResponse, saturatedLane, type AdmissionLanes } from "@/lib/load-admission";
 import { LISTING_KEY_HEADER, isWarm, listingKey, listingKeyHeaderValue } from "@/lib/listing-warm";
-import { countRefusal, gateLoad } from "@/lib/load-gate-state";
+import { countRefusal, gateLoad, noteProxyRequest } from "@/lib/load-gate-state";
 import { RETURN_TO_HEADER } from "@/modules/auth/return-to";
 import { SESSION_COOKIE, SESSION_SEEN_COOKIE, sessionCookieDue, sessionCookieOptions } from "@/modules/auth/session-cookie";
 import { legacyRedirect } from "@/modules/seo/legacy-redirects";
@@ -69,6 +69,7 @@ function cspNonceWanted(request: NextRequest) {
  return cspReportOnlyEnabled() && !request.nextUrl.pathname.startsWith("/api/") && !request.headers.has("next-action");
 }
 export function proxy(request: NextRequest) {
+ noteProxyRequest(request.signal); // #1486 step 0: does a viewer disconnect reach the proxy as an abort? Counted only, nothing is cancelled.
  if (publicCachedPath.test(request.nextUrl.pathname)) return NextResponse.next();
  const target = legacyRedirect(request.nextUrl.pathname, request.nextUrl.searchParams);
  if (target) return NextResponse.redirect(new URL(target, request.url), 301);
