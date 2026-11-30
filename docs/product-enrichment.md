@@ -663,6 +663,21 @@ $C up -d crawler && $C logs -f --tail 50 crawler
   koşturulmaz (aynı IP; kilitler ayrı veritabanlarında olduğu için çakışmayı engellemez). Tünel hattı Mac'in yerel `collect`
   kilidini görmez.
 - **Kaldırma:** `$C down` (veri kalır); veriyi de silmek için yalnızca bilerek `down -v`.
+- **Yedek (#1545):** VPS veritabanı tek doğru kaynak olduğu için her gece `infra/p2w-crawl/backup.sh` (VPS cron, 03:30
+  Europe/Berlin) `pg_dump -Fc` alır, `pg_restore --list` ile okunabildiğini denetleyip `/opt/p2w-crawl/backups/p2w-<zaman>.dump`
+  olarak yazar ve en yeni 7 dosyayı tutar (yaşa değil sayıya göre; art arda başarısız geceler son iyi yedekleri silmez).
+  Cron satırı (`crontab -e`, root):
+  `30 3 * * * /opt/p2w-crawl/repo/infra/p2w-crawl/backup.sh >> /var/log/p2w-backup.log 2>&1`.
+  Sunucu dışı kopya: Mac'te `npm run enrichment:parts2world-vps -- backup-pull` en yeni yedeği `.local/p2w-backups/`'a
+  (gitignored) çeker, yerel `pg_restore --list` ile denetler, en yeni 14'ü tutar; VPS'teki en yeni yedek 2 günden eskiyse
+  kopyaladıktan sonra çıkış 1 verir (cron durmuş demektir). Günlük çalıştırma launchd ile (Mac uykudaysa uyanınca koşar):
+  `~/Library/LaunchAgents/com.getirbakim.p2w-backup-pull.plist`, `ProgramArguments` = `/bin/bash`,
+  `<repo>/infra/p2w-crawl/sync.sh`, `backup-pull`; `WorkingDirectory` = repo; `StartCalendarInterval` saat 10:00;
+  `EnvironmentVariables` `PATH` = `/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin` ve `P2W_VPS_SSH`; günlük
+  `.local/p2w-backups/pull.log`. Yükleme: `launchctl bootstrap gui/$(id -u) <plist>`.
+  Geri yükleme (yalnız VPS veritabanı kaybolduğunda; önce `$C stop crawler` ve `$C --profile ip2 stop crawler-ip2`):
+  `docker exec -i p2w-crawl-postgres-1 pg_restore -U p2w -d p2w --clean --if-exists --no-owner --exit-on-error < <dosya>`,
+  sonra `$C up -d crawler && $C --profile ip2 up -d crawler-ip2`. Yedekten sonra taranan istekler yeniden yapılır (imleç yedeğin anındaki yerine döner).
 - **İkinci IP hattı (#1547):** site sınırı IP başınadır; VPS'in ikinci IPv4'ü `eth0`'a ikincil adres olarak eklenir ve
   `crawler-ip2` servisi (`--profile ip2`) aynı imajla `crawl --lane vps2` koşar. Hat istekleri `P2W_LOCAL_ADDRESS`
   adresinden çıkar (undici `Agent({localAddress})`), kendi kilidi (`parts2world-crawl:vps2`) ve etiketi
