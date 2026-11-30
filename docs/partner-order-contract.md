@@ -1,4 +1,4 @@
-# Partner order contract (v2.3)
+# Partner order contract (v2.4)
 
 Partner orders (#426) let a partner (BakımX) order parts found through
 `GET /api/partner/v1/products` for delivery to a workshop. Version 2.0 replaces
@@ -11,6 +11,10 @@ changes; Order (`"2.0"`) and Return (`"2.1"`) objects are unchanged. Version
 2.3 (#1002) adds the `partner.return.updated` event when operations approve or
 reject a return request, and sends events right after an operations step or a
 carrier update instead of waiting for the next sweep; objects are unchanged.
+Version 2.4 (#1207) adds the optional `X-Partner-Customer-Id` header on quotes
+and orders: the order is priced with that customer's discount and the quote is
+bound to the customer. Request bodies, Order and Return objects (still
+`"2.0"`/`"2.1"`) and webhooks are unchanged; without the header nothing changes.
 
 All endpoints live under `/api/partner/v1`, take `Authorization: Bearer <key>`
 (`PARTNER_API_KEYS`) and answer JSON with `Cache-Control: no-store`. A
@@ -59,6 +63,30 @@ order time like the prices, stored on the order and counted in the limit.
    and follow the decision with webhooks (`partner.return.updated`) or
    `GET /orders/:id/returns`.
 
+## Customer reference
+
+`X-Partner-Customer-Id` (optional, #1207) names the partner's own customer (a
+workshop) the quote or order is for. Same rules as on the products endpoint
+(see the products contract's request headers): an opaque, case-sensitive
+reference of 1–64 letters, digits, `.`, `_`, `:` or `-` starting with a letter
+or digit; an all-digit value of 10 or 11 characters is refused so no tax,
+identity or phone number is stored; a malformed value is `400 VALIDATION_ERROR`
+(`Invalid X-Partner-Customer-Id.`), an empty one counts as absent. A new
+reference is registered (up to 5000 per partner) and gets the partner's
+discount until operations set its own.
+
+- The discount is the customer's rate, else the partner's, else
+  `PARTNER_B2B_DISCOUNT_BPS`, else none (see the products contract's Discount
+  section); never below cost.
+- The quote token binds the customer: send the same header on `POST /orders`
+  as on the quote. A quote made for another customer, or with and without the
+  header, is `409 QUOTE_CHANGED`.
+- The header is part of the idempotent request: the same `Idempotency-Key` with
+  another customer (or with and without the header) is
+  `409 IDEMPOTENCY_CONFLICT`.
+- Orders are not readable per customer: `GET`, `DELETE` and returns ignore the
+  header, and the Order object does not carry the reference.
+
 ## POST /order-quotes
 
 ```json
@@ -82,8 +110,10 @@ order time like the prices, stored on the order and counted in the limit.
 The unit price is the partner's B2B price before VAT (the partner's discount
 applied, never below cost), from the storefront's current saved price. Only
 supplier offers the storefront sells right now can be quoted. The discount is
-the partner's `/yonetim/partnerler` value, else `PARTNER_B2B_DISCOUNT_BPS`, else
-none, read fresh for every quote and again inside the order transaction. The
+the [customer's](#customer-reference) rate when the header names one with a
+rate, else the partner's `/yonetim/partnerler` value, else
+`PARTNER_B2B_DISCOUNT_BPS`, else none, read fresh for every quote and again
+inside the order transaction. The
 token binds the unit prices, so a discount changed between quote and order is
 refused with `PRICE_CHANGED` (the new unit price in `details.lines`); the
 partner requests a new quote.
@@ -424,16 +454,16 @@ after 72 hours).
 
 | Status | Code | When | details |
 | --- | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | Bad body, missing or non-UUID `Idempotency-Key` | `issues: [{ path, message }]` |
+| 400 | `VALIDATION_ERROR` | Bad body, missing or non-UUID `Idempotency-Key`, malformed `X-Partner-Customer-Id` | `issues: [{ path, message }]` (not for the customer header) |
 | 401 | `UNAUTHORIZED` | Missing or wrong key | |
 | 404 | `ORDER_NOT_FOUND` | Not this partner's order | |
 | 409 | `OFFER_UNAVAILABLE` | Unknown offer, not sold now, or the supplier no longer has it | `selectedOfferIds` |
 | 409 | `QUANTITY_UNAVAILABLE` | A line asks for more than can be ordered per line | `lines: [{ selectedOfferId, requestedQuantity }]`; the orderable quantity is not disclosed (stock counts are not shared) |
 | 409 | `PRICE_CHANGED` | A line's price or the shipping fee moved since the quote | `lines: [{ selectedOfferId, expectedUnitNetKurus, unitNetKurus }]`; `unitNetKurus` is the new price, or `null` while the supplier's new cost is still being saved; `shipping: { expectedShippingKurus, shippingKurus }` when the fee changed |
 | 409 | `QUOTE_EXPIRED` | The quote is older than 15 minutes | `expiredAt` |
-| 409 | `QUOTE_CHANGED` | Token not signed by us, for another partner, or lines differ; checkout rules changed | |
+| 409 | `QUOTE_CHANGED` | Token not signed by us, for another partner or another (or no) `X-Partner-Customer-Id`, or lines differ; checkout rules changed | |
 | 409 | `CREDIT_LIMIT_EXCEEDED` | Outstanding amount (open + delivered, uninvoiced orders) + this order exceed the limit | `limitKurus, openKurus` (outstanding amount), `orderKurus` |
-| 409 | `IDEMPOTENCY_CONFLICT` | Key reused with another body (returns: or another order) | |
+| 409 | `IDEMPOTENCY_CONFLICT` | Key reused with another body or another `X-Partner-Customer-Id` (returns: or another order) | |
 | 409 | `CANCELLATION_REJECTED` | `DELETE` on a confirmed order whose cancel request operations rejected | |
 | 409 | `ORDER_ALREADY_SHIPPED` | `DELETE` on a shipped or delivered order; request a return instead | |
 | 409 | `ORDER_NOT_SHIPPED` | Return request on an order that is not shipped or delivered | `status` (`REQUESTED`, `CONFIRMED` or `CANCELLED`) |
@@ -455,13 +485,18 @@ request and send it with a new `Idempotency-Key`.
 
 A partner order is a `commerce_orders` row (`owner_kind='partner'`,
 `owner_id=<partner code>`, `request_key` = Idempotency-Key,
-`partner_fingerprint` = SHA-256 of the validated body,
+`partner_fingerprint` = SHA-256 of the validated body and the customer
+reference, `partner_customer_ref` = the `X-Partner-Customer-Id` or null,
 `payment_status='on_account'`, `status='pending'`, no `payment_due_at`,
 `subtotal_kurus` = goods gross, `shipping_kurus`, `total_kurus` = both) with
 `commerce_order_items` lines (`unit_price_kurus` = line gross ÷ quantity,
 rounded, for the store's screens; `reserved_quantity` 0;
 `pricing_snapshot.partner` = binding unit net, VAT rate and the line's net, VAT
-and gross). `email` is stored as an empty string when none is sent (the column
+and gross, plus `customer_ref`, the requested `requested_discount_bps` and its
+`discount_source`: `customer`, `panel`, `env` or `none`).
+Customers are `partner_customers` rows (`partner_code`, `external_ref`, a
+panel `label`, `discount_bps` or null for the partner's, first and last seen);
+every change of a customer's rate is a `partner_customer_discount_changes` row. `email` is stored as an empty string when none is sent (the column
 is NOT NULL for store orders).
 A partner cancel is stored as `cancelled_by='customer'` (the owner kind tells
 partner from store customer); a cancel request as `cancel_requested_at` and,
@@ -488,8 +523,8 @@ never stored.
 - `PARTNER_QUOTE_SIGNING_SECRET`: at least 32 characters; rotating it voids open quotes.
 - `PARTNER_ORDER_LIMIT_KURUS`: default open-order limit per partner in kuruş, VAT and shipping included; a limit set in
   `/yonetim/partnerler` overrides it.
-- `PARTNER_B2B_DISCOUNT_BPS`: optional fallback discount in basis points for partners without a discount set in
-  `/yonetim/partnerler` (see the products contract's Discount section).
+- `PARTNER_B2B_DISCOUNT_BPS`: optional fallback discount in basis points for partners (and their customers) without
+  a discount set in `/yonetim/partnerler` (see the products contract's Discount section).
 - `PARTNER_WEBHOOKS_JSON`: optional webhook endpoints per partner (#1002), JSON
   `{"bakimx":{"url":"https://…","secret":"<at least 32 characters>","enabled":true}}`. An entry with a non-https URL
   (in production), credentials in the URL, a shorter secret or `"enabled": false` holds that partner's events (logged
