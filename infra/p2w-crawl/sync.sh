@@ -28,6 +28,10 @@ remote(){
 }
 remote_psql(){ remote psql -q -U p2w -d p2w -v ON_ERROR_STOP=1 "$@"; }
 local_psql(){ psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 "$@"; }
+# Column lists of the two mirrored tables, in the order the COPY streams them; both sides name them, so the VPS and the local
+# column order may differ. Keep in sync with db/parts2world-catalog.sql (a column missing here is not mirrored).
+vehicle_crawl_cols='vehicle_type_id,phase,rank,fitments,status,lane,leaf_group_ids,cursor,failed_group_ids,requests,articles_seen,articles_new,last_error,started_at,finished_at,updated_at,group_attempts,consumable_count,consumables_done_at'
+crawl_runs_cols='id,lane,started_at,finished_at,outcome,requests,vehicles_done,articles_new,detail'
 # remote_copy <table or (query)>: text-format COPY of the VPS table to stdout.
 remote_copy(){ printf 'COPY %s TO STDOUT\n' "$1" | remote_psql -At; }
 
@@ -52,7 +56,9 @@ pull(){
  since_vehicles=$(local_psql -At -c "SELECT COALESCE(GREATEST(max(updated_at) FILTER (WHERE status<>'queued'),max(consumables_done_at))-interval '1 day','epoch'::timestamptz) FROM parts2world.vehicle_crawl")
  remote_copy "(SELECT * FROM parts2world.articles WHERE first_seen_at > '$since')" > "$dir/articles"
  remote_copy "(SELECT vc.* FROM parts2world.vehicle_categories vc JOIN parts2world.vehicle_crawl v USING (vehicle_type_id) WHERE v.updated_at > '$since_vehicles')" > "$dir/vehicle_categories"
- for t in categories article_categories vehicle_crawl crawl_runs; do remote_copy "parts2world.$t" > "$dir/$t"; done
+ for t in categories article_categories; do remote_copy "parts2world.$t" > "$dir/$t"; done
+ remote_copy "(SELECT $vehicle_crawl_cols FROM parts2world.vehicle_crawl)" > "$dir/vehicle_crawl"
+ remote_copy "(SELECT $crawl_runs_cols FROM parts2world.crawl_runs)" > "$dir/crawl_runs"
  local_psql -1 <<SQL
 CREATE TEMP TABLE t_articles (LIKE parts2world.articles) ON COMMIT DROP;
 CREATE TEMP TABLE t_categories (LIKE parts2world.categories) ON COMMIT DROP;
@@ -64,8 +70,8 @@ CREATE TEMP TABLE t_crawl_runs (LIKE parts2world.crawl_runs) ON COMMIT DROP;
 \copy t_categories FROM '$dir/categories'
 \copy t_article_categories FROM '$dir/article_categories'
 \copy t_vehicle_categories FROM '$dir/vehicle_categories'
-\copy t_vehicle_crawl FROM '$dir/vehicle_crawl'
-\copy t_crawl_runs FROM '$dir/crawl_runs'
+\copy t_vehicle_crawl ($vehicle_crawl_cols) FROM '$dir/vehicle_crawl'
+\copy t_crawl_runs ($crawl_runs_cols) FROM '$dir/crawl_runs'
 INSERT INTO parts2world.articles SELECT * FROM t_articles ON CONFLICT (article_id) DO NOTHING;
 \echo articles inserted: :ROW_COUNT
 INSERT INTO parts2world.categories AS c(id,parent_id,name,name_tr,has_childs,updated_at)
@@ -80,10 +86,10 @@ INSERT INTO parts2world.article_categories SELECT t.* FROM t_article_categories 
 INSERT INTO parts2world.vehicle_categories SELECT * FROM t_vehicle_categories ON CONFLICT DO NOTHING;
 \echo vehicle_categories inserted: :ROW_COUNT
 DELETE FROM parts2world.vehicle_crawl v USING t_vehicle_crawl t WHERE v.vehicle_type_id=t.vehicle_type_id;
-INSERT INTO parts2world.vehicle_crawl SELECT * FROM t_vehicle_crawl;
+INSERT INTO parts2world.vehicle_crawl ($vehicle_crawl_cols) SELECT $vehicle_crawl_cols FROM t_vehicle_crawl;
 \echo vehicle_crawl mirrored: :ROW_COUNT
 DELETE FROM parts2world.crawl_runs r USING t_crawl_runs t WHERE r.id=t.id;
-INSERT INTO parts2world.crawl_runs SELECT * FROM t_crawl_runs;
+INSERT INTO parts2world.crawl_runs ($crawl_runs_cols) SELECT $crawl_runs_cols FROM t_crawl_runs;
 \echo crawl_runs mirrored: :ROW_COUNT
 SELECT setval(pg_get_serial_sequence('parts2world.crawl_runs','id'),GREATEST((SELECT max(id) FROM parts2world.crawl_runs),1)) > 0 AS crawl_runs_sequence_ok;
 SQL

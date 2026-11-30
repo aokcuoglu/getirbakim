@@ -639,8 +639,8 @@ $C up -d crawler && $C logs -f --tail 50 crawler
   (`docker exec -i p2w-crawl-postgres-1 psql -U p2w -d p2w < /opt/p2w-crawl/repo/db/parts2world-catalog.sql`; eski kod yeni
   sütunları yok sayar), sonra `$C build crawler && $C up -d crawler`. Ters sırada yeni kod eski şemada her alımda hata verir
   (çıkış 2, 30 dk bekleme). `crawl_runs.vehicles_done` sarf geçişini bitiren araçları da sayar.
-  Aynı şema dosyası `pull`'dan önce yerelde de uygulanmış olmalıdır (`pull` `vehicle_crawl`'u sütun sırasıyla kopyalar; #1539
-  sütunları yerelde yoksa kopya hata verir): `psql "$DATABASE_URL" -f db/parts2world-catalog.sql`.
+  Aynı şema dosyası `pull`'dan önce yerelde de uygulanmış olmalıdır (`pull` `vehicle_crawl` ve `crawl_runs`'u açık sütun listesiyle kopyalar, sütun sırası fark etmez; #1539
+  sütunları yerelde yoksa kopya hata verir; yeni sütun `sync.sh` başındaki `*_cols` listesine de eklenmeli): `psql "$DATABASE_URL" -f db/parts2world-catalog.sql`.
 - **`seed`** (Mac): yerel `parts2world` şemasını (`article_matches` verisi hariç) `pg_dump | pg_restore --single-transaction`
   ile VPS'e kopyalar ve Mac'in direct hattından kalan `running` satırlarını `queued`'a alır (imleç kalır). Yerel `pg_dump`
   yerel sunucudan eski olmamalı (Homebrew 18). Şema varsa ikinci koşu hata verir (korumadır, tek işlemde olduğu için yarım
