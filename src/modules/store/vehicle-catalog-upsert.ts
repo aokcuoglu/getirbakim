@@ -38,3 +38,12 @@ export async function refreshVehicleStats(client: PoolClient) {
   await client.query("ANALYZE vehicle_brands, vehicle_models, vehicle_types");
   if ((await client.query("SELECT to_regproc('refresh_search_vocabulary') IS NOT NULL AS installed")).rows[0].installed) await client.query("SELECT refresh_search_vocabulary()");
 }
+
+// The database in the shape of readVehicleCatalogImport (same date and column formatting), for the dry-run comparison (#1509).
+const day = (column: string) => `to_char(${column},'YYYY-MM-DD') AS ${column}`;
+export async function readVehicleTree(client: PoolClient): Promise<VehicleTree> {
+  const brands = await client.query("SELECT id, name, display_name FROM vehicle_brands ORDER BY id");
+  const models = await client.query(`SELECT id, brand_id, name, ${day("date_from")}, ${day("date_to")} FROM vehicle_models ORDER BY id`);
+  const vehicles = await client.query(`SELECT id, model_id, name, cc, fuel_type, fuel_name, hp, kwt, ${day("year_of_constr_from")}, ${day("year_of_constr_to")}, search_text FROM vehicle_types ORDER BY id`);
+  return { brands: brands.rows, models: models.rows, vehicles: vehicles.rows };
+}
