@@ -675,10 +675,39 @@ $C up -d crawler && $C logs -f --tail 50 crawler
   `<repo>/infra/p2w-crawl/sync.sh`, `backup-pull`; `WorkingDirectory` = repo; `StartCalendarInterval` saat 10:00;
   `EnvironmentVariables` `PATH` = `/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin` ve `P2W_VPS_SSH`; günlük
   `.local/p2w-backups/pull.log`. Yükleme: `launchctl bootstrap gui/$(id -u) <plist>`.
-  Geri yükleme (yalnız VPS veritabanı kaybolduğunda; önce `$C stop crawler`):
+  Geri yükleme (yalnız VPS veritabanı kaybolduğunda; önce `$C stop crawler` ve `$C --profile ip2 stop crawler-ip2`):
   `docker exec -i p2w-crawl-postgres-1 pg_restore -U p2w -d p2w --clean --if-exists --no-owner --exit-on-error < <dosya>`,
-  sonra `$C up -d crawler`. Yedekten sonra taranan istekler yeniden yapılır (imleç yedeğin anındaki yerine döner).
-- Sonra: ikinci VPS IPv4'üne bağlı ayrı hat (ayrı iş).
+  sonra `$C up -d crawler && $C --profile ip2 up -d crawler-ip2`. Yedekten sonra taranan istekler yeniden yapılır (imleç yedeğin anındaki yerine döner).
+- **İkinci IP hattı (#1547):** site sınırı IP başınadır; VPS'in ikinci IPv4'ü `eth0`'a ikincil adres olarak eklenir ve
+  `crawler-ip2` servisi (`--profile ip2`) aynı imajla `crawl --lane vps2` koşar. Hat istekleri `P2W_LOCAL_ADDRESS`
+  adresinden çıkar (undici `Agent({localAddress})`), kendi kilidi (`parts2world-crawl:vps2`) ve etiketi
+  (`vehicle_crawl.lane` / `crawl_runs.lane` = `vps2`) vardır; iki hat aynı aracı almaz (`FOR UPDATE SKIP LOCKED`). Docker
+  NAT'ı kaynak adresi seçtirmediği için servis host ağında koşar ve Postgres'e `127.0.0.1:${P2W_DB_PORT}` üzerinden
+  bağlanır. Varsayılan rota, netplan ve squid değişmez: ana IP çıkışı (tedarikçi izin listeleri) aynı kalır; adres
+  netplan'a değil ayrı bir systemd birimine yazılır (cloud-init dosyasına dokunulmaz, ana adresten sonra eklenir).
+  Kurulum (VPS, root; `<ip2>` = ikinci IPv4):
+  ```
+  cat > /etc/systemd/system/p2w-second-ip.service <<'EOF'
+  [Unit]
+  Description=Second IPv4 of the parts2world crawl lane (#1547)
+  After=network-online.target
+  Wants=network-online.target
+  [Service]
+  Type=oneshot
+  RemainAfterExit=yes
+  ExecStart=/bin/sh -c 'ip -4 addr show dev eth0 | grep -q " <ip2>/32 " || ip addr add <ip2>/32 dev eth0'
+  ExecStop=/sbin/ip addr del <ip2>/32 dev eth0
+  [Install]
+  WantedBy=multi-user.target
+  EOF
+  systemctl daemon-reload && systemctl enable --now p2w-second-ip
+  curl -s -4 https://api.ipify.org; echo; curl -s -4 --interface <ip2> https://api.ipify.org; echo   # ana IP, sonra <ip2>
+  echo 'P2W_IP2=<ip2>' >> /opt/p2w-crawl/.env
+  $C --profile ip2 up -d crawler-ip2 && $C logs -f --tail 50 crawler-ip2
+  ```
+  Adres yoksa ön kontrol (`preflight`, adresten tek TCP bağlantısı) koşuyu hemen düşürür (çıkış 2, 30 dk bekleme).
+  Güncellemede `$C build crawler && $C up -d crawler && $C --profile ip2 up -d crawler-ip2`; durdurma
+  `$C --profile ip2 stop crawler-ip2`. Mac'ten bu IP'yle hiçbir şey koşturulmaz.
 
 ### Bekletmeli yazım: `--hold` ve `release-categories` (#855)
 

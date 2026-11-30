@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {createServer} from 'node:http';
+import type {AddressInfo} from 'node:net';
 import {catalogPathPattern} from '../src/modules/enrichment/parts2world-adapter';
 import {crawlLaneEgress,parts2worldCrawlLockNames,parts2worldLockNames} from '../src/modules/enrichment/parts2world-locks';
 import {TARGET_JOB_STATUSES,gtinValid,pickMatches,type Lookups,type MatchRow} from '../src/modules/enrichment/parts2world-catalog-match';
 import {Parts2WorldClient} from '../src/modules/enrichment/parts2world-client';
+import {localAddressFetch} from '../src/modules/suppliers/egress-proxy';
 import {CONSUMABLE_GROUP_IDS,LaneGuard,articleRow,consumablesFirst,crawlOrder,leafGroupIds,parseArticleList,parseSpareGroups,passEnd} from '../src/modules/enrichment/parts2world-catalog';
 
 const fixture=(name:string)=>JSON.parse(readFileSync(`tests/fixtures/parts2world-catalog/${name}.json`,'utf8')) as unknown;
@@ -174,4 +177,25 @@ test('the vps lane is the proxy egress and shares its locks',()=>{
  assert.equal(crawlLaneEgress('proxy'),'proxy');
  assert.equal(crawlLaneEgress('vps'),'proxy');
  assert.deepEqual(parts2worldCrawlLockNames(crawlLaneEgress('vps')),parts2worldCrawlLockNames('proxy'));
+});
+
+test('the vps2 lane has its own egress, locks and label (#1547)',()=>{
+ assert.equal(crawlLaneEgress('vps2'),'vps2');
+ assert.deepEqual(parts2worldCrawlLockNames('vps2'),{run:'parts2world-crawl:vps2',collectSource:'parts2world-source:vps2'});
+ assert.deepEqual(parts2worldLockNames('vps2'),{run:'parts2world-collect:vps2',source:'parts2world-source:vps2'});
+ for(const other of['direct','proxy'] as const)assert.notEqual(parts2worldCrawlLockNames('vps2').run,parts2worldCrawlLockNames(other).run);
+});
+
+test('localAddressFetch connects from the given address and fails for one the host lacks',async()=>{
+ const seen:string[]=[];
+ const server=createServer((req,res)=>{seen.push(req.socket.remoteAddress??'');res.end('{"ok":true}');});
+ await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));
+ try{
+  const url=`http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+  const response=await localAddressFetch('127.0.0.1',url);
+  assert.deepEqual(await response.json(),{ok:true});
+  assert.equal(seen[0].replace(/^::ffff:/,''),'127.0.0.1');
+  // 192.0.2.1 (TEST-NET-1) is on no interface: the bind fails before any packet leaves.
+  await assert.rejects(localAddressFetch('192.0.2.1',url));
+ }finally{server.close();}
 });

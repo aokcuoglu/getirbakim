@@ -7,6 +7,13 @@ x-logging: &logging
   driver: json-file
   options: { max-size: "10m", max-file: "3" }
 
+x-crawl-env: &crawl-env
+  PARTS2WORLD_INTERVAL_MS: ${PARTS2WORLD_INTERVAL_MS:-1800}
+  P2W_PHASE: ${P2W_PHASE:-all}
+  P2W_IDLE_SECONDS: ${P2W_IDLE_SECONDS:-3600}
+  P2W_RETRY_SECONDS: ${P2W_RETRY_SECONDS:-1800}
+  P2W_BLOCKED_SECONDS: ${P2W_BLOCKED_SECONDS:-21600}
+
 services:
   postgres:
     image: postgres:18-alpine
@@ -34,20 +41,41 @@ services:
     build:
       context: ../..
       target: operations
+    # Named so crawler-ip2 runs the same build.
+    image: p2w-crawl-crawler
     restart: unless-stopped
     init: true
     depends_on:
       postgres:
         condition: service_healthy
     environment:
+      <<: *crawl-env
       DATABASE_URL: postgresql://p2w:${P2W_DB_PASSWORD}@postgres:5432/p2w
-      PARTS2WORLD_INTERVAL_MS: ${PARTS2WORLD_INTERVAL_MS:-1800}
-      P2W_PHASE: ${P2W_PHASE:-all}
-      P2W_IDLE_SECONDS: ${P2W_IDLE_SECONDS:-3600}
-      P2W_RETRY_SECONDS: ${P2W_RETRY_SECONDS:-1800}
-      P2W_BLOCKED_SECONDS: ${P2W_BLOCKED_SECONDS:-21600}
     command: ["sh", "infra/p2w-crawl/run.sh"]
     # A request waits up to 300 s and is retried once after 30 s; the crawl finishes it on SIGTERM.
+    stop_grace_period: 660s
+    mem_limit: 1g
+    logging: *logging
+
+  # Second lane (#1547): the same crawl bound to the host's second IPv4 (P2W_IP2 in .env, a secondary address of eth0).
+  # Host network, because a container behind Docker's NAT cannot pick the source address; it reaches postgres on the
+  # loopback port. Started only with --profile ip2.
+  crawler-ip2:
+    image: p2w-crawl-crawler
+    pull_policy: never
+    profiles: ["ip2"]
+    network_mode: host
+    restart: unless-stopped
+    init: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *crawl-env
+      DATABASE_URL: postgresql://p2w:${P2W_DB_PASSWORD}@127.0.0.1:${P2W_DB_PORT:-55432}/p2w
+      P2W_LANE: vps2
+      P2W_LOCAL_ADDRESS: ${P2W_IP2:-}
+    command: ["sh", "infra/p2w-crawl/run.sh"]
     stop_grace_period: 660s
     mem_limit: 1g
     logging: *logging
