@@ -1,0 +1,53 @@
+# parts2world catalog crawl on the egress VPS (#1521). Own Postgres + the crawler, no connection to any other stack.
+# Runs from /opt/p2w-crawl (docs/product-enrichment.md, "VPS'te tarama"):
+#   docker compose --env-file /opt/p2w-crawl/.env -f /opt/p2w-crawl/repo/infra/p2w-crawl/compose.yml up -d
+name: p2w-crawl
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: p2w
+      POSTGRES_DB: p2w
+      POSTGRES_PASSWORD: ${P2W_DB_PASSWORD:?set P2W_DB_PASSWORD in /opt/p2w-crawl/.env}
+    # Loopback only (the Mac reaches it through an SSH tunnel); Docker's published ports bypass ufw.
+    ports:
+      - "127.0.0.1:${P2W_DB_PORT:-55432}:5432"
+    # PostgreSQL 18 images keep PGDATA in /var/lib/postgresql/18/docker; the volume is mounted one level up.
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U p2w -d p2w"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    mem_limit: 1g
+    logging: *logging
+
+  crawler:
+    build:
+      context: ../..
+      target: operations
+    restart: unless-stopped
+    init: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://p2w:${P2W_DB_PASSWORD}@postgres:5432/p2w
+      PARTS2WORLD_INTERVAL_MS: ${PARTS2WORLD_INTERVAL_MS:-1800}
+      P2W_PHASE: ${P2W_PHASE:-A}
+    command: ["sh", "infra/p2w-crawl/run.sh"]
+    # A request may take up to 300 s; the crawl finishes it on SIGTERM.
+    stop_grace_period: 330s
+    mem_limit: 1g
+    logging: *logging
+
+volumes:
+  pgdata:

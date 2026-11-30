@@ -208,6 +208,7 @@
     "enrichment:otoparcasan": "node --env-file=.env.local --conditions=react-server --import tsx scripts/otoparcasan-enrichment.ts",
     "enrichment:spareto": "node --env-file=.env.local --conditions=react-server --import tsx scripts/spareto-enrichment.ts",
     "enrichment:parts2world-catalog": "node --env-file=.env.local --conditions=react-server --import tsx scripts/parts2world-catalog.ts",
+    "enrichment:parts2world-vps": "bash infra/p2w-crawl/sync.sh",
     "enrichment:parts2world": "node --env-file=.env.local --conditions=react-server --import tsx scripts/parts2world-enrichment.ts",
     "enrichment:price-only": "node --env-file=.env.local --conditions=react-server --import tsx scripts/enrichment-price-only.ts",
     "enrichment:attempts:backfill": "node --env-file=.env.local --import tsx scripts/backfill-source-attempts.ts",

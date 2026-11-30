@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {catalogPathPattern} from '../src/modules/enrichment/parts2world-adapter';
-import {parts2worldCrawlLockNames,parts2worldLockNames} from '../src/modules/enrichment/parts2world-locks';
+import {crawlLaneEgress,parts2worldCrawlLockNames,parts2worldLockNames} from '../src/modules/enrichment/parts2world-locks';
 import {TARGET_JOB_STATUSES,gtinValid,pickMatches,type Lookups,type MatchRow} from '../src/modules/enrichment/parts2world-catalog-match';
 import {Parts2WorldClient} from '../src/modules/enrichment/parts2world-client';
 import {LaneGuard,articleRow,crawlOrder,leafGroupIds,parseArticleList,parseSpareGroups} from '../src/modules/enrichment/parts2world-catalog';
@@ -149,4 +149,11 @@ test('client slowdown: beside collect consecutive requests start at least two in
  const gaps=starts.slice(1).map((s,i)=>s-starts[i]);
  assert.ok(gaps[0]>=145&&gaps[0]<290,`normal gap ${gaps[0]}`);
  assert.ok(gaps[2]>=295,`slowed gap ${gaps[2]}`);
+});
+
+test('the vps lane is the proxy egress and shares its locks',()=>{
+ assert.equal(crawlLaneEgress('direct'),'direct');
+ assert.equal(crawlLaneEgress('proxy'),'proxy');
+ assert.equal(crawlLaneEgress('vps'),'proxy');
+ assert.deepEqual(parts2worldCrawlLockNames(crawlLaneEgress('vps')),parts2worldCrawlLockNames('proxy'));
 });
