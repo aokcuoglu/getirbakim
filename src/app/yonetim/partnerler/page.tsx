@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { ArrowUpRight, Banknote, CircleAlert, CircleCheck, CirclePause, CirclePlay, FileText, Handshake, Info, Lock, TriangleAlert } from "lucide-react";
+import { ArrowUpRight, Banknote, CircleAlert, CircleCheck, CirclePause, CirclePlay, FileText, Handshake, Info, Lock, TriangleAlert, Users } from "lucide-react";
 import { adminPartnerInvoices, adminPartnerPeriods, adminPartners, adminPartnerWebhooks } from "@/modules/admin/partners";
 import { savePartnerDiscountRate, savePartnerLimit, savePartnerPaymentTerm, setPartnerIntake } from "@/modules/admin/partner-actions";
 import { istanbulToday, paymentMethodLabel, percentText, periodLabel } from "@/modules/admin/partner-input";
 import { formatDateTime, formatDay, formatNumber } from "@/modules/admin/format";
 import { normalizeSearchParams, type SearchParams } from "@/lib/search-params";
 import { requireAdmin } from "@/modules/auth/session";
+import { partnerDiscountTtlMs } from "@/modules/partner/discounts";
 import { money } from "@/modules/store/money";
 import { PartnerIntakeDialog } from "@/components/admin/partner-intake-dialog";
 import { PartnerInvoiceChangeDialog } from "@/components/admin/partner-invoice-change-dialog";
@@ -55,7 +56,7 @@ export default async function Partners({ searchParams }: { searchParams: Promise
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
         <h1 className="text-2xl font-semibold tracking-tight">Partnerler, cari limit ve B2B indirim</h1>
         <p className="text-muted-foreground">Partner (API) siparişleri cari hesaba yazılır. Alacak; iptal edilmemiş ve teslim edilmemiş siparişler ile teslim edilmiş ama faturalanmamış siparişlerin toplamıdır (kargo dahil). Yeni sipariş alacağı limitin üstüne çıkaracaksa reddedilir; limiti olmayan partner sipariş veremez. Teslim edilen siparişler &quot;Faturalandı&quot; işaretlenince limitten düşer; yanlış işaret gerekçeyle düzeltilebilir ya da geri alınabilir.</p>
-        <p className="text-muted-foreground">B2B indirim, partnerin KDV hariç liste fiyatından düşülür ve ürün fiyatlarına, tekliflere ve siparişlere hemen uygulanır; fiyat hiçbir zaman maliyetin altına inmez. Değişiklikten önce alınmış teklifle verilen sipariş &quot;fiyat değişti&quot; diye reddedilir, partner yeni teklif alır.</p>
+        <p className="text-muted-foreground">B2B indirim, partnerin KDV hariç liste fiyatından düşülür ve ürün fiyatlarına, tekliflere ve siparişlere hemen uygulanır; fiyat hiçbir zaman maliyetin altına inmez. Partnerin kendi müşterilerine ayrı oran da verilebilir (Müşteriler bağlantısı); müşteri oranı partner oranının önüne geçer. Değişiklikten önce alınmış teklifle verilen sipariş &quot;fiyat değişti&quot; diye reddedilir, partner yeni teklif alır.</p>
         <p className="text-muted-foreground">Bir partnerin sipariş alımı geçici olarak durdurulabilir; durdurulan partner yeni teklif alamaz ve sipariş veremez.</p>
       </div>
       <Button variant="outline" nativeButton={false} render={<Link href="/yonetim/siparisler?sahip=partner"/>}>Partner siparişleri<ArrowUpRight data-icon="inline-end" aria-hidden="true"/></Button>
@@ -67,7 +68,7 @@ export default async function Partners({ searchParams }: { searchParams: Promise
     {undone && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{partner ? `${partner}: ` : ""}{formatNumber(undone)} siparişin faturalandı işareti geri alındı; bu siparişler yeniden alacağa ve limite sayılıyor.</AlertDescription></Alert>}
     {paused && <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>{paused} için sipariş alımı durduruldu; yeni teklif ve sipariş istekleri reddedilir.</AlertDescription></Alert>}
     {resumed && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{resumed} için sipariş alımı yeniden açıldı.</AlertDescription></Alert>}
-    {discountSaved && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{discountSaved} için B2B indirim kaydedildi; ürün fiyatları en geç 30 saniye içinde, yeni teklifler hemen bu oranla hesaplanır.</AlertDescription></Alert>}
+    {discountSaved && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{discountSaved} için B2B indirim kaydedildi; teklifler ve siparişler hemen, ürün fiyatları en geç {partnerDiscountTtlMs / 1000} saniye içinde bu oranla hesaplanır.</AlertDescription></Alert>}
     {params.webhook === "delivered" && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{partner ? `${partner}: ` : ""}bildirim yeniden gönderildi ve teslim edildi.</AlertDescription></Alert>}
     {params.webhook === "pending" && <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>{partner ? `${partner}: ` : ""}bildirim yeniden kuyruğa alındı ama henüz teslim edilemedi; sistem 72 saat boyunca denemeyi sürdürür.</AlertDescription></Alert>}
     {params.webhook === "queued" && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>{partner ? `${partner}: ` : ""}{requeuedCount ? `${formatNumber(requeuedCount)} bildirim` : "Bırakılan bildirimler"} yeniden kuyruğa alındı; birkaç dakika içinde gönderilir.</AlertDescription></Alert>}
@@ -131,6 +132,8 @@ export default async function Partners({ searchParams }: { searchParams: Promise
                 </form>
                 <span className="tabular-nums">Geçerli: %{percentText(p.discount.discountBps)}</span>
                 <span className="text-muted-foreground">{discountSourceLabel[p.discount.source]}</span>
+                <Button variant="outline" size="sm" className="self-start" nativeButton={false} render={<Link href={`/yonetim/partnerler/musteriler?partner=${encodeURIComponent(p.code)}`}/>}><Users data-icon="inline-start" aria-hidden="true"/>Müşteriler ({formatNumber(p.customerCount)})</Button>
+                <span className="text-muted-foreground tabular-nums">{formatNumber(p.ratedCustomerCount)} müşterinin kendi oranı var</span>
                 {p.discountChange && <span className="text-muted-foreground tabular-nums">Son değişiklik: {discountText(p.discountChange.oldBps)} → {discountText(p.discountChange.newBps)} · {formatDateTime(p.discountChange.changedAt, { year: true })} · {p.discountChange.changedBy ?? "—"}</span>}
               </div></TableCell>
               <TableCell className="whitespace-normal"><div className="flex flex-col items-end gap-2">

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { paymentMethodLabels, paymentMethods, type PaymentMethod } from "@/modules/partner/payment-methods";
+import { customerRefPattern } from "@/modules/partner/customer-ref";
 import { maxPartnerDiscountBps } from "@/modules/partner/pricing";
 
 /**
@@ -61,6 +62,29 @@ export const discountPercent = z.string().trim().transform((value, context) => {
 export const percentText = (bps: number) => (bps / 100).toLocaleString("tr-TR", { maximumFractionDigits: 2, useGrouping: false });
 
 const partnerCode = z.string().trim().min(1).max(100);
+
+/** One partner customer's panel name and own B2B rate (#1535); an empty rate falls back to the partner's. */
+export const partnerCustomerInput = z.object({
+  partner: partnerCode,
+  ref: z.string().regex(customerRefPattern),
+  label: z.string().trim().max(120, "Ad en fazla 120 karakter olabilir."),
+  discount: discountPercent,
+});
+
+/** The /yonetim/partnerler/musteriler params that select a list (the pager and the forms carry them, plus sort/dir). */
+export const partnerCustomerListKeys = ["partner", "q", "rate"] as const;
+
+/** The rate filter of the customer list: whether the customer has its own rate or follows the partner's. */
+export const customerRateFilters = { own: "Kendi oranı", default: "Partner oranı" } as const;
+
+/** Link to the customer list with the given params (empty ones left out) and extras such as `saved`. */
+export function partnerCustomersHref(params: Record<string, string | undefined>, extra: Record<string, string | undefined> = {}) {
+  const query = new URLSearchParams();
+  for (const key of [...partnerCustomerListKeys, "sort", "dir", "page"]) if (params[key]) query.set(key, params[key]!);
+  for (const [key, value] of Object.entries(extra)) if (value) query.set(key, value);
+  const text = query.toString();
+  return `/yonetim/partnerler/musteriler${text ? `?${text}` : ""}`;
+}
 
 export const partnerDiscountInput = z.object({ partner: partnerCode, discount: discountPercent });
 
