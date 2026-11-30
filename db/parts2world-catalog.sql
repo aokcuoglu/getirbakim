@@ -81,7 +81,7 @@ BEGIN
  END IF;
  -- Consumables-first crawl (#1539): consumable_count is the length of the consumable prefix of leaf_group_ids (NULL: a
  -- list stored before, in plain ascending order); consumables_done_at marks a vehicle whose consumable pass is over.
- -- One ALTER, this order: infra/p2w-crawl/sync.sh pull copies vehicle_crawl by column position.
+ -- infra/p2w-crawl/sync.sh pull names the vehicle_crawl/crawl_runs columns (vehicle_crawl_cols/crawl_runs_cols): add new ones there too.
  IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='parts2world.vehicle_crawl'::regclass AND attname='consumables_done_at' AND NOT attisdropped) THEN
   ALTER TABLE parts2world.vehicle_crawl ADD COLUMN consumable_count integer, ADD COLUMN consumables_done_at timestamptz;
  END IF;
