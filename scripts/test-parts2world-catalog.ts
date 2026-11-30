@@ -5,7 +5,7 @@ import {catalogPathPattern} from '../src/modules/enrichment/parts2world-adapter'
 import {crawlLaneEgress,parts2worldCrawlLockNames,parts2worldLockNames} from '../src/modules/enrichment/parts2world-locks';
 import {TARGET_JOB_STATUSES,gtinValid,pickMatches,type Lookups,type MatchRow} from '../src/modules/enrichment/parts2world-catalog-match';
 import {Parts2WorldClient} from '../src/modules/enrichment/parts2world-client';
-import {LaneGuard,articleRow,crawlOrder,leafGroupIds,parseArticleList,parseSpareGroups} from '../src/modules/enrichment/parts2world-catalog';
+import {CONSUMABLE_GROUP_IDS,LaneGuard,articleRow,consumablesFirst,crawlOrder,leafGroupIds,parseArticleList,parseSpareGroups,passEnd} from '../src/modules/enrichment/parts2world-catalog';
 
 const fixture=(name:string)=>JSON.parse(readFileSync(`tests/fixtures/parts2world-catalog/${name}.json`,'utf8')) as unknown;
 
@@ -14,6 +14,24 @@ test('spare groups: parsed, leaves only and sorted',()=>{
  assert.equal(groups.length,5);
  assert.deepEqual(leafGroupIds(groups),[100354,100355,100862]);
  assert.deepEqual(parseSpareGroups({data:null}),[]);
+});
+
+test('consumablesFirst: consumable groups first, each part keeps its order, the prefix is counted (#1539)',()=>{
+ assert.deepEqual(consumablesFirst([10,20,100133,100259,30,102208]),{leaves:[100133,100259,102208,10,20,30],consumableCount:3});
+ assert.deepEqual(consumablesFirst([10,20]),{leaves:[10,20],consumableCount:0});
+ assert.deepEqual(consumablesFirst([]),{leaves:[],consumableCount:0});
+ assert.deepEqual(consumablesFirst([104813,100259]),{leaves:[104813,100259],consumableCount:2});
+ assert.equal(new Set(CONSUMABLE_GROUP_IDS).size,20);
+});
+
+test('passEnd: the consumable prefix until consumables-done, then the whole list (#1539)',()=>{
+ const pending={consumable_count:3,consumables_done_at:null},done={consumable_count:3,consumables_done_at:new Date()};
+ assert.equal(passEnd(pending,10),3);
+ assert.equal(passEnd({consumable_count:0,consumables_done_at:null},10),0);
+ assert.equal(passEnd(done,10),10,'the full pass runs to the end');
+ assert.equal(passEnd({consumable_count:null,consumables_done_at:null},10),10,'a list stored before is walked once to the end');
+ assert.equal(passEnd(done,2),2,'a --retry-failed list is walked whole');
+ assert.equal(passEnd(pending,2),2,'never past the list');
 });
 
 test('article list: unknown keys are stripped, a null list is empty',()=>{
