@@ -12,7 +12,11 @@
 //                    needs the vehicle catalog, so it runs on the main database (infra/p2w-crawl/sync.sh replan pushes it to the VPS).
 //   crawl --lane direct|proxy|vps [--phase A|B|all] [--limit N] [--max-requests N] [--retry-failed] [--replan]
 //                    walks the vehicle queue: spare-groups/{car}/ once, then articles/{car}/{leaf group}/ for LEAF groups only,
-//                    storing one row per TecDoc article id. Resumable (cursor per vehicle). One request every
+//                    storing one row per TecDoc article id. Two passes (#1539): the leaf list is stored consumable groups
+//                    first (CONSUMABLE_GROUP_IDS), the first pass walks only that prefix and puts the vehicle back in the
+//                    queue as consumables-done; every consumable-pending vehicle is claimed before any full-pass work, which
+//                    resumes at the cursor, so each group is asked once. Lists stored before stay as they are (one full pass).
+//                    Resumable (cursor per vehicle). One request every
 //                    PARTS2WORLD_INTERVAL_MS (default 1800) + up to 1 s jitter; the proxy lane goes through
 //                    SUPPLIER_EGRESS_PROXY; the vps lane runs on the egress host itself (infra/p2w-crawl) and shares the proxy lane's locks. HTTP 403/429/503 stops the lane at once (exit code 3; outage/failure exit 2); 10 failed requests in a row stop it as an
 //                    outage; Ctrl-C finishes the current request. Beside a running collect worker on the same IP it
@@ -33,7 +37,7 @@ import {parseEgressProxy} from '../src/modules/suppliers/egress-proxy';
 import {requireEnrichmentSchema} from '../src/modules/enrichment/schema';
 import {tryExclusiveRun} from '../src/modules/enrichment/source-lock';
 import {matchCatalog} from '../src/modules/enrichment/parts2world-catalog-match';
-import {LaneGuard,SPARE_GROUP_ATTEMPTS,claimVehicle,collectActive,leafGroupIds,parseArticleList,parseSpareGroups,planCrawl,articleRow,storeVehicleCategories,upsertArticles,upsertCategories,type ArticleRow,type CrawlVehicle} from '../src/modules/enrichment/parts2world-catalog';
+import {LaneGuard,SPARE_GROUP_ATTEMPTS,claimVehicle,collectActive,consumablesFirst,crawlProgressSql,finishPass,leafGroupIds,parseArticleList,passEnd,parseSpareGroups,planCrawl,articleRow,storeVehicleCategories,upsertArticles,upsertCategories,type ArticleRow,type CrawlVehicle} from '../src/modules/enrichment/parts2world-catalog';
 
 const pool=new Pool({connectionString:process.env.DATABASE_URL,max:3});
 pool.on('error',error=>console.error('Veritabanı bağlantısı koptu:',String(error)));
@@ -116,7 +120,7 @@ async function crawl(){
   }
   async function walkVehicle(v:CrawlVehicle){
    const id=v.vehicle_type_id;
-   let leaves=v.leaf_group_ids,cursor=v.cursor;const failed=[...v.failed_group_ids];let seen=0,fresh=0,invalid=0,counted=client.requests;
+   let leaves=v.leaf_group_ids,cursor=v.cursor,consumableCount=v.consumable_count;const failed=[...v.failed_group_ids];let seen=0,fresh=0,invalid=0,counted=client.requests;
    const delta=()=>{const n=client.requests-counted;counted=client.requests;return n;};
    const lastError=(error:unknown)=>String(error).slice(0,500);
    if(!leaves){
@@ -125,7 +129,7 @@ async function crawl(){
      const raw=await client.catalog(`/api/v2/tecdoc/spare-groups/${id}/`);
      const groups=raw===null?[]:parseSpareGroups(raw);
      await upsertCategories(pool,groups);
-     leaves=leafGroupIds(groups);
+     ({leaves,consumableCount}=consumablesFirst(leafGroupIds(groups)));
     }catch(error){
      if(error instanceof SourceBlocked||connectionError(error)||error instanceof DatabaseError)throw error;
      const attempts=(await pool.query<{n:number}>('UPDATE parts2world.vehicle_crawl SET requests=requests+$2,last_error=$3,group_attempts=group_attempts+1,updated_at=now() WHERE vehicle_type_id=$1 RETURNING group_attempts AS n',[id,delta(),lastError(error)])).rows[0].n;
@@ -143,14 +147,16 @@ async function crawl(){
     }
     guard.success();
     if(!leaves.length){
-     await pool.query(`UPDATE parts2world.vehicle_crawl SET status='empty',leaf_group_ids='{}',requests=requests+$2,finished_at=now(),updated_at=now() WHERE vehicle_type_id=$1`,[id,delta()]);
+     await pool.query(`UPDATE parts2world.vehicle_crawl SET status='empty',leaf_group_ids='{}',consumable_count=0,requests=requests+$2,finished_at=now(),consumables_done_at=now(),updated_at=now() WHERE vehicle_type_id=$1`,[id,delta()]);
      console.log(`araç ${id}: grup yok`);
      return {state:'empty' as const,fresh};
     }
     await storeVehicleCategories(pool,id,leaves);
-    await pool.query('UPDATE parts2world.vehicle_crawl SET leaf_group_ids=$2,requests=requests+$3,updated_at=now() WHERE vehicle_type_id=$1',[id,leaves,delta()]);
+    await pool.query('UPDATE parts2world.vehicle_crawl SET leaf_group_ids=$2,consumable_count=$4,requests=requests+$3,updated_at=now() WHERE vehicle_type_id=$1',[id,leaves,delta(),consumableCount]);
    }
-   for(;cursor<leaves.length;cursor++){
+   // The consumable pass stops at the end of the consumable prefix; the full pass (or a list stored before) runs to the end.
+   const end=passEnd({consumable_count:consumableCount,consumables_done_at:v.consumables_done_at},leaves.length);
+   for(;cursor<end;cursor++){
     if(stopping||!budgetLeft())return {state:'stopped' as const,fresh};
     const group=leaves[cursor];
     await pause();
@@ -192,11 +198,12 @@ async function crawl(){
     if(rows)guard.success();
     else{console.log(`araç ${id} grup ${group}: istek başarısız (${lastError(error)})`);if(guard.failure().stop){cursor++;throw new LaneOutage('10 failed requests in a row');}}
    }
-   const status=failed.length?'partial':'done';
-   await pool.query(`UPDATE parts2world.vehicle_crawl SET status=$2,finished_at=now(),updated_at=now() WHERE vehicle_type_id=$1`,[id,status]);
-   console.log(`araç ${id}: ${leaves.length} yaprak grup, ${seen} makale, ${fresh} yeni${failed.length?`, ${failed.length} grup başarısız`:''}${invalid?`, ${invalid} geçersiz makale`:''}`);
+   const state=await finishPass(pool,id,{consumablesOnly:end<leaves.length,failed:failed.length>0});
+   const notes=`${failed.length?`, ${failed.length} grup başarısız`:''}${invalid?`, ${invalid} geçersiz makale`:''}`;
+   if(state==='consumables')console.log(`araç ${id}: sarf geçişi ${end} grup, ${seen} makale, ${fresh} yeni${notes}`);
+   else console.log(`araç ${id}: ${leaves.length} yaprak grup, ${seen} makale, ${fresh} yeni${notes}`);
    if(invalid)invalidTotal+=invalid;
-   return {state:status as 'done'|'partial',fresh};
+   return {state,fresh};
   }
  }catch(error){
   detail=String(error).slice(0,500);
@@ -226,6 +233,7 @@ async function catalogReport(){
  await requireEnrichmentSchema(pool,catalogTables);
  const rows=async<T>(sql:string,params:unknown[]=[])=>(await pool.query(sql,params)).rows as T[];
  const queue=await rows<{phase:string;status:string;n:number}>('SELECT phase,status,count(*)::int AS n FROM parts2world.vehicle_crawl GROUP BY 1,2 ORDER BY 1,2');
+ const progress=await rows(crawlProgressSql);
  const totals=(await rows<{requests:number;seen:number;fresh:number}>('SELECT COALESCE(sum(requests),0)::int AS requests,COALESCE(sum(articles_seen),0)::int AS seen,COALESCE(sum(articles_new),0)::int AS fresh FROM parts2world.vehicle_crawl'))[0];
  const recent=(await rows<{seen:number;fresh:number}>(`SELECT COALESCE(sum(articles_seen),0)::int AS seen,COALESCE(sum(articles_new),0)::int AS fresh FROM
   (SELECT articles_seen,articles_new FROM parts2world.vehicle_crawl WHERE status IN ('done','partial') ORDER BY finished_at DESC LIMIT 20) x`))[0];
@@ -241,7 +249,7 @@ async function catalogReport(){
  const perArticle=count?Number(size.total)/count:null;
  const matches=await rows(`SELECT m.basis,COALESCE(j.status,'unknown') AS status,m.queued,count(*)::int AS n FROM parts2world.article_matches m
   LEFT JOIN product_enrichment_jobs j USING (supplier_item_id) GROUP BY 1,2,3 ORDER BY 1,2,3`);
- console.log(JSON.stringify({queue,requests:totals.requests,articlesSeen:totals.seen,articlesNew:totals.fresh,
+ console.log(JSON.stringify({queue,progress,requests:totals.requests,articlesSeen:totals.seen,articlesNew:totals.fresh,
   newShareLast20Vehicles:recent.seen?recent.fresh/recent.seen:null,lastRuns:runs,categories,
   storage:{articles:count,totalBytes:Number(size.total),heapBytes:Number(size.heap),indexBytes:Number(size.indexes),toastBytes:Number(size.toast),bytesPerArticle:perArticle,
    avgPropertiesBytes:averages.properties,avgOeNumbersBytes:averages.oe,avgOeKeys:averages.keys,sampledPercent:sample,

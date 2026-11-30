@@ -47,8 +47,8 @@ pull(){
  local dir=$work since since_vehicles
  since=$(local_psql -At -c "SELECT COALESCE(max(first_seen_at)-interval '1 day','epoch'::timestamptz) FROM parts2world.articles")
  # Cutoff for vehicle_categories: only vehicles the VPS touched. Queued rows are skipped because a local replan rewrites
- # their updated_at.
- since_vehicles=$(local_psql -At -c "SELECT COALESCE(max(updated_at) FILTER (WHERE status<>'queued')-interval '1 day','epoch'::timestamptz) FROM parts2world.vehicle_crawl")
+ # their updated_at; a vehicle queued again after its consumable pass (#1539) counts by consumables_done_at.
+ since_vehicles=$(local_psql -At -c "SELECT COALESCE(GREATEST(max(updated_at) FILTER (WHERE status<>'queued'),max(consumables_done_at))-interval '1 day','epoch'::timestamptz) FROM parts2world.vehicle_crawl")
  remote_copy "(SELECT * FROM parts2world.articles WHERE first_seen_at > '$since')" > "$dir/articles"
  remote_copy "(SELECT vc.* FROM parts2world.vehicle_categories vc JOIN parts2world.vehicle_crawl v USING (vehicle_type_id) WHERE v.updated_at > '$since_vehicles')" > "$dir/vehicle_categories"
  for t in categories article_categories vehicle_crawl crawl_runs; do remote_copy "parts2world.$t" > "$dir/$t"; done
@@ -115,7 +115,16 @@ replan(){
 }
 
 status(){
+ # Per phase: consumable pass pending / consumables-done / queued for the full pass / fully done (#1539).
  remote_psql <<'SQL'
+SELECT phase,
+ count(*) FILTER (WHERE consumables_done_at IS NULL AND status IN ('queued','running')) AS consumables_pending,
+ count(*) FILTER (WHERE consumables_done_at IS NOT NULL) AS consumables_done,
+ count(*) FILTER (WHERE status='queued' AND consumables_done_at IS NOT NULL) AS full_queued,
+ count(*) FILTER (WHERE status IN ('done','empty')) AS full_done,
+ count(*) FILTER (WHERE status='partial') AS partial,
+ count(*) FILTER (WHERE status='running') AS running
+ FROM parts2world.vehicle_crawl GROUP BY phase ORDER BY phase;
 SELECT phase,status,COALESCE(lane,'-') AS lane,count(*) FROM parts2world.vehicle_crawl GROUP BY 1,2,3 ORDER BY 1,2,3;
 SELECT id,lane,started_at,finished_at,outcome,requests,vehicles_done,articles_new,left(detail,80) AS detail FROM parts2world.crawl_runs ORDER BY id DESC LIMIT 3;
 SQL
