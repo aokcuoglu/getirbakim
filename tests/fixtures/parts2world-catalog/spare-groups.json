@@ -1,0 +1,34 @@
+{
+ "data": [
+  {
+   "id": 100733,
+   "name": "Accessories",
+   "hasChilds": true,
+   "parentId": null
+  },
+  {
+   "id": 100862,
+   "name": "Boot/Cargo Area/Loading surface",
+   "hasChilds": false,
+   "parentId": 100733
+  },
+  {
+   "id": 100243,
+   "name": "Air Conditioning",
+   "hasChilds": true,
+   "parentId": null
+  },
+  {
+   "id": 100354,
+   "name": "Compressor/Parts",
+   "hasChilds": false,
+   "parentId": 100243
+  },
+  {
+   "id": 100355,
+   "name": "Condenser",
+   "hasChilds": false,
+   "parentId": 100243
+  }
+ ]
+}

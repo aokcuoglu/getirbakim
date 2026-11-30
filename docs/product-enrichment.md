@@ -117,7 +117,7 @@ npm run verify:fitment -- --drift-only
 
 `fitment:rebuild` tabloyu idempotent biçimde kurar ve argümansız çalıştırıldığında mevcut tüm ürünleri aynı transaction içinde yeniden eşleştirir. `--items=<dosya>` (tedarikçi ürün kimliklerinden oluşan JSON dizi, boş dizi de geçerli) yalnız o ürünleri ve bağlantıları eski bir eşleştirici sürümüyle (`matcher_version`) kurulmuş ürünleri yeniden eşleştirir; zenginleştirmesi olmayan kimlikler yok sayılır. Bilinmeyen argüman ya da geçersiz kimlik hata verir, tam yeniden kuruluma dönmez. Çıktı yalnız özet JSON'dur (`mode`, `requested`, `outdated`, `products`, durum sayıları). Ürün veya kaynak verisini değiştirmez. `enrichment:prepare` de bağlantı tablosunu hazırlar. Kurulumdan sonra `enrichment:import` her ürünün kaynak verisini ve bağlantılarını aynı transaction içinde günceller. Eski araç satırları kaldırılır; tekrar aktarım çoğaltma yapmaz. `db:vehicles` de araç kataloğunu güncellediğinde kurulu ürün bağlantılarını yeniden hesaplar. Ürün ve araç aktarımları ortak advisory lock sırasıyla çalışır; eşzamanlı işlemler kısa süre sıraya girer.
 
-Bağlantılar yalnız ürün payload'ındaki `vehicles`, araç kataloğu ve `FITMENT_MATCHER_VERSION`'dan türetilir. Bu yüzden tam yeniden kurulum nadiren gerekir: eşleştirici sürümü değişince kapsamlı çalıştırma eski sürümlü satırları kendiliğinden yeniden kurar, araç kataloğu aktarımı (`db:vehicles`) tümünü zaten yeniden hesaplar. Emin değilseniz `npm run verify:fitment` ile denetleyip argümansız `npm run fitment:rebuild` çalıştırın.
+Bağlantılar yalnız ürün payload'ındaki `vehicles`, araç kataloğu ve `FITMENT_MATCHER_VERSION`'dan türetilir. Bu yüzden tam yeniden kurulum nadiren gerekir: eşleştirici sürümü değişince kapsamlı çalıştırma eski sürümlü satırları kendiliğinden yeniden kurar, araç kataloğu aktarımı (`db:vehicles`) tümünü zaten yeniden hesaplar. Emin değilseniz `npm run verify:fitment` ile denetleyip argümansız `npm run fitment:rebuild` çalıştırın. AWS'de araç ağacı yalnız `import-vehicles.ts --tree-only` ile gider ve orada argümansız yeniden kurulum çalıştırılmaz ([docs/vehicle-catalog.md](vehicle-catalog.md#awsye-aktarım-1509), #1523).
 
 Kapsamlı çalıştırmanın kendiliğinden onaramadığı durum, bağlantısı payload'ından geri kalmış ve sonraki paketlerde gelmeyen üründür (ör. bağlantıları kurulmadan yarıda kalmış bir içe aktarma). `verify:fitment` önce salt-okunur bir sapma denetimi yapar: `payload->'vehicles'` uzunluğu `product_vehicle_fitments` satır sayısından farklı olan zenginleştirmeleri sayar ve ilk 20 kimliği yazar, sapma varsa hata ile çıkar. `--drift-only` yalnız bu denetimi koşar (yerelde ~9,3M satırda ~2-4 sn; AWS'de operations görevi olarak `node --import tsx scripts/verify-product-fitments.ts --drift-only`); bayraksız çalıştırma diğer denetimleri de yapar, bunlar satır kilidi alır, geri alınan bir transaction içinde yazar ve `VERIFY_URL`'den bir ürün sayfası okur. Sayı denetimi aynı uzunlukta ama farklı içerikli bir payload'ı yakalamaz; o durum bayraksız çalıştırmadaki "stale source links" denetimindedir.
 
@@ -267,6 +267,7 @@ Zenginleştirme işçileri (Trodo, otoparcasan, spareto, parts2world) yerelde ç
 | `enrichment_product_states` (+ kuyruk) | AWS'de türetilir | `scripts/enrichment-states.ts sync` |
 | `product_vehicle_fitments` | AWS'de türetilir | `scripts/rebuild-product-fitments.ts --items`: paketin yazdığı ürünler + eski `matcher_version`'lı satırlar (#561) |
 | `product_override_fitments` | Aktarılmaz | Yöneticinin araç uyumu kararları (#583) AWS panelinde yönetilir; `products.id` ortama özgüdür. Yeniden kurulum yalnız `product_vehicle_fitments`'ı yazar, kararlar kalır |
+| `vehicle_brands`, `vehicle_models`, `vehicle_types` | Aktarılmaz | sürümle gelen CSV + operations görevi (`import-vehicles.ts --tree-only`, #1509) |
 | `product_override_fitment_hides` | Aktarılmaz | Yöneticinin mağazadan çıkardığı bağlanmamış kaynak satırları ve modeller (#661); kararlar gibi AWS panelinde yönetilir |
 | `product_model_fitments` | AWS'de türetilir, aktarım başına değil | Canlının kendi Dinamik `supplier_items`'ından `description-fitments` derive (ayrı iş, aşağıda); yalnız değişen satırlar yazılır, değişmeyenin `derived_at`'i korunur (#798), zenginleştirilmiş ürünlerin satırlarına dokunulmaz (#1370) — bu sürümden eski bir release ile AWS'de derive koşulmaz |
 | `vehicle_type_oil_specs` | Aktarılmaz | `data/vehicle_type_oil_specs.csv` + `npm run db:vehicle-oils` |
@@ -543,6 +544,104 @@ eski kodla (kategorisiz) çalışır; durdurup bıraktığınızda yeniden başl
 olduğu için spareto'dan ağır); IndexNow/`lastmod` ve ana sayfa rafı da etkilenir. Yazan backfill'i 04:30 sync'inin hemen
 öncesinde ve spareto backfill'i ile aynı gece koşmayın; önce `npm run storefront:sync -- --dry-run` özetine bakın.
 
+### parts2world katalog klonu (#1507)
+
+parts2world'de parça numarasıyla arama yoktur; `article-info` makale kimliği, makale bağlantı kimliği ve araç tipi ister.
+v1 arşivinden gelen kimlik havuzu tükendi (≈589 bin ürün `pending`, kaynak yok). Çözüm: sitenin TecDoc kataloğunun hafif,
+yerel bir kopyası (araç → yaprak yedek parça grubu → makale listesi), ürünlerimizle eşleştirilip mevcut `collect` kuyruğuna
+beslenir. Veri yalnız yerelde tutulur; AWS'de tablolar boştur (şema `db/parts2world-catalog.sql`, `CREATE` yetkisi yoksa
+bildirimle atlanır).
+
+- **Tablolar (`parts2world` şeması):** `categories` (yedek parça grubu ağacı; Türkçe adlar `name_tr`),
+  `vehicle_crawl` (araç tipi başına faz, sıra, yaprak grup listesi, imleç, durum, başarısız gruplar),
+  `articles` (TecDoc `articleId` başına TEK satır: ilk görülen link/araç/grup, marka, parça no, anahtarlar, `spare_info`,
+  özellikler, EAN[], OE numaraları ve `oe_keys`, görsel yolları), `article_matches` (ürün ↔ makale; dayanak `part_number|oe|ean`,
+  `queued`), `crawl_runs` (hat başına koşu günlüğü). **Saklanmaz:** uygulanabilirlik (applicability), `compabilityParts`,
+  `partInfo`, belgeler, görsel dosyaları.
+- **Komutlar** (`npm run enrichment:parts2world-catalog -- <komut>`; başlık yorumu `scripts/parts2world-catalog.ts`):
+  `seed-categories [--file]` (`data/parts2world-categories-tr.tsv`, 1.007 düğüm), `plan` (kuyruğu istek atmadan planlar; araç
+  kataloğu gerektirir), `crawl --lane direct|proxy|vps [--phase A|B|all]
+  [--limit N] [--max-requests N] [--retry-failed] [--replan]`, `match-catalog [--dry-run]`, `catalog-report`.
+- **Sıra:** faz A her modelin tek temsilci tipi, faz B kalan tipler. Her fazda 2000 ve sonrası üretilenler (veya hâlâ
+  üretilenler) önce, sonra bizim `product_vehicle_fitments` yoğunluğu (azalan), sonra `id`. Her araç için bir `spare-groups`
+  isteği, sonra yalnız YAPRAK gruplar için `articles/{araç}/{grup}/` (kök gruplar 1–2,5 dk sürer, hiç istenmez).
+- **Durdurma kuralları:** HTTP 403/429/503 hattı hemen durdurur (`crawl_runs.outcome='blocked'`, çıkış kodu 3; araç `running`
+  imleçle kalır). 529 veya başka istek hatası grubu `failed_group_ids`'e yazıp devam eder (zaman aşımı yeniden denenmez; `articles/`
+  istekleri 300 sn, ağaç istekleri 120 sn bekler); bir aracın `spare-groups` isteği 3 kez başarısız olursa araç `partial`
+  (grup listesi boş) olarak park edilir, `last_error` yazılır, kuyruktaki araçlar öne geçer ve `--retry-failed` grup listesini yeniden ister; art arda 10 hata `outage` ile
+  durdurur. Veritabanı kopması `failed`. SIGINT/SIGTERM mevcut isteği bitirir (`stopped`). Araç sonunda `done`, başarısız grup
+  varsa `partial` (`--retry-failed` yalnız onları yeniden yürür), yaprak yoksa `empty`.
+- **Kilitler ve hız:** hat başına `parts2world-crawl` / `parts2world-crawl:proxy` (aynı hatta iki tarama olmaz). `collect`'in
+  `parts2world-source[:proxy]` kilidi yalnız yoklanır (her istekten önce, hemen bırakılır, hiç tutulmaz); `collect` aynı IP'de
+  koşuyorsa tarama istek başına bir aralık daha bekler. Aralık `PARTS2WORLD_INTERVAL_MS` (varsayılan 1800) + en çok 1 sn sapma.
+- **Yazım:** makale tekilleştirilir (`articleId`); tekrar görülünce içerik ve ilk link/araç/grup değişmez, yalnız `last_seen_at`
+  ve en çok haftada bir. `categories.name_tr` taramada hiç ezilmez.
+- **Eşleştirme:** yalnız `pending`, `not_found`, `partial` işler (asla `complete`, `review` değil). Dayanak sırası: (1) marka +
+  parça no (sözleşmenin anahtar kuralı, baştaki sıfırlar, marka takma adları, `matchesSupplierPart` ile doğrulanır), (2) OE
+  (parça kodunun OE'si, sonra tedarikçi OE'leri; TAIWAN yalnız üretici biliniyorsa), (3) EAN (Dinamik barkodları, GTIN kontrol
+  hanesi). EAN içe aktarma sözleşmesinde dayanak olmadığından yalnız saklanır ve raporlanır, kuyruğa BESLENMEZ. Beslenenler
+  `public.parts2world_articles` / `parts2world_article_oems`'e eklenir (arşiv satırı aynı anahtarda kazanır; anahtar başına en
+  düşük `article_id`). Arşiv satırı kazandığı için, arşivde zaten denenip `not_found` olmuş ürünler `collect --retry` olmadan
+  yeniden sorulmaz. Ardından `match` mantığı (`rebuildJobArticles`) `parts2world_job_articles`'i yeniden kurar. OE ile
+  eşleşen ürün yalnız araç ve görsel alır (#422), `collect` eski kurallarıyla çalışır.
+- **`index` / `index-oems`** `parts2world_articles` / `parts2world_article_oems`'i boşaltır: beslenen satırlar gider, ardından
+  `match-catalog` yeniden koşulmalıdır.
+- **Rapor:** `catalog-report` kuyruğu faz × durum, istek sayısını, son 20 aracın yeni makale payını, hat başına son koşuyu,
+  kategori sayısını, makale başına depolamayı (heap, indeks, toast, ortalama `properties`/`oe_numbers` boyutu; 1M/2M/3M
+  projeksiyonu) ve dayanak × iş durumu eşleşme sayılarını JSON basar.
+- **İşlem sırası:** `db:setup` → `seed-categories` → araç ağacı eşitlemesi (ayrı iş) → `crawl --replan` → `crawl --lane direct`
+  ve `crawl --lane proxy` (iki hat yan yana) → `catalog-report` → `match-catalog` → mevcut `collect`.
+
+### VPS'te tarama (#1521)
+
+Tarama, Mac'in uyumasına ve IP paylaşımına bağlı kalmasın diye egress VPS'inde kendi Postgres'iyle koşar
+(`infra/p2w-crawl/`: `compose.yml`, `run.sh`, `sync.sh`). `--lane vps` taramanın egress ana makinesinde koştuğunu söyler:
+aradaki vekil yoktur, IP `proxy` hattıyla aynıdır, bu yüzden kilit adları ve `crawl_runs.lane` etiketi `proxy` ile aynıdır.
+Tarama durumunun kaynağı VPS veritabanıdır; yerel veritabanı aynadır ve eşleştirme (`match-catalog`) yerelde kalır. VPS
+koşarken yerelde `crawl` koşturulmaz (yerel tarama emekli). VPS veritabanında araç kataloğu yoktur: `plan` / `crawl --replan`
+orada "no vehicle catalog" hatası verir; planı ana veritabanında yapıp `replan` ile itin.
+
+Kurulum (VPS'te; `<vps>` yerine ana makine adı):
+
+```
+install -d -m 700 /opt/p2w-crawl && cd /opt/p2w-crawl
+git clone --depth 1 -b dev https://github.com/aokcuoglu/getirbakim.git repo
+( umask 077; printf 'P2W_DB_PASSWORD=%s\n' "$(openssl rand -hex 24)" > .env )
+C="docker compose --env-file /opt/p2w-crawl/.env -f /opt/p2w-crawl/repo/infra/p2w-crawl/compose.yml"
+$C build crawler && $C up -d postgres
+# Mac: yerel tarama hatlarını durdurun, sonra: P2W_VPS_SSH=root@<vps> npm run enrichment:parts2world-vps -- seed
+$C up -d crawler && $C logs -f --tail 50 crawler
+```
+
+- **Başlat/durdur/günlük:** `$C up -d crawler`, `$C stop crawler` (SIGTERM; mevcut isteği bitirir, 660 sn bekler),
+  `$C logs -f --tail 50 crawler`. `run.sh` taramayı döngüde koşar: çıkış 0 ise `P2W_IDLE_SECONDS` (3600), 2 (kesinti/hata)
+  ise `P2W_RETRY_SECONDS` (1800), 3 (HTTP 403/429/503 engeli) ise `P2W_BLOCKED_SECONDS` (21600 = 6 sa; art arda her engelde
+  iki katına çıkar, en çok 24 sa; başarılı koşu sıfırlar) bekler. Faz `P2W_PHASE` (varsayılan A), aralık
+  `PARTS2WORLD_INTERVAL_MS` (varsayılan 1800); hepsi `/opt/p2w-crawl/.env` ile değiştirilebilir. CLI çıkış kodları: 0 tamam,
+  2 kesinti/hata, 3 engel.
+- **Güncelleme:** `git -C /opt/p2w-crawl/repo pull --ff-only && $C build crawler && $C up -d crawler`. Şema değiştiyse
+  ardından VPS veritabanına uygulayın: `docker exec -i p2w-crawl-postgres-1 psql -U p2w -d p2w < /opt/p2w-crawl/repo/db/parts2world-catalog.sql`.
+- **`seed`** (Mac): yerel `parts2world` şemasını (`article_matches` verisi hariç) `pg_dump | pg_restore --single-transaction`
+  ile VPS'e kopyalar ve Mac'in direct hattından kalan `running` satırlarını `queued`'a alır (imleç kalır). Yerel `pg_dump`
+  yerel sunucudan eski olmamalı (Homebrew 18). Şema varsa ikinci koşu hata verir (korumadır, tek işlemde olduğu için yarım
+  kalmaz); bilerek yeniden tohumlamak için yalnız VPS veritabanında `DROP SCHEMA parts2world CASCADE` (asla yerelde).
+- **`pull`** (VPS → yerel): yeni makaleleri (yerel en son `first_seen_at` − 1 gün sonrası), VPS'in dokunduğu araçların
+  `vehicle_categories` satırlarını, kategori ağacını (`name_tr` korunur), `article_categories`'in tamamını ve `vehicle_crawl` /
+  `crawl_runs` durumunu yerel aynaya tek işlemde yazar; makale hiç silinmez, `article_matches`'e dokunulmaz. Sınırlar:
+  `article_categories` zaman damgası taşımadığı için her seferinde tam çekilir (milyonlarca satıra büyüdükçe pull uzar);
+  mevcut makalelerin `last_seen_at` değeri yerele taşınmaz (yalnız yeni makaleler gelir). Yerelde makalesi olmayan
+  `article_categories` satırlarının sayısı yazdırılır.
+- **`replan`**: `pull`, sonra yerelde `plan`, ardından VPS'e yalnız `queued` satırların faz/sıra/yoğunluğunu yazar; VPS'te
+  başlamış veya bitmiş araçlara dokunulmaz, yeni araçlar `queued` girer.
+- **`status`**: VPS'te faz × durum × hat sayıları ve son 3 `crawl_runs`.
+- **İsteğe bağlı Mac tüneli:** `ssh -N -L 55432:127.0.0.1:55432 <vps>`, ardından
+  `DATABASE_URL=postgresql://p2w:<parola>@127.0.0.1:55432/p2w ... crawl --lane direct`.
+- **IP kuralları:** VPS taraması koşarken Mac'ten `collect --via-proxy`, `fetch-types --via-proxy` ve `crawl --lane proxy`
+  koşturulmaz (aynı IP; kilitler ayrı veritabanlarında olduğu için çakışmayı engellemez). Tünel hattı Mac'in yerel `collect`
+  kilidini görmez.
+- **Kaldırma:** `$C down` (veri kalır); veriyi de silmek için yalnızca bilerek `down -v`.
+- Sonra: ikinci VPS IPv4'üne bağlı ayrı hat (ayrı iş).
+
 ### Bekletmeli yazım: `--hold` ve `release-categories` (#855)
 
 Yukarıdaki iki backfill (spareto ≈33,7 bin, parts2world ≈41–42 bin kayıt) ilk yazımda `imported_at`'i ilerletir ve
@@ -679,7 +778,7 @@ Dinamik'in yalnız fiyat listesinde olan, stok listesinde satırı olmayan (`sto
 - **spareto:** yalnız `enrichment_price_only_brands` tablosunda açılmış markaların satırlarını, spareto'nun henüz `found`/`not_found` demediklerini arar; parts2world arşivinde eşleşen satırlar sona kalır (onları parts2world alır), sonra ters hash sırası. Sıra `supplier_items_brand_label_idx` üzerinden okunur (yerelde 5 marka, ~70 bin satır: ~0,6–0,8 sn).
 - **parts2world:** marka listesine bakmaz; arşiv makalesiyle eşleşmiş (`parts2world_job_articles`) tüm uygun satırları alır, vekil işçi ters yönden yürür (yerelde ~42 bin satır, ~0,8 sn).
 - **Pay:** iki işçi de bekleyen turunda `--price-only-share F` ya da `ENRICHMENT_PRICE_ONLY_SHARE` kadarını bu kademeye verir (0–1 arası, varsayılan 0: kapalı). 0,2'de her beşinci arama fiyat listesi kodudur; mağaza sırası korunur ve bir taraf bitince diğeri devam eder. Hız ve bekleme aralıkları değişmez.
-- **Kayıt ve sayaç:** bu aramalar `enrichment_source_attempts.queue='price_only'` ile yazılır. spareto'nun marka isabet oranları (`brandRateSql`) bunları saymaz; parts2world turu ilerlemesi bekleyen turda bunları da sayar. `/yonetim/urun-verileri` → Kaynaklar sekmesindeki "Fiyat listesi ürünleri (Dinamik)" kartı açık markaların kapsam / aranan / zenginleşen / yayında / kalan sayılarını gösterir (bir dakika önbellekli, yerelde ~1,5 sn; Kalan = henüz aranmamış kodlar).
+- **Kayıt ve sayaç:** bu aramalar `enrichment_source_attempts.queue='price_only'` ile yazılır. spareto'nun marka isabet oranları (`brandRateSql`) bunları saymaz; parts2world turu ilerlemesi bekleyen turda bunları da sayar. Açık markaların kapsam / aranan / zenginleşen / yayında / kalan sayıları `npm run enrichment:price-only -- status` ile görülür (panel kartı kaldırıldı). `/yonetim/urun-verileri` → Kaynaklar sekmesi bunun yerine iki tablo gösterir: "Verinin kaynağı" (verisi yazılan ürünler kaynağa göre; bir dakika önbellekli) ve "Markalara göre zenginleştirme" (ürünler sayfasındaki ana ürünler marka başına; 5 dakika önbellekli).
 
 ```bash
 npm run enrichment:price-only -- enqueue                       # işleri ekler/hizalar; sonra parts2world eşleşmesi:

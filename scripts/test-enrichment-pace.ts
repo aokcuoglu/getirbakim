@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { partialGaps, passForecast, runProgress, summarizeSources, type PassPace, type SourceKey, type SourceRun } from "../src/modules/admin/enrichment-pace";
+import { coverageRatio, pickBrandCoverage, type BrandCoverage, partialGaps, passForecast, runProgress, summarizeOrigins, summarizeSources, type OriginRow, type PassPace, type SourceKey, type SourceRun } from "../src/modules/admin/enrichment-pace";
 import { dashboardTab, gapText } from "../src/modules/admin/enrichment-labels";
 import { completeWithImage, imageNote, keepsRicherPartial } from "../src/modules/enrichment/partial-gaps";
 
@@ -32,20 +32,20 @@ test("each source gets its own row, state and hit rate", () => {
     { source: "spareto", searched: 300, found: 84, errors: 1, last_hour: 0, last: ago(1), last_outcome: "not_found" },
     { source: "trodo", searched: 527, found: 480, errors: 2, last_hour: 0, last: ago(3), last_outcome: null },
     { source: "otoparcasan", searched: 12, found: 3, errors: 0, last_hour: 0, last: ago(50), last_outcome: "found" },
-  ], { "www.trodo.com": 8655, "otoparcasan.com": 4381, "spareto.com": 212, "": 3 }, false, new Set(), now);
-  assert.deepEqual(rows.map(r => [r.source, r.state, r.written]), [["trodo", "running", 8655], ["otoparcasan", "idle", 4381], ["spareto", "running", 212], ["parts2world", "idle", 0]]);
+  ], false, new Set(), now);
+  assert.deepEqual(rows.map(r => [r.source, r.state]), [["trodo", "running"], ["otoparcasan", "idle"], ["spareto", "running"], ["parts2world", "idle"]]);
   assert.equal(rows[2].hitRate, 0.28);
-  const blocked = summarizeSources([{ source: "spareto", searched: 0, found: 0, errors: 0, last_hour: 0, last: ago(1), last_outcome: "blocked" }], {}, true, new Set(), now);
-  assert.deepEqual(blocked.map(r => [r.state, r.hitRate, r.written]), [["blocked", null, 0], ["idle", null, 0], ["blocked", null, 0], ["idle", null, 0]]);
+  const blocked = summarizeSources([{ source: "spareto", searched: 0, found: 0, errors: 0, last_hour: 0, last: ago(1), last_outcome: "blocked" }], true, new Set(), now);
+  assert.deepEqual(blocked.map(r => [r.state, r.hitRate]), [["blocked", null], ["idle", null], ["blocked", null], ["idle", null]]);
 });
 
 test("a source whose latest run found an empty queue shows empty unless it runs or is blocked (#1484)", () => {
   const now = Date.parse("2026-10-18T12:00:00Z"), ago = (minutes: number) => new Date(now - minutes * 60_000);
   const idle = { searched: 0, found: 0, errors: 0, last_hour: 0, last: ago(60), last_outcome: "not_found" };
   const empty = new Set<SourceKey>(["parts2world", "spareto"]);
-  const rows = summarizeSources([{ source: "parts2world", ...idle }, { source: "spareto", ...idle, last: ago(1) }, { source: "otoparcasan", ...idle }], {}, false, empty, now);
+  const rows = summarizeSources([{ source: "parts2world", ...idle }, { source: "spareto", ...idle, last: ago(1) }, { source: "otoparcasan", ...idle }], false, empty, now);
   assert.deepEqual(rows.map(r => [r.source, r.state]), [["trodo", "idle"], ["otoparcasan", "idle"], ["spareto", "running"], ["parts2world", "empty"]]);
-  const blocked = summarizeSources([{ source: "parts2world", ...idle, last_outcome: "blocked" }], {}, false, empty, now);
+  const blocked = summarizeSources([{ source: "parts2world", ...idle, last_outcome: "blocked" }], false, empty, now);
   assert.equal(blocked[3].state, "blocked");
 });
 
@@ -106,4 +106,86 @@ test("a partial from another source is refused only when it lists fewer vehicles
 test("dashboard tab defaults to the records list", () => {
   for (const value of [undefined, "", "x", "records"]) assert.equal(dashboardTab(value), "records");
   assert.equal(dashboardTab("sources"), "sources");
+});
+
+const origin = (key: OriginRow["origin"], products: number): OriginRow => ({ origin: key, products, images: products, oems: 0, specs: 0, vehicles: 0 });
+test("origins come in a fixed order, zero-filled, with other hidden while empty", () => {
+  const rows = summarizeOrigins([origin("upload", 3), origin("spareto", 5)]);
+  assert.deepEqual(rows.map(row => row.origin), ["parts2world", "spareto", "trodo", "otoparcasan", "upload"]);
+  assert.equal(rows[0].products, 0);
+  assert.equal(rows[1].products, 5);
+  assert.equal(rows[4].products, 3);
+  assert.equal(summarizeOrigins([origin("other", 0)]).some(row => row.origin === "other"), false);
+  assert.equal(summarizeOrigins([origin("other", 2)]).at(-1)?.products, 2);
+});
+test("brand coverage is the enriched share, zero for an empty brand", () => {
+  assert.equal(coverageRatio({ label: "A", total: 0, enriched: 0 }), 0);
+  assert.equal(coverageRatio({ label: "A", total: 10, enriched: 5 }), 0.5);
+});
+
+const brandRows = (): BrandCoverage[] => [
+  { label: "Yağ A", total: 10, enriched: 5 },
+  { label: "", total: 4, enriched: 4 },
+  { label: "bosch", total: 0, enriched: 0 },
+  { label: "Çelik", total: 10, enriched: 1 },
+  { label: "Zeta", total: 8, enriched: 6 },
+];
+const labels = (rows: BrandCoverage[]) => rows.map(row => row.label);
+
+test("brand table keeps the incoming order and slices pages", () => {
+  const first = pickBrandCoverage(brandRows(), { pageSize: 2 });
+  assert.deepEqual(labels(first.listed), ["Yağ A", ""]);
+  assert.deepEqual([first.all, first.total, first.pages, first.page, first.sort, first.dir], [5, 5, 3, 1, "", ""]);
+  assert.deepEqual(labels(pickBrandCoverage(brandRows(), { pageSize: 2, page: "3" }).listed), ["Zeta"]);
+});
+test("brand table clamps the page", () => {
+  for (const [page, expected] of [["0", 1], ["999", 3], ["abc", 1], [undefined, 1], ["-4", 1], ["1.5", 1]] as const)
+    assert.equal(pickBrandCoverage(brandRows(), { pageSize: 2, page }).page, expected, String(page));
+});
+test("brand search covers every row with Turkish and case folding", () => {
+  assert.deepEqual(labels(pickBrandCoverage(brandRows(), { pageSize: 2, q: "YAG" }).listed), ["Yağ A"]);
+  assert.deepEqual(labels(pickBrandCoverage(brandRows(), { pageSize: 2, q: "yağ" }).listed), ["Yağ A"]);
+  assert.deepEqual(labels(pickBrandCoverage(brandRows(), { pageSize: 2, q: "zeta" }).listed), ["Zeta"]);
+  assert.deepEqual(labels(pickBrandCoverage(brandRows(), { pageSize: 2, q: "markasız" }).listed), [""]);
+  assert.equal(pickBrandCoverage(brandRows(), { pageSize: 2, q: "  " }).total, 5);
+});
+test("brand search without a match is empty but keeps the full count", () => {
+  const none = pickBrandCoverage(brandRows(), { pageSize: 2, q: "yok", page: "4" });
+  assert.deepEqual([none.total, none.pages, none.page, none.listed, none.all], [0, 1, 1, [], 5]);
+});
+test("brand sort covers each key both ways with stable ties", () => {
+  const sorted = (sort: string, dir?: string) => labels(pickBrandCoverage(brandRows(), { pageSize: 10, sort, dir }).listed);
+  assert.deepEqual(sorted("label"), ["bosch", "Çelik", "", "Yağ A", "Zeta"]);
+  assert.deepEqual(sorted("label", "desc"), ["Zeta", "Yağ A", "", "Çelik", "bosch"]);
+  assert.deepEqual(sorted("total"), ["bosch", "", "Zeta", "Yağ A", "Çelik"]);
+  assert.deepEqual(sorted("total", "desc"), ["Yağ A", "Çelik", "Zeta", "", "bosch"]);
+  assert.deepEqual(sorted("enriched"), ["bosch", "Çelik", "", "Yağ A", "Zeta"]);
+  assert.deepEqual(sorted("ratio"), ["bosch", "Çelik", "Yağ A", "Zeta", ""]);
+  assert.deepEqual(sorted("ratio", "desc"), ["", "Zeta", "Yağ A", "Çelik", "bosch"]);
+});
+test("brand sort ignores unknown and prototype keys", () => {
+  for (const sort of ["updated", "constructor", "__proto__", undefined]) {
+    const result = pickBrandCoverage(brandRows(), { pageSize: 10, sort, dir: "desc" });
+    assert.equal(result.sort, "");
+    assert.equal(result.dir, "");
+    assert.deepEqual(labels(result.listed), labels(brandRows()));
+  }
+});
+test("brand table does not mutate its input", () => {
+  const rows = brandRows();
+  pickBrandCoverage(rows, { pageSize: 2, sort: "label", dir: "desc", q: "a" });
+  assert.deepEqual(rows, brandRows());
+});
+test("brand table leaves a frozen input untouched when only sorting", () => {
+  const rows = Object.freeze(brandRows()) as BrandCoverage[];
+  assert.deepEqual(labels(pickBrandCoverage(rows, { pageSize: 10, sort: "total", dir: "desc" }).listed), ["Yağ A", "Çelik", "Zeta", "", "bosch"]);
+  assert.deepEqual(rows, brandRows());
+});
+test("brand label sort places the empty label as Markasız", () => {
+  const rows: BrandCoverage[] = [{ label: "Zeta", total: 1, enriched: 0 }, { label: "", total: 1, enriched: 0 }, { label: "Bosch", total: 1, enriched: 0 }];
+  assert.deepEqual(labels(pickBrandCoverage(rows, { pageSize: 10, sort: "label" }).listed), ["Bosch", "", "Zeta"]);
+});
+test("a punctuation-only brand search is no search", () => {
+  const result = pickBrandCoverage(brandRows(), { pageSize: 2, q: " & " });
+  assert.deepEqual([result.q, result.total], ["", 5]);
 });

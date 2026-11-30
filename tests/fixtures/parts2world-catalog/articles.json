@@ -1,0 +1,162 @@
+{
+ "data": [
+  {
+   "id": 82059348,
+   "name": "AIAK001",
+   "articleLinkId": 82059380,
+   "brand": "AVA Clever Choice",
+   "brandId": 247,
+   "spareInfo": "Compressor, air conditioning",
+   "spareInfoId": 447,
+   "price": null,
+   "brandLogoUrl": "/_debug/tecdoc-images/f5/d2/97/f5d297ff6f218f2aae62a4b92ce725bd.jpg",
+   "inBasket": false,
+   "partProperties": {
+    "Belt Pulley Ø [mm]": "120",
+    "Capacity Compressor [ccm]": "157",
+    "Compressor ID": "SD7V16",
+    "Supplementary Article/Supplementary Info 2": "with PAG compressor oil",
+    "Number of grooves": "6",
+    "Oil fill quantity [ml]": "150",
+    "Refrigerant": "R 134a, R 1234yf",
+    "Manufacturer": "SANDEN"
+   },
+   "partInfo": [],
+   "partImages": [
+    {
+     "image": "/_debug/tecdoc-images/41/c4/03/41c403e97fd0ae41d4d2744cf1ca56d8.jpg",
+     "thumb": "/_debug/tecdoc-images/85/f0/b5/85f0b5e4076eee22c8291aba1244eb25.jpg"
+    }
+   ],
+   "eanNumbers": [
+    "4045385095063"
+   ],
+   "oenNumbers": [
+    {
+     "brand": "AUDI",
+     "code": "1076012"
+    },
+    {
+     "brand": "AUDI",
+     "code": "1111419"
+    },
+    {
+     "brand": "AUDI",
+     "code": "1211741"
+    },
+    {
+     "brand": "AUDI",
+     "code": "1211742"
+    }
+   ],
+   "documents": []
+  },
+  {
+   "id": 82059440,
+   "name": "AIAK003",
+   "articleLinkId": 82059537,
+   "brand": "AVA Clever Choice",
+   "brandId": 247,
+   "spareInfo": "Compressor, air conditioning",
+   "spareInfoId": 447,
+   "price": null,
+   "brandLogoUrl": "/_debug/tecdoc-images/f5/d2/97/f5d297ff6f218f2aae62a4b92ce725bd.jpg",
+   "inBasket": false,
+   "partProperties": {
+    "Belt Pulley Ø [mm]": "120",
+    "Capacity Compressor [ccm]": "160",
+    "Compressor ID": "SD7V16",
+    "Compressor Oil": "PAG 46",
+    "Connector Shape": "oval",
+    "Supplementary Article/Supplementary Info 2": "with PAG compressor oil, with magnetic clutch",
+    "Inlet Diameter [mm]": "18.3",
+    "Outlet Diameter [mm]": "14.2",
+    "Number of grooves": "6",
+    "Number of pins": "2",
+    "Oil fill quantity [ml]": "160",
+    "Plug Type": "Female",
+    "Refrigerant": "R 134a",
+    "Voltage [V]": "12",
+    "Valve Type": "with pressure relief valve",
+    "Material": "Aluminium",
+    "Manufacturer": "SANDEN"
+   },
+   "partInfo": [],
+   "partImages": [
+    {
+     "image": "/_debug/tecdoc-images/86/d7/92/86d7927a0c6de0ac0f4f36f46e6851d6.jpg",
+     "thumb": "/_debug/tecdoc-images/e3/6c/45/e36c45e581524a4264bc62ee69c15429.jpg"
+    }
+   ],
+   "eanNumbers": [
+    "4045385095070"
+   ],
+   "oenNumbers": [
+    {
+     "brand": "AUDI",
+     "code": "1076012"
+    },
+    {
+     "brand": "AUDI",
+     "code": "1111419"
+    },
+    {
+     "brand": "AUDI",
+     "code": "1211741"
+    },
+    {
+     "brand": "AUDI",
+     "code": "1211742"
+    }
+   ],
+   "documents": []
+  },
+  {
+   "id": 82060753,
+   "name": "AIK003",
+   "articleLinkId": 82060850,
+   "brand": "AVA Clever Choice",
+   "brandId": 247,
+   "spareInfo": "Compressor, air conditioning",
+   "spareInfoId": 447,
+   "price": null,
+   "brandLogoUrl": "/_debug/tecdoc-images/f5/d2/97/f5d297ff6f218f2aae62a4b92ce725bd.jpg",
+   "inBasket": false,
+   "partProperties": {
+    "Belt Pulley Ø [mm]": "120",
+    "Compressor ID": "SD7V16",
+    "Refrigerant": "R 134a",
+    "Manufacturer": "SANDEN"
+   },
+   "partInfo": [],
+   "partImages": [
+    {
+     "image": "/_debug/tecdoc-images/fb/7b/64/fb7b64a57b6dc53c7e5ceb5cc68a50b3.jpg",
+     "thumb": "/_debug/tecdoc-images/aa/f0/bc/aaf0bc9a6425df2b2083be5aceb648aa.jpg"
+    }
+   ],
+   "eanNumbers": [
+    "4045385033492"
+   ],
+   "oenNumbers": [
+    {
+     "brand": "AUDI",
+     "code": "1076012"
+    },
+    {
+     "brand": "AUDI",
+     "code": "1111419"
+    },
+    {
+     "brand": "AUDI",
+     "code": "1211741"
+    },
+    {
+     "brand": "AUDI",
+     "code": "1211742"
+    }
+   ],
+   "documents": []
+  }
+ ]
+}

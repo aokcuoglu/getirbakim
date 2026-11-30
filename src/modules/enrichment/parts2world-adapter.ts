@@ -7,6 +7,9 @@ type MatchBasis=z.infer<typeof matchBasisSchema>;
 // re-checked on the live answer. Vehicles carry the TecDoc type id (KType), which is our vehicle_types.id.
 export const PARTS2WORLD='https://www.parts2world.com';
 export const articleInfoPattern=/^\/api\/v2\/tecdoc\/article-info\/\d+\/\d+\/\d+\/$/;
+/** The catalog walk's read-only paths (#1507): makes, models of a make, modifications of a model, spare groups of a
+ *  vehicle type and the article list of one group for a vehicle type. article-info has its own pattern above. */
+export const catalogPathPattern=/^\/api\/v2\/tecdoc\/(manufacturers\/|models\/\d+\/|modifications\/\d+\/\d+\/|spare-groups\/\d+\/|articles\/\d+\/\d+\/)$/;
 export const articleInfoPath=(articleId:number|string,linkId:number|string,vehicleTypeId:number|string)=>
  `/api/v2/tecdoc/article-info/${articleId}/${linkId}/${vehicleTypeId}/`;
 /** The page a person opens for the same article; stored as the enrichment's source. */

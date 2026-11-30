@@ -49,10 +49,10 @@ import {Pool} from 'pg';
 import {PARTS2WORLD,articleInfoPath,articleType,articleTypeAnswer,buildData,buildVehicles,identifyBasis,imageUrl,madeBy,makerApplicability,oemBrandMakers,oemList,oemMatchedData,partCodeMakers,parseArticleInfo,parts2worldComplete,productUrl,type CatalogType,type Supplier} from '../src/modules/enrichment/parts2world-adapter';
 import {ArticleUnavailable,Parts2WorldClient,SourceBlocked} from '../src/modules/enrichment/parts2world-client';
 import {OutageGuard,canaryPaths,openRow,runCanary,rowStillOpenSql,seen529,unavailableEntry,type Held} from '../src/modules/enrichment/parts2world-retry';
+import {oemKey,rebuildJobArticles,supplierColumns} from '../src/modules/enrichment/parts2world-match';
 import {parts2worldLockNames} from '../src/modules/enrichment/parts2world-locks';
 import {parseEgressProxy} from '../src/modules/suppliers/egress-proxy';
 import {requireEnrichmentSchema} from '../src/modules/enrichment/schema';
-import {supplierPartKeys} from '../src/modules/store/enrichment-contract';
 import {imageSize} from '../src/modules/enrichment/otoparcasan-adapter';
 import {importEnrichments} from '../src/modules/enrichment/import';
 import {recordAttempt,startSourceRun,type RunOutcome} from '../src/modules/enrichment/source-attempts';
@@ -62,7 +62,7 @@ import {pendingArticleTypes,saveArticleType} from '../src/modules/enrichment/par
 import {lockFitmentSync} from '../src/modules/store/fitment-sync';
 import {createMatcherCache} from '../src/modules/enrichment/matcher-cache';
 import {interleaveByShare,priceOnlyArticleQueueSql,priceOnlyShare} from '../src/modules/enrichment/price-only-queue';
-import {enrichmentImportSchema,manufacturerBrandKey,matchesSupplierPart,partCodeOems,partKey,supplierOemReferences} from '../src/modules/store/enrichment-contract';
+import {enrichmentImportSchema,manufacturerBrandKey,partKey} from '../src/modules/store/enrichment-contract';
 import {isPlaceholderImage} from '../src/modules/enrichment/placeholder-images';
 
 const pool=new Pool({connectionString:process.env.DATABASE_URL,max:3});
@@ -98,9 +98,6 @@ async function entries(file=checkpoint){
  }catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}
  return latest;
 }
-const supplierColumns=`s.code,COALESCE(NULLIF(s.product_data->>'uk',''),supplier_item_brand(s.supplier,s.product_data),'') AS brand,COALESCE(s.product_data->>'oe','') AS oem,COALESCE(s.product_data->>'kull1s','') AS make,
- (SELECT b.name FROM supplier_brands sb JOIN brands b ON b.id=sb.brand_id WHERE sb.supplier=s.supplier AND sb.label=supplier_item_brand(s.supplier,s.product_data)) AS "masterBrand"`;
-
 /** CSV line with optional double-quoted fields (PostgreSQL's csv format). */
 function csvFields(line:string){
  const fields:string[]=[];let field='',quoted=false;
@@ -159,70 +156,7 @@ async function indexOems(){
  console.log(JSON.stringify({read,oems:rows.size}));
  await match();
 }
-const oemKey=(value:string)=>value.toUpperCase().replace(/[^A-Z0-9]/g,'');
-
-/** Key pairs a supplier row can name: its label and master brand with the code as given and with every leading word
- *  run dropped (a supplier prefix such as "BCH 0986…" or "VICTOR REINZ 61-…"); matchesSupplierPart decides which of
- *  them really names the article. */
-function candidateKeys(row:Supplier){
- const keys=new Set<string>();
- for(const brand of [row.brand,row.masterBrand])if(brand)for(const part of supplierPartKeys(row.code))keys.add(`${manufacturerBrandKey(brand)}|${part}`);
- return [...keys];
-}
-async function match(){
- const articles=new Map<string,{brand:string;part:string}>();
- for(const row of (await pool.query<{brand_key:string;part_key:string;brand:string;part_number:string}>('SELECT brand_key,part_key,brand,part_number FROM parts2world_articles')).rows)
-  articles.set(`${row.brand_key}|${row.part_key}`,{brand:row.brand,part:row.part_number});
- const found:{id:string;key:string;oem:string|null}[]=[];let viaOem=0,viaSupplierOem=0,scanned=0,after='00000000-0000-0000-0000-000000000000';
- for(;;){
-  const rows=(await pool.query<Supplier&{id:string}>(`SELECT j.supplier_item_id AS id,${supplierColumns} FROM product_enrichment_jobs j JOIN supplier_items s ON s.id=j.supplier_item_id
-   WHERE j.status IN ('pending','partial','not_found','review') AND j.supplier_item_id>$1 ORDER BY j.supplier_item_id LIMIT 20000`,[after])).rows;
-  if(!rows.length)break;
-  for(const row of rows){
-   scanned++;
-   for(const key of candidateKeys(row)){const article=articles.get(key);
-    if(article&&matchesSupplierPart(row.brand,row.code,article.brand,article.part,row.masterBrand)){found.push({id:row.id,key,oem:null});break;}}
-  }
-  // A part code that carries an OE number (OE-PSA's own number, ORIJINAL, WENDERPARTS' copied number) is listed by
-  // archived aftermarket articles: the lowest such link with vehicles stands for it; collect re-checks the number
-  // on the live answer.
-  const matched=new Set(found.map(f=>f.id)),open=rows.filter(row=>!matched.has(row.id))
-   // TAIWAN codes are sometimes the maker's own: only a row whose vehicle maker is known is matched (#405).
-   .filter(row=>row.brand!=='TAIWAN'||partCodeMakers(row))
-   .map(row=>({row,refs:partCodeOems(row.brand,row.code).map(r=>r.reference).filter(r=>oemKey(r).length>=5)})).filter(o=>o.refs.length);
-  if(open.length){
-   const hits=new Map((await pool.query<{key:string;article:string}>(`SELECT DISTINCT ON (o.oem_key) o.oem_key AS key,a.brand_key||'|'||a.part_key AS article
-    FROM parts2world_article_oems o JOIN parts2world_articles a ON a.link_id=o.link_id WHERE o.oem_key=ANY($1::text[]) ORDER BY o.oem_key,o.link_id`,
-    [[...new Set(open.flatMap(o=>o.refs.map(oemKey)))]])).rows.map(h=>[h.key,h.article]));
-   for(const {row,refs} of open){const ref=refs.find(r=>hits.has(oemKey(r)));
-    if(ref){found.push({id:row.id,key:hits.get(oemKey(ref))!,oem:ref});viaOem++;}}
-  }
-  // Then the OE numbers the supplier lists for the product (#418); collect keeps the vehicles of the makers whose OE
-  // number the live answer lists.
-  const taken=new Set(found.map(f=>f.id)),listed=rows.filter(row=>!taken.has(row.id)&&row.oem)
-   .map(row=>({row,refs:supplierOemReferences(row.oem).filter(r=>r.length>=5)})).filter(o=>o.refs.length);
-  if(listed.length){
-   const hits=new Map((await pool.query<{key:string;article:string}>(`SELECT DISTINCT ON (o.oem_key) o.oem_key AS key,a.brand_key||'|'||a.part_key AS article
-    FROM parts2world_article_oems o JOIN parts2world_articles a ON a.link_id=o.link_id WHERE o.oem_key=ANY($1::text[]) ORDER BY o.oem_key,o.link_id`,
-    [[...new Set(listed.flatMap(o=>o.refs))]])).rows.map(h=>[h.key,h.article]));
-   for(const {row,refs} of listed){const ref=refs.find(r=>hits.has(r));
-    if(ref){found.push({id:row.id,key:hits.get(ref)!,oem:ref});viaSupplierOem++;}}
-  }
-  after=rows[rows.length-1].id;
- }
- const client=await pool.connect();
- try{
-  await client.query('BEGIN');await client.query('TRUNCATE parts2world_job_articles');
-  for(let at=0;at<found.length;at+=5000){const chunk=found.slice(at,at+5000);
-   await client.query(`INSERT INTO parts2world_job_articles(supplier_item_id,brand_key,part_key,oem_reference)
-    SELECT id,split_part(key,'|',1),split_part(key,'|',2),oem FROM unnest($1::uuid[],$2::text[],$3::text[]) AS r(id,key,oem)`,
-    [chunk.map(r=>r.id),chunk.map(r=>r.key),chunk.map(r=>r.oem)]);}
-  await client.query('COMMIT');
- }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
- const byStatus=(await pool.query<{status:string;count:number}>(`SELECT j.status,count(*)::int AS count FROM parts2world_job_articles m
-  JOIN product_enrichment_jobs j USING(supplier_item_id) GROUP BY 1 ORDER BY 2 DESC`)).rows;
- console.log(JSON.stringify({articles:articles.size,scanned,matched:found.length,viaOem,viaSupplierOem,byStatus:Object.fromEntries(byStatus.map(r=>[r.status,r.count]))}));
-}
+async function match(){console.log(JSON.stringify(await rebuildJobArticles(pool)));}
 
 type Row=Supplier&{id:string;articleId:string;linkId:string;vehicleTypeId:number;oemReference:string|null;priceOnly?:boolean};
 // One supplier row per master product (present rows first). A product another row already enriched is skipped; for the

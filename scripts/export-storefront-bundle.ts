@@ -54,7 +54,8 @@ import { parsePositiveInteger, parseDigest, parseRetryItems } from "./storefront
 //   --items: the products the bundle wrote plus rows of an older matcher version), product_enrichment_shared_links + storefront_make_fits / storefront_model_fits / storefront_make_description_fits / storefront_facet_specs (shared-link queue drained),
 //   enrichment_product_states (enrichment-states.ts sync). product_model_fitments is derived from the target's own
 //   Dinamik supplier items (description-fitments.ts derive), not per sync.
-// - shipped separately: vehicle_type_oil_specs (data/vehicle_type_oil_specs.csv + db:vehicle-oils); not shipped:
+// - shipped separately: vehicle_type_oil_specs (data/vehicle_type_oil_specs.csv + db:vehicle-oils) and the vehicle tree
+//   vehicle_brands/models/types (data/vehicle_*.csv with the release + import-vehicles.ts --tree-only, #1509); not shipped:
 //   vehicle_type_trodo_oils, product_enrichment_sources, enrichment runs, request logs and caches.
 /** Streams rows to a new NDJSON file through `fill`; resolves to the number of rows written. */
 async function writeToFile(path: string, fill: (write: (row: unknown) => Promise<void>) => Promise<number>) {
