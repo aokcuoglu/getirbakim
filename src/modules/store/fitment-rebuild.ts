@@ -49,12 +49,14 @@ type BatchRow = { id: string; vehicles: unknown; stored: StoredFitment[] };
 const mb = (bytes: number) => Math.round(bytes / 1048576);
 
 async function processBatch(client: PoolClient, ids: string[], matcher: FitmentMatcher, write: boolean) {
-  const rows = (await client.query<BatchRow>(`SELECT e.supplier_item_id::text AS id, COALESCE(e.payload->'vehicles','[]'::jsonb) AS vehicles, COALESCE(f.stored,'[]'::jsonb) AS stored
-    FROM product_enrichments e
+  // The vehicles are extracted once per product in a subquery fenced by OFFSET 0: comparing against e.payload->'vehicles' per
+  // stored row would detoast and decompress the whole payload for every fitment row (~10x slower, measured).
+  const rows = (await client.query<BatchRow>(`SELECT e.id::text AS id, e.vehicles, COALESCE(f.stored,'[]'::jsonb) AS stored
+    FROM (SELECT supplier_item_id AS id, COALESCE(payload->'vehicles','[]'::jsonb) AS vehicles FROM product_enrichments WHERE supplier_item_id=ANY($1::uuid[]) OFFSET 0) e
     LEFT JOIN LATERAL (SELECT jsonb_agg(jsonb_build_array(f.source_index,f.vehicle_type_id,f.match_status,to_jsonb(f.candidate_type_ids),f.matcher_version,
-        f.source_vehicle = e.payload->'vehicles'->f.source_index) ORDER BY f.source_index) AS stored
-      FROM product_vehicle_fitments f WHERE f.supplier_item_id=e.supplier_item_id) f ON true
-    WHERE e.supplier_item_id=ANY($1::uuid[]) ORDER BY e.supplier_item_id`, [ids])).rows;
+        f.source_vehicle = e.vehicles->f.source_index) ORDER BY f.source_index) AS stored
+      FROM product_vehicle_fitments f WHERE f.supplier_item_id=e.id) f ON true
+    ORDER BY e.id`, [ids])).rows;
   const batch = { scanned: 0, changed: 0, invalid: [] as string[], fallbacks: 0, counts: {} as BoundedRebuildResult["counts"] };
   for (const row of rows) {
     const parsed = vehiclesSchema.safeParse(row.vehicles);
