@@ -69,8 +69,9 @@ order time like the prices, stored on the order and counted in the limit.
 workshop) the quote or order is for. Same rules as on the products endpoint
 (see the products contract's request headers): an opaque, case-sensitive
 reference of 1–64 letters, digits, `.`, `_`, `:` or `-` starting with a letter
-or digit; an all-digit value of 10 or 11 characters is refused so no tax,
-identity or phone number is stored; a malformed value is `400 VALIDATION_ERROR`
+or digit; a value that is only 10 to 12 digits once `.`, `_`, `:` and `-` are
+removed is refused so no tax, identity or phone number (with or without the
+country code) is stored; a malformed value is `400 VALIDATION_ERROR`
 (`Invalid X-Partner-Customer-Id.`), an empty one counts as absent. A new
 reference is registered (up to 5000 per partner) and gets the partner's
 discount until operations set its own.

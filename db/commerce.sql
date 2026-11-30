@@ -1046,8 +1046,9 @@ DO $$ BEGIN
  END IF;
 END $$;
 -- The partner customer an order was placed for (#1207), from X-Partner-Customer-Id; NULL = none was sent. The first
--- deploy that adds the column takes ACCESS EXCLUSIVE on commerce_orders once (no view reads it), then SHARE while the
--- partial index is built (every row is still NULL, so it holds none); later runs take no lock: both only when missing.
+-- apply takes ACCESS EXCLUSIVE on commerce_orders (no view reads it), held until setup commits, so run the release that
+-- first applies it in a quiet window; the partial index build then takes SHARE (every row is still NULL, so it holds
+-- none). Later runs take no lock: both only when missing.
 DO $$ BEGIN
  IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='commerce_orders'::regclass AND attname='partner_customer_ref' AND NOT attisdropped) THEN
   ALTER TABLE commerce_orders ADD COLUMN partner_customer_ref text;

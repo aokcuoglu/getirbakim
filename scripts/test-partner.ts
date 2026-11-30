@@ -121,14 +121,14 @@ test("X-Partner-Customer-Id (#1207): opaque references pass as sent; malformed o
   assert.deepEqual(parseCustomerRef(null), { ref: null });
   assert.deepEqual(parseCustomerRef(""), { ref: null });
   assert.deepEqual(parseCustomerRef("   "), { ref: null });
-  for (const ref of ["ws_42", "A", "tenant:7.ws-12", "Ws42", "0123456789a", "123456789", "123456789012", "x".repeat(64)]) {
+  for (const ref of ["ws_42", "A", "tenant:7.ws-12", "Ws42", "0123456789a", "123456789", "clx1abc2d0000xyz", "ws-1", "1234567890123", "x".repeat(64)]) {
     assert.deepEqual(parseCustomerRef(ref), { ref }, ref);
   }
   assert.deepEqual(parseCustomerRef(" ws_42 "), { ref: "ws_42" });
   // Case is kept: two references that differ only in case are two customers.
   assert.notDeepEqual(parseCustomerRef("WS_42"), parseCustomerRef("ws_42"));
-  // VKN (10 digits), TCKN or a phone number (11 digits).
-  for (const bad of ["1234567890", "12345678901", "05320000000"]) assert.deepEqual(parseCustomerRef(bad), { invalid: true }, bad);
+  // VKN (10 digits), TCKN or a phone number (11 digits, 12 with the country code), separators ignored.
+  for (const bad of ["1234567890", "12345678901", "05320000000", "05321234567", "0532-123-45-67", "905321234567", "0532.123.45.67", "123456789012", "0532_123:45-67"]) assert.deepEqual(parseCustomerRef(bad), { invalid: true }, bad);
   for (const bad of ["_ws", "-ws", "ws 42", "ws/42", "çarşı", "x".repeat(65), "ws\u0000"]) assert.deepEqual(parseCustomerRef(bad), { invalid: true }, bad);
 });
 

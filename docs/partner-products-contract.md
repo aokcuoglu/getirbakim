@@ -26,7 +26,7 @@ before.
 
 | Header | Meaning |
 | --- | --- |
-| `X-Partner-Customer-Id` | **1.4.** Optional. The partner's own customer (a workshop) the prices are for; see [Discount](#discount). An opaque reference: a letter or digit, then up to 63 letters, digits, `.`, `_`, `:` or `-`; case-sensitive. Never a personal identifier: an all-digit value of 10 or 11 characters (the shape of a tax number, an identity number or a phone number) is refused. A malformed value is `400 VALIDATION_ERROR` (`Invalid X-Partner-Customer-Id.`); an empty one counts as absent. |
+| `X-Partner-Customer-Id` | **1.4.** Optional. The partner's own customer (a workshop) the prices are for; see [Discount](#discount). An opaque reference: a letter or digit, then up to 63 letters, digits, `.`, `_`, `:` or `-`; case-sensitive. Never a personal identifier: a value that is only 10 to 12 digits once `.`, `_`, `:` and `-` are removed (the shape of a tax number, an identity number or a phone number with or without the country code, e.g. `0532-123-45-67`) is refused. A malformed value is `400 VALIDATION_ERROR` (`Invalid X-Partner-Customer-Id.`); an empty one counts as absent. |
 
 | Parameter | Meaning |
 | --- | --- |
