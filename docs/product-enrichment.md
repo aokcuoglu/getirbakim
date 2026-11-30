@@ -635,8 +635,10 @@ $C up -d crawler && $C logs -f --tail 50 crawler
   sonra B; ardından tam geçiş), aralık
   `PARTS2WORLD_INTERVAL_MS` (varsayılan 1800); hepsi `/opt/p2w-crawl/.env` ile değiştirilebilir. CLI çıkış kodları: 0 tamam,
   2 kesinti/hata, 3 engel.
-- **Güncelleme:** `git -C /opt/p2w-crawl/repo pull --ff-only && $C build crawler && $C up -d crawler`. Şema değiştiyse
-  ardından VPS veritabanına uygulayın: `docker exec -i p2w-crawl-postgres-1 psql -U p2w -d p2w < /opt/p2w-crawl/repo/db/parts2world-catalog.sql`.
+- **Güncelleme:** `git -C /opt/p2w-crawl/repo pull --ff-only`, şema değiştiyse **önce** VPS veritabanına uygulayın
+  (`docker exec -i p2w-crawl-postgres-1 psql -U p2w -d p2w < /opt/p2w-crawl/repo/db/parts2world-catalog.sql`; eski kod yeni
+  sütunları yok sayar), sonra `$C build crawler && $C up -d crawler`. Ters sırada yeni kod eski şemada her alımda hata verir
+  (çıkış 2, 30 dk bekleme). `crawl_runs.vehicles_done` sarf geçişini bitiren araçları da sayar.
   Aynı şema dosyası `pull`'dan önce yerelde de uygulanmış olmalıdır (`pull` `vehicle_crawl`'u sütun sırasıyla kopyalar; #1539
   sütunları yerelde yoksa kopya hata verir): `psql "$DATABASE_URL" -f db/parts2world-catalog.sql`.
 - **`seed`** (Mac): yerel `parts2world` şemasını (`article_matches` verisi hariç) `pg_dump | pg_restore --single-transaction`
