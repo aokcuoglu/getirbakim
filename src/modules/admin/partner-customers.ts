@@ -21,11 +21,11 @@ export type PartnerCustomerChange = { ref: string; label: string; oldBps: number
 /** `%` and `_` typed in the search box match themselves. */
 const likePattern = (text: string) => `%${text.replace(/[%_\\]/g, "\\$&")}%`;
 
-/** Per partner: registered customers and how many of them have their own rate (the partners page). */
+/** Per partner: how many customers are registered (the partners page). */
 export async function partnerCustomerCounts(codes: string[]) {
-  const { rows } = await db.query<{ partner_code: string; customers: number; rated: number }>(
-    "SELECT partner_code,count(*)::int AS customers,count(discount_bps)::int AS rated FROM partner_customers WHERE partner_code=ANY($1::text[]) GROUP BY 1", [codes]);
-  return new Map(rows.map(row => [row.partner_code, { customers: row.customers, rated: row.rated }]));
+  const { rows } = await db.query<{ partner_code: string; customers: number }>(
+    "SELECT partner_code,count(*)::int AS customers FROM partner_customers WHERE partner_code=ANY($1::text[]) GROUP BY 1", [codes]);
+  return new Map(rows.map(row => [row.partner_code, row.customers]));
 }
 
 /** A registered customer's own rate now (null = follows the partner's); undefined when it is not registered. */

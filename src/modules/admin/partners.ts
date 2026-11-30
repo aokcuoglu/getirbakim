@@ -27,7 +27,7 @@ export async function adminPartners() {
     return { code, configured: configured.has(code), ...limit, ...exposure, panelKurus: panel.get(code) ?? null, days: days.get(code) ?? [],
       intakePausedAt: pause?.pausedAt ?? null, intakePausedBy: pause?.pausedBy ?? null, usage: limitUsage(exposure.exposureKurus, limit.limitKurus),
       discount: resolvePartnerDiscount(discounts.get(code), fallbackDiscountBps), panelDiscountBps: discounts.get(code) ?? null,
-      discountChange: discountChanges.get(code) ?? null, customerCount: customerCounts.get(code)?.customers ?? 0, ratedCustomerCount: customerCounts.get(code)?.rated ?? 0 };
+      discountChange: discountChanges.get(code) ?? null, customerCount: customerCounts.get(code) ?? 0 };
   });
 }
 

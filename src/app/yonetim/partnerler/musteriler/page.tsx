@@ -81,7 +81,7 @@ export default async function PartnerCustomers({ searchParams }: { searchParams:
           </TableRow></TableHeader>
           <TableBody>{data.customers.map(customer => <TableRow key={customer.id}>
             <TableCell className="max-w-56 whitespace-normal font-mono text-sm break-all">{customer.ref}</TableCell>
-            <TableCell className="max-w-56 whitespace-normal" value={customer.label}>{customer.label || <span className="text-muted-foreground">—</span>}</TableCell>
+            <TableCell className="max-w-56 whitespace-normal break-all" value={customer.label}>{customer.label || <span className="text-muted-foreground">—</span>}</TableCell>
             <TableCell className="whitespace-normal" value={customer.effective.discountBps}><div className="flex flex-wrap items-center gap-2">
               <span className="tabular-nums">%{percentText(customer.effective.discountBps)}</span>
               <StatusBadge tone={customer.effective.source === "customer" ? "info" : "neutral"}>{sourceLabel[customer.effective.source]}</StatusBadge>
@@ -122,7 +122,7 @@ export default async function PartnerCustomers({ searchParams }: { searchParams:
           <TableHeader><TableRow><TableHead>Zaman · Yapan</TableHead><TableHead>Müşteri</TableHead><TableHead>Eski → Yeni</TableHead></TableRow></TableHeader>
           <TableBody>{data.changes.map((change, index) => <TableRow key={`${change.ref}-${index}`}>
             <TableCell className="whitespace-normal"><div className="tabular-nums">{formatDateTime(change.changedAt, { year: true })}</div><div className="text-muted-foreground">{change.changedBy ?? "—"}</div></TableCell>
-            <TableCell className="whitespace-normal"><div className="font-mono text-sm break-all">{change.ref}</div>{change.label && <div className="text-muted-foreground">{change.label}</div>}</TableCell>
+            <TableCell className="whitespace-normal"><div className="font-mono text-sm break-all">{change.ref}</div>{change.label && <div className="text-muted-foreground break-all">{change.label}</div>}</TableCell>
             <TableCell className="whitespace-normal tabular-nums">{rateText(change.oldBps)} → {rateText(change.newBps)}</TableCell>
           </TableRow>)}</TableBody>
         </Table>
