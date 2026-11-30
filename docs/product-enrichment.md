@@ -558,12 +558,13 @@ bildirimle atlanır).
   `queued`), `crawl_runs` (hat başına koşu günlüğü). **Saklanmaz:** uygulanabilirlik (applicability), `compabilityParts`,
   `partInfo`, belgeler, görsel dosyaları.
 - **Komutlar** (`npm run enrichment:parts2world-catalog -- <komut>`; başlık yorumu `scripts/parts2world-catalog.ts`):
-  `seed-categories [--file]` (`data/parts2world-categories-tr.tsv`, 1.007 düğüm), `crawl --lane direct|proxy [--phase A|B|all]
+  `seed-categories [--file]` (`data/parts2world-categories-tr.tsv`, 1.007 düğüm), `plan` (kuyruğu istek atmadan planlar; araç
+  kataloğu gerektirir), `crawl --lane direct|proxy|vps [--phase A|B|all]
   [--limit N] [--max-requests N] [--retry-failed] [--replan]`, `match-catalog [--dry-run]`, `catalog-report`.
 - **Sıra:** faz A her modelin tek temsilci tipi, faz B kalan tipler. Her fazda 2000 ve sonrası üretilenler (veya hâlâ
   üretilenler) önce, sonra bizim `product_vehicle_fitments` yoğunluğu (azalan), sonra `id`. Her araç için bir `spare-groups`
   isteği, sonra yalnız YAPRAK gruplar için `articles/{araç}/{grup}/` (kök gruplar 1–2,5 dk sürer, hiç istenmez).
-- **Durdurma kuralları:** HTTP 403/429/503 hattı hemen durdurur (`crawl_runs.outcome='blocked'`, çıkış kodu 2; araç `running`
+- **Durdurma kuralları:** HTTP 403/429/503 hattı hemen durdurur (`crawl_runs.outcome='blocked'`, çıkış kodu 3; araç `running`
   imleçle kalır). 529 veya başka istek hatası grubu `failed_group_ids`'e yazıp devam eder (zaman aşımı yeniden denenmez; `articles/`
   istekleri 300 sn, ağaç istekleri 120 sn bekler); bir aracın `spare-groups` isteği 3 kez başarısız olursa araç `partial`
   (grup listesi boş) olarak park edilir, `last_error` yazılır, kuyruktaki araçlar öne geçer ve `--retry-failed` grup listesini yeniden ister; art arda 10 hata `outage` ile
@@ -589,6 +590,56 @@ bildirimle atlanır).
   projeksiyonu) ve dayanak × iş durumu eşleşme sayılarını JSON basar.
 - **İşlem sırası:** `db:setup` → `seed-categories` → araç ağacı eşitlemesi (ayrı iş) → `crawl --replan` → `crawl --lane direct`
   ve `crawl --lane proxy` (iki hat yan yana) → `catalog-report` → `match-catalog` → mevcut `collect`.
+
+### VPS'te tarama (#1521)
+
+Tarama, Mac'in uyumasına ve IP paylaşımına bağlı kalmasın diye egress VPS'inde kendi Postgres'iyle koşar
+(`infra/p2w-crawl/`: `compose.yml`, `run.sh`, `sync.sh`). `--lane vps` taramanın egress ana makinesinde koştuğunu söyler:
+aradaki vekil yoktur, IP `proxy` hattıyla aynıdır, bu yüzden kilit adları ve `crawl_runs.lane` etiketi `proxy` ile aynıdır.
+Tarama durumunun kaynağı VPS veritabanıdır; yerel veritabanı aynadır ve eşleştirme (`match-catalog`) yerelde kalır. VPS
+koşarken yerelde `crawl` koşturulmaz (yerel tarama emekli). VPS veritabanında araç kataloğu yoktur: `plan` / `crawl --replan`
+orada "no vehicle catalog" hatası verir; planı ana veritabanında yapıp `replan` ile itin.
+
+Kurulum (VPS'te; `<vps>` yerine ana makine adı):
+
+```
+install -d -m 700 /opt/p2w-crawl && cd /opt/p2w-crawl
+git clone --depth 1 -b dev https://github.com/aokcuoglu/getirbakim.git repo
+( umask 077; printf 'P2W_DB_PASSWORD=%s\n' "$(openssl rand -hex 24)" > .env )
+C="docker compose --env-file /opt/p2w-crawl/.env -f /opt/p2w-crawl/repo/infra/p2w-crawl/compose.yml"
+$C build crawler && $C up -d postgres
+# Mac: yerel tarama hatlarını durdurun, sonra: P2W_VPS_SSH=root@<vps> npm run enrichment:parts2world-vps -- seed
+$C up -d crawler && $C logs -f --tail 50 crawler
+```
+
+- **Başlat/durdur/günlük:** `$C up -d crawler`, `$C stop crawler` (SIGTERM; mevcut isteği bitirir, 660 sn bekler),
+  `$C logs -f --tail 50 crawler`. `run.sh` taramayı döngüde koşar: çıkış 0 ise `P2W_IDLE_SECONDS` (3600), 2 (kesinti/hata)
+  ise `P2W_RETRY_SECONDS` (1800), 3 (HTTP 403/429/503 engeli) ise `P2W_BLOCKED_SECONDS` (21600 = 6 sa; art arda her engelde
+  iki katına çıkar, en çok 24 sa; başarılı koşu sıfırlar) bekler. Faz `P2W_PHASE` (varsayılan A), aralık
+  `PARTS2WORLD_INTERVAL_MS` (varsayılan 1800); hepsi `/opt/p2w-crawl/.env` ile değiştirilebilir. CLI çıkış kodları: 0 tamam,
+  2 kesinti/hata, 3 engel.
+- **Güncelleme:** `git -C /opt/p2w-crawl/repo pull --ff-only && $C build crawler && $C up -d crawler`. Şema değiştiyse
+  ardından VPS veritabanına uygulayın: `docker exec -i p2w-crawl-postgres-1 psql -U p2w -d p2w < /opt/p2w-crawl/repo/db/parts2world-catalog.sql`.
+- **`seed`** (Mac): yerel `parts2world` şemasını (`article_matches` verisi hariç) `pg_dump | pg_restore --single-transaction`
+  ile VPS'e kopyalar ve Mac'in direct hattından kalan `running` satırlarını `queued`'a alır (imleç kalır). Yerel `pg_dump`
+  yerel sunucudan eski olmamalı (Homebrew 18). Şema varsa ikinci koşu hata verir (korumadır, tek işlemde olduğu için yarım
+  kalmaz); bilerek yeniden tohumlamak için yalnız VPS veritabanında `DROP SCHEMA parts2world CASCADE` (asla yerelde).
+- **`pull`** (VPS → yerel): yeni makaleleri (yerel en son `first_seen_at` − 1 gün sonrası), VPS'in dokunduğu araçların
+  `vehicle_categories` satırlarını, kategori ağacını (`name_tr` korunur), `article_categories`'in tamamını ve `vehicle_crawl` /
+  `crawl_runs` durumunu yerel aynaya tek işlemde yazar; makale hiç silinmez, `article_matches`'e dokunulmaz. Sınırlar:
+  `article_categories` zaman damgası taşımadığı için her seferinde tam çekilir (milyonlarca satıra büyüdükçe pull uzar);
+  mevcut makalelerin `last_seen_at` değeri yerele taşınmaz (yalnız yeni makaleler gelir). Yerelde makalesi olmayan
+  `article_categories` satırlarının sayısı yazdırılır.
+- **`replan`**: `pull`, sonra yerelde `plan`, ardından VPS'e yalnız `queued` satırların faz/sıra/yoğunluğunu yazar; VPS'te
+  başlamış veya bitmiş araçlara dokunulmaz, yeni araçlar `queued` girer.
+- **`status`**: VPS'te faz × durum × hat sayıları ve son 3 `crawl_runs`.
+- **İsteğe bağlı Mac tüneli:** `ssh -N -L 55432:127.0.0.1:55432 <vps>`, ardından
+  `DATABASE_URL=postgresql://p2w:<parola>@127.0.0.1:55432/p2w ... crawl --lane direct`.
+- **IP kuralları:** VPS taraması koşarken Mac'ten `collect --via-proxy`, `fetch-types --via-proxy` ve `crawl --lane proxy`
+  koşturulmaz (aynı IP; kilitler ayrı veritabanlarında olduğu için çakışmayı engellemez). Tünel hattı Mac'in yerel `collect`
+  kilidini görmez.
+- **Kaldırma:** `$C down` (veri kalır); veriyi de silmek için yalnızca bilerek `down -v`.
+- Sonra: ikinci VPS IPv4'üne bağlı ayrı hat (ayrı iş).
 
 ### Bekletmeli yazım: `--hold` ve `release-categories` (#855)
 

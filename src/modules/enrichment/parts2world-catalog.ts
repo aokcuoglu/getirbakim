@@ -100,8 +100,14 @@ export function crawlOrder(types:CrawlType[]){
  return sorted.map(t=>{const phase=models.has(t.modelId)?'B' as const:'A' as const;models.add(t.modelId);return {id:t.id,phase,rank:rank[phase]++};});
 }
 
+async function requireVehicleCatalog(db:Db){
+ const missing=(await db.query<{missing:boolean}>(`SELECT to_regclass('vehicle_types') IS NULL AS missing`)).rows[0].missing;
+ if(missing)throw Error('This database has no vehicle catalog (crawl-only database): plan on the main database and push it with "npm run enrichment:parts2world-vps -- replan"');
+}
+
 /** Inserts vehicle types the crawl does not know yet and rewrites phase/rank/fitments of the still queued ones. */
 export async function planCrawl(db:Db){
+ await requireVehicleCatalog(db);
  const types=(await db.query<CrawlType>(`SELECT t.id,t.model_id AS "modelId",COALESCE(f.n,0)::int AS fitments,m.brand_id=ANY($1::int[]) AS popular
   FROM vehicle_types t JOIN vehicle_models m ON m.id=t.model_id LEFT JOIN (SELECT vehicle_type_id,count(*)::int AS n FROM product_vehicle_fitments WHERE vehicle_type_id IS NOT NULL GROUP BY 1) f ON f.vehicle_type_id=t.id`,[POPULAR_BRAND_IDS])).rows;
  const fitments=new Map(types.map(t=>[t.id,t.fitments]));

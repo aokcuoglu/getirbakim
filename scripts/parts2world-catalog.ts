@@ -8,11 +8,13 @@
 //                    docker exec p2w-archive-peek psql -U postgres -d getirbakim -c "COPY (SELECT id,parent_id,name,name_tr,has_childs
 //                     FROM public.part_categories ORDER BY id) TO STDOUT WITH (FORMAT text)" > data/parts2world-categories-tr.tsv
 //                    docker stop p2w-archive-peek && docker rm p2w-archive-peek
-//   crawl --lane direct|proxy [--phase A|B|all] [--limit N] [--max-requests N] [--retry-failed] [--replan]
+//   plan             plans the crawl queue (vehicle types not yet known, phase/rank of queued ones) without any HTTP request;
+//                    needs the vehicle catalog, so it runs on the main database (infra/p2w-crawl/sync.sh replan pushes it to the VPS).
+//   crawl --lane direct|proxy|vps [--phase A|B|all] [--limit N] [--max-requests N] [--retry-failed] [--replan]
 //                    walks the vehicle queue: spare-groups/{car}/ once, then articles/{car}/{leaf group}/ for LEAF groups only,
 //                    storing one row per TecDoc article id. Resumable (cursor per vehicle). One request every
 //                    PARTS2WORLD_INTERVAL_MS (default 1800) + up to 1 s jitter; the proxy lane goes through
-//                    SUPPLIER_EGRESS_PROXY. HTTP 403/429/503 stops the lane at once; 10 failed requests in a row stop it as an
+//                    SUPPLIER_EGRESS_PROXY; the vps lane runs on the egress host itself (infra/p2w-crawl) and shares the proxy lane's locks. HTTP 403/429/503 stops the lane at once (exit code 3; outage/failure exit 2); 10 failed requests in a row stop it as an
 //                    outage; Ctrl-C finishes the current request. Beside a running collect worker on the same IP it
 //                    waits one extra interval per request. --limit is in vehicles, --retry-failed re-walks failed groups only.
 //   match-catalog [--dry-run]
@@ -26,7 +28,7 @@ import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {DatabaseError,Pool} from 'pg';
 import {Parts2WorldClient,SourceBlocked} from '../src/modules/enrichment/parts2world-client';
-import {parts2worldCrawlLockNames} from '../src/modules/enrichment/parts2world-locks';
+import {crawlLaneEgress,parts2worldCrawlLockNames,type Parts2WorldCrawlLane} from '../src/modules/enrichment/parts2world-locks';
 import {parseEgressProxy} from '../src/modules/suppliers/egress-proxy';
 import {requireEnrichmentSchema} from '../src/modules/enrichment/schema';
 import {tryExclusiveRun} from '../src/modules/enrichment/source-lock';
@@ -65,8 +67,9 @@ class LaneOutage extends Error {}
 type RunOutcome='complete'|'blocked'|'outage'|'stopped'|'failed';
 
 async function crawl(){
- const lane=option('lane');
- if(lane!=='direct'&&lane!=='proxy')throw Error('crawl needs --lane direct|proxy');
+ const laneOption=option('lane');
+ if(laneOption!=='direct'&&laneOption!=='proxy'&&laneOption!=='vps')throw Error('crawl needs --lane direct|proxy|vps');
+ const lane:Parts2WorldCrawlLane=laneOption,egress=crawlLaneEgress(lane);
  const proxy=lane==='proxy'?parseEgressProxy(process.env.SUPPLIER_EGRESS_PROXY):undefined;
  if(lane==='proxy'&&!proxy)throw Error('--lane proxy needs SUPPLIER_EGRESS_PROXY=http://user:password@host:port');
  const phaseOption=option('phase')??'all';
@@ -76,9 +79,9 @@ async function crawl(){
  if(!(limit>0)||!(maxRequests>0))throw Error('--limit and --max-requests must be positive numbers');
  const retry=args.includes('--retry-failed');
  await requireEnrichmentSchema(pool,catalogTables);
- const locks=parts2worldCrawlLockNames(lane);
+ const locks=parts2worldCrawlLockNames(egress);
  const alone=await tryExclusiveRun(pool,locks.run);
- if(!alone){console.log(JSON.stringify({skipped:`another ${lane} catalog crawl is going`}));return;}
+ if(!alone){console.log(JSON.stringify({skipped:`another ${egress} catalog crawl is going`}));return;}
  let stopping=false;
  const stop=()=>{stopping=true;};
  process.on('SIGINT',stop);process.on('SIGTERM',stop);
@@ -89,7 +92,7 @@ async function crawl(){
   await client.preflight();
   const known=(await pool.query<{n:number}>('SELECT count(*)::int AS n FROM parts2world.vehicle_crawl')).rows[0].n;
   if(!known||args.includes('--replan'))console.log(JSON.stringify({planned:await planCrawl(pool)}));
-  runId=(await pool.query<{id:number}>('INSERT INTO parts2world.crawl_runs(lane) VALUES($1) RETURNING id',[lane])).rows[0].id;
+  runId=(await pool.query<{id:number}>('INSERT INTO parts2world.crawl_runs(lane) VALUES($1) RETURNING id',[egress])).rows[0].id;
   const guard=new LaneGuard(10),handled:number[]=[];
   let slow=false;
   // Beside a running collect worker on this IP the crawl takes one extra interval per request (the site limits per IP); the lock is probed before every request.
@@ -103,7 +106,7 @@ async function crawl(){
   outcome='complete';
   while(handled.length<limit){
    if(stopping||!budgetLeft()){outcome='stopped';break;}
-   const vehicle=await claimVehicle(pool,lane,phase,{retry,skip:handled});
+   const vehicle=await claimVehicle(pool,egress,phase,{retry,skip:handled});
    if(!vehicle)break;
    handled.push(vehicle.vehicle_type_id);
    const result=await walkVehicle(vehicle);
@@ -197,7 +200,7 @@ async function crawl(){
   }
  }catch(error){
   detail=String(error).slice(0,500);
-  if(error instanceof SourceBlocked){outcome='blocked';console.error(String(error));process.exitCode=2;}
+  if(error instanceof SourceBlocked){outcome='blocked';console.error(String(error));process.exitCode=3;}
   else if(error instanceof LaneOutage){outcome='outage';console.error('Art arda 10 istek başarısız; hat durduruldu');process.exitCode=2;}
   else{outcome='failed';console.error(connectionError(error)?'Veritabanı bağlantısı yok:':'Hata:',String(error));process.exitCode=2;}
  }finally{
@@ -206,7 +209,12 @@ async function crawl(){
    [runId,outcome,client.requests,vehiclesDone,articlesNew,detail]).catch(()=>undefined);
   await alone.release();
  }
- console.log(JSON.stringify({lane,requests:client.requests,vehiclesDone,articlesNew,outcome}));
+ console.log(JSON.stringify({lane:egress,requests:client.requests,vehiclesDone,articlesNew,outcome}));
+}
+
+async function plan(){
+ await requireEnrichmentSchema(pool,catalogTables);
+ console.log(JSON.stringify({planned:await planCrawl(pool)}));
 }
 
 async function matchCommand(){
@@ -242,8 +250,9 @@ async function catalogReport(){
 
 try{
  if(command==='seed-categories')await seedCategories();
+ else if(command==='plan')await plan();
  else if(command==='crawl')await crawl();
  else if(command==='match-catalog')await matchCommand();
  else if(command==='catalog-report')await catalogReport();
- else throw Error('Usage: parts2world-catalog.ts seed-categories [--file F]|crawl --lane direct|proxy [--phase A|B|all] [--limit N] [--max-requests N] [--retry-failed] [--replan]|match-catalog [--dry-run]|catalog-report');
+ else throw Error('Usage: parts2world-catalog.ts seed-categories [--file F]|plan|crawl --lane direct|proxy|vps [--phase A|B|all] [--limit N] [--max-requests N] [--retry-failed] [--replan]|match-catalog [--dry-run]|catalog-report');
 }finally{await pool.end();}

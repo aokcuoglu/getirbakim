@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { Pool, type PoolClient } from "pg";
-import { articleRow, claimVehicle, storeVehicleCategories, upsertArticles, upsertCategories, type ArticleRow } from "../src/modules/enrichment/parts2world-catalog";
+import { articleRow, claimVehicle, planCrawl, storeVehicleCategories, upsertArticles, upsertCategories, type ArticleRow } from "../src/modules/enrichment/parts2world-catalog";
 import { gtinValid, matchCatalog } from "../src/modules/enrichment/parts2world-catalog-match";
 
 // Do not run this while a local crawl is active: the claim test selects from the shared vehicle_crawl queue. Its rows are
@@ -193,4 +193,11 @@ test("matchCatalog: archive row wins, OE rows carry the archive link, EAN is not
     await isolated.end();
     await pool.query(`DROP SCHEMA ${ns} CASCADE`);
   }
+});
+
+test("planCrawl refuses a database without the vehicle catalog (crawl-only VPS database)", async () => {
+  await inTransaction(async client => {
+    await client.query("SET LOCAL search_path=parts2world");
+    await assert.rejects(planCrawl(client), /no vehicle catalog/);
+  });
 });

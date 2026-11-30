@@ -11,3 +11,8 @@ export function parts2worldCrawlLockNames(egress:Parts2WorldEgress){
  const suffix=egress==='proxy'?':proxy':'';
  return {run:'parts2world-crawl'+suffix,collectSource:parts2worldLockNames(egress).source};
 }
+
+/** Crawl lane: `vps` = the crawler runs on the egress host itself (no proxy hop, same IP as the proxy lane), so it shares
+ *  that lane's lock and label. */
+export type Parts2WorldCrawlLane='direct'|'proxy'|'vps';
+export const crawlLaneEgress=(lane:Parts2WorldCrawlLane):Parts2WorldEgress=>lane==='direct'?'direct':'proxy';
