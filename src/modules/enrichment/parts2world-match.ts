@@ -61,19 +61,22 @@ export async function rebuildJobArticles(pool:Pool,client?:PoolClient){
   }
   after=rows[rows.length-1].id;
  }
+ // Matches whose article the catalog clone lists under a consumable group go first in the collect queue (#1539). The
+ // set is read before the transaction: the scan of the archived articles must not run under the TRUNCATE lock (#1543).
+ const consumableKeys=new Set<string>();
+ if((await db.query<{present:boolean}>(`SELECT to_regclass('parts2world.article_categories') IS NOT NULL AS present`)).rows[0].present)
+  for(const row of (await db.query<{key:string}>(`SELECT DISTINCT a.brand_key||'|'||a.part_key AS key FROM parts2world.articles a JOIN parts2world.article_categories c USING(article_id)
+   WHERE c.category_id=ANY($1::int[])`,[CONSUMABLE_GROUP_IDS])).rows)consumableKeys.add(row.key);
  const writer=client??await pool.connect();
  let consumable=0;
  try{
   if(!client)await writer.query('BEGIN');
   await writer.query('TRUNCATE parts2world_job_articles');
-  for(let at=0;at<found.length;at+=5000){const chunk=found.slice(at,at+5000);
-   await writer.query(`INSERT INTO parts2world_job_articles(supplier_item_id,brand_key,part_key,oem_reference)
-    SELECT id,split_part(key,'|',1),split_part(key,'|',2),oem FROM unnest($1::uuid[],$2::text[],$3::text[]) AS r(id,key,oem)`,
-    [chunk.map(r=>r.id),chunk.map(r=>r.key),chunk.map(r=>r.oem)]);}
-  // Matches whose article the catalog clone lists under a consumable group go first in the collect queue (#1539).
-  if((await writer.query<{present:boolean}>(`SELECT to_regclass('parts2world.article_categories') IS NOT NULL AS present`)).rows[0].present)
-   consumable=(await writer.query(`UPDATE parts2world_job_articles m SET consumable=true WHERE EXISTS(SELECT 1 FROM parts2world.articles a JOIN parts2world.article_categories c USING(article_id)
-    WHERE a.brand_key=m.brand_key AND a.part_key=m.part_key AND c.category_id=ANY($1::int[]))`,[CONSUMABLE_GROUP_IDS])).rowCount??0;
+  for(let at=0;at<found.length;at+=5000){const chunk=found.slice(at,at+5000),flags=chunk.map(r=>consumableKeys.has(r.key));
+   consumable+=flags.filter(Boolean).length;
+   await writer.query(`INSERT INTO parts2world_job_articles(supplier_item_id,brand_key,part_key,oem_reference,consumable)
+    SELECT id,split_part(key,'|',1),split_part(key,'|',2),oem,flag FROM unnest($1::uuid[],$2::text[],$3::text[],$4::boolean[]) AS r(id,key,oem,flag)`,
+    [chunk.map(r=>r.id),chunk.map(r=>r.key),chunk.map(r=>r.oem),flags]);}
   if(!client)await writer.query('COMMIT');
  }catch(error){if(!client)await writer.query('ROLLBACK');throw error;}finally{if(!client)writer.release();}
  const byStatus=(await db.query<{status:string;count:number}>(`SELECT j.status,count(*)::int AS count FROM parts2world_job_articles m
