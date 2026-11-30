@@ -32,6 +32,7 @@ let adminData: typeof import("../src/modules/admin/order-filters");
 let limits: typeof import("../src/modules/partner/limits");
 let intake: typeof import("../src/modules/partner/intake");
 let discounts: typeof import("../src/modules/partner/discounts");
+let customers: typeof import("../src/modules/partner/customers");
 let checkout: typeof import("../src/modules/payments/checkout");
 let reimport: () => Promise<unknown>;
 let closeDb: () => Promise<void>;
@@ -54,8 +55,8 @@ const secret = "s".repeat(48);
 const config = (overrides: Partial<PartnerOrderConfig> = {}): PartnerOrderConfig => ({ discountBps: 0, secret, limitKurus: 10_000_000, ...overrides });
 const address = { recipientName: "Usta Oto Servis", phone: "0532 000 00 00", province: "İstanbul", district: "Kadıköy", addressLine: "Test Mahallesi 1. Sokak No 2", email: "", postalCode: null };
 
-async function quoteAndBody(lines: { code: string; quantity: number }[], partner = "bakimx", cfg = config()) {
-  const quote = await partnerOrders.quotePartnerOrder(partner, { lines: lines.map(line => ({ selectedOfferId: offers[line.code], quantity: line.quantity })) }, cfg);
+async function quoteAndBody(lines: { code: string; quantity: number }[], partner = "bakimx", cfg = config(), customer: string | null = null) {
+  const quote = await partnerOrders.quotePartnerOrder(partner, customer, { lines: lines.map(line => ({ selectedOfferId: offers[line.code], quantity: line.quantity })) }, cfg);
   const body: OrderRequest = {
     confirmationToken: quote.confirmationToken, note: "",
     lines: quote.lines.map(line => ({ selectedOfferId: line.selectedOfferId, quantity: line.quantity, expectedUnitNetKurus: line.unitNetKurus })),
@@ -109,6 +110,7 @@ before(async () => {
   limits = await import("../src/modules/partner/limits");
   intake = await import("../src/modules/partner/intake");
   discounts = await import("../src/modules/partner/discounts");
+  customers = await import("../src/modules/partner/customers");
   partnerReturns = await import("../src/modules/partner/returns");
   partnerOrders = ordersModule; quotes = quotesModule; dto = dtoModule; adminOrders = adminModule; checkout = checkoutModule;
   partnerCancel = cancelModule; adminData = dataModule;
@@ -128,6 +130,7 @@ beforeEach(async () => {
   await schema.pool.query("UPDATE commerce_orders SET status='delivered',partner_invoiced_at=COALESCE(partner_invoiced_at,now()) WHERE owner_kind='partner'");
   await schema.pool.query("DELETE FROM partner_settings");
   await schema.pool.query("DELETE FROM partner_discount_changes");
+  await schema.pool.query("DELETE FROM partner_customers; DELETE FROM partner_customer_discount_changes");
   // The store's shipping rule (VAT included): 50.00 TL, free from 400.00 TL of goods.
   await schema.pool.query("UPDATE commerce_settings SET basbug_checkout_mode='live',shipping_fee_kurus=5000,free_shipping_threshold_kurus=40000");
 });
@@ -148,7 +151,7 @@ test("a multi-line quote becomes an order on account: pending, unpaid, nothing r
   assert.deepEqual(quote.totals, { netKurus: 39000, vatKurus: 7800, shippingKurus: 0, grossKurus: 46800 });
   assert.ok(Date.parse(quote.expiresAt) - Date.now() > 14 * 60_000);
   const key = randomUUID();
-  const created = await partnerOrders.createPartnerOrder("bakimx", key, body, config());
+  const created = await partnerOrders.createPartnerOrder("bakimx", null, key, body, config());
   assert.equal(created.replayed, false);
   assert.deepEqual([created.order.status, created.order.paymentStatus, created.order.idempotencyKey, created.order.totals.grossKurus], ["REQUESTED", "ON_ACCOUNT", key, 46800]);
   assert.deepEqual(created.order.lines.map(line => [line.selectedOfferId, line.quantity, line.unitNetKurus]), [[offers["PART-A"], 2, 13000], [offers["PART-B"], 1, 13000]]);
@@ -174,19 +177,19 @@ test("a multi-line quote becomes an order on account: pending, unpaid, nothing r
 test("Idempotency-Key: the same body replays the order without a supplier call; another body is a conflict", async () => {
   const { body } = await quoteAndBody([{ code: "PART-A", quantity: 1 }]);
   const key = randomUUID();
-  const first = await partnerOrders.createPartnerOrder("bakimx", key, body, config());
+  const first = await partnerOrders.createPartnerOrder("bakimx", null, key, body, config());
   const count = await orderCount();
   supplierCalls = 0;
   // A replay works even after the quote expired and with ordering switched off: the order already exists.
-  const again = await partnerOrders.createPartnerOrder("bakimx", key, body, config({ limitKurus: null, now: () => Date.now() + 60 * 60_000 }));
+  const again = await partnerOrders.createPartnerOrder("bakimx", null, key, body, config({ limitKurus: null, now: () => Date.now() + 60 * 60_000 }));
   assert.deepEqual([again.replayed, again.order.id], [true, first.order.id]);
   assert.equal(supplierCalls, 0);
-  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", key, { ...body, note: "Başka" }, config()), refusal("IDEMPOTENCY_CONFLICT"));
+  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", null, key, { ...body, note: "Başka" }, config()), refusal("IDEMPOTENCY_CONFLICT"));
   assert.equal(await orderCount(), count);
   // Two requests with the same key at once create one order.
   const { body: twin } = await quoteAndBody([{ code: "PART-B", quantity: 1 }]);
   const twinKey = randomUUID();
-  const [left, right] = await Promise.all([partnerOrders.createPartnerOrder("bakimx", twinKey, twin, config()), partnerOrders.createPartnerOrder("bakimx", twinKey, twin, config())]);
+  const [left, right] = await Promise.all([partnerOrders.createPartnerOrder("bakimx", null, twinKey, twin, config()), partnerOrders.createPartnerOrder("bakimx", null, twinKey, twin, config())]);
   assert.equal(left.order.id, right.order.id);
   assert.deepEqual([left.replayed, right.replayed].sort(), [false, true]);
 });
@@ -195,34 +198,34 @@ test("a price that moved since the quote is refused with the new price; the part
   const { body } = await quoteAndBody([{ code: "PART-A", quantity: 1 }, { code: "PART-B", quantity: 1 }]);
   prices["PART-A"] = 110;
   const count = await orderCount();
-  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", randomUUID(), body, config()), refusal("PRICE_CHANGED", details => {
+  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), body, config()), refusal("PRICE_CHANGED", details => {
     assert.deepEqual(details?.lines, [{ selectedOfferId: offers["PART-A"], expectedUnitNetKurus: 13000, unitNetKurus: 14300 }]);
   }));
   assert.equal(await orderCount(), count);
   const { quote, body: fresh } = await quoteAndBody([{ code: "PART-A", quantity: 1 }]);
   assert.equal(quote.lines[0].unitNetKurus, 14300);
-  assert.ok((await partnerOrders.createPartnerOrder("bakimx", randomUUID(), fresh, config())).order.id);
+  assert.ok((await partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), fresh, config())).order.id);
 });
 
 test("an expired or foreign quote is refused before any supplier call", async () => {
   const { body } = await quoteAndBody([{ code: "PART-A", quantity: 1 }]);
   supplierCalls = 0;
-  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", randomUUID(), body, config({ now: () => Date.now() + 16 * 60_000 })), refusal("QUOTE_EXPIRED"));
+  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), body, config({ now: () => Date.now() + 16 * 60_000 })), refusal("QUOTE_EXPIRED"));
   // Another partner cannot use BakımX's quote; a changed line does not match the signed one.
-  await assert.rejects(partnerOrders.createPartnerOrder("other", randomUUID(), body, config()), refusal("QUOTE_CHANGED"));
-  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", randomUUID(), { ...body, lines: [{ ...body.lines[0], expectedUnitNetKurus: 1 }] }, config()), refusal("QUOTE_CHANGED"));
-  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", randomUUID(), body, config({ secret: undefined })), refusal("QUOTE_CONFIGURATION_UNAVAILABLE"));
-  await assert.rejects(partnerOrders.quotePartnerOrder("bakimx", { lines: [{ selectedOfferId: offers["PART-A"], quantity: 1 }] }, config({ secret: "" })), refusal("QUOTE_CONFIGURATION_UNAVAILABLE"));
+  await assert.rejects(partnerOrders.createPartnerOrder("other", null, randomUUID(), body, config()), refusal("QUOTE_CHANGED"));
+  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), { ...body, lines: [{ ...body.lines[0], expectedUnitNetKurus: 1 }] }, config()), refusal("QUOTE_CHANGED"));
+  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), body, config({ secret: undefined })), refusal("QUOTE_CONFIGURATION_UNAVAILABLE"));
+  await assert.rejects(partnerOrders.quotePartnerOrder("bakimx", null, { lines: [{ selectedOfferId: offers["PART-A"], quantity: 1 }] }, config({ secret: "" })), refusal("QUOTE_CONFIGURATION_UNAVAILABLE"));
   assert.equal(supplierCalls, 0);
 });
 
 test("unknown offers, and codes the supplier no longer knows at order time, are named as unavailable", async () => {
   const unknown = dto.encodeOfferId(randomUUID());
-  await assert.rejects(partnerOrders.quotePartnerOrder("bakimx", { lines: [{ selectedOfferId: offers["PART-A"], quantity: 1 }, { selectedOfferId: unknown, quantity: 1 }] }, config()),
+  await assert.rejects(partnerOrders.quotePartnerOrder("bakimx", null, { lines: [{ selectedOfferId: offers["PART-A"], quantity: 1 }, { selectedOfferId: unknown, quantity: 1 }] }, config()),
     refusal("OFFER_UNAVAILABLE", details => assert.deepEqual(details?.selectedOfferIds, [unknown])));
   const { body } = await quoteAndBody([{ code: "PART-A", quantity: 1 }, { code: "PART-B", quantity: 1 }]);
   gone.add("PART-B");
-  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", randomUUID(), body, config()), refusal("OFFER_UNAVAILABLE", details => {
+  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), body, config()), refusal("OFFER_UNAVAILABLE", details => {
     assert.deepEqual(details?.selectedOfferIds, [offers["PART-B"]]);
   }));
 });
@@ -230,7 +233,7 @@ test("unknown offers, and codes the supplier no longer knows at order time, are 
 test("orders and keys are tenant-scoped", async () => {
   const { body } = await quoteAndBody([{ code: "PART-A", quantity: 1 }]);
   const key = randomUUID();
-  const { order } = await partnerOrders.createPartnerOrder("bakimx", key, body, config());
+  const { order } = await partnerOrders.createPartnerOrder("bakimx", null, key, body, config());
   await assert.rejects(partnerOrders.getPartnerOrder("other", order.id), refusal("ORDER_NOT_FOUND"));
   await assert.rejects(partnerOrders.getPartnerOrderByKey("other", key), refusal("ORDER_NOT_FOUND"));
   await assert.rejects(partnerOrders.getPartnerOrder("bakimx", "not-a-uuid"), refusal("ORDER_NOT_FOUND"));
@@ -240,32 +243,32 @@ test("orders and keys are tenant-scoped", async () => {
   await assert.rejects(partnerOrders.getPartnerOrder("bakimx", store.id), refusal("ORDER_NOT_FOUND"));
   // The same Idempotency-Key used by another partner is its own order, not a conflict.
   const { body: otherBody } = await quoteAndBody([{ code: "PART-B", quantity: 1 }], "other");
-  const other = await partnerOrders.createPartnerOrder("other", key, otherBody, config());
+  const other = await partnerOrders.createPartnerOrder("other", null, key, otherBody, config());
   assert.notEqual(other.order.id, order.id);
   assert.equal(other.replayed, false);
 });
 
 test("the open-order limit counts open and delivered-uninvoiced orders and fails closed without a limit", async () => {
   const one = await quoteAndBody([{ code: "PART-A", quantity: 1 }]);
-  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", randomUUID(), one.body, config({ limitKurus: null })), refusal("ORDER_LIMIT_UNAVAILABLE"));
+  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), one.body, config({ limitKurus: null })), refusal("ORDER_LIMIT_UNAVAILABLE"));
   // 156.00 TL of goods + 50.00 TL shipping = 206.00 TL per order: a 450.00 TL limit takes two.
   const limit = config({ limitKurus: 45_000 });
-  const first = await partnerOrders.createPartnerOrder("bakimx", randomUUID(), one.body, limit);
-  const second = await partnerOrders.createPartnerOrder("bakimx", randomUUID(), (await quoteAndBody([{ code: "PART-B", quantity: 1 }])).body, limit);
+  const first = await partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), one.body, limit);
+  const second = await partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), (await quoteAndBody([{ code: "PART-B", quantity: 1 }])).body, limit);
   const third = (await quoteAndBody([{ code: "PART-A", quantity: 1 }])).body;
-  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", randomUUID(), third, limit), refusal("CREDIT_LIMIT_EXCEEDED", details => {
+  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), third, limit), refusal("CREDIT_LIMIT_EXCEEDED", details => {
     assert.deepEqual(details, { limitKurus: 45_000, openKurus: 41_200, orderKurus: 20_600 });
   }));
   // Another partner's orders do not count; a delivered order still does until it is invoiced.
-  assert.ok((await partnerOrders.createPartnerOrder("other", randomUUID(), (await quoteAndBody([{ code: "PART-A", quantity: 2 }], "other")).body, limit)).order.id);
+  assert.ok((await partnerOrders.createPartnerOrder("other", null, randomUUID(), (await quoteAndBody([{ code: "PART-A", quantity: 2 }], "other")).body, limit)).order.id);
   await schema.pool.query("UPDATE commerce_orders SET status='delivered',delivered_at=now() WHERE id=$1", [second.order.id]);
-  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", randomUUID(), third, limit), refusal("CREDIT_LIMIT_EXCEEDED", details => {
+  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), third, limit), refusal("CREDIT_LIMIT_EXCEEDED", details => {
     assert.deepEqual(details, { limitKurus: 45_000, openKurus: 41_200, orderKurus: 20_600 });
   }));
   assert.deepEqual(await limits.partnerExposure("bakimx"), { openKurus: 20_600, openCount: 1, uninvoicedKurus: 20_600, uninvoicedCount: 1, exposureKurus: 41_200 });
   // A cancelled order frees its amount.
   assert.equal(await adminOrders.transitionOrder(first.order.id, "cancelled"), true);
-  assert.ok((await partnerOrders.createPartnerOrder("bakimx", randomUUID(), third, limit)).order.id);
+  assert.ok((await partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), third, limit)).order.id);
 });
 
 test("a /yonetim limit overrides the fallback; clearing it falls back; with neither the partner cannot order", async () => {
@@ -273,19 +276,19 @@ test("a /yonetim limit overrides the fallback; clearing it falls back; with neit
   // 206.00 TL does not fit a 200.00 TL panel limit, even with a large fallback.
   await limits.savePartnerOrderLimit("bakimx", 20_000, null);
   assert.deepEqual(await limits.partnerOrderLimit("bakimx", 10_000_000), { limitKurus: 20_000, source: "panel" });
-  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", randomUUID(), body, config()), refusal("CREDIT_LIMIT_EXCEEDED", details => {
+  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), body, config()), refusal("CREDIT_LIMIT_EXCEEDED", details => {
     assert.equal(details?.limitKurus, 20_000);
   }));
   // The panel value alone opens ordering when the deployment has no fallback.
   await limits.savePartnerOrderLimit("bakimx", 30_000, null);
-  assert.ok((await partnerOrders.createPartnerOrder("bakimx", randomUUID(), body, config({ limitKurus: null }))).order.id);
+  assert.ok((await partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), body, config({ limitKurus: null }))).order.id);
   // Cleared: the fallback applies again; without it ordering is closed before any supplier call.
   await limits.savePartnerOrderLimit("bakimx", null, null);
   assert.deepEqual(await limits.partnerOrderLimit("bakimx", null), { limitKurus: null, source: "none" });
   assert.deepEqual(await limits.partnerOrderLimit("bakimx", 5_000), { limitKurus: 5_000, source: "env" });
   const { body: next } = await quoteAndBody([{ code: "PART-B", quantity: 1 }]);
   supplierCalls = 0;
-  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", randomUUID(), next, config({ limitKurus: null })), refusal("ORDER_LIMIT_UNAVAILABLE"));
+  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), next, config({ limitKurus: null })), refusal("ORDER_LIMIT_UNAVAILABLE"));
   assert.equal(supplierCalls, 0);
   // Another partner's panel limit is its own.
   await limits.savePartnerOrderLimit("other", 20_000, null);
@@ -303,11 +306,11 @@ test("a /yonetim discount (#1130) prices quotes and orders at once, falls back w
   assert.equal(await unit("bakimx", fallback), 11_700);
   // A quote made before the change is refused at order time with the new price, nothing is written.
   const count = await orderCount();
-  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", randomUUID(), before.body, fallback), refusal("PRICE_CHANGED", details => {
+  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), before.body, fallback), refusal("PRICE_CHANGED", details => {
     assert.deepEqual(details?.lines, [{ selectedOfferId: offers["PART-A"], expectedUnitNetKurus: 12_350, unitNetKurus: 11_700 }]);
   }));
   assert.equal(await orderCount(), count);
-  const { order } = await partnerOrders.createPartnerOrder("bakimx", randomUUID(), (await quoteAndBody([{ code: "PART-A", quantity: 1 }], "bakimx", fallback)).body, fallback);
+  const { order } = await partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), (await quoteAndBody([{ code: "PART-A", quantity: 1 }], "bakimx", fallback)).body, fallback);
   const snapshot = (await schema.pool.query("SELECT pricing_snapshot FROM commerce_order_items WHERE order_id=$1", [order.id])).rows[0].pricing_snapshot;
   assert.deepEqual([snapshot.partner.unit_net_kurus, snapshot.partner.discount_bps], [11_700, 1000]);
   // Another partner keeps the fallback.
@@ -349,24 +352,169 @@ test("the products endpoint's discount cache (#1130) serves a saved change at on
   await assert.rejects(schema.pool.query("UPDATE partner_settings SET discount_bps=9001 WHERE partner_code='bakimx'"), /check/i);
 });
 
+const customerRows = async (partner = "bakimx") => (await schema.pool.query<{ external_ref: string; discount_bps: number | null }>(
+  "SELECT external_ref,discount_bps FROM partner_customers WHERE partner_code=$1 ORDER BY external_ref", [partner])).rows;
+
+test("a customer's discount (#1207) prices quotes and orders per customer; unrated is the partner's; no header is unchanged", async () => {
+  const unit = async (customer: string | null) => (await quoteAndBody([{ code: "PART-A", quantity: 1 }], "bakimx", config(), customer)).quote.lines[0].unitNetKurus;
+  // The partner's panel discount is 10%: 130.00 TL → 117.00 TL.
+  await discounts.savePartnerDiscount("bakimx", 1000, null);
+  assert.equal(await unit(null), 11_700);
+  // A first quote registers the customer without a rate: the partner's discount.
+  assert.equal(await unit("ws_a"), 11_700);
+  assert.deepEqual(await customerRows(), [{ external_ref: "ws_a", discount_bps: null }]);
+  assert.deepEqual(await customers.saveCustomerDiscount("bakimx", "ws_a", 2000, null), { changed: true, found: true });
+  assert.equal(await unit("ws_b"), 11_700);
+  assert.deepEqual(await customers.saveCustomerDiscount("bakimx", "ws_b", 0, null), { changed: true, found: true });
+  // Two customers, two prices; 0 for a customer beats the partner's 10%.
+  assert.deepEqual([await unit("ws_a"), await unit("ws_b"), await unit(null)], [10_400, 13_000, 11_700]);
+  // Another partner's customer with the same reference is another customer.
+  assert.equal((await quoteAndBody([{ code: "PART-A", quantity: 1 }], "other", config(), "ws_a")).quote.lines[0].unitNetKurus, 13_000);
+
+  const withCustomer = await partnerOrders.createPartnerOrder("bakimx", "ws_a", randomUUID(), (await quoteAndBody([{ code: "PART-A", quantity: 1 }], "bakimx", config(), "ws_a")).body, config());
+  const plain = (await quoteAndBody([{ code: "PART-A", quantity: 1 }])).body;
+  const without = await partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), plain, config());
+  assert.deepEqual([withCustomer.order.lines[0].unitNetKurus, without.order.lines[0].unitNetKurus], [10_400, 11_700]);
+  assert.deepEqual([(await orderRow(withCustomer.order.id)).partner_customer_ref, (await orderRow(without.order.id)).partner_customer_ref], ["ws_a", null]);
+  const partnerSnapshot = async (id: string) => (await schema.pool.query("SELECT pricing_snapshot FROM commerce_order_items WHERE order_id=$1", [id])).rows[0].pricing_snapshot.partner;
+  const customerSnapshot = await partnerSnapshot(withCustomer.order.id), plainSnapshot = await partnerSnapshot(without.order.id);
+  assert.deepEqual([customerSnapshot.customer_ref, customerSnapshot.requested_discount_bps, customerSnapshot.discount_source, customerSnapshot.discount_bps], ["ws_a", 2000, "customer", 2000]);
+  assert.deepEqual([plainSnapshot.customer_ref, plainSnapshot.requested_discount_bps, plainSnapshot.discount_source, plainSnapshot.discount_bps], [null, 1000, "panel", 1000]);
+  // The Order object is the same contract either way: no customer field, the same keys.
+  assert.deepEqual(Object.keys(withCustomer.order).sort(), Object.keys(without.order).sort());
+  assert.deepEqual(Object.keys(withCustomer.order.lines[0]).sort(), Object.keys(without.order.lines[0]).sort());
+  assert.doesNotMatch(JSON.stringify(withCustomer.order), /ws_a/);
+  // The fingerprint without a customer is the body's alone, as before #1207.
+  assert.equal((await orderRow(without.order.id)).partner_fingerprint, quotes.fingerprintOrderRequest(plain));
+});
+
+test("a customer (#1207): a rate changed since the quote is PRICE_CHANGED; another customer's quote is QUOTE_CHANGED; a key reused for another customer conflicts", async () => {
+  const before = await quoteAndBody([{ code: "PART-A", quantity: 1 }], "bakimx", config(), "ws_a");
+  assert.equal(before.quote.lines[0].unitNetKurus, 13_000);
+  await customers.saveCustomerDiscount("bakimx", "ws_a", 1500, null);
+  const count = await orderCount();
+  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", "ws_a", randomUUID(), before.body, config()), refusal("PRICE_CHANGED", details => {
+    assert.deepEqual(details?.lines, [{ selectedOfferId: offers["PART-A"], expectedUnitNetKurus: 13_000, unitNetKurus: 11_050 }]);
+  }));
+  // A quote for ws_a ordered for ws_b or without a customer, or a plain quote ordered for ws_a, is not that quote.
+  const { body } = await quoteAndBody([{ code: "PART-A", quantity: 1 }], "bakimx", config(), "ws_a");
+  supplierCalls = 0;
+  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", "ws_b", randomUUID(), body, config()), refusal("QUOTE_CHANGED"));
+  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), body, config()), refusal("QUOTE_CHANGED"));
+  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", "ws_a", randomUUID(), (await quoteAndBody([{ code: "PART-A", quantity: 1 }])).body, config()), refusal("QUOTE_CHANGED"));
+  assert.equal(supplierCalls, 0);
+  assert.equal(await orderCount(), count);
+  // The customer is part of what an Idempotency-Key stands for.
+  const key = randomUUID();
+  const first = await partnerOrders.createPartnerOrder("bakimx", "ws_a", key, body, config());
+  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", "ws_b", key, body, config()), refusal("IDEMPOTENCY_CONFLICT"));
+  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", null, key, body, config()), refusal("IDEMPOTENCY_CONFLICT"));
+  const again = await partnerOrders.createPartnerOrder("bakimx", "ws_a", key, body, config());
+  assert.deepEqual([again.replayed, again.order.id], [true, first.order.id]);
+});
+
+test("customers (#1207) register once per partner, are seen at most daily, stop at the cap; 90% still stops at cost", async () => {
+  assert.equal(await customers.seePartnerCustomer("bakimx", "ws_a"), null);
+  assert.equal(await customers.seePartnerCustomer("bakimx", "ws_a"), null);
+  assert.deepEqual(await customerRows(), [{ external_ref: "ws_a", discount_bps: null }]);
+  const seen = async () => (await schema.pool.query<{ fresh: boolean }>(
+    "SELECT last_seen_at > now()-interval '1 minute' AS fresh FROM partner_customers WHERE partner_code='bakimx' AND external_ref='ws_a'")).rows[0].fresh;
+  await schema.pool.query("UPDATE partner_customers SET last_seen_at=now()-interval '2 hours' WHERE external_ref='ws_a'");
+  await customers.seePartnerCustomer("bakimx", "ws_a");
+  assert.equal(await seen(), false, "seen within a day: not written again");
+  await schema.pool.query("UPDATE partner_customers SET last_seen_at=now()-interval '25 hours' WHERE external_ref='ws_a'");
+  await customers.seePartnerCustomer("bakimx", "ws_a");
+  assert.equal(await seen(), true);
+
+  // The cap: the last free place is taken, the next reference is not stored and gets the partner's discount.
+  await schema.pool.query("INSERT INTO partner_customers(partner_code,external_ref,discount_bps) SELECT 'capped','c'||g,CASE WHEN g=1 THEN 1500 END FROM generate_series(1,$1::int-1) g",
+    [customers.maxPartnerCustomers]);
+  await discounts.savePartnerDiscount("capped", 500, null);
+  const warnings: unknown[] = [];
+  const original = console.warn;
+  console.warn = (...args: unknown[]) => { warnings.push(args); };
+  try {
+    assert.equal(await customers.seePartnerCustomer("capped", "last"), null);
+    assert.deepEqual(await customers.customerDiscount("capped", "over", 0), { discountBps: 500, source: "panel" });
+    assert.deepEqual(await customers.customerDiscount("capped", "over2", 0), { discountBps: 500, source: "panel" });
+    // A registered customer keeps its rate.
+    assert.deepEqual(await customers.customerDiscount("capped", "c1", 0), { discountBps: 1500, source: "customer" });
+  } finally { console.warn = original; }
+  assert.equal(warnings.length, 1, "the cap is logged once per process");
+  const capped = await customerRows("capped");
+  assert.equal(capped.length, customers.maxPartnerCustomers);
+  assert.ok(capped.some(row => row.external_ref === "last") && !capped.some(row => row.external_ref.startsWith("over")));
+  // Other partners are not affected by one partner's cap.
+  assert.equal(await customers.seePartnerCustomer("bakimx", "ws_new"), null);
+  assert.equal((await customerRows()).length, 2);
+
+  // 90% asked for a customer: the cost floor keeps 100.00 TL; the order snapshot keeps what was asked and what applied.
+  await customers.saveCustomerDiscount("bakimx", "ws_a", 9000, null);
+  const { quote, body } = await quoteAndBody([{ code: "PART-A", quantity: 1 }], "bakimx", config(), "ws_a");
+  assert.equal(quote.lines[0].unitNetKurus, 10_000);
+  const { order } = await partnerOrders.createPartnerOrder("bakimx", "ws_a", randomUUID(), body, config());
+  const snapshot = (await schema.pool.query("SELECT pricing_snapshot FROM commerce_order_items WHERE order_id=$1", [order.id])).rows[0].pricing_snapshot.partner;
+  assert.deepEqual([snapshot.unit_net_kurus, snapshot.discount_bps, snapshot.requested_discount_bps, snapshot.discount_source], [10_000, 2308, 9000, "customer"]);
+  // The column refuses more than 90% and a reference the API would refuse.
+  await assert.rejects(schema.pool.query("UPDATE partner_customers SET discount_bps=9001 WHERE external_ref='ws_a'"), /check/i);
+  await assert.rejects(schema.pool.query("INSERT INTO partner_customers(partner_code,external_ref) VALUES('bakimx','bad ref')"), /check/i);
+});
+
+test("route handlers (#1207): X-Partner-Customer-Id is checked on quotes and orders, prices the quote and is kept on the order", async () => {
+  const [{ NextRequest }, quoteRoute, ordersRoute] = await Promise.all([import("next/server"),
+    import("../src/app/api/partner/v1/order-quotes/route"), import("../src/app/api/partner/v1/orders/route")]);
+  const auth = { authorization: `Bearer ${"k".repeat(24)}` };
+  const base = "https://getirbakim.com/api/partner/v1";
+  const post = (path: string, body: unknown, headers: Record<string, string>) =>
+    new NextRequest(`${base}${path}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+  const errorCode = async (response: Response) => ((await response.json()) as { error: { code: string; message: string } }).error;
+  const lines = { lines: [{ selectedOfferId: offers["PART-A"], quantity: 1 }] };
+  await discounts.savePartnerDiscount("bakimx", 1000, null);
+  // A VKN-, TCKN- or phone-shaped or malformed reference is 400 before anything is read or written.
+  for (const bad of ["1234567890", "12345678901", "-ws", "x".repeat(65)]) {
+    let response = await quoteRoute.POST(post("/order-quotes", lines, { ...auth, "x-partner-customer-id": bad }));
+    assert.deepEqual([response.status, await errorCode(response)], [400, { code: "VALIDATION_ERROR", message: "Invalid X-Partner-Customer-Id." }], bad);
+    response = await ordersRoute.POST(post("/orders", {}, { ...auth, "idempotency-key": randomUUID(), "x-partner-customer-id": bad }));
+    assert.equal(response.status, 400, bad);
+  }
+  assert.deepEqual(await customerRows(), []);
+  await customers.seePartnerCustomer("bakimx", "ws_route");
+  await customers.saveCustomerDiscount("bakimx", "ws_route", 2000, null);
+  let response = await quoteRoute.POST(post("/order-quotes", lines, { ...auth, "x-partner-customer-id": "ws_route" }));
+  assert.equal(response.status, 200);
+  const { quote } = await response.json() as { quote: { confirmationToken: string; lines: { selectedOfferId: string; quantity: number; unitNetKurus: number }[] } };
+  assert.equal(quote.lines[0].unitNetKurus, 10_400);
+  const shippingAddress = { recipientName: "Usta Oto Servis", phone: "0532 000 00 00", province: "istanbul", district: "Kadıköy", addressLine: "Test Mahallesi 1. Sokak No 2" };
+  const body = { confirmationToken: quote.confirmationToken, shippingAddress,
+    lines: quote.lines.map(line => ({ selectedOfferId: line.selectedOfferId, quantity: line.quantity, expectedUnitNetKurus: line.unitNetKurus })) };
+  // Without the header the quote is not this request's.
+  response = await ordersRoute.POST(post("/orders", body, { ...auth, "idempotency-key": randomUUID() }));
+  assert.deepEqual([response.status, (await errorCode(response)).code], [409, "QUOTE_CHANGED"]);
+  response = await ordersRoute.POST(post("/orders", body, { ...auth, "idempotency-key": randomUUID(), "x-partner-customer-id": "ws_route" }));
+  assert.equal(response.status, 201);
+  const created = await response.json() as { order: { id: string } };
+  assert.equal((await orderRow(created.order.id)).partner_customer_ref, "ws_route");
+  assert.doesNotMatch(JSON.stringify(created), /ws_route/);
+});
+
 test("a paused partner (#1009) gets no quote and no new order; others, reads and replays keep working; resume reopens", async () => {
   const { body } = await quoteAndBody([{ code: "PART-A", quantity: 1 }]);
   const key = randomUUID();
-  const earlier = await partnerOrders.createPartnerOrder("bakimx", key, body, config());
+  const earlier = await partnerOrders.createPartnerOrder("bakimx", null, key, body, config());
   const { body: pending } = await quoteAndBody([{ code: "PART-B", quantity: 1 }]);
   await intake.setPartnerIntakePaused("bakimx", true, null);
   assert.deepEqual([...(await intake.pausedPartners(["bakimx", "other"])).keys()], ["bakimx"]);
   const count = await orderCount();
   supplierCalls = 0;
-  await assert.rejects(partnerOrders.quotePartnerOrder("bakimx", { lines: [{ selectedOfferId: offers["PART-A"], quantity: 1 }] }, config()), refusal("ORDER_INTAKE_PAUSED"));
-  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", randomUUID(), pending, config()), (error: unknown) =>
+  await assert.rejects(partnerOrders.quotePartnerOrder("bakimx", null, { lines: [{ selectedOfferId: offers["PART-A"], quantity: 1 }] }, config()), refusal("ORDER_INTAKE_PAUSED"));
+  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), pending, config()), (error: unknown) =>
     refusal("ORDER_INTAKE_PAUSED")(error) && error instanceof quotes.PartnerOrderError && error.status === 503 && error.details === undefined);
   // Paused wins over a missing limit: the partner is told the real reason.
-  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", randomUUID(), pending, config({ limitKurus: null })), refusal("ORDER_INTAKE_PAUSED"));
+  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), pending, config({ limitKurus: null })), refusal("ORDER_INTAKE_PAUSED"));
   assert.equal(await orderCount(), count);
   assert.equal(supplierCalls, 0);
   // An order created before the pause still replays and reads.
-  const again = await partnerOrders.createPartnerOrder("bakimx", key, body, config());
+  const again = await partnerOrders.createPartnerOrder("bakimx", null, key, body, config());
   assert.deepEqual([again.replayed, again.order.id], [true, earlier.order.id]);
   assert.equal((await partnerOrders.getPartnerOrder("bakimx", earlier.order.id)).id, earlier.order.id);
   // Another partner is not affected.
@@ -374,26 +522,26 @@ test("a paused partner (#1009) gets no quote and no new order; others, reads and
   // Resumed: a new key orders again.
   await intake.setPartnerIntakePaused("bakimx", false, null);
   assert.equal((await intake.pausedPartners(["bakimx"])).size, 0);
-  assert.equal((await partnerOrders.createPartnerOrder("bakimx", randomUUID(), pending, config())).replayed, false);
+  assert.equal((await partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), pending, config())).replayed, false);
 });
 
 test("a pause (#1009) that lands during the live supplier check refuses the order under the partner's lock", async () => {
   const { body } = await quoteAndBody([{ code: "PART-A", quantity: 1 }]);
   const key = randomUUID();
-  const earlier = await partnerOrders.createPartnerOrder("bakimx", key, body, config());
+  const earlier = await partnerOrders.createPartnerOrder("bakimx", null, key, body, config());
   const { body: pending } = await quoteAndBody([{ code: "PART-B", quantity: 1 }]);
   const count = await orderCount();
   supplierCalls = 0;
   // The lock-free check passed; the pause lands while the supplier answers, before the order takes the lock.
   onSupplierCall = () => intake.setPartnerIntakePaused("bakimx", true, null);
   const late = randomUUID();
-  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", late, pending, config()), refusal("ORDER_INTAKE_PAUSED"));
+  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", null, late, pending, config()), refusal("ORDER_INTAKE_PAUSED"));
   assert.ok(supplierCalls > 0);
   assert.equal(await orderCount(), count);
   // The earlier key still replays; the late key created nothing, so it is refused again rather than replayed.
-  const again = await partnerOrders.createPartnerOrder("bakimx", key, body, config());
+  const again = await partnerOrders.createPartnerOrder("bakimx", null, key, body, config());
   assert.deepEqual([again.replayed, again.order.id], [true, earlier.order.id]);
-  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", late, pending, config()), refusal("ORDER_INTAKE_PAUSED"));
+  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", null, late, pending, config()), refusal("ORDER_INTAKE_PAUSED"));
 });
 
 test("the intake switch (#1009) and the panel limit leave each other alone; a second pause keeps the first time", async () => {
@@ -468,7 +616,7 @@ test("undoing an invoiced mark (#1018) counts its orders again and can refuse th
   // A 3-order limit takes another order while the two are invoiced...
   const limit = config({ limitKurus: 3 * each });
   const third = (await quoteAndBody([{ code: "PART-A", quantity: 1 }])).body;
-  const open = await partnerOrders.createPartnerOrder("bakimx", randomUUID(), third, limit);
+  const open = await partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), third, limit);
   const undo = { partner: "bakimx", invoiceRef, invoiceDate: "2026-11-15", action: "undo" as const, reason: "Yanlış siparişler işaretlendi", adminId: admin, expected: { count: 2, totalKurus: 2 * each } };
   assert.deepEqual(await limits.changePartnerInvoice(undo), { status: "undone", count: 2, totalKurus: 2 * each });
   for (const id of [one.id, two.id]) {
@@ -478,7 +626,7 @@ test("undoing an invoiced mark (#1018) counts its orders again and can refuse th
   // ...and once they count again, the placed order stays but the next one exceeds the limit.
   assert.deepEqual(await limits.partnerExposure("bakimx"), { openKurus: each, openCount: 1, uninvoicedKurus: 2 * each, uninvoicedCount: 2, exposureKurus: 3 * each });
   assert.equal((await orderRow(open.order.id)).status, "pending");
-  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", randomUUID(), (await quoteAndBody([{ code: "PART-B", quantity: 1 }])).body, limit), refusal("CREDIT_LIMIT_EXCEEDED"));
+  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), (await quoteAndBody([{ code: "PART-B", quantity: 1 }])).body, limit), refusal("CREDIT_LIMIT_EXCEEDED"));
   const audit = await changeRows([one.id, two.id]);
   assert.equal(audit.length, 2);
   assert.equal(new Set(audit.map(row => row.change_id)).size, 1);
@@ -573,7 +721,7 @@ test("undoing one order's invoiced mark (#1038) shrinks its invoice, counts the 
   await limits.invoicePartnerOrders({ partner: "bakimx", deliveredUntil: "2026-11-10", invoiceRef, invoiceDate: "2026-11-15", adminId: marker, expected: { count: 2, totalKurus: 2 * each } });
   // A 2-order limit takes another order while both are invoiced.
   const limit = config({ limitKurus: 2 * each });
-  await partnerOrders.createPartnerOrder("bakimx", randomUUID(), (await quoteAndBody([{ code: "PART-A", quantity: 1 }])).body, limit);
+  await partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), (await quoteAndBody([{ code: "PART-A", quantity: 1 }])).body, limit);
   const undo = { orderId: one.id, reason, adminId: fixer, expected: { invoiceRef, invoiceDate: "2026-11-15" } };
   // The mark the dialog showed must still hold: another number or day writes nothing.
   assert.deepEqual(await limits.undoPartnerOrderInvoice({ ...undo, expected: { invoiceRef: "OTHER", invoiceDate: "2026-11-15" } }), { status: "changed" });
@@ -600,7 +748,7 @@ test("undoing one order's invoiced mark (#1038) shrinks its invoice, counts the 
   assert.deepEqual(await limits.undoPartnerOrderInvoice({ ...undo, orderId: randomUUID() }), { status: "nothing" });
   assert.equal((await changeRows([one.id, two.id, store.id])).length, 1);
   // The placed order stays; the next one exceeds the limit now that the undone order counts again.
-  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", randomUUID(), (await quoteAndBody([{ code: "PART-B", quantity: 1 }])).body, limit), refusal("CREDIT_LIMIT_EXCEEDED"));
+  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), (await quoteAndBody([{ code: "PART-B", quantity: 1 }])).body, limit), refusal("CREDIT_LIMIT_EXCEEDED"));
   // Removing the last order waits for an order being placed, then the invoice is gone; its number stays only in the audit.
   const holder = await schema.pool.connect();
   try {
@@ -693,7 +841,7 @@ test("admin partner input: TL limits become kuruş, dates are past Istanbul days
 
 test("on-account orders stay out of the payment window and operations handle them like paid ones", async () => {
   const { body } = await quoteAndBody([{ code: "PART-A", quantity: 1 }]);
-  const { order } = await partnerOrders.createPartnerOrder("bakimx", randomUUID(), body, config());
+  const { order } = await partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), body, config());
   // Even with a past due date the payment sweep and its expiry leave it alone.
   await schema.pool.query("UPDATE commerce_orders SET payment_due_at=now()-interval '1 day' WHERE id=$1", [order.id]);
   await checkout.reconcilePendingPayments(100);
@@ -706,7 +854,7 @@ test("on-account orders stay out of the payment window and operations handle the
   assert.deepEqual([shipped.status, shipped.shipment?.trackingNo], ["SHIPPED", "123456789012"]);
   // A cancelled on-account order owes nothing: no refund state.
   const { body: next } = await quoteAndBody([{ code: "PART-B", quantity: 1 }]);
-  const cancelled = await partnerOrders.createPartnerOrder("bakimx", randomUUID(), next, config());
+  const cancelled = await partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), next, config());
   assert.equal(await adminOrders.transitionOrder(cancelled.order.id, "cancelled"), true);
   row = await orderRow(cancelled.order.id);
   assert.deepEqual([row.status, row.payment_status, row.cancelled_by], ["cancelled", "on_account", "admin"]);
@@ -717,28 +865,28 @@ test("on-account orders stay out of the payment window and operations handle the
 test("an unreachable supplier does not block the order: the line is sold on fresh saved data and marked for operations (#763)", async () => {
   const { body } = await quoteAndBody([{ code: "PART-A", quantity: 1 }]);
   liveDown = true;
-  const { order } = await partnerOrders.createPartnerOrder("bakimx", randomUUID(), body, config());
+  const { order } = await partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), body, config());
   const line = (await schema.pool.query("SELECT pricing_snapshot FROM commerce_order_items WHERE order_id=$1", [order.id])).rows[0];
   assert.deepEqual([line.pricing_snapshot.live_check, line.pricing_snapshot.checkout_mode], ["failed", "snapshot"]);
   // Snapshot mode (Başbuğ policy off): no live call at all, the same rule as the storefront.
   liveDown = false; supplierCalls = 0;
   await schema.pool.query("UPDATE commerce_settings SET basbug_checkout_mode='snapshot'");
   const { body: saved } = await quoteAndBody([{ code: "PART-B", quantity: 1 }]);
-  assert.ok((await partnerOrders.createPartnerOrder("bakimx", randomUUID(), saved, config())).order.id);
+  assert.ok((await partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), saved, config())).order.id);
   assert.equal(supplierCalls, 0);
 });
 
 test("shipping follows the store's rule, is bound by the quote and stored on the order", async () => {
   const { quote, body } = await quoteAndBody([{ code: "PART-A", quantity: 1 }]);
   assert.deepEqual(quote.totals, { netKurus: 13000, vatKurus: 2600, shippingKurus: 5000, grossKurus: 20600 });
-  const { order } = await partnerOrders.createPartnerOrder("bakimx", randomUUID(), body, config());
+  const { order } = await partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), body, config());
   assert.deepEqual(order.totals, quote.totals);
   const row = await orderRow(order.id);
   assert.deepEqual([Number(row.subtotal_kurus), Number(row.shipping_kurus), Number(row.total_kurus)], [15600, 5000, 20600]);
   // A shipping fee changed after the quote is a changed price, with the new fee.
   const { body: next } = await quoteAndBody([{ code: "PART-B", quantity: 1 }]);
   await schema.pool.query("UPDATE commerce_settings SET shipping_fee_kurus=7500");
-  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", randomUUID(), next, config()), refusal("PRICE_CHANGED", details => {
+  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), next, config()), refusal("PRICE_CHANGED", details => {
     assert.deepEqual(details, { lines: [], shipping: { expectedShippingKurus: 5000, shippingKurus: 7500 } });
   }));
 });
@@ -748,8 +896,8 @@ test("two orders with different keys at once cannot both pass a limit they excee
   const right = await quoteAndBody([{ code: "PART-B", quantity: 1 }]);
   // 206.00 TL each: one fits a 300.00 TL limit, both do not.
   const results = await Promise.allSettled([
-    partnerOrders.createPartnerOrder("bakimx", randomUUID(), left.body, config({ limitKurus: 30_000 })),
-    partnerOrders.createPartnerOrder("bakimx", randomUUID(), right.body, config({ limitKurus: 30_000 })),
+    partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), left.body, config({ limitKurus: 30_000 })),
+    partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), right.body, config({ limitKurus: 30_000 })),
   ]);
   assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
   const rejected = results.find(result => result.status === "rejected");
@@ -757,7 +905,7 @@ test("two orders with different keys at once cannot both pass a limit they excee
 });
 
 const placeOrder = async (code = "PART-A", partner = "bakimx") =>
-  (await partnerOrders.createPartnerOrder(partner, randomUUID(), (await quoteAndBody([{ code, quantity: 1 }], partner)).body, config())).order;
+  (await partnerOrders.createPartnerOrder(partner, null, randomUUID(), (await quoteAndBody([{ code, quantity: 1 }], partner)).body, config())).order;
 const yurtici = { carrier: "yurtici" as const, carrierName: null, trackingNo: "123456789012", trackingUrl: null };
 
 test("DELETE before confirmation cancels at once on the partner's behalf; repeating it answers the same", async () => {
@@ -936,7 +1084,7 @@ test("route handlers: key, Idempotency-Key and body checks, 201 then 200 replay,
 
 // Partner return requests (#1007).
 const shippedOrder = async (lines: { code: string; quantity: number }[], partner = "bakimx") => {
-  const order = (await partnerOrders.createPartnerOrder(partner, randomUUID(), (await quoteAndBody(lines, partner)).body, config())).order;
+  const order = (await partnerOrders.createPartnerOrder(partner, null, randomUUID(), (await quoteAndBody(lines, partner)).body, config())).order;
   assert.equal(await adminOrders.transitionOrder(order.id, "confirmed"), true);
   assert.equal(await adminOrders.shipOrder(order.id, yurtici), true);
   return order;

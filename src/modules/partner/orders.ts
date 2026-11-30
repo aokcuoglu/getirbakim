@@ -8,7 +8,7 @@ import { supplierCheckoutMode } from "@/modules/store/supplier-checkout-policy";
 import { decodeOfferId, encodeOfferId } from "./dto";
 import { lineAmounts, partnerOrderLimitEnv, resolveOrderLimitKurus, toPartnerOrderDto, type PartnerOrderLineRow, type PartnerOrderRow } from "./order-dto";
 import { addressText, type OrderRequest, type QuoteRequest } from "./order-schema";
-import { partnerDiscount } from "./discounts";
+import { customerDiscount } from "./customers";
 import { assertPartnerIntakeOpen } from "./intake";
 import { lockPartnerOrders, partnerExposure, partnerOrderLimit } from "./limits";
 import { partnerDiscountEnv, resolvePartnerDiscountBps, resolvePartnerPrice } from "./pricing";
@@ -89,20 +89,23 @@ function orderAmounts(priced: ReturnType<typeof priceLines>, rule: ShippingRule)
   return { netKurus: sum("lineNetKurus"), vatKurus: sum("lineVatKurus"), shippingKurus, grossKurus: goodsKurus + shippingKurus };
 }
 
-/** A binding quote for the lines on saved supplier data; the order re-checks it live. Nothing is reserved. */
-export async function quotePartnerOrder(partner: string, request: QuoteRequest, config: PartnerOrderConfig) {
+/**
+ * A binding quote for the lines on saved supplier data; the order re-checks it live. Nothing is reserved. Priced for the
+ * partner's customer `customerRef` (#1207, null = the partner's own discount), which the quote is bound to.
+ */
+export async function quotePartnerOrder(partner: string, customerRef: string | null, request: QuoteRequest, config: PartnerOrderConfig) {
   const now = (config.now ?? Date.now)();
   // Fails closed before any database work when the signing secret is missing.
   quoteSecret(config.secret);
   // A paused partner (#1009) gets no new quote.
   await assertPartnerIntakeOpen(partner);
   const lines = decodeLines(request.lines);
-  const [rows, rule, discount] = await Promise.all([offerRows(lines.map(line => line.id)), shippingRule(), partnerDiscount(partner, config.discountBps)]);
+  const [rows, rule, discount] = await Promise.all([offerRows(lines.map(line => line.id)), shippingRule(), customerDiscount(partner, customerRef, config.discountBps)]);
   const priced = priceLines(lines, rows, discount.discountBps);
   const totals = orderAmounts(priced, rule);
   const expiresAt = now + partnerQuoteTtlMs;
   const confirmationToken = signQuote({
-    version: 1, partner, issuedAt: now, expiresAt, shippingKurus: totals.shippingKurus,
+    version: 1, partner, ...(customerRef == null ? {} : { customer: customerRef }), issuedAt: now, expiresAt, shippingKurus: totals.shippingKurus,
     lines: priced.map(({ line, price }) => ({ selectedOfferId: line.selectedOfferId, quantity: line.quantity, unitNetKurus: price.unitNetKurus })),
   }, config.secret);
   return {
@@ -157,10 +160,13 @@ function replay(found: NonNullable<Awaited<ReturnType<typeof readOrder>>>, finge
  * Places a partner order on account. Checked in this order: idempotent replay, the partner's order intake switch (#1009),
  * configuration (limit, quote secret), the signed quote (partner, lines, expiry), the live supplier check, then in one
  * transaction under the partner's lock: replay and the intake switch again, availability, prices against the quote, the
- * open-order limit, and the insert. An order created before a pause still replays.
+ * open-order limit, and the insert. An order created before a pause still replays. `customerRef` (#1207, null = none) is
+ * the partner's customer: its discount prices the order, the quote must be for it, and the order keeps it.
  */
-export async function createPartnerOrder(partner: string, idempotencyKey: string, request: OrderRequest, config: PartnerOrderConfig) {
-  const fingerprint = fingerprintOrderRequest(request);
+export async function createPartnerOrder(partner: string, customerRef: string | null, idempotencyKey: string, request: OrderRequest, config: PartnerOrderConfig) {
+  // The customer is part of the request: the same key for another customer is a conflict. Without one the hash is the
+  // body's alone, as before #1207 (undefined keys are dropped).
+  const fingerprint = fingerprintOrderRequest({ ...request, customerRef: customerRef ?? undefined });
   // Completed retries are answered without the quote, the limit or a supplier call.
   const previous = await readOrder(partner, "request_key", idempotencyKey);
   if (previous) return replay(previous, fingerprint);
@@ -170,7 +176,7 @@ export async function createPartnerOrder(partner: string, idempotencyKey: string
   if ((await partnerOrderLimit(partner, config.limitKurus)).limitKurus == null) throw limitUnavailable();
   const quote = verifyQuote(request.confirmationToken, config.secret);
   const requested: QuoteLine[] = request.lines.map(line => ({ selectedOfferId: line.selectedOfferId, quantity: line.quantity, unitNetKurus: line.expectedUnitNetKurus }));
-  assertQuoteMatches(quote, partner, requested, (config.now ?? Date.now)());
+  assertQuoteMatches(quote, partner, customerRef, requested, (config.now ?? Date.now)());
   const lines = decodeLines(request.lines);
   const ids = lines.map(line => line.id);
 
@@ -194,9 +200,10 @@ export async function createPartnerOrder(partner: string, idempotencyKey: string
     await client.query("SELECT id FROM commerce_settings FOR SHARE");
     if (await supplierCheckoutMode(client) !== refreshed.mode) throw new PartnerOrderError("QUOTE_CHANGED", "Checkout rules changed; request a new quote.", 409);
     await lockCheckoutSources(client, ids, `partner ${partner}, request ${idempotencyKey}`);
-    // The partner's discount now (#1130): one changed in /yonetim since the quote changes the unit prices → PRICE_CHANGED below.
-    const { discountBps } = await partnerDiscount(partner, config.discountBps, client);
-    const priced = priceLines(lines, await offerRows(ids, client), discountBps);
+    // The customer's or the partner's discount now (#1130, #1207): one changed in /yonetim since the quote changes the unit
+    // prices → PRICE_CHANGED below.
+    const discount = await customerDiscount(partner, customerRef, config.discountBps, client);
+    const priced = priceLines(lines, await offerRows(ids, client), discount.discountBps);
     // (#861) A live cost the locked rows kept from being saved: refused only if the sale price would change. Its new
     // price is not known yet, so it is reported as null (request a new quote shortly).
     const repriced = new Set(await livePriceChanges(client, priced.flatMap(({ line, row }) =>
@@ -224,16 +231,18 @@ export async function createPartnerOrder(partner: string, idempotencyKey: string
     // Invoice details are the partner's, so the order's invoice columns stay empty. No consumer pre-contract documents:
     // a B2B sale. subtotal is the goods total (VAT included), total adds the store's shipping fee.
     const order = (await client.query<{ id: string }>(`INSERT INTO commerce_orders(owner_kind,owner_id,request_key,partner_fingerprint,customer_name,email,phone,address,note,
-      total_kurus,subtotal_kurus,shipping_kurus,discount_percent,status,payment_status,delivery_province,delivery_district,delivery_address_line,delivery_postal_code)
-      VALUES('partner',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,0,'pending','on_account',$12,$13,$14,$15) RETURNING id::text`,
+      total_kurus,subtotal_kurus,shipping_kurus,discount_percent,status,payment_status,delivery_province,delivery_district,delivery_address_line,delivery_postal_code,partner_customer_ref)
+      VALUES('partner',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,0,'pending','on_account',$12,$13,$14,$15,$16) RETURNING id::text`,
     [partner, idempotencyKey, fingerprint, address.recipientName, address.email, address.phone, addressText(address), request.note,
       totals.grossKurus, totals.grossKurus - totals.shippingKurus, totals.shippingKurus,
-      address.province, address.district, address.addressLine, address.postalCode])).rows[0];
+      address.province, address.district, address.addressLine, address.postalCode, customerRef])).rows[0];
     for (const { line, row, price, amounts } of priced) {
       const snapshot = checkedLineSnapshot(row.pricing_snapshot, refreshed, line.id, {
         partner: { code: partner, unit_net_kurus: price.unitNetKurus, vat_rate_bps: price.vatRateBps, line_net_kurus: amounts.lineNetKurus,
           line_vat_kurus: amounts.lineVatKurus, line_gross_kurus: amounts.lineGrossKurus,
-          list_price_kurus: price.listPriceKurus, discount_bps: price.discountBps, quote_issued_at: new Date(quote.issuedAt).toISOString() },
+          list_price_kurus: price.listPriceKurus, discount_bps: price.discountBps, quote_issued_at: new Date(quote.issuedAt).toISOString(),
+          // (#1207) Whose discount was asked for: discount_bps above is what the cost floor left of it.
+          customer_ref: customerRef, requested_discount_bps: discount.discountBps, discount_source: discount.source },
       });
       // VAT is per line, so the unit gross the store's screens show is the line gross spread over the quantity (rounded).
       const unitGross = Math.max(1, Math.round(amounts.lineGrossKurus / line.quantity));

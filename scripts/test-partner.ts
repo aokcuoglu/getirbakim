@@ -7,7 +7,8 @@ import { cancellationRequest, partnerOrderStatus, resolveOrderLimitKurus, lineAm
 import { orderRequestSchema, quoteRequestSchema } from "../src/modules/partner/order-schema";
 import { partnerReturnStatus, returnRequestSchema, toPartnerReturnDto, type PartnerReturnRow } from "../src/modules/partner/return-dto";
 import { assertQuoteMatches, fingerprintOrderRequest, PartnerOrderError, partnerQuoteTtlMs, signQuote, verifyQuote, type QuotePayload } from "../src/modules/partner/quotes";
-import { resolvePartnerDiscount, resolvePartnerDiscountBps, resolvePartnerPrice } from "../src/modules/partner/pricing";
+import { resolveCustomerDiscount, resolvePartnerDiscount, resolvePartnerDiscountBps, resolvePartnerPrice } from "../src/modules/partner/pricing";
+import { parseCustomerRef } from "../src/modules/partner/customer-ref";
 import { createRateLimiter } from "../src/lib/rate-limit";
 import { exactMatches, fitmentLevelOf, fitsFirst } from "../src/modules/partner/search-order";
 import { buildPartnerOrderEvent, buildPartnerReturnEvent, parsePartnerWebhooks, signPartnerWebhook, webhookHeaders } from "../src/modules/partner/webhook-contract";
@@ -101,6 +102,34 @@ test("partner discount (#1130): the panel value wins, 0 included; cleared falls 
   const pricing = { nf: "100", exchange_rate: "1", markup_percent: "30", vat_percent: "20" };
   assert.equal(resolvePartnerPrice(pricing, 15600, resolvePartnerDiscount(1000, 0).discountBps).b2bPriceKurus, 11700);
   assert.deepEqual(resolvePartnerPrice(pricing, 15600, resolvePartnerDiscount(5000, 0).discountBps), { listPriceKurus: 13000, b2bPriceKurus: 10000, discountBps: 2308, vatRateBps: 2000, currency: "TRY" });
+});
+
+test("customer discount (#1207): the customer's rate wins, 0 included; without one the partner's panel, env, none", () => {
+  assert.deepEqual(resolveCustomerDiscount(0, 1000, 500), { discountBps: 0, source: "customer" });
+  assert.deepEqual(resolveCustomerDiscount(1500, 1000, 500), { discountBps: 1500, source: "customer" });
+  assert.deepEqual(resolveCustomerDiscount(null, 1000, 500), { discountBps: 1000, source: "panel" });
+  assert.deepEqual(resolveCustomerDiscount(undefined, null, 500), { discountBps: 500, source: "env" });
+  assert.deepEqual(resolveCustomerDiscount(null, undefined, 0), { discountBps: 0, source: "none" });
+  assert.deepEqual(resolveCustomerDiscount(12_000, null, 0), { discountBps: 9000, source: "customer" });
+  assert.deepEqual(resolveCustomerDiscount(-5, 1000, 0), { discountBps: 0, source: "customer" });
+  // 90% asked, the cost floor holds: list 130.00 TL, cost 100.00 TL.
+  const pricing = { nf: "100", exchange_rate: "1", markup_percent: "30", vat_percent: "20" };
+  assert.equal(resolvePartnerPrice(pricing, 15600, resolveCustomerDiscount(9000, null, 0).discountBps).b2bPriceKurus, 10000);
+});
+
+test("X-Partner-Customer-Id (#1207): opaque references pass as sent; malformed or identifier-shaped ones are invalid", () => {
+  assert.deepEqual(parseCustomerRef(null), { ref: null });
+  assert.deepEqual(parseCustomerRef(""), { ref: null });
+  assert.deepEqual(parseCustomerRef("   "), { ref: null });
+  for (const ref of ["ws_42", "A", "tenant:7.ws-12", "Ws42", "0123456789a", "123456789", "123456789012", "x".repeat(64)]) {
+    assert.deepEqual(parseCustomerRef(ref), { ref }, ref);
+  }
+  assert.deepEqual(parseCustomerRef(" ws_42 "), { ref: "ws_42" });
+  // Case is kept: two references that differ only in case are two customers.
+  assert.notDeepEqual(parseCustomerRef("WS_42"), parseCustomerRef("ws_42"));
+  // VKN (10 digits), TCKN or a phone number (11 digits).
+  for (const bad of ["1234567890", "12345678901", "05320000000"]) assert.deepEqual(parseCustomerRef(bad), { invalid: true }, bad);
+  for (const bad of ["_ws", "-ws", "ws 42", "ws/42", "çarşı", "x".repeat(65), "ws\u0000"]) assert.deepEqual(parseCustomerRef(bad), { invalid: true }, bad);
 });
 
 const row = (overrides: Partial<PartnerCatalogRow> = {}): PartnerCatalogRow => ({
@@ -298,16 +327,32 @@ test("partner quote: signed, verified, tamper-proof, fails closed without a secr
   assert.doesNotMatch(Buffer.from(body, "base64url").toString(), /nf|markup|exchange|company|supplier/);
 });
 
+test("partner quote (#1207): a customer is signed into the token and must match the order's customer", () => {
+  const forCustomer = quote({ customer: "ws_42" });
+  assert.deepEqual(verifyQuote(signQuote(forCustomer, secret), secret), forCustomer);
+  // A quote without a customer carries no customer key: the same token as before #1207.
+  assert.equal(signQuote(quote(), secret), signQuote({ ...quote(), customer: undefined }, secret));
+  assert.doesNotMatch(Buffer.from(signQuote(quote(), secret).split(".")[0], "base64url").toString(), /customer/);
+  const lines = forCustomer.lines;
+  assert.doesNotThrow(() => assertQuoteMatches(forCustomer, "bakimx", "ws_42", lines, 2_000));
+  assert.throws(() => assertQuoteMatches(forCustomer, "bakimx", "ws_43", lines, 2_000), refusal("QUOTE_CHANGED"));
+  assert.throws(() => assertQuoteMatches(forCustomer, "bakimx", "WS_42", lines, 2_000), refusal("QUOTE_CHANGED"));
+  assert.throws(() => assertQuoteMatches(forCustomer, "bakimx", null, lines, 2_000), refusal("QUOTE_CHANGED"));
+  assert.throws(() => assertQuoteMatches(quote(), "bakimx", "ws_42", lines, 2_000), refusal("QUOTE_CHANGED"));
+  // An invalid reference is never signed.
+  assert.throws(() => signQuote(quote({ customer: "1234567890 " }), secret));
+});
+
 test("partner quote: partner, lines and expiry are checked", () => {
   const lines = quote().lines;
-  assert.doesNotThrow(() => assertQuoteMatches(quote(), "bakimx", [...lines].reverse(), 2_000));
-  assert.throws(() => assertQuoteMatches(quote(), "other", lines, 2_000), refusal("QUOTE_CHANGED"));
-  assert.throws(() => assertQuoteMatches(quote(), "bakimx", lines.slice(1), 2_000), refusal("QUOTE_CHANGED"));
-  assert.throws(() => assertQuoteMatches(quote(), "bakimx", [{ ...lines[0], quantity: 3 }, lines[1]], 2_000), refusal("QUOTE_CHANGED"));
-  assert.throws(() => assertQuoteMatches(quote(), "bakimx", [{ ...lines[0], unitNetKurus: 740631 }, lines[1]], 2_000), refusal("QUOTE_CHANGED"));
+  assert.doesNotThrow(() => assertQuoteMatches(quote(), "bakimx", null, [...lines].reverse(), 2_000));
+  assert.throws(() => assertQuoteMatches(quote(), "other", null, lines, 2_000), refusal("QUOTE_CHANGED"));
+  assert.throws(() => assertQuoteMatches(quote(), "bakimx", null, lines.slice(1), 2_000), refusal("QUOTE_CHANGED"));
+  assert.throws(() => assertQuoteMatches(quote(), "bakimx", null, [{ ...lines[0], quantity: 3 }, lines[1]], 2_000), refusal("QUOTE_CHANGED"));
+  assert.throws(() => assertQuoteMatches(quote(), "bakimx", null, [{ ...lines[0], unitNetKurus: 740631 }, lines[1]], 2_000), refusal("QUOTE_CHANGED"));
   // Valid for 15 minutes, then QUOTE_EXPIRED (409).
-  assert.doesNotThrow(() => assertQuoteMatches(quote(), "bakimx", lines, 1_000 + partnerQuoteTtlMs - 1));
-  assert.throws(() => assertQuoteMatches(quote(), "bakimx", lines, 1_000 + partnerQuoteTtlMs), (error: unknown) =>
+  assert.doesNotThrow(() => assertQuoteMatches(quote(), "bakimx", null, lines, 1_000 + partnerQuoteTtlMs - 1));
+  assert.throws(() => assertQuoteMatches(quote(), "bakimx", null, lines, 1_000 + partnerQuoteTtlMs), (error: unknown) =>
     error instanceof PartnerOrderError && error.code === "QUOTE_EXPIRED" && error.status === 409);
 });
 
@@ -344,6 +389,11 @@ test("partner order fingerprint: same body same hash whatever the key order; any
   assert.match(fingerprintOrderRequest(parsed), /^[0-9a-f]{64}$/);
   assert.notEqual(fingerprintOrderRequest(parsed), fingerprintOrderRequest(orderRequestSchema.parse(orderBody({ note: "Kapıya bırakın" }))));
   assert.notEqual(fingerprintOrderRequest(parsed), fingerprintOrderRequest(orderRequestSchema.parse(orderBody({ lines: [{ ...orderBody().lines[0], quantity: 3 }] }))));
+  // (#1207) Without a customer the hash is the body's, as before; with one it differs per customer.
+  assert.equal(fingerprintOrderRequest({ ...parsed, customerRef: undefined }), fingerprintOrderRequest(parsed));
+  const forCustomer = fingerprintOrderRequest({ ...parsed, customerRef: "ws_42" });
+  assert.notEqual(forCustomer, fingerprintOrderRequest(parsed));
+  assert.notEqual(forCustomer, fingerprintOrderRequest({ ...parsed, customerRef: "ws_43" }));
 });
 
 test("partner order limit: unset or malformed refuses orders", () => {

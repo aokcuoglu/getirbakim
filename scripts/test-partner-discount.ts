@@ -8,6 +8,7 @@ import { isolatedSchema } from "./isolated-schema";
 // and the webhook requeue actions (#1002). Pricing with the discount is covered in scripts/test-partner-orders.ts.
 let schema: Awaited<ReturnType<typeof isolatedSchema>>;
 let actions: typeof import("../src/modules/admin/partner-actions");
+let customers: typeof import("../src/modules/partner/customers");
 let closeDb: () => Promise<void>;
 let admin = "";
 // null = not signed in as an admin: requireAdmin redirects (throws) like the real one.
@@ -43,8 +44,10 @@ before(async () => {
   process.env.PARTNER_WEBHOOKS_JSON = JSON.stringify({ bakimx: { url: "https://bakimx.example.invalid/hooks", secret: "s".repeat(32) } });
   admin = (await schema.pool.query<{ id: string }>(`INSERT INTO accounts(name,email,password_hash,role,approved)
     VALUES('Admin','discount@example.invalid','x','admin',true) RETURNING id::text`)).rows[0].id;
-  const [{ db }, actionsModule] = await Promise.all([import("../src/lib/db"), import("../src/modules/admin/partner-actions")]);
+  const [{ db }, actionsModule, customersModule] = await Promise.all([import("../src/lib/db"), import("../src/modules/admin/partner-actions"),
+    import("../src/modules/partner/customers")]);
   actions = actionsModule;
+  customers = customersModule;
   closeDb = () => db.end();
 });
 beforeEach(async () => {
@@ -84,6 +87,34 @@ test("an invalid rate or an unknown partner is refused without a write", async (
   await assert.rejects(actions.savePartnerDiscountRate(form({ partner: "bakimx", discount: "abc" })), /error=discount&partner=bakimx$/);
   // An unknown code is not echoed back.
   await assert.rejects(actions.savePartnerDiscountRate(form({ partner: "stranger", discount: "10" })), /NEXT_REDIRECT \/yonetim\/partnerler\?error=discount$/);
+  assert.deepEqual(await settings(), []);
+  assert.deepEqual(await changes(), []);
+});
+
+test("a customer's discount (#1207) is saved with an audit row naming the admin; nothing is recorded unchanged or for an unknown customer", async () => {
+  await schema.pool.query("DELETE FROM partner_customers; DELETE FROM partner_customer_discount_changes");
+  const customerChanges = async () => (await schema.pool.query<{ partner_code: string; customer_ref: string; old_discount_bps: number | null; new_discount_bps: number | null; changed_by: string | null }>(
+    "SELECT partner_code,customer_ref,old_discount_bps,new_discount_bps,changed_by::text FROM partner_customer_discount_changes ORDER BY id")).rows;
+  const customer = async () => (await schema.pool.query<{ discount_bps: number | null; label: string; updated_by: string | null }>(
+    "SELECT discount_bps,label,updated_by::text FROM partner_customers WHERE partner_code='bakimx' AND external_ref='ws_42'")).rows[0];
+  // Only a customer the API has seen can be rated.
+  assert.deepEqual(await customers.saveCustomerDiscount("bakimx", "ws_42", 1500, admin), { changed: false, found: false });
+  assert.deepEqual(await customerChanges(), []);
+  await customers.seePartnerCustomer("bakimx", "ws_42");
+  assert.deepEqual(await customers.saveCustomerDiscount("bakimx", "ws_42", 1500, admin), { changed: true, found: true });
+  assert.deepEqual(await customers.saveCustomerDiscount("bakimx", "ws_42", 1500, admin), { changed: false, found: true });
+  assert.deepEqual(await customers.saveCustomerDiscount("bakimx", "ws_42", null, admin), { changed: true, found: true });
+  assert.deepEqual(await customerChanges(), [
+    { partner_code: "bakimx", customer_ref: "ws_42", old_discount_bps: null, new_discount_bps: 1500, changed_by: admin },
+    { partner_code: "bakimx", customer_ref: "ws_42", old_discount_bps: 1500, new_discount_bps: null, changed_by: admin },
+  ]);
+  // Another partner's customer of the same reference is another customer.
+  assert.deepEqual(await customers.saveCustomerDiscount("other", "ws_42", 1500, admin), { changed: false, found: false });
+  // The label is the panel's name for the customer; the partner's own discount is untouched throughout.
+  assert.deepEqual(await customers.saveCustomerLabel("bakimx", "ws_42", "  Usta Oto Kadıköy ", admin), { found: true });
+  assert.deepEqual(await customer(), { discount_bps: null, label: "Usta Oto Kadıköy", updated_by: admin });
+  assert.deepEqual(await customers.saveCustomerLabel("bakimx", "ws_43", "Yok", admin), { found: false });
+  await assert.rejects(customers.saveCustomerLabel("bakimx", "ws_42", "x".repeat(121), admin), /check/i);
   assert.deepEqual(await settings(), []);
   assert.deepEqual(await changes(), []);
 });

@@ -1011,6 +1011,52 @@ DO $$ BEGIN
   CREATE INDEX partner_discount_changes_partner_idx ON partner_discount_changes(partner_code,changed_at DESC);
  END IF;
 END $$;
+-- A partner's own customers (#1207): the workshops it names in the X-Partner-Customer-Id header, keyed by the partner's
+-- opaque reference (never a tax or phone number: the API refuses all-digit 10/11-character references). A reference is
+-- registered the first time the API sees it, up to 5000 per partner (src/modules/partner/customers.ts); last_seen_at moves
+-- at most once a day. discount_bps is the customer's B2B discount in basis points; NULL = the partner's discount
+-- (partner_settings.discount_bps, then PARTNER_B2B_DISCOUNT_BPS). Never below cost (src/modules/partner/pricing.ts).
+-- Locks: the first deploy that creates the tables takes SHARE ROW EXCLUSIVE on accounts once (the foreign keys); later
+-- runs skip CREATE TABLE IF NOT EXISTS without locking them.
+CREATE TABLE IF NOT EXISTS partner_customers(
+ id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ partner_code text NOT NULL,
+ external_ref text NOT NULL CHECK(external_ref ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$'),
+ label text NOT NULL DEFAULT '' CHECK(char_length(label) <= 120),
+ discount_bps integer CHECK(discount_bps BETWEEN 0 AND 9000),
+ first_seen_at timestamptz NOT NULL DEFAULT now(),
+ last_seen_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ updated_by uuid REFERENCES accounts(id),
+ UNIQUE(partner_code,external_ref)
+);
+-- Every change of a customer's discount (#1207): old and new value (NULL = the partner's discount), who and when.
+CREATE TABLE IF NOT EXISTS partner_customer_discount_changes(
+ id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ partner_code text NOT NULL,
+ customer_ref text NOT NULL,
+ old_discount_bps integer,
+ new_discount_bps integer,
+ changed_by uuid REFERENCES accounts(id),
+ changed_at timestamptz NOT NULL DEFAULT now()
+);
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='partner_customer_discount_changes'::regclass AND c.relname='partner_customer_discount_changes_customer_idx') THEN
+  CREATE INDEX partner_customer_discount_changes_customer_idx ON partner_customer_discount_changes(partner_code,customer_ref,changed_at DESC);
+ END IF;
+END $$;
+-- The partner customer an order was placed for (#1207), from X-Partner-Customer-Id; NULL = none was sent. The first
+-- deploy that adds the column takes ACCESS EXCLUSIVE on commerce_orders once (no view reads it), then SHARE while the
+-- partial index is built (every row is still NULL, so it holds none); later runs take no lock: both only when missing.
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='commerce_orders'::regclass AND attname='partner_customer_ref' AND NOT attisdropped) THEN
+  ALTER TABLE commerce_orders ADD COLUMN partner_customer_ref text;
+  COMMENT ON COLUMN commerce_orders.partner_customer_ref IS 'Partner orders (#1207): the partner''s customer reference (X-Partner-Customer-Id), NULL when none was sent';
+ END IF;
+ IF NOT EXISTS (SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='commerce_orders'::regclass AND c.relname='commerce_orders_partner_customer_idx') THEN
+  CREATE INDEX commerce_orders_partner_customer_idx ON commerce_orders(owner_id,partner_customer_ref,created_at DESC) WHERE partner_customer_ref IS NOT NULL;
+ END IF;
+END $$;
 -- Corrections of a partner invoiced mark (#1018): one row per order, the rows of one change share change_id. 'undo'
 -- clears the mark (the order counts against the partner's limit again), 'correct' rewrites the invoice number/date;
 -- the old values and the reason stay here for audit. An undo may also cover a single order (#1038, /yonetim/siparisler);
