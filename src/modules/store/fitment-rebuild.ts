@@ -4,7 +4,7 @@ import { enrichmentDataSchema } from "./enrichment-contract";
 import { FITMENT_MATCHER_VERSION, type FitmentMatch, type SourceVehicle } from "./fitment-matcher";
 import { loadFitmentMatcher, lockFitmentSync, matchPayloadVehicles, writeProductFitments, type FitmentMatcher } from "./fitment-sync";
 
-// Bounded rebuild of product_vehicle_fitments (#1523): keyset batches capped by stored payload bytes, one short
+// Bounded rebuild of product_vehicle_fitments (#1523): keyset batches capped by stored (compressed) payload bytes, one short
 // transaction (and one advisory-lock hold) per batch, and a write only for products whose matches actually change.
 
 export const NIL_UUID = "00000000-0000-0000-0000-000000000000";
@@ -23,14 +23,20 @@ export function takeBatch(keys: BatchKey[], maxBytes: number): BatchKey[] {
 
 /** One stored row as read by the batch query: [source_index, vehicle_type_id, match_status, candidate_type_ids, matcher_version, source_vehicle unchanged]. */
 export type StoredFitment = [number, number | null, string, number[], string, boolean];
-/** True when the stored rows differ from what the matcher derives now. The source flag is checked separately (see sourceChanged). */
+const sortedCopy = (ids: number[]) => [...ids].sort((a, b) => a - b);
+/**
+ * Compares the stored rows with what the matcher derives now: "differs" on a count, type, status, candidate set or matcher version
+ * difference; "source-unknown" when everything matches but the stored source_vehicle is not byte-equal to the raw payload (the caller
+ * then compares it with the parsed vehicle); otherwise "same". Candidates compare as sets: the matcher reads the catalogue
+ * without ORDER BY, so their order follows heap order and nothing reads it.
+ */
 export function fitmentsDiffer(stored: StoredFitment[], matches: FitmentMatch[]): "same" | "differs" | "source-unknown" {
   if (stored.length !== matches.length) return "differs";
   let sourceUnknown = false;
   for (let i = 0; i < matches.length; i++) {
     const [index, typeId, status, candidates, version, sourceSame] = stored[i], match = matches[i];
     if (index !== match.sourceIndex || typeId !== match.typeId || status !== match.status || version !== FITMENT_MATCHER_VERSION
-      || !isDeepStrictEqual(candidates, match.candidateTypeIds)) return "differs";
+      || !isDeepStrictEqual(sortedCopy(candidates), sortedCopy(match.candidateTypeIds))) return "differs";
     if (!sourceSame) sourceUnknown = true;
   }
   return sourceUnknown ? "source-unknown" : "same";
@@ -41,7 +47,7 @@ export type BoundedRebuildOptions = {
   dryRun?: boolean; after?: string; pageSize?: number; batchBytes?: number; onProgress?: (progress: BoundedRebuildProgress) => void | Promise<void>;
 };
 export type BoundedRebuildResult = {
-  mode: "bounded"; dryRun: boolean; scanned: number; changed: number; unchanged: number; invalid: string[]; invalidCount: number;
+  mode: "bounded"; dryRun: boolean; scanned: number; changed: number; unchanged: number; invalid: string[]; invalidCount: number; vanished: number;
   counts: Partial<Record<FitmentMatch["status"], number>>; lastId: string; batches: number; sourceFallbacks: number; peakRssMb: number; revision: string;
 };
 
@@ -52,13 +58,14 @@ async function processBatch(client: PoolClient, ids: string[], matcher: FitmentM
   // The vehicles are extracted once per product in a subquery fenced by OFFSET 0: comparing against e.payload->'vehicles' per
   // stored row would detoast and decompress the whole payload for every fitment row (~10x slower, measured).
   const rows = (await client.query<BatchRow>(`SELECT e.id::text AS id, e.vehicles, COALESCE(f.stored,'[]'::jsonb) AS stored
-    FROM (SELECT supplier_item_id AS id, COALESCE(payload->'vehicles','[]'::jsonb) AS vehicles FROM product_enrichments WHERE supplier_item_id=ANY($1::uuid[]) OFFSET 0) e
+    FROM (SELECT supplier_item_id AS id, payload->'vehicles' AS vehicles FROM product_enrichments WHERE supplier_item_id=ANY($1::uuid[]) OFFSET 0) e
     LEFT JOIN LATERAL (SELECT jsonb_agg(jsonb_build_array(f.source_index,f.vehicle_type_id,f.match_status,to_jsonb(f.candidate_type_ids),f.matcher_version,
         f.source_vehicle = e.vehicles->f.source_index) ORDER BY f.source_index) AS stored
       FROM product_vehicle_fitments f WHERE f.supplier_item_id=e.id) f ON true
     ORDER BY e.id`, [ids])).rows;
-  const batch = { scanned: 0, changed: 0, invalid: [] as string[], fallbacks: 0, counts: {} as BoundedRebuildResult["counts"] };
+  const batch = { scanned: 0, changed: 0, invalid: [] as string[], vanished: 0, fallbacks: 0, counts: {} as BoundedRebuildResult["counts"] };
   for (const row of rows) {
+    // A missing key reads as SQL NULL (null here), which the schema rejects: that product is invalid, not empty.
     const parsed = vehiclesSchema.safeParse(row.vehicles);
     if (!parsed.success) { batch.invalid.push(row.id); continue; }
     const vehicles: SourceVehicle[] = parsed.data;
@@ -74,8 +81,19 @@ async function processBatch(client: PoolClient, ids: string[], matcher: FitmentM
       verdict = sources.every((source, i) => isDeepStrictEqual(source.source_vehicle, vehicles[i])) ? "same" : "differs";
     }
     if (verdict === "same") continue;
+    if (write) {
+      // The enrichment may be deleted (tombstoned) after the batch read; the fitments FK then refuses the insert (23503). Skip that product only.
+      await client.query("SAVEPOINT product_write");
+      try { await writeProductFitments(client, row.id, matches); }
+      catch (error) {
+        if ((error as { code?: string }).code !== "23503") throw error;
+        await client.query("ROLLBACK TO SAVEPOINT product_write");
+        batch.vanished++;
+        continue;
+      }
+      await client.query("RELEASE SAVEPOINT product_write");
+    }
     batch.changed++;
-    if (write) await writeProductFitments(client, row.id, matches);
   }
   return batch;
 }
@@ -84,7 +102,7 @@ export async function rebuildFitmentsBounded(pool: Pool, options: BoundedRebuild
   const { dryRun = false, pageSize = 500, batchBytes = 4 * 1048576, onProgress } = options;
   const started = Date.now();
   let lastId = options.after ?? NIL_UUID, revision: string | undefined, matcher: FitmentMatcher | undefined, peak = process.memoryUsage().rss;
-  const result: BoundedRebuildResult = { mode: "bounded", dryRun, scanned: 0, changed: 0, unchanged: 0, invalid: [], invalidCount: 0, counts: {},
+  const result: BoundedRebuildResult = { mode: "bounded", dryRun, scanned: 0, changed: 0, unchanged: 0, invalid: [], invalidCount: 0, vanished: 0, counts: {},
     lastId, batches: 0, sourceFallbacks: 0, peakRssMb: 0, revision: "" };
   try {
     for (;;) {
@@ -103,8 +121,8 @@ export async function rebuildFitmentsBounded(pool: Pool, options: BoundedRebuild
         if (!keys.length) done = true;
         else {
           const batch = await processBatch(client, keys.map(key => key.id), matcher, !dryRun);
-          result.scanned += batch.scanned; result.changed += batch.changed; result.unchanged += batch.scanned - batch.changed;
-          result.invalidCount += batch.invalid.length; result.sourceFallbacks += batch.fallbacks;
+          result.scanned += batch.scanned; result.changed += batch.changed; result.unchanged += batch.scanned - batch.changed - batch.vanished;
+          result.invalidCount += batch.invalid.length; result.sourceFallbacks += batch.fallbacks; result.vanished += batch.vanished;
           for (const id of batch.invalid) if (result.invalid.length < 20) result.invalid.push(id);
           for (const [status, n] of Object.entries(batch.counts) as [FitmentMatch["status"], number][]) result.counts[status] = (result.counts[status] || 0) + n;
         }
@@ -119,7 +137,7 @@ export async function rebuildFitmentsBounded(pool: Pool, options: BoundedRebuild
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    throw new Error(`${message} (last committed id: ${lastId})`, { cause: error });
+    throw new Error(`${message} (last committed id: ${lastId}, catalog revision: ${revision ?? "unknown"})`, { cause: error });
   }
   return { ...result, lastId, peakRssMb: mb(peak), revision: revision ?? "" };
 }

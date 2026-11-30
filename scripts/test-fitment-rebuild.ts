@@ -54,6 +54,7 @@ test("fitmentsDiffer compares count, type, status, candidates, matcher version a
   assert.equal(fitmentsDiffer([], []), "same");
   assert.equal(fitmentsDiffer([], [match()]), "differs");
   assert.equal(fitmentsDiffer([row()], []), "differs");
+  assert.equal(fitmentsDiffer([row(3, [341, 340])], [match({ candidateTypeIds: [340, 341] })]), "same", "candidate order is heap order, not meaning");
   assert.equal(fitmentsDiffer([row(1, 341)], [match()]), "differs");
   assert.equal(fitmentsDiffer([row(1, null)], [match()]), "differs");
   assert.equal(fitmentsDiffer([row(2, "ambiguous")], [match()]), "differs");
@@ -302,6 +303,30 @@ describe("scoped fitment rebuild", { skip: !process.env.DATABASE_URL }, () => {
       const result = await rebuildFitmentsBounded(schema.pool);
       assert.deepEqual({ invalid: result.invalid, invalidCount: result.invalidCount, scanned: result.scanned }, { invalid: [ids.I], invalidCount: 1, scanned: 8 });
       assert.deepEqual(await rows("I"), before);
+    });
+
+    test("a payload without a vehicles key is invalid, not empty, and its fitments stay", async () => {
+      await schema.pool.query("UPDATE product_enrichments SET payload=payload-'vehicles' WHERE supplier_item_id=$1", [ids.F]);
+      const before = await rows("F");
+      const result = await rebuildFitmentsBounded(schema.pool, { dryRun: true });
+      assert.ok(result.invalid.includes(ids.F));
+      assert.equal(result.invalidCount, 2, "F and the broken I");
+      assert.deepEqual(await rows("F"), before);
+      await schema.pool.query("UPDATE product_enrichments SET payload=jsonb_set(payload,'{vehicles}',$2::jsonb) WHERE supplier_item_id=$1", [ids.F, JSON.stringify([matched, datesDiffer])]);
+    });
+
+    test("a mid-run failure reports the last committed id, and --after resumes from it", async () => {
+      await schema.pool.query("UPDATE product_vehicle_fitments SET matcher_version='strict-v2' WHERE supplier_item_id=ANY($1::uuid[])", [[ids.A, ids.B, ids.C, ids.D, ids.E]]);
+      const sorted = Object.values(ids).sort();
+      const failure = await rebuildFitmentsBounded(schema.pool, { ...oneRowPerBatch, onProgress: progress => { if (progress.batch === 3) throw new Error("boom"); } })
+        .then(() => null, (error: Error) => error);
+      assert.ok(failure);
+      assert.match(failure.message, new RegExp(`boom \\(last committed id: ${sorted[2]}, catalog revision: \\d+\\)`));
+      // Batches 1-3 are committed; the resume rewrites exactly what is left of the five outdated products.
+      const resumed = await rebuildFitmentsBounded(schema.pool, { after: sorted[2], ...oneRowPerBatch });
+      assert.equal(resumed.scanned + resumed.invalidCount, sorted.length - 3);
+      const rest = await rebuildFitmentsBounded(schema.pool);
+      assert.equal(rest.changed, 0, "the failed run plus the resume left nothing outdated");
     });
   });
 });
