@@ -29,7 +29,7 @@ remote(){
 remote_psql(){ remote psql -q -U p2w -d p2w -v ON_ERROR_STOP=1 "$@"; }
 local_psql(){ psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 "$@"; }
 # Column lists of the two mirrored tables, in the order the COPY streams them; both sides name them, so the VPS and the local
-# column order may differ. Keep in sync with db/parts2world-catalog.sql (a column missing here is not mirrored).
+# column order may differ. Keep in sync with db/parts2world-catalog.sql (a column missing here is reset to its default on each pull, or fails the copy if NOT NULL).
 vehicle_crawl_cols='vehicle_type_id,phase,rank,fitments,status,lane,leaf_group_ids,cursor,failed_group_ids,requests,articles_seen,articles_new,last_error,started_at,finished_at,updated_at,group_attempts,consumable_count,consumables_done_at'
 crawl_runs_cols='id,lane,started_at,finished_at,outcome,requests,vehicles_done,articles_new,detail'
 # remote_copy <table or (query)>: text-format COPY of the VPS table to stdout.
