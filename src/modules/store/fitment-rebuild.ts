@@ -42,6 +42,14 @@ export function fitmentsDiffer(stored: StoredFitment[], matches: FitmentMatch[])
   return sourceUnknown ? "source-unknown" : "same";
 }
 
+/** The default name Postgres gave the supplier_item_id -> product_enrichments FK (db/product-fitments.sql leaves it unnamed). */
+export const ENRICHMENT_FK = "product_vehicle_fitments_supplier_item_id_fkey";
+/** A foreign-key violation on the enrichment FK only: the product vanished. The vehicle_types FK (also 23503) is a real error. */
+export function isVanishedProduct(error: unknown) {
+  const { code, constraint } = error as { code?: string; constraint?: string };
+  return code === "23503" && constraint === ENRICHMENT_FK;
+}
+
 export type BoundedRebuildProgress = { batch: number; lastId: string; scanned: number; changed: number; invalid: number; rssMb: number; elapsedMs: number };
 export type BoundedRebuildOptions = {
   dryRun?: boolean; after?: string; pageSize?: number; batchBytes?: number; onProgress?: (progress: BoundedRebuildProgress) => void | Promise<void>;
@@ -82,11 +90,11 @@ async function processBatch(client: PoolClient, ids: string[], matcher: FitmentM
     }
     if (verdict === "same") continue;
     if (write) {
-      // The enrichment may be deleted (tombstoned) after the batch read; the fitments FK then refuses the insert (23503). Skip that product only.
+      // The enrichment may be deleted (tombstoned) after the batch read; the enrichment FK then refuses the insert (23503). Skip that product only.
       await client.query("SAVEPOINT product_write");
       try { await writeProductFitments(client, row.id, matches); }
       catch (error) {
-        if ((error as { code?: string }).code !== "23503") throw error;
+        if (!isVanishedProduct(error)) throw error;
         await client.query("ROLLBACK TO SAVEPOINT product_write");
         batch.vanished++;
         continue;

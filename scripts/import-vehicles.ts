@@ -91,6 +91,7 @@ try {
           try {
             const result = await rebuildFitmentsBounded(pool, { onProgress: progress => { if (progress.batch % 20 === 0) console.log(JSON.stringify({ progress })); } });
             console.log(`Product vehicle links: ${JSON.stringify(result)}`);
+            if (result.vanished > 0) console.log(`${result.vanished} product(s) were deleted during the rebuild and skipped (benign).`);
             if (result.invalidCount > 0) process.exitCode = 1;
           } catch (error) {
             throw new Error(`The tree is committed but the fitment rebuild failed: ${error instanceof Error ? error.message : String(error)}. Re-run scripts/rebuild-product-fitments.ts.`, { cause: error });

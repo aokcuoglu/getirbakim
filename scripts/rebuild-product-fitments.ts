@@ -44,6 +44,7 @@ try {
       onProgress: progress => { if (progress.batch % 20 === 0) console.log(JSON.stringify({ progress })); },
     });
     console.log(JSON.stringify(result));
+    if (result.vanished > 0) console.log(`${result.vanished} product(s) were deleted during the run and skipped (benign).`);
     if (result.invalidCount > 0) {
       console.error(`${result.invalidCount} product(s) with an invalid payload were skipped (first ${result.invalid.length}: ${result.invalid.join(", ")}).`);
       process.exitCode = 1;

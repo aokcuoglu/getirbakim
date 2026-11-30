@@ -4,7 +4,7 @@ import { after, before, describe, test } from "node:test";
 import { isolatedSchema } from "./isolated-schema";
 import { parseRebuildArgs, parseRebuildItems } from "./fitment-rebuild-args";
 import { FITMENT_MATCHER_VERSION, type FitmentMatch } from "../src/modules/store/fitment-matcher";
-import { fitmentsDiffer, rebuildFitmentsBounded, takeBatch, type StoredFitment } from "../src/modules/store/fitment-rebuild";
+import { ENRICHMENT_FK, fitmentsDiffer, isVanishedProduct, rebuildFitmentsBounded, takeBatch, type StoredFitment } from "../src/modules/store/fitment-rebuild";
 import { rebuildProductFitments } from "../src/modules/store/fitment-sync";
 import { importBundleEnrichments } from "./storefront-bundle-enrichments";
 
@@ -313,6 +313,19 @@ describe("scoped fitment rebuild", { skip: !process.env.DATABASE_URL }, () => {
       assert.equal(result.invalidCount, 2, "F and the broken I");
       assert.deepEqual(await rows("F"), before);
       await schema.pool.query("UPDATE product_enrichments SET payload=jsonb_set(payload,'{vehicles}',$2::jsonb) WHERE supplier_item_id=$1", [ids.F, JSON.stringify([matched, datesDiffer])]);
+    });
+
+    test("only the enrichment FK counts as a vanished product", async () => {
+      const violation = (sql: string, params: unknown[]) => schema.pool.query(sql, params).then(() => null, (error: unknown) => error);
+      const orphan = await violation(`INSERT INTO product_vehicle_fitments(supplier_item_id,source_index,source_vehicle,match_status,matcher_version)
+        VALUES($1,0,'{}','model_missing','x')`, [randomUUID()]);
+      assert.equal((orphan as { constraint?: string }).constraint, ENRICHMENT_FK, "the default FK name is what the predicate expects");
+      assert.equal(isVanishedProduct(orphan), true);
+      const unknownType = await violation(`INSERT INTO product_vehicle_fitments(supplier_item_id,source_index,source_vehicle,vehicle_type_id,match_status,matcher_version)
+        VALUES($1,99,'{}',987654,'matched','x')`, [ids.A]);
+      assert.equal((unknownType as { code?: string }).code, "23503");
+      assert.equal(isVanishedProduct(unknownType), false);
+      assert.equal(isVanishedProduct(new Error("x")), false);
     });
 
     test("a mid-run failure reports the last committed id, and --after resumes from it", async () => {
