@@ -212,6 +212,60 @@ test("a changed partner discount (#1130) is not answered from the cached prices"
   }
 });
 
+test("X-Partner-Customer-Id (#1207): the products route prices per customer from a short cache a save drops; an invalid one is 400", async () => {
+  const saved = { keys: process.env.PARTNER_API_KEYS, fallback: process.env.PARTNER_B2B_DISCOUNT_BPS };
+  process.env.PARTNER_API_KEYS = `bakimx:${"k".repeat(24)},other:${"o".repeat(24)}`;
+  delete process.env.PARTNER_B2B_DISCOUNT_BPS;
+  try {
+    const [{ NextRequest }, route, customers, discounts] = await Promise.all([import("next/server"), import("../src/app/api/partner/v1/products/route"),
+      import("../src/modules/partner/customers"), import("../src/modules/partner/discounts")]);
+    const get = (headers: Record<string, string> = {}) => route.GET(new NextRequest("https://getirbakim.com/api/partner/v1/products?q=tex%20balata&limit=3",
+      { headers: { authorization: `Bearer ${"k".repeat(24)}`, ...headers } }));
+    const rates = async (customer?: string) => {
+      const response = await get(customer ? { "x-partner-customer-id": customer } : {});
+      assert.equal(response.status, 200);
+      return [...new Set(((await response.json()) as { products: { discountBps: number }[] }).products.map(product => product.discountBps))];
+    };
+    for (const bad of ["1234567890", "12345678901", "ws 42", "-ws"]) {
+      const response = await get({ "x-partner-customer-id": bad });
+      assert.deepEqual([response.status, await response.json()], [400, { error: { code: "VALIDATION_ERROR", message: "Invalid X-Partner-Customer-Id." } }], bad);
+    }
+    assert.equal((await schema.pool.query("SELECT 1 FROM partner_customers")).rowCount, 0);
+    // A new customer is registered and gets the partner's discount (none here).
+    assert.deepEqual(await rates("ws_1"), [0]);
+    assert.deepEqual((await schema.pool.query("SELECT partner_code,external_ref,discount_bps FROM partner_customers")).rows,
+      [{ partner_code: "bakimx", external_ref: "ws_1", discount_bps: null }]);
+    await customers.saveCustomerDiscount("bakimx", "ws_1", 1000, null);
+    assert.deepEqual([await rates("ws_1"), await rates("ws_2"), await rates()], [[1000], [0], [0]]);
+    // Cached per (partner, customer): a write behind the panel's back is not seen yet, other keys are their own.
+    await schema.pool.query("UPDATE partner_customers SET discount_bps=1500 WHERE external_ref='ws_1'");
+    assert.deepEqual(await customers.cachedCustomerDiscount("bakimx", "ws_1", 0), { discountBps: 1000, source: "customer" });
+    assert.deepEqual(await customers.cachedCustomerDiscount("other", "ws_1", 0), { discountBps: 0, source: "none" });
+    // A customer save drops it at once in this process, and so does a partner save.
+    await customers.saveCustomerDiscount("bakimx", "ws_1", 1200, null);
+    assert.deepEqual(await rates("ws_1"), [1200]);
+    await schema.pool.query("UPDATE partner_customers SET discount_bps=NULL WHERE external_ref='ws_1'");
+    await discounts.savePartnerDiscount("bakimx", 500, null);
+    assert.deepEqual([await rates("ws_1"), await rates("ws_2"), await rates()], [[500], [500], [500]]);
+    await discounts.savePartnerDiscount("bakimx", null, null);
+    // A customer read that fails is logged and answered with the partner's discount.
+    await schema.pool.query("ALTER TABLE partner_customers RENAME TO partner_customers_away");
+    const errors: unknown[] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => { errors.push(args); };
+    try {
+      assert.deepEqual(await customers.cachedCustomerDiscount("bakimx", "ws_3", 700), { discountBps: 700, source: "env" });
+    } finally {
+      console.error = original;
+      await schema.pool.query("ALTER TABLE partner_customers_away RENAME TO partner_customers");
+    }
+    assert.equal(errors.length, 1);
+  } finally {
+    if (saved.keys === undefined) delete process.env.PARTNER_API_KEYS; else process.env.PARTNER_API_KEYS = saved.keys;
+    if (saved.fallback !== undefined) process.env.PARTNER_B2B_DISCOUNT_BPS = saved.fallback;
+  }
+});
+
 test("a product sold by two suppliers is one result with both offers, priced by the cheaper; a hidden product is not listed", async () => {
   const offers = (await schema.pool.query<{ item_id: string; primary_id: string }>("SELECT item_id::text,primary_id::text FROM product_offers WHERE primary_id=$1", [groupIds.basbug])).rows;
   assert.deepEqual(offers.map(row => row.item_id).sort(), [groupIds.basbug, groupIds.dinamik].sort());

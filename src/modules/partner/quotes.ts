@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { customerRefPattern } from "./customer-ref";
 
 /**
  * Partner order quotes (#426): a binding price for a set of offer lines, signed with HMAC-SHA256 so the order request can
@@ -35,6 +36,8 @@ export type QuoteLine = z.infer<typeof lineSchema>;
 const payloadSchema = z.object({
   version: z.literal(1),
   partner: z.string().min(1).max(64),
+  /** The partner's customer the quote was priced for (#1207, X-Partner-Customer-Id); absent without one. */
+  customer: z.string().regex(customerRefPattern).optional(),
   lines: z.array(lineSchema).min(1).max(maxPartnerOrderLines),
   /** The store's shipping fee for these lines (VAT included), re-checked at order time like the prices. */
   shippingKurus: z.number().int().min(0),
@@ -79,12 +82,13 @@ export function verifyQuote(token: string, rawSecret: string | null | undefined)
 const lineKey = (line: QuoteLine) => `${line.selectedOfferId}:${line.quantity}:${line.unitNetKurus}`;
 
 /**
- * The quote must belong to `partner`, list exactly the requested lines (any order) and still be valid at `now`.
- * Mismatch → QUOTE_CHANGED; expiry → QUOTE_EXPIRED (409, the partner requests a new quote).
+ * The quote must belong to `partner` and its customer (`customerRef`, null for a quote without one), list exactly the
+ * requested lines (any order) and still be valid at `now`. Mismatch → QUOTE_CHANGED; expiry → QUOTE_EXPIRED (409, the
+ * partner requests a new quote).
  */
-export function assertQuoteMatches(quote: QuotePayload, partner: string, lines: QuoteLine[], now: number) {
+export function assertQuoteMatches(quote: QuotePayload, partner: string, customerRef: string | null, lines: QuoteLine[], now: number) {
   const requested = lines.map(lineKey).sort(), quoted = quote.lines.map(lineKey).sort();
-  if (quote.partner !== partner || requested.length !== quoted.length || requested.some((key, index) => key !== quoted[index])) throw changed();
+  if (quote.partner !== partner || (quote.customer ?? null) !== customerRef || requested.length !== quoted.length || requested.some((key, index) => key !== quoted[index])) throw changed();
   if (quote.expiresAt <= now) throw new PartnerOrderError("QUOTE_EXPIRED", "The quote expired; request a new quote.", 409, { expiredAt: new Date(quote.expiresAt).toISOString() });
 }
 

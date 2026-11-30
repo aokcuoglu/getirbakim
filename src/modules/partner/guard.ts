@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { clientEvidence } from "@/lib/client-address";
 import { partnerKeysEnv, resolvePartner, type PartnerIdentity } from "./auth";
+import { parseCustomerRef, partnerCustomerHeader } from "./customer-ref";
 import { PartnerOrderError } from "./quotes";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { isLoadShed, isPoolTimeout, isStatementTimeout } from "@/lib/db-errors";
@@ -53,6 +54,15 @@ export function partnerGuard(request: NextRequest, limiters: PartnerLimiters): {
     return { response: partnerError(401, "UNAUTHORIZED", "Valid partner API key required.") };
   }
   return limited(limiters.partner(partner.code)) ?? { partner };
+}
+
+/**
+ * The partner's customer from `X-Partner-Customer-Id` (#1207): `customerRef` null without the header; a malformed
+ * reference (or one shaped like a tax, identity or phone number) is `400 VALIDATION_ERROR`.
+ */
+export function partnerCustomer(request: NextRequest): { customerRef: string | null } | { response: Response } {
+  const parsed = parseCustomerRef(request.headers.get(partnerCustomerHeader));
+  return "invalid" in parsed ? { response: partnerError(400, "VALIDATION_ERROR", "Invalid X-Partner-Customer-Id.") } : { customerRef: parsed.ref };
 }
 
 /** The order routes (quotes, orders, order reads) share one budget: 300 a minute per partner, 60 failed key checks per address. */
