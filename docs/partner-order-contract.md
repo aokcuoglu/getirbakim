@@ -1,4 +1,4 @@
-# Partner order contract (v2.4)
+# Partner order contract (v2.5)
 
 Partner orders (#426) let a partner (BakımX) order parts found through
 `GET /api/partner/v1/products` for delivery to a workshop. Version 2.0 replaces
@@ -15,6 +15,10 @@ Version 2.4 (#1207) adds the optional `X-Partner-Customer-Id` header on quotes
 and orders: the order is priced with that customer's discount and the quote is
 bound to the customer. Request bodies, Order and Return objects (still
 `"2.0"`/`"2.1"`) and webhooks are unchanged; without the header nothing changes.
+Version 2.5 (#1536) adds the optional `customerRef` to the Order object in
+`GET`, `POST` and `DELETE` answers and in `partner.order.updated`: present only
+for orders placed with `X-Partner-Customer-Id`. The Order object stays
+`contractVersion: "2.0"`; Return objects and request bodies are unchanged.
 
 All endpoints live under `/api/partner/v1`, take `Authorization: Bearer <key>`
 (`PARTNER_API_KEYS`) and answer JSON with `Cache-Control: no-store`. A
@@ -86,7 +90,7 @@ discount until operations set its own.
   another customer (or with and without the header) is
   `409 IDEMPOTENCY_CONFLICT`.
 - Orders are not readable per customer: `GET`, `DELETE` and returns ignore the
-  header, and the Order object does not carry the reference.
+  header. The Order object carries the reference as `customerRef` (#1536).
 
 ## POST /order-quotes
 
@@ -308,6 +312,12 @@ credit note GetirBakım issues is authoritative.
 }
 ```
 
+`customerRef` (#1536) is the `X-Partner-Customer-Id` the order was placed with,
+a string in the header's format. For an order placed without the header the key
+is absent (never `null`), so the base example above does not show it. A partner
+whose parser rejects unknown keys must allow `customerRef` before it starts
+sending the header.
+
 `shipment` is set once the order ships:
 `{ "carrier", "trackingNo", "trackingUrl", "shippedAt", "deliveredAt" }`.
 
@@ -366,6 +376,10 @@ know: new event types may be added without a new `specVersion`.
   "order": { "contractVersion": "2.0", "id": "uuid", "number": 1042, "status": "SHIPPED", "…": "the Order object" }
 }
 ```
+
+The embedded Order is the same object as the API's and carries `customerRef`
+under the same rule (only for orders placed with the header). The signature
+rules are unchanged: it covers the raw body, whatever keys it holds.
 
 Body of `partner.return.updated`: the same envelope with `return` instead of
 `order`.
@@ -487,7 +501,7 @@ request and send it with a new `Idempotency-Key`.
 A partner order is a `commerce_orders` row (`owner_kind='partner'`,
 `owner_id=<partner code>`, `request_key` = Idempotency-Key,
 `partner_fingerprint` = SHA-256 of the validated body and the customer
-reference, `partner_customer_ref` = the `X-Partner-Customer-Id` or null,
+reference, `partner_customer_ref` = the `X-Partner-Customer-Id` or null (exposed as `customerRef`),
 `payment_status='on_account'`, `status='pending'`, no `payment_due_at`,
 `subtotal_kurus` = goods gross, `shipping_kurus`, `total_kurus` = both) with
 `commerce_order_items` lines (`unit_price_kurus` = line gross ÷ quantity,

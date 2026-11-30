@@ -121,7 +121,15 @@ export async function periodEvents(partners: string[], connection: Connection = 
   return rows.map(row => ({ id: row.id, partner: row.partner, period: row.period, action: row.action, reason: row.reason, actor: row.actor, createdAt: row.created_at }));
 }
 
-export type StatementInvoice = { invoiceRef: string; invoiceDate: string; count: number; totalKurus: number; collectedKurus: number };
+export type StatementInvoice = {
+  invoiceRef: string; invoiceDate: string; count: number; totalKurus: number; collectedKurus: number;
+  /** Distinct customer references on the invoice's orders (#1536). */
+  customers: number;
+  /** The one reference every order of the invoice carries; null when none, mixed or some orders have none. */
+  customerRef: string | null;
+};
+/** Invoiced gross total of one customer reference in the month; `ref` null = orders without a customer. */
+export type StatementCustomer = { ref: string | null; label: string; count: number; totalKurus: number };
 export type StatementPayment = {
   id: string; invoiceRef: string; invoiceDate: string; amountKurus: number; paidOn: string; method: PaymentMethod; note: string;
   voidedAt: Date | null; voidReason: string | null;
@@ -134,6 +142,8 @@ export type PartnerStatement = {
   close: { at: Date; by: string | null } | null;
   openingKurus: number; closingKurus: number;
   invoices: StatementInvoice[];
+  /** Invoiced orders of the month grouped by customer reference (#1536), no-customer group last. */
+  customers: StatementCustomer[];
   /** Paid in the month, voided ones too (listed, never counted). */
   payments: StatementPayment[];
 };
@@ -151,16 +161,24 @@ export async function partnerStatement(partner: string, period: string, today: s
       to_char(($1::date+interval '1 month'-interval '1 day')::date,'YYYY-MM-DD') AS last_day`, [start]);
     const { next, last_day: lastDay } = bounds.rows[0];
     const asOf = lastDay < today ? lastDay : today;
-    const invoices = await client.query<{ invoice_ref: string; invoice_date: string; count: number; total_kurus: string; collected_kurus: string }>(
+    const invoices = await client.query<{ invoice_ref: string; invoice_date: string; count: number; total_kurus: string; collected_kurus: string;
+      customers: number; referenced: number; customer_ref: string | null }>(
       `WITH invoices AS (
-        SELECT o.partner_invoice_ref AS invoice_ref,${invoicedDaySql} AS invoice_day,count(*)::int AS count,sum(o.total_kurus) AS total_kurus
+        SELECT o.partner_invoice_ref AS invoice_ref,${invoicedDaySql} AS invoice_day,count(*)::int AS count,sum(o.total_kurus) AS total_kurus,
+         count(DISTINCT o.partner_customer_ref)::int AS customers,count(o.partner_customer_ref)::int AS referenced,min(o.partner_customer_ref) AS customer_ref
         FROM commerce_orders o WHERE o.owner_kind='partner' AND o.owner_id=$1 AND o.partner_invoiced_at IS NOT NULL AND o.partner_invoice_ref IS NOT NULL
          AND ${invoicedDaySql}>=$2::date AND ${invoicedDaySql}<$3::date
         GROUP BY 1,2)
-       SELECT i.invoice_ref,to_char(i.invoice_day,'YYYY-MM-DD') AS invoice_date,i.count,i.total_kurus::text,
+       SELECT i.invoice_ref,to_char(i.invoice_day,'YYYY-MM-DD') AS invoice_date,i.count,i.total_kurus::text,i.customers,i.referenced,i.customer_ref,
         (SELECT COALESCE(sum(p.amount_kurus),0) FROM partner_invoice_payments p WHERE p.partner_code=$1 AND p.invoice_ref=i.invoice_ref
           AND p.invoice_day=i.invoice_day AND p.voided_at IS NULL AND p.paid_on<=$4::date)::text AS collected_kurus
        FROM invoices i ORDER BY i.invoice_day,i.invoice_ref`, [partner, start, next, asOf]);
+    const customers = await client.query<{ ref: string | null; label: string; count: number; total_kurus: string }>(
+      `SELECT o.partner_customer_ref AS ref,COALESCE(c.label,'') AS label,count(*)::int AS count,sum(o.total_kurus)::text AS total_kurus
+       FROM commerce_orders o LEFT JOIN partner_customers c ON c.partner_code=o.owner_id AND c.external_ref=o.partner_customer_ref
+       WHERE o.owner_kind='partner' AND o.owner_id=$1 AND o.partner_invoiced_at IS NOT NULL AND o.partner_invoice_ref IS NOT NULL
+        AND ${invoicedDaySql}>=$2::date AND ${invoicedDaySql}<$3::date
+       GROUP BY 1,2 ORDER BY 1 NULLS LAST`, [partner, start, next]);
     const payments = await client.query<{ id: string; invoice_ref: string; invoice_date: string; amount_kurus: string; paid_on: string; method: PaymentMethod;
       note: string; voided_at: Date | null; void_reason: string | null }>(
       `SELECT id::text,invoice_ref,to_char(invoice_day,'YYYY-MM-DD') AS invoice_date,amount_kurus::text,to_char(paid_on,'YYYY-MM-DD') AS paid_on,method,note,
@@ -185,7 +203,9 @@ export async function partnerStatement(partner: string, period: string, today: s
       close: closed ? { at: closed.closed_at, by: closed.closed_by } : null,
       openingKurus: Number(balances.rows[0].opening), closingKurus: Number(balances.rows[0].closing),
       invoices: invoices.rows.map(row => ({ invoiceRef: row.invoice_ref, invoiceDate: row.invoice_date, count: row.count, totalKurus: Number(row.total_kurus),
-        collectedKurus: Number(row.collected_kurus) })),
+        collectedKurus: Number(row.collected_kurus),
+        customers: row.customers, customerRef: row.customers === 1 && row.referenced === row.count ? row.customer_ref : null })),
+      customers: customers.rows.map(row => ({ ref: row.ref, label: row.label, count: row.count, totalKurus: Number(row.total_kurus) })),
       payments: payments.rows.map(row => ({ id: row.id, invoiceRef: row.invoice_ref, invoiceDate: row.invoice_date, amountKurus: Number(row.amount_kurus),
         paidOn: row.paid_on, method: row.method, note: row.note, voidedAt: row.voided_at, voidReason: row.void_reason })),
     };
