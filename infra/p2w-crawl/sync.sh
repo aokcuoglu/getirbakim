@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Mac-side helper of the VPS crawl (#1521): seed / pull / replan / status (docs/product-enrichment.md, "VPS'te tarama").
 # Needs DATABASE_URL (local main database) and P2W_VPS_SSH (e.g. root@host), from the environment or .env.local.
-# Needs psql 18 locally (ROW_COUNT variable). The VPS database is the source of truth for crawl state; the local one is a mirror. Articles are never deleted locally
-# (article_matches references them with ON DELETE CASCADE).
+# P2W_VPS_SSH=local runs the container's docker exec on this machine instead of over ssh (tests against a throwaway stack).
+# Needs psql >= 11 locally (ROW_COUNT variable). The VPS database is the source of truth for crawl state; the local one is
+# a mirror. Articles are never deleted locally (article_matches references them with ON DELETE CASCADE).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -18,25 +19,39 @@ done
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-remote_psql(){ ssh "$P2W_VPS_SSH" docker exec -i p2w-crawl-postgres-1 psql -U p2w -d p2w -v ON_ERROR_STOP=1 "$@"; }
-local_psql(){ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 "$@"; }
+# Runs a command in the VPS postgres container. Only plain words as arguments: ssh joins them and the remote shell
+# re-parses them, so every SQL statement goes in on stdin.
+remote(){
+ if [ "$P2W_VPS_SSH" = local ]; then docker exec -i p2w-crawl-postgres-1 "$@"
+ else ssh "$P2W_VPS_SSH" docker exec -i p2w-crawl-postgres-1 "$@"; fi
+}
+remote_psql(){ remote psql -q -U p2w -d p2w -v ON_ERROR_STOP=1 "$@"; }
+local_psql(){ psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 "$@"; }
+# remote_copy <table or (query)>: text-format COPY of the VPS table to stdout.
+remote_copy(){ printf 'COPY %s TO STDOUT\n' "$1" | remote_psql -At; }
 
 seed(){
- # Local pg_dump must not be older than the local server; the restore fails on an existing schema, which is the guard
- # against seeding twice. Match results are local only.
+ # Local pg_dump must not be older than the local server. One transaction: a failure leaves nothing behind. The restore
+ # fails when the schema already exists, which is the guard against seeding twice; to redo a seed on purpose, run
+ # `DROP SCHEMA parts2world CASCADE` in the VPS database (never locally) first. Match results are local only.
  pg_dump "$DATABASE_URL" -Fc -n parts2world --no-owner --no-privileges --exclude-table-data=parts2world.article_matches \
-  | ssh "$P2W_VPS_SSH" docker exec -i p2w-crawl-postgres-1 pg_restore -U p2w -d p2w --no-owner --exit-on-error
- echo "seeded"
+  | remote pg_restore -U p2w -d p2w --no-owner --exit-on-error --single-transaction
+ # The Mac's direct lane may have left a running vehicle behind: queue it again (the cursor stays).
+ remote_psql <<'SQL'
+UPDATE parts2world.vehicle_crawl SET status='queued',lane=NULL WHERE status='running' AND lane='direct';
+SQL
+ echo "seeded (running rows of the direct lane re-queued)"
 }
 
 pull(){
- local dir since
- dir=$work
+ local dir=$work since since_vehicles
  since=$(local_psql -At -c "SELECT COALESCE(max(first_seen_at)-interval '1 day','epoch'::timestamptz) FROM parts2world.articles")
- remote_psql -c "COPY (SELECT * FROM parts2world.articles WHERE first_seen_at > '$since') TO STDOUT" > "$dir/articles"
- for t in categories article_categories vehicle_categories vehicle_crawl crawl_runs; do
-  remote_psql -c "COPY parts2world.$t TO STDOUT" > "$dir/$t"
- done
+ # Cutoff for vehicle_categories: only vehicles the VPS touched. Queued rows are skipped because a local replan rewrites
+ # their updated_at.
+ since_vehicles=$(local_psql -At -c "SELECT COALESCE(max(updated_at) FILTER (WHERE status<>'queued')-interval '1 day','epoch'::timestamptz) FROM parts2world.vehicle_crawl")
+ remote_copy "(SELECT * FROM parts2world.articles WHERE first_seen_at > '$since')" > "$dir/articles"
+ remote_copy "(SELECT vc.* FROM parts2world.vehicle_categories vc JOIN parts2world.vehicle_crawl v USING (vehicle_type_id) WHERE v.updated_at > '$since_vehicles')" > "$dir/vehicle_categories"
+ for t in categories article_categories vehicle_crawl crawl_runs; do remote_copy "parts2world.$t" > "$dir/$t"; done
  local_psql -1 <<SQL
 CREATE TEMP TABLE t_articles (LIKE parts2world.articles) ON COMMIT DROP;
 CREATE TEMP TABLE t_categories (LIKE parts2world.categories) ON COMMIT DROP;
@@ -56,6 +71,9 @@ INSERT INTO parts2world.categories AS c(id,parent_id,name,name_tr,has_childs,upd
  SELECT id,parent_id,name,name_tr,has_childs,updated_at FROM t_categories
  ON CONFLICT (id) DO UPDATE SET parent_id=EXCLUDED.parent_id,name=EXCLUDED.name,has_childs=EXCLUDED.has_childs,
   name_tr=COALESCE(c.name_tr,EXCLUDED.name_tr),updated_at=EXCLUDED.updated_at;
+SELECT count(*) AS count FROM t_article_categories t
+ WHERE NOT EXISTS (SELECT 1 FROM parts2world.articles a WHERE a.article_id=t.article_id) \gset
+\echo article_categories rows without a local article (skipped): :count
 INSERT INTO parts2world.article_categories SELECT t.* FROM t_article_categories t JOIN parts2world.articles USING (article_id) ON CONFLICT DO NOTHING;
 \echo article_categories inserted: :ROW_COUNT
 INSERT INTO parts2world.vehicle_categories SELECT * FROM t_vehicle_categories ON CONFLICT DO NOTHING;
@@ -70,19 +88,14 @@ SELECT setval(pg_get_serial_sequence('parts2world.crawl_runs','id'),GREATEST((SE
 SQL
 }
 
-replan(){
- local dir
- pull
- npm run -s enrichment:parts2world-catalog -- plan
- dir=$work
- local_psql -c "COPY (SELECT vehicle_type_id,phase,rank,fitments FROM parts2world.vehicle_crawl) TO STDOUT" > "$dir/plan"
- # Rows already started or finished on the VPS keep their state; only still-queued ones are re-ranked, new ones start queued.
+# Pushes the local plan (vehicle_type_id,phase,rank,fitments, tab separated, on stdin) to the VPS queue.
+push_plan(){
  {
   cat <<'SQL'
 CREATE TEMP TABLE t_plan (vehicle_type_id integer PRIMARY KEY, phase text NOT NULL, rank integer NOT NULL, fitments integer NOT NULL) ON COMMIT DROP;
 COPY t_plan FROM STDIN;
 SQL
-  cat "$dir/plan"
+  cat
   cat <<'SQL'
 \.
 INSERT INTO parts2world.vehicle_crawl AS v(vehicle_type_id,phase,rank,fitments)
@@ -94,15 +107,25 @@ SQL
  } | remote_psql -1
 }
 
+replan(){
+ pull
+ npm run -s enrichment:parts2world-catalog -- plan
+ # Rows already started or finished on the VPS keep their state; only still-queued ones are re-ranked, new ones start queued.
+ local_psql -At -c "COPY (SELECT vehicle_type_id,phase,rank,fitments FROM parts2world.vehicle_crawl) TO STDOUT" | push_plan
+}
+
 status(){
- remote_psql -c "SELECT phase,status,COALESCE(lane,'-') AS lane,count(*) FROM parts2world.vehicle_crawl GROUP BY 1,2,3 ORDER BY 1,2,3" \
-  -c "SELECT id,lane,started_at,finished_at,outcome,requests,vehicles_done,articles_new,left(detail,80) AS detail FROM parts2world.crawl_runs ORDER BY id DESC LIMIT 3"
+ remote_psql <<'SQL'
+SELECT phase,status,COALESCE(lane,'-') AS lane,count(*) FROM parts2world.vehicle_crawl GROUP BY 1,2,3 ORDER BY 1,2,3;
+SELECT id,lane,started_at,finished_at,outcome,requests,vehicles_done,articles_new,left(detail,80) AS detail FROM parts2world.crawl_runs ORDER BY id DESC LIMIT 3;
+SQL
 }
 
 case "${1:-}" in
  seed) seed ;;
  pull) pull ;;
  replan) replan ;;
+ push-plan) push_plan ;;
  status) status ;;
  *) echo "Usage: sync.sh seed|pull|replan|status" >&2; exit 1 ;;
 esac

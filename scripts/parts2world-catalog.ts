@@ -14,7 +14,7 @@
 //                    walks the vehicle queue: spare-groups/{car}/ once, then articles/{car}/{leaf group}/ for LEAF groups only,
 //                    storing one row per TecDoc article id. Resumable (cursor per vehicle). One request every
 //                    PARTS2WORLD_INTERVAL_MS (default 1800) + up to 1 s jitter; the proxy lane goes through
-//                    SUPPLIER_EGRESS_PROXY; the vps lane runs on the egress host itself (infra/p2w-crawl) and shares the proxy lane's locks. HTTP 403/429/503 stops the lane at once; 10 failed requests in a row stop it as an
+//                    SUPPLIER_EGRESS_PROXY; the vps lane runs on the egress host itself (infra/p2w-crawl) and shares the proxy lane's locks. HTTP 403/429/503 stops the lane at once (exit code 3; outage/failure exit 2); 10 failed requests in a row stop it as an
 //                    outage; Ctrl-C finishes the current request. Beside a running collect worker on the same IP it
 //                    waits one extra interval per request. --limit is in vehicles, --retry-failed re-walks failed groups only.
 //   match-catalog [--dry-run]
@@ -200,7 +200,7 @@ async function crawl(){
   }
  }catch(error){
   detail=String(error).slice(0,500);
-  if(error instanceof SourceBlocked){outcome='blocked';console.error(String(error));process.exitCode=2;}
+  if(error instanceof SourceBlocked){outcome='blocked';console.error(String(error));process.exitCode=3;}
   else if(error instanceof LaneOutage){outcome='outage';console.error('Art arda 10 istek başarısız; hat durduruldu');process.exitCode=2;}
   else{outcome='failed';console.error(connectionError(error)?'Veritabanı bağlantısı yok:':'Hata:',String(error));process.exitCode=2;}
  }finally{

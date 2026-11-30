@@ -43,9 +43,12 @@ services:
       DATABASE_URL: postgresql://p2w:${P2W_DB_PASSWORD}@postgres:5432/p2w
       PARTS2WORLD_INTERVAL_MS: ${PARTS2WORLD_INTERVAL_MS:-1800}
       P2W_PHASE: ${P2W_PHASE:-A}
+      P2W_IDLE_SECONDS: ${P2W_IDLE_SECONDS:-3600}
+      P2W_RETRY_SECONDS: ${P2W_RETRY_SECONDS:-1800}
+      P2W_BLOCKED_SECONDS: ${P2W_BLOCKED_SECONDS:-21600}
     command: ["sh", "infra/p2w-crawl/run.sh"]
-    # A request may take up to 300 s; the crawl finishes it on SIGTERM.
-    stop_grace_period: 330s
+    # A request waits up to 300 s and is retried once after 30 s; the crawl finishes it on SIGTERM.
+    stop_grace_period: 660s
     mem_limit: 1g
     logging: *logging
 
