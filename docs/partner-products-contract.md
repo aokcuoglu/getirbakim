@@ -139,7 +139,7 @@ Where each level is looked for (#1119):
 computed with. The requested rate is the first of:
 
 1. **The customer's rate** (1.4, #1207): with `X-Partner-Customer-Id`, the rate
-   operations set for that customer (`partner_customers.discount_bps`, every
+   operations set for that customer in `/yonetim/partnerler/musteriler` (`partner_customers.discount_bps`, every
    change recorded in `partner_customer_discount_changes`). 0 is a rate: that
    customer gets no discount even when the partner has one.
 2. **The partner's rate**: set by operations in `/yonetim/partnerler`

@@ -1,5 +1,6 @@
 import "server-only";
 import { requireAdmin } from "@/modules/auth/session";
+import { partnerCustomerCounts } from "./partner-customers";
 import { invoiceCollection, istanbulToday, limitUsage, partnerStatementInput, periodLabel, recentPeriods } from "./partner-input";
 import { orphanPaymentCount, partnerInvoiceLedger, paymentTerms, recentInvoicePayments } from "@/modules/partner/collections";
 import { partnerOrderLimitEnv, resolveOrderLimitKurus } from "@/modules/partner/order-dto";
@@ -15,8 +16,8 @@ import { knownPartners, noExposure, panelLimits, partnerExposures, partnerInvoic
 export async function adminPartners() {
   await requireAdmin();
   const { codes, configured } = await knownPartners();
-  const [panel, exposures, days, paused, discounts, discountChanges] = await Promise.all([panelLimits(codes), partnerExposures(codes), uninvoicedDays(codes),
-    pausedPartners(codes), panelDiscounts(codes), lastDiscountChanges(codes)]);
+  const [panel, exposures, days, paused, discounts, discountChanges, customerCounts] = await Promise.all([panelLimits(codes), partnerExposures(codes), uninvoicedDays(codes),
+    pausedPartners(codes), panelDiscounts(codes), lastDiscountChanges(codes), partnerCustomerCounts(codes)]);
   const fallback = resolveOrderLimitKurus(process.env[partnerOrderLimitEnv]);
   const fallbackDiscountBps = resolvePartnerDiscountBps(process.env[partnerDiscountEnv]);
   return codes.map(code => {
@@ -26,7 +27,7 @@ export async function adminPartners() {
     return { code, configured: configured.has(code), ...limit, ...exposure, panelKurus: panel.get(code) ?? null, days: days.get(code) ?? [],
       intakePausedAt: pause?.pausedAt ?? null, intakePausedBy: pause?.pausedBy ?? null, usage: limitUsage(exposure.exposureKurus, limit.limitKurus),
       discount: resolvePartnerDiscount(discounts.get(code), fallbackDiscountBps), panelDiscountBps: discounts.get(code) ?? null,
-      discountChange: discountChanges.get(code) ?? null };
+      discountChange: discountChanges.get(code) ?? null, customerCount: customerCounts.get(code) ?? 0 };
   });
 }
 

@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { requireAdmin } from "@/modules/auth/session";
+import { saveCustomerDiscount, saveCustomerLabel } from "@/modules/partner/customers";
 import { savePartnerDiscount } from "@/modules/partner/discounts";
 import { setPartnerIntakePaused } from "@/modules/partner/intake";
 import { changePartnerInvoice, invoicePartnerOrders, knownPartners, savePartnerOrderLimit, undoPartnerOrderInvoice } from "@/modules/partner/limits";
@@ -12,7 +13,8 @@ import { parsePartnerWebhooks, partnerWebhooksEnv } from "@/modules/partner/webh
 import { deliverPartnerWebhooksSafely, readPartnerWebhookEvent, requeuePartnerWebhook, requeuePartnerWebhooks } from "@/modules/partner/webhooks";
 import { money } from "@/modules/store/money";
 import { orderListReturn } from "./order-list-return";
-import { partnerDiscountInput, partnerInvoiceChangeInput, partnerInvoiceInput, partnerIntakeInput, partnerLimitInput, partnerOrderInvoiceUndoInput, partnerPaymentInput,
+import { customerOwnRate } from "./partner-customers";
+import { partnerCustomerInput, partnerCustomersHref, partnerCustomerListKeys, partnerDiscountInput, partnerInvoiceChangeInput, partnerInvoiceInput, partnerIntakeInput, partnerLimitInput, partnerOrderInvoiceUndoInput, partnerPaymentInput,
   partnerPaymentVoidInput, partnerPeriodCloseInput, partnerPeriodReopenInput, partnerTermInput, partnerWebhookRequeueAllInput, partnerWebhookRequeueInput,
   periodLabel } from "./partner-input";
 
@@ -306,3 +308,37 @@ export async function reopenPartnerPeriod(_previous: PartnerPeriodResult, form: 
   revalidatePath("/yonetim/siparisler");
   return { status: "success", next: periodReturn("period_reopened", partner, period) };
 }
+
+export type PartnerCustomerResult = { status: "idle" | "success" | "error"; message?: string; errors?: Partial<Record<"label" | "discount", string[]>>; next?: string };
+
+/**
+ * One partner customer's panel name and own B2B rate (#1535), from /yonetim/partnerler/musteriler: an empty rate falls
+ * back to the partner's. The rate (with its audit row) and the name are two writes; the page redirects back with the
+ * list's own filters (hidden fields, re-validated here) and `saved=<ref>`.
+ */
+export async function savePartnerCustomer(_previous: PartnerCustomerResult, form: FormData): Promise<PartnerCustomerResult> {
+  const admin = await requireAdmin();
+  const input = partnerCustomerInput.safeParse(Object.fromEntries(form));
+  if (!input.success) {
+    const errors = input.error.flatten().fieldErrors;
+    const shown = { label: errors.label, discount: errors.discount };
+    return Object.values(shown).some(Boolean) ? { status: "error", errors: shown } : { status: "error", message: "Müşteri bulunamadı. Sayfayı yenileyin." };
+  }
+  const { codes } = await knownPartners();
+  const { partner, ref, label, discount } = input.data;
+  if (!codes.includes(partner)) return { status: "error", message: "Partner bulunamadı. Sayfayı yenileyip yeniden deneyin." };
+  const current = await customerOwnRate(partner, ref);
+  if (current === undefined) return { status: "error", message: "Bu müşteri artık kayıtlı değil. Sayfayı yenileyin." };
+  if (current !== input.data.expected) return { status: "error", message: "Bu müşterinin oranı siz düzenlerken değişti. Sayfayı yenileyip yeniden deneyin." };
+  const rate = await saveCustomerDiscount(partner, ref, discount, admin.id);
+  if (!rate.found) return { status: "error", message: "Bu müşteri artık kayıtlı değil. Sayfayı yenileyin." };
+  await saveCustomerLabel(partner, ref, label, admin.id);
+  revalidatePath("/yonetim/partnerler");
+  revalidatePath("/yonetim/partnerler/musteriler");
+  // The list's own filters come back from hidden fields; only the known keys, and the partner as validated above.
+  const list: Record<string, string | undefined> = { sort: text(form.get("sort")), dir: text(form.get("dir")), page: text(form.get("page")) };
+  for (const key of partnerCustomerListKeys) list[key] = text(form.get(key));
+  return { status: "success", next: partnerCustomersHref({ ...list, partner }, { saved: ref }) };
+}
+
+const text = (value: FormDataEntryValue | null) => typeof value === "string" ? value : undefined;

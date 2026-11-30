@@ -129,6 +129,8 @@ test("capped pagination says only the first pages are listed and limits the page
   assert.match(capped, /max="200"/);
   const open = renderToStaticMarkup(<SupplierPagination base="/yonetim/tedarikciler/seta" params={{}} keys={[]} page={1} pages={3}/>);
   assert.doesNotMatch(open, /daraltın|sınırlı/);
+  assert.match(open, /aria-label="Ürün sayfaları"/);
+  assert.match(renderToStaticMarkup(<SupplierPagination base="/yonetim/partnerler/musteriler" params={{}} keys={[]} page={1} pages={3} label="Müşteri sayfaları"/>), /aria-label="Müşteri sayfaları"/);
 });
 
 test("every status badge carries a variant, an icon hidden from screen readers and its words", () => {
@@ -163,6 +165,12 @@ test("the admin breadcrumb names the dashboard alone and trails every other page
   ]);
   assert.deepEqual(adminBreadcrumb(["urunler", "abc"]), [
     { label: "Yönetim", href: "/yonetim" }, { label: "Ürünler", href: "/yonetim/urunler" }, { label: "Ürün ayrıntısı" },
+  ]);
+});
+
+test("the partner customer list trails Partnerler and ends in Müşteriler", () => {
+  assert.deepEqual(adminBreadcrumb(["partnerler", "musteriler"]), [
+    { label: "Yönetim", href: "/yonetim" }, { label: "Partnerler", href: "/yonetim/partnerler" }, { label: "Müşteriler" },
   ]);
 });
 
