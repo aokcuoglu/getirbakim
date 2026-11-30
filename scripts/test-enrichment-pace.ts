@@ -155,8 +155,8 @@ test("brand search without a match is empty but keeps the full count", () => {
 });
 test("brand sort covers each key both ways with stable ties", () => {
   const sorted = (sort: string, dir?: string) => labels(pickBrandCoverage(brandRows(), { pageSize: 10, sort, dir }).listed);
-  assert.deepEqual(sorted("label"), ["", "bosch", "Çelik", "Yağ A", "Zeta"]);
-  assert.deepEqual(sorted("label", "desc"), ["Zeta", "Yağ A", "Çelik", "bosch", ""]);
+  assert.deepEqual(sorted("label"), ["bosch", "Çelik", "", "Yağ A", "Zeta"]);
+  assert.deepEqual(sorted("label", "desc"), ["Zeta", "Yağ A", "", "Çelik", "bosch"]);
   assert.deepEqual(sorted("total"), ["bosch", "", "Zeta", "Yağ A", "Çelik"]);
   assert.deepEqual(sorted("total", "desc"), ["Yağ A", "Çelik", "Zeta", "", "bosch"]);
   assert.deepEqual(sorted("enriched"), ["bosch", "Çelik", "", "Yağ A", "Zeta"]);
@@ -175,4 +175,17 @@ test("brand table does not mutate its input", () => {
   const rows = brandRows();
   pickBrandCoverage(rows, { pageSize: 2, sort: "label", dir: "desc", q: "a" });
   assert.deepEqual(rows, brandRows());
+});
+test("brand table leaves a frozen input untouched when only sorting", () => {
+  const rows = Object.freeze(brandRows()) as BrandCoverage[];
+  assert.deepEqual(labels(pickBrandCoverage(rows, { pageSize: 10, sort: "total", dir: "desc" }).listed), ["Yağ A", "Çelik", "Zeta", "", "bosch"]);
+  assert.deepEqual(rows, brandRows());
+});
+test("brand label sort places the empty label as Markasız", () => {
+  const rows: BrandCoverage[] = [{ label: "Zeta", total: 1, enriched: 0 }, { label: "", total: 1, enriched: 0 }, { label: "Bosch", total: 1, enriched: 0 }];
+  assert.deepEqual(labels(pickBrandCoverage(rows, { pageSize: 10, sort: "label" }).listed), ["Bosch", "", "Zeta"]);
+});
+test("a punctuation-only brand search is no search", () => {
+  const result = pickBrandCoverage(brandRows(), { pageSize: 2, q: " & " });
+  assert.deepEqual([result.q, result.total], ["", 5]);
 });

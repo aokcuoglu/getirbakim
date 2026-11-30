@@ -225,5 +225,5 @@ export async function enrichmentDashboard(query: { q?: string; status?: string; 
   const rows=records?await db.query<EnrichmentRow>(`${rowQuery(`SELECT j.* ${from} ORDER BY ${order} LIMIT ${pageSize} OFFSET $${values.length+1}`)} ORDER BY ${order}`,[...values,(page-1)*pageSize]):{rows:[] as EnrichmentRow[]};
   const sourceSummary=summarizeSources(activity.rows,Boolean(pass.blocked)||pilot.rows[0]?.status==='blocked',latestRun?.rows[0]?.empty?new Set<SourceKey>(['parts2world']):new Set<SourceKey>());
   return { tab, pass, pilot:pilot.rows[0]??null, run:run?.rows[0]??null, origins:summarizeOrigins(origins??[]), brandTable:pickBrandCoverage(brandRows??[],{q:query.brandQ,sort:query.sort,dir:query.dir,page:query.page,pageSize:25}), sourceSummary, counts:counts.rows, metrics:summary, rows:rows.rows, brands:brands?.rows??[], gaps:gaps?.rows[0]??null,
-    total:totalCount, page,pages,pageSize, filters:{q,status,match,source,name,code,brand,gap,sort:query.sort&&Object.hasOwn(sortColumns,query.sort)?query.sort:'',dir:query.dir==='desc'?'desc':''} };
+    total:totalCount, page,pages,pageSize, filters:{q,status,match,source,name,code,brand,gap,sort:query.sort&&Object.hasOwn(sortColumns,query.sort)?query.sort:'',dir:query.sort&&Object.hasOwn(sortColumns,query.sort)&&query.dir==='desc'?'desc':''} };
 }

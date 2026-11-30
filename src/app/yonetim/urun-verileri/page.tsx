@@ -160,7 +160,7 @@ export default async function ProductDataAdmin({searchParams}:{searchParams:Prom
           <CardContent className="flex flex-col gap-4">
             {bt.all>0&&<form method="get" action="/yonetim/urun-verileri#marka-kapsami" key={bt.q} className="flex flex-wrap items-center gap-2">
               {Object.entries(brandParams).filter(([key])=>key!=="brandQ"&&key!=="page").map(([key,value])=><input key={key} type="hidden" name={key} value={value}/>)}
-              <InputGroup className="w-full sm:w-96"><InputGroupAddon><Search aria-hidden="true"/></InputGroupAddon><InputGroupInput name="brandQ" aria-label="Marka ara" defaultValue={bt.q} placeholder="Marka ara…"/></InputGroup>
+              <InputGroup className="w-full sm:w-96"><InputGroupAddon><Search aria-hidden="true"/></InputGroupAddon><InputGroupInput name="brandQ" maxLength={80} aria-label="Marka ara" defaultValue={bt.q} placeholder="Marka ara…"/></InputGroup>
               <Button type="submit">Ara</Button>
               {bt.q&&<Button variant="ghost" nativeButton={false} render={<Link href={brandHref({brandQ:""})} scroll={false}/>}>Temizle</Button>}
             </form>}

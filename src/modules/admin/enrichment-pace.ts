@@ -50,15 +50,15 @@ type BrandSortKey = typeof brandSortKeys[number];
 
 /** Search, sort and page the cached brand rows (#1505). Never mutates `rows`: staleCache holds that array. */
 export function pickBrandCoverage(rows: BrandCoverage[], options: { q?: string; sort?: string; dir?: string; page?: string; pageSize: number }) {
-  const q = options.q?.trim().slice(0, 80) || "";
-  const needle = normalizeSearchText(q);
+  const needle = normalizeSearchText(options.q?.trim().slice(0, 80) || "");
+  const q = needle ? options.q!.trim().slice(0, 80) : "";
   const sort: BrandSortKey | "" = (brandSortKeys as readonly string[]).includes(options.sort ?? "") ? options.sort as BrandSortKey : "";
   const dir = sort && options.dir === "desc" ? "desc" : "";
   const filtered = needle ? rows.filter(row => normalizeSearchText(row.label || "Markasız").includes(needle)) : rows;
   let ordered = filtered;
   if (sort) {
     const sign = dir === "desc" ? -1 : 1;
-    const value = (row: BrandCoverage) => sort === "ratio" ? coverageRatio(row) : row[sort];
+    const value = (row: BrandCoverage) => sort === "ratio" ? coverageRatio(row) : sort === "label" ? row.label || "Markasız" : row[sort];
     ordered = filtered.map((row, index) => ({ row, index })).sort((a, b) => {
       const x = value(a.row), y = value(b.row);
       const diff = typeof x === "string" && typeof y === "string" ? x.localeCompare(y, "tr") : Number(x) - Number(y);
