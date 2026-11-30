@@ -27,6 +27,8 @@ npm run test:vehicles
 
 Aktarım `data/vehicle_brands.csv`, `vehicle_models.csv`, `vehicle_types.csv` dosyalarını okur. Hedef veritabanının `getirbakim`, kullanıcının `getirbakim_app` olduğu doğrulanır. CSV tırnakları/virgülleri, kimliklerin benzersizliği, ilişkiler, tarihler ve yakıt eşlemeleri kontrol edilir. Marka, model ve tipler bir transaction içinde, eşzamanlı aktarımları engelleyen advisory lock ile eklenir/güncellenir. Hata oluşursa transaction geri alınır. Kaynakta bulunmayan mevcut kayıtlar silinmez. Tekrar çalıştırma aynı kimlikleri günceller; veri değişmemişse sıfır kayıt güncellenir.
 
+`npm run db:vehicles -- --dry-run` salt-okunur bir transaction'da CSV'yi veritabanıyla karşılaştırır (tablo başına eklenen/güncellenen/yalnız-DB kimlikleri, kaybolan model adresleri ve yönlendirme kapsamı) ve hiçbir şey yazmaz; `--tree-only` yalnız ağacı yazar (ürün bağlantılarını uzlaştırmaz, şemayı uygulamaz). Bayraksız koşu da dahil her gerçek koşu, `data/vehicle-model-redirects.json` ile kapsanmayan kaybolan model adresi varsa reddedilir; bilerek kabul etmek için `--allow-slug-loss`. Yazılan satır sayısı karşılaştırmanın öngördüğünden farklıysa transaction geri alınır. "committed" satırından sonra çıkan istatistik yenileme uyarısı (ör. eşzamanlı arama sözlüğü yenilemesi) zararsızdır; veri commit edilmiştir ve yeniden koşmak güvenlidir.
+
 Tarihsel not: ilk aktarım 251 marka, 5.767 model, 37.937 tipti; katalog parts2world eşitlemesiyle büyüyebildiği için testler bu sayıları alt sınır olarak denetler. Testler bütün kaynak alanlarını DB kayıtlarıyla karşılaştırır; ayrıca API, arama/sayfalama, hatalı kimlik/yıl, SQL arama karakterleri ve DB ilişki/tarih kısıtlarını sınar. Bunlar yerel DB üzerinde çalışan entegrasyon testleridir.
 
 ### parts2world ile ağaç eşitleme (#1508)
@@ -65,7 +67,7 @@ Sıra: `--dry-run` → raporu sahibi okur → gerçek koşu (önce birleşik ağ
    ```
    Çıktı operations log grubundadır; grup adı bu repoda yazılı değil, görev tanımının `logConfiguration` değerinden (`aws ecs describe-task-definition`) doğrulanır.
 3. Sahip raporu okur (eklenen/güncellenen/yalnız-DB sayıları, `LOST`/`CHANGED` satırları, yönlendirme kapsamı) ve onaylar.
-4. Gerçek koşu: aynı komut, `"--dry-run"` yerine `"--tree-only"`. 04:30-06:30 TRT arasında koşmayın. Kapsanmayan kayıp adres varsa koşu reddedilir (`--allow-slug-loss` yalnız bilerek kabulde). Gerçek ilk operasyon #1524'te izlenir.
+4. Gerçek koşu: aynı komut, `"--dry-run"` yerine `"--tree-only"`. 04:30-06:30 TRT arasında koşmayın (mağaza senkronunun içe aktarımı aynı advisory lock'u tutar; 06:15'te çalışabilen açıklama uyumluluk türetmesi aynı araç ağacını okur). Kapsanmayan kayıp adres varsa koşu reddedilir (`--allow-slug-loss` yalnız bilerek kabulde). Gerçek ilk operasyon #1524'te izlenir.
 5. `npm run storefront:sync -- --vehicle-data` (yeni tiplere ait araç verisi canlıya gitsin).
 6. Gerekirse yağ verisi: `scripts/import-vehicle-oils.ts` (release-check skill'i).
 7. Doğrulama: salt-okunur tünelle marka/model/tip sayıları (`docs/aws-db-tunnel.md`); kaybolan bir adreste 308; seçicide yeni marka. Model/marka/liste önbellekleri uygulama örneği başına bellektedir (`staleCache`, 10 dk TTL; süre dolunca eski değer dönerken yenilenir), bu yüzden eski veri yaklaşık 10 dakika (ilk istek dahil biraz fazlası) görünebilir.

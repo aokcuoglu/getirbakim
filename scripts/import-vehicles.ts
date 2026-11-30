@@ -49,6 +49,7 @@ try {
   const source = await readVehicleCatalogImport();
   const redirects: VehicleModelRedirects = JSON.parse(await readFile("data/vehicle-model-redirects.json", "utf8"));
   const client = await pool.connect();
+  let committed = false;
   try {
     const { rows } = await client.query("SELECT current_database() AS name, current_user AS owner");
     const owners = args.dryRun ? ["getirbakim_app", "getirbakim_readonly"] : ["getirbakim_app"];
@@ -71,7 +72,9 @@ try {
         ["vehicle_brands", counts.brands, delta.brands], ["vehicle_models", counts.models, delta.models], ["vehicle_types", counts.types, delta.types],
       ] as const) {
         console.log(`${table}: ${rows} source rows, ${changed} added/updated (pending commit)`);
-        if (changed !== expected.insert.length + expected.update.length) console.warn(`WARNING ${table}: wrote ${changed} rows but the delta predicted ${expected.insert.length + expected.update.length}`);
+        if (changed !== expected.insert.length + expected.update.length) {
+          throw new Error(`${table}: wrote ${changed} rows but the delta predicted ${expected.insert.length + expected.update.length}; rolled back, nothing written.`);
+        }
       }
       if (!args.treeOnly) {
         // Reconcile installed product links against the new catalog in this transaction.
@@ -84,9 +87,12 @@ try {
         }
       }
       await client.query("COMMIT");
-      await refreshVehicleStats(client);
+      committed = true;
       console.log(args.treeOnly ? "Tree-only import committed; product vehicle links were not reconciled." : "TecDoc import committed; brands, models and vehicle types are ready.");
+      // Committed data stays whatever happens next: a failing stats refresh (e.g. a concurrent refresh_search_vocabulary(), 23505) is only a warning.
+      try { await refreshVehicleStats(client); }
+      catch (error) { console.warn(`Stats refresh after the commit failed (${error instanceof Error ? error.message : String(error)}); the import is committed, re-running is safe.`); }
     }
-  } catch (error) { await client.query("ROLLBACK"); throw error; }
+  } catch (error) { if (!committed) await client.query("ROLLBACK"); throw error; }
   finally { client.release(); }
 } finally { await pool.end(); }
