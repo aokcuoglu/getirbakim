@@ -28,6 +28,12 @@ export async function partnerCustomerCounts(codes: string[]) {
   return new Map(rows.map(row => [row.partner_code, { customers: row.customers, rated: row.rated }]));
 }
 
+/** A registered customer's own rate now (null = follows the partner's); undefined when it is not registered. */
+export async function customerOwnRate(partner: string, ref: string) {
+  const { rows } = await db.query<{ discount_bps: number | null }>("SELECT discount_bps FROM partner_customers WHERE partner_code=$1 AND external_ref=$2", [partner, ref]);
+  return rows[0] ? rows[0].discount_bps : undefined;
+}
+
 /** The last discount changes of one partner's customers, newest first. */
 async function customerDiscountChanges(partner: string): Promise<PartnerCustomerChange[]> {
   const { rows } = await db.query<{ ref: string; label: string | null; old_bps: number | null; new_bps: number | null; changed_by: string | null; changed_at: Date }>(
@@ -54,23 +60,25 @@ export async function adminPartnerCustomers(params: Record<string, string | unde
   if (rate === "own") where.push("c.discount_bps IS NOT NULL");
   if (rate === "default") where.push("c.discount_bps IS NULL");
   const filter = where.join(" AND ");
-  const order = sortOrder(params, { ref: "c.external_ref", label: "NULLIF(c.label,'')", rate: "c.discount_bps", first: "c.first_seen_at", last: "c.last_seen_at",
+  const panel = await panelDiscounts([partner]);
+  const fallbackBps = resolvePartnerDiscountBps(process.env[partnerDiscountEnv]);
+  const partnerDiscount = resolvePartnerDiscount(panel.get(partner), fallbackBps);
+  // Sorted by the rate the column shows: a customer without its own rate counts at the partner's (a resolved integer, never URL input).
+  const order = sortOrder(params, { ref: "c.external_ref", label: "NULLIF(c.label,'')", rate: `COALESCE(c.discount_bps,${Math.trunc(partnerDiscount.discountBps)})`, first: "c.first_seen_at", last: "c.last_seen_at",
     orders: "COALESCE(o.orders,0)" }, "c.last_seen_at DESC, c.id DESC");
 
   // The order aggregates scan only the partner's referenced orders (commerce_orders_partner_customer_idx); cancelled ones are left out.
-  const [summary, unregistered, count, panel] = await Promise.all([
+  const [summary, unregistered, count] = await Promise.all([
     db.query<{ registered: number; rated: number }>("SELECT count(*)::int AS registered,count(discount_bps)::int AS rated FROM partner_customers WHERE partner_code=$1", [partner]),
     db.query<{ refs: number; orders: number }>(`SELECT count(DISTINCT o.partner_customer_ref)::int AS refs,count(*)::int AS orders FROM commerce_orders o
       WHERE o.owner_kind='partner' AND o.owner_id=$1 AND o.partner_customer_ref IS NOT NULL AND o.status<>'cancelled'
        AND NOT EXISTS (SELECT 1 FROM partner_customers c WHERE c.partner_code=o.owner_id AND c.external_ref=o.partner_customer_ref)`, [partner]),
     db.query<{ total: number }>(`SELECT count(*)::int AS total FROM partner_customers c WHERE ${filter}`, values),
-    panelDiscounts([partner]),
   ]);
   const total = count.rows[0].total;
   const pages = Math.max(1, Math.ceil(total / partnerCustomersPageSize));
   const requested = Number(params.page);
   const page = Number.isSafeInteger(requested) ? Math.min(Math.max(requested, 1), pages) : 1;
-  const fallbackBps = resolvePartnerDiscountBps(process.env[partnerDiscountEnv]);
   const rows = await db.query<{ id: string; ref: string; label: string; discount_bps: number | null; first_seen_at: Date; last_seen_at: Date; orders: number | null; last_order_at: Date | null }>(
     `SELECT c.id::text,c.external_ref AS ref,c.label,c.discount_bps,c.first_seen_at,c.last_seen_at,o.orders,o.last_order_at
      FROM partner_customers c LEFT JOIN (SELECT partner_customer_ref AS ref,count(*)::int AS orders,max(created_at) AS last_order_at FROM commerce_orders
@@ -81,7 +89,7 @@ export async function adminPartnerCustomers(params: Record<string, string | unde
   return {
     ...base, page, pages, total, changes,
     summary: { ...base.summary, registered: summary.rows[0].registered, rated: summary.rows[0].rated, unregisteredRefs: unregistered.rows[0].refs, unregisteredOrders: unregistered.rows[0].orders },
-    partnerDiscount: resolvePartnerDiscount(panelBps, fallbackBps),
+    partnerDiscount,
     customers: rows.rows.map((row): PartnerCustomerRow => ({ id: row.id, ref: row.ref, label: row.label, discountBps: row.discount_bps, firstSeenAt: row.first_seen_at, lastSeenAt: row.last_seen_at,
       orders: row.orders ?? 0, lastOrderAt: row.last_order_at, effective: resolveCustomerDiscount(row.discount_bps, panelBps, fallbackBps) })),
   };

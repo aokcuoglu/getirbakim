@@ -41,7 +41,7 @@ export function SupplierPagination({ base, params, keys, page, pages, capped = f
   const href = (target: number) => pageHref(base, params, carried, target);
   const numbers = pageWindow(page, pages);
   return <div className="flex w-full flex-wrap items-center justify-between gap-3">
-    {capped && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>Sonuç çok fazla: yalnız ilk {formatNumber(pages)} sayfa listelenir. Diğer ürünler için arama yapın veya filtreleri daraltın.</AlertDescription></Alert>}
+    {capped && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>Sonuç çok fazla: yalnız ilk {formatNumber(pages)} sayfa listelenir. Diğer kayıtlar için arama yapın veya filtreleri daraltın.</AlertDescription></Alert>}
     <span className="text-muted-foreground tabular-nums">Sayfa {formatNumber(page)} / {formatNumber(pages)}{capped && " (sınırlı)"}</span>
     <Pagination className="mx-0 w-auto" aria-label={label}><PaginationContent>
       <PaginationItem>{page > 1 ? <Button variant="ghost" aria-label="Önceki sayfa" nativeButton={false} render={<Link href={href(page - 1)} scroll={false}/>}><ChevronLeft data-icon="inline-start" aria-hidden="true"/><span className="hidden sm:block">Önceki</span></Button>

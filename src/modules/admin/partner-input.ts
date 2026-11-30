@@ -69,6 +69,8 @@ export const partnerCustomerInput = z.object({
   ref: z.string().regex(customerRefPattern),
   label: z.string().trim().max(120, "Ad en fazla 120 karakter olabilir."),
   discount: discountPercent,
+  /** The own rate (basis points, empty = none) the dialog showed; a different current rate means someone else changed it. */
+  expected: z.string().regex(/^\d{0,4}$/).transform(value => value ? Number(value) : null),
 });
 
 /** The /yonetim/partnerler/musteriler params that select a list (the pager and the forms carry them, plus sort/dir). */

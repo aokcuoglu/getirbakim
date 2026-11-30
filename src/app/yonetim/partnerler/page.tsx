@@ -133,7 +133,6 @@ export default async function Partners({ searchParams }: { searchParams: Promise
                 <span className="tabular-nums">Geçerli: %{percentText(p.discount.discountBps)}</span>
                 <span className="text-muted-foreground">{discountSourceLabel[p.discount.source]}</span>
                 <Button variant="outline" size="sm" className="self-start" nativeButton={false} render={<Link href={`/yonetim/partnerler/musteriler?partner=${encodeURIComponent(p.code)}`}/>}><Users data-icon="inline-start" aria-hidden="true"/>Müşteriler ({formatNumber(p.customerCount)})</Button>
-                <span className="text-muted-foreground tabular-nums">{formatNumber(p.ratedCustomerCount)} müşterinin kendi oranı var</span>
                 {p.discountChange && <span className="text-muted-foreground tabular-nums">Son değişiklik: {discountText(p.discountChange.oldBps)} → {discountText(p.discountChange.newBps)} · {formatDateTime(p.discountChange.changedAt, { year: true })} · {p.discountChange.changedBy ?? "—"}</span>}
               </div></TableCell>
               <TableCell className="whitespace-normal"><div className="flex flex-col items-end gap-2">

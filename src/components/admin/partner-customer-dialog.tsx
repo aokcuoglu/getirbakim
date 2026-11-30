@@ -62,6 +62,7 @@ function CustomerForm({ customer, list, onSaved }: { customer: EditableCustomer;
   return <form ref={formRef} action={submit} noValidate className="flex min-w-0 flex-col gap-4">
     <input type="hidden" name="partner" value={customer.partner}/>
     <input type="hidden" name="ref" value={customer.ref}/>
+    <input type="hidden" name="expected" value={customer.discountBps ?? ""}/>
     {Object.entries(list).map(([key, value]) => key !== "partner" && value && <input key={key} type="hidden" name={key} value={value}/>)}
     <fieldset disabled={pending} className="min-w-0"><FieldGroup>
       <Field data-invalid={Boolean(errors.label)}>

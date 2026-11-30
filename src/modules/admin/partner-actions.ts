@@ -13,6 +13,7 @@ import { parsePartnerWebhooks, partnerWebhooksEnv } from "@/modules/partner/webh
 import { deliverPartnerWebhooksSafely, readPartnerWebhookEvent, requeuePartnerWebhook, requeuePartnerWebhooks } from "@/modules/partner/webhooks";
 import { money } from "@/modules/store/money";
 import { orderListReturn } from "./order-list-return";
+import { customerOwnRate } from "./partner-customers";
 import { partnerCustomerInput, partnerCustomersHref, partnerCustomerListKeys, partnerDiscountInput, partnerInvoiceChangeInput, partnerInvoiceInput, partnerIntakeInput, partnerLimitInput, partnerOrderInvoiceUndoInput, partnerPaymentInput,
   partnerPaymentVoidInput, partnerPeriodCloseInput, partnerPeriodReopenInput, partnerTermInput, partnerWebhookRequeueAllInput, partnerWebhookRequeueInput,
   periodLabel } from "./partner-input";
@@ -326,6 +327,9 @@ export async function savePartnerCustomer(_previous: PartnerCustomerResult, form
   const { codes } = await knownPartners();
   const { partner, ref, label, discount } = input.data;
   if (!codes.includes(partner)) return { status: "error", message: "Partner bulunamadı. Sayfayı yenileyip yeniden deneyin." };
+  const current = await customerOwnRate(partner, ref);
+  if (current === undefined) return { status: "error", message: "Bu müşteri artık kayıtlı değil. Sayfayı yenileyin." };
+  if (current !== input.data.expected) return { status: "error", message: "Bu müşterinin oranı siz düzenlerken değişti. Sayfayı yenileyip yeniden deneyin." };
   const rate = await saveCustomerDiscount(partner, ref, discount, admin.id);
   if (!rate.found) return { status: "error", message: "Bu müşteri artık kayıtlı değil. Sayfayı yenileyin." };
   await saveCustomerLabel(partner, ref, label, admin.id);

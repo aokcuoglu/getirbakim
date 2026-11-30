@@ -236,7 +236,7 @@ const customerRow = async (ref: string) => (await schema.pool.query<{ discount_b
   "SELECT discount_bps,label FROM partner_customers WHERE partner_code='bakimx' AND external_ref=$1", [ref])).rows[0];
 const customerAudits = async () => (await schema.pool.query<{ customer_ref: string; changed_by: string | null }>(
   "SELECT customer_ref,changed_by::text FROM partner_customer_discount_changes ORDER BY id")).rows;
-const customerForm = (values: Record<string, string>) => form({ partner: "bakimx", ref: "ws_42", label: "", discount: "", ...values });
+const customerForm = (values: Record<string, string>) => form({ partner: "bakimx", ref: "ws_42", label: "", discount: "", expected: "", ...values });
 
 test("the customer action (#1535) needs an admin before it writes anything", async () => {
   await customers.seePartnerCustomer("bakimx", "ws_42");
@@ -264,6 +264,18 @@ test("the customer action refuses a bad label, rate, reference, partner or an un
   assert.deepEqual(await customerAudits(), []);
 });
 
+test("the customer action refuses a save when the rate changed since the dialog opened", async () => {
+  signedIn = admin;
+  await customers.seePartnerCustomer("bakimx", "ws_42");
+  await customers.saveCustomerDiscount("bakimx", "ws_42", 1000, admin);
+  const stale = await actions.savePartnerCustomer({ status: "idle" }, customerForm({ label: "Yeni ad", discount: "", expected: "" }));
+  assert.match(stale.message ?? "", /siz düzenlerken değişti/);
+  assert.deepEqual(await customerRow("ws_42"), { discount_bps: 1000, label: "" });
+  const fresh = await actions.savePartnerCustomer({ status: "idle" }, customerForm({ label: "Yeni ad", discount: "10", expected: "1000" }));
+  assert.equal(fresh.status, "success");
+  assert.deepEqual(await customerRow("ws_42"), { discount_bps: 1000, label: "Yeni ad" });
+});
+
 test("an admin saves a customer's rate and name; an empty rate falls back to the partner's", async () => {
   signedIn = admin;
   await customers.seePartnerCustomer("bakimx", "ws_42");
@@ -275,7 +287,7 @@ test("an admin saves a customer's rate and name; an empty rate falls back to the
   assert.deepEqual(await customerRow("ws_42"), { discount_bps: 1250, label: "Usta Oto" });
   assert.deepEqual(await customerAudits(), [{ customer_ref: "ws_42", changed_by: admin }]);
   assert.deepEqual(await customers.cachedCustomerDiscount("bakimx", "ws_42", 0), { discountBps: 1250, source: "customer" });
-  await actions.savePartnerCustomer({ status: "idle" }, customerForm({ discount: "", label: "Usta Oto" }));
+  await actions.savePartnerCustomer({ status: "idle" }, customerForm({ discount: "", label: "Usta Oto", expected: "1250" }));
   assert.equal((await customerRow("ws_42")).discount_bps, null);
   assert.equal((await customerAudits()).length, 2);
   assert.deepEqual(await customers.cachedCustomerDiscount("bakimx", "ws_42", 0), { discountBps: 0, source: "none" });
@@ -321,6 +333,13 @@ test("the customer list searches reference and name literally, filters by rate, 
   assert.deepEqual((await refs({ rate: "default" })).sort(), ["ws-c", "ws_a"]);
   const ascending = await refs({ sort: "ref", dir: "asc" });
   assert.deepEqual(await refs({ sort: "ref", dir: "desc" }), [...ascending].reverse());
+  // sort=rate orders by the rate shown: customers without their own rate count at the partner's (8%).
+  await schema.pool.query("INSERT INTO partner_settings(partner_code,discount_bps) VALUES('bakimx',800)");
+  await customers.saveCustomerDiscount("bakimx", "ws-c", 500, admin);
+  assert.deepEqual(await refs({ sort: "rate", dir: "asc" }), ["ws-c", "ws_a", "wsXb"]);
+  assert.deepEqual(await refs({ sort: "rate", dir: "desc" }), ["wsXb", "ws_a", "ws-c"]);
+  await referencedOrder("ws-c"); await referencedOrder("ws-c"); await referencedOrder("wsXb");
+  assert.deepEqual(await refs({ sort: "orders", dir: "desc" }), ["ws-c", "wsXb", "ws_a"]);
   // An unknown sort key and rate filter fall back to the default order and no filter.
   assert.equal((await refs({ sort: "id; DROP TABLE partner_customers", rate: "constructor" })).length, 3);
   const paged = await customerList.adminPartnerCustomers({ partner: "bakimx", page: "99" });

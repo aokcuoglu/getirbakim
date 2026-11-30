@@ -54,7 +54,7 @@ export default async function PartnerCustomers({ searchParams }: { searchParams:
 
     {saved && partner && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{saved} kaydedildi; teklifler ve siparişler hemen, ürün fiyatları en geç {partnerDiscountTtlMs / 1000} saniye içinde bu oranla hesaplanır.</AlertDescription></Alert>}
     {summary.unregisteredRefs > 0 && <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>{formatNumber(summary.unregisteredOrders)} sipariş, kayıtlı olmayan {formatNumber(summary.unregisteredRefs)} müşteri referansı taşıyor. Bu müşteriler {formatNumber(summary.cap)} müşteri sınırı dolduğu için kaydedilmedi ve partnerin oranıyla fiyatlandırıldı; listede görünmezler.</AlertDescription></Alert>}
-    {atCap && <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>Müşteri sınırına ulaşıldı ({formatNumber(summary.cap)}). Yeni referanslar kaydedilmez ve partnerin oranıyla fiyatlanır.</AlertDescription></Alert>}
+    {atCap && summary.unregisteredRefs === 0 && <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>Müşteri sınırına ulaşıldı ({formatNumber(summary.cap)}). Yeni referanslar kaydedilmez ve partnerin oranıyla fiyatlanır.</AlertDescription></Alert>}
 
     {partner ? <Card>
       <CardHeader>
