@@ -380,10 +380,13 @@ test("a customer's discount (#1207) prices quotes and orders per customer; unrat
   const customerSnapshot = await partnerSnapshot(withCustomer.order.id), plainSnapshot = await partnerSnapshot(without.order.id);
   assert.deepEqual([customerSnapshot.customer_ref, customerSnapshot.requested_discount_bps, customerSnapshot.discount_source, customerSnapshot.discount_bps], ["ws_a", 2000, "customer", 2000]);
   assert.deepEqual([plainSnapshot.customer_ref, plainSnapshot.requested_discount_bps, plainSnapshot.discount_source, plainSnapshot.discount_bps], [null, 1000, "panel", 1000]);
-  // The Order object is the same contract either way: no customer field, the same keys.
-  assert.deepEqual(Object.keys(withCustomer.order).sort(), Object.keys(without.order).sort());
+  // #1536: only a customer's order carries customerRef (absent, not null, otherwise); every other key is the same.
+  assert.equal(withCustomer.order.customerRef, "ws_a");
+  assert.ok(!("customerRef" in without.order));
+  assert.deepEqual(Object.keys(withCustomer.order).filter(key => key !== "customerRef").sort(), Object.keys(without.order).sort());
   assert.deepEqual(Object.keys(withCustomer.order.lines[0]).sort(), Object.keys(without.order.lines[0]).sort());
-  assert.doesNotMatch(JSON.stringify(withCustomer.order), /ws_a/);
+  assert.equal((await partnerOrders.readOrder("bakimx", "id", withCustomer.order.id))?.dto.customerRef, "ws_a");
+  assert.ok(!("customerRef" in ((await partnerOrders.readOrder("bakimx", "id", without.order.id))?.dto ?? {})));
   // The fingerprint without a customer is the body's alone, as before #1207.
   assert.equal((await orderRow(without.order.id)).partner_fingerprint, quotes.fingerprintOrderRequest(plain));
 });
@@ -490,11 +493,18 @@ test("route handlers (#1207): X-Partner-Customer-Id is checked on quotes and ord
   // Without the header the quote is not this request's.
   response = await ordersRoute.POST(post("/orders", body, { ...auth, "idempotency-key": randomUUID() }));
   assert.deepEqual([response.status, (await errorCode(response)).code], [409, "QUOTE_CHANGED"]);
-  response = await ordersRoute.POST(post("/orders", body, { ...auth, "idempotency-key": randomUUID(), "x-partner-customer-id": "ws_route" }));
+  const routeKey = randomUUID();
+  response = await ordersRoute.POST(post("/orders", body, { ...auth, "idempotency-key": routeKey, "x-partner-customer-id": "ws_route" }));
   assert.equal(response.status, 201);
-  const created = await response.json() as { order: { id: string } };
+  const created = await response.json() as { order: { id: string; customerRef?: string } };
   assert.equal((await orderRow(created.order.id)).partner_customer_ref, "ws_route");
-  assert.doesNotMatch(JSON.stringify(created), /ws_route/);
+  assert.equal(created.order.customerRef, "ws_route");
+  // Reads (no header needed) and a replay of the same key carry it too (#1536).
+  assert.equal((await partnerOrders.readOrder("bakimx", "id", created.order.id))?.dto.customerRef, "ws_route");
+  assert.equal((await partnerOrders.readOrder("bakimx", "request_key", routeKey))?.dto.customerRef, "ws_route");
+  response = await ordersRoute.POST(post("/orders", body, { ...auth, "idempotency-key": routeKey, "x-partner-customer-id": "ws_route" }));
+  const replay = await response.json() as { order: { customerRef?: string }; replayed: boolean };
+  assert.deepEqual([response.status, replay.replayed, replay.order.customerRef], [200, true, "ws_route"]);
 });
 
 test("a paused partner (#1009) gets no quote and no new order; others, reads and replays keep working; resume reopens", async () => {

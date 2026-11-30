@@ -120,7 +120,7 @@ export async function quotePartnerOrder(partner: string, customerRef: string | n
 
 const orderColumns = `id::text,number::text,request_key::text,status,payment_status,total_kurus::text,shipping_kurus::text,note,customer_name,phone,email,
   delivery_province,delivery_district,delivery_address_line,delivery_postal_code,carrier,carrier_name,tracking_no,tracking_url,
-  shipped_at,delivered_at,cancelled_by,cancelled_at,created_at,cancel_requested_at,cancel_request_rejected_at`;
+  shipped_at,delivered_at,cancelled_by,cancelled_at,created_at,cancel_requested_at,cancel_request_rejected_at,partner_customer_ref`;
 
 /** One of the partner's own orders as the contract DTO; another partner's (or a store) order is not found. */
 export async function readOrder(partner: string, where: "id" | "request_key", value: string, connection: Connection = db) {

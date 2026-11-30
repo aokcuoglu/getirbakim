@@ -2,8 +2,10 @@ import { carrierLabel } from "@/modules/store/shipment";
 import { encodeOfferId } from "./dto";
 
 /**
- * The partner order contract (#426, docs/partner-order-contract.md, `contractVersion: "2.0"`). Pure: rows in, DTO out,
- * so scripts/test-partner.ts checks the mapping and that no supplier internals (cost, markup, supplier, company) leak.
+ * The partner order contract (#426, docs/partner-order-contract.md, document 2.5; the order object stays `contractVersion: "2.0"`). Pure: rows
+ * in, DTO out, so scripts/test-partner.ts checks the mapping and that no supplier internals (cost, markup, supplier,
+ * company) leak. `customerRef` (#1536) is present only for orders placed with the customer header and the key is
+ * omitted otherwise (never null): partner parsers are strict about unknown keys.
  */
 export const partnerOrderLimitEnv = "PARTNER_ORDER_LIMIT_KURUS";
 
@@ -50,6 +52,7 @@ export type PartnerOrderRow = {
   carrier: string | null; carrier_name: string | null; tracking_no: string | null; tracking_url: string | null;
   shipped_at: Date | null; delivered_at: Date | null; cancelled_by: string | null; cancelled_at: Date | null; created_at: Date;
   cancel_requested_at: Date | null; cancel_request_rejected_at: Date | null;
+  partner_customer_ref: string | null;
 };
 /**
  * `pricing_snapshot.partner` holds the binding unit net price and the line's amounts the order was taken at;
@@ -92,6 +95,7 @@ export function toPartnerOrderDto(order: PartnerOrderRow, lines: PartnerOrderLin
     id: order.id,
     number: Number(order.number),
     idempotencyKey: order.request_key,
+    ...(order.partner_customer_ref == null ? {} : { customerRef: order.partner_customer_ref }),
     status: partnerOrderStatus(order.status),
     paymentStatus: "ON_ACCOUNT" as const,
     currency: "TRY" as const,
@@ -122,4 +126,4 @@ export function toPartnerOrderDto(order: PartnerOrderRow, lines: PartnerOrderLin
     createdAt: iso(order.created_at),
   };
 }
-export type PartnerOrderDto = ReturnType<typeof toPartnerOrderDto>;
+export type PartnerOrderDto = ReturnType<typeof toPartnerOrderDto> & { customerRef?: string };

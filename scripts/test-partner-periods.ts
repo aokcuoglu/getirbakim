@@ -41,12 +41,12 @@ const closedDay = "2026-10-15";
 const openDay = "2026-11-05";
 
 /** A delivered partner order, invoiced under `ref` on `invoiceDay` (Istanbul) unless ref is null. */
-async function order(totalKurus: number, ref: string | null, invoiceDay = closedDay, partner = "bakimx") {
+async function order(totalKurus: number, ref: string | null, invoiceDay = closedDay, partner = "bakimx", customerRef: string | null = null) {
   const { rows } = await schema.pool.query<{ id: string }>(`INSERT INTO commerce_orders(owner_kind,owner_id,request_key,customer_name,email,phone,address,
-    total_kurus,subtotal_kurus,discount_percent,status,payment_status,delivered_at,partner_invoiced_at,partner_invoice_ref,partner_invoiced_by)
+    total_kurus,subtotal_kurus,discount_percent,status,payment_status,delivered_at,partner_invoiced_at,partner_invoice_ref,partner_invoiced_by,partner_customer_ref)
     VALUES('partner',$1,gen_random_uuid(),'Usta Oto','p@example.invalid','5551234567','Adres',$2,$2,0,'delivered','on_account','2026-09-10T10:00:00Z',
-     CASE WHEN $3::text IS NULL THEN NULL ELSE ($4::date)::timestamp AT TIME ZONE 'Europe/Istanbul' END,$3,CASE WHEN $3::text IS NULL THEN NULL ELSE $5::uuid END)
-    RETURNING id::text`, [partner, totalKurus, ref, invoiceDay, admin]);
+     CASE WHEN $3::text IS NULL THEN NULL ELSE ($4::date)::timestamp AT TIME ZONE 'Europe/Istanbul' END,$3,CASE WHEN $3::text IS NULL THEN NULL ELSE $5::uuid END,$6)
+    RETURNING id::text`, [partner, totalKurus, ref, invoiceDay, admin, customerRef]);
   return rows[0].id;
 }
 /** A payment row written directly (no guard), so tests can place it in a month before closing it. */
@@ -313,7 +313,8 @@ test("the statement CSV: BOM, ';' and CRLF, headers, comma decimals, quoted and 
   const csv = statementCsv.buildPartnerStatementCsv({
     partner: "bakimx", period: closedMonth, periodLabel: "Ekim 2026", asOf: "2026-10-31", issuedOn: "2026-11-22", termDays: 30,
     close: { at: new Date("2026-11-01T09:00:00Z"), by: "Dönem Admin" }, openingKurus: 700_000, closingKurus: 123_450,
-    invoices: [{ invoiceRef: "00123", invoiceDate: "2026-10-01", count: 2, totalKurus: 123_450, collectedKurus: 23_450, state: "partial", dueDate: "2026-10-31", balanceKurus: 100_000 }],
+    invoices: [{ invoiceRef: "00123", invoiceDate: "2026-10-01", count: 2, totalKurus: 123_450, collectedKurus: 23_450, customers: 0, customerRef: null,
+      state: "partial", dueDate: "2026-10-31", balanceKurus: 100_000 }], customers: [],
     payments: [
       { id: "1", invoiceRef: "00123", invoiceDate: "2026-10-01", amountKurus: 23_450, paidOn: "2026-10-10", method: "check", note: "Çek; no 5", voidedAt: null, voidReason: null },
       { id: "2", invoiceRef: "00123", invoiceDate: "2026-10-01", amountKurus: 100, paidOn: "2026-10-11", method: "other", note: "=HYPERLINK(1)", voidedAt: new Date(), voidReason: "Yanlış girildi" },
@@ -327,25 +328,63 @@ test("the statement CSV: BOM, ';' and CRLF, headers, comma decimals, quoted and 
   assert.match(lines[2], /^Dönem durumu;Kapalı · .*2026.* · Dönem Admin$/);
   assert.equal(lines[3], "Düzenlenme tarihi;22.11.2026");
   assert.equal(lines[4], "Devreden açık bakiye (TL);7000,00");
-  assert.ok(lines.includes("Fatura No;Fatura Tarihi;Sipariş Adedi;Tutar (TL);Tahsil Edilen (TL);Kalan (TL);Vade Tarihi;Durum"));
-  assert.ok(lines.includes("=\"00123\";01.10.2026;2;1234,50;234,50;1000,00;31.10.2026;Kısmi ödendi"));
-  assert.ok(lines.includes("Toplam;;2;1234,50;234,50;1000,00;;"));
+  assert.ok(lines.includes("Fatura No;Fatura Tarihi;Sipariş Adedi;Tutar (TL);Tahsil Edilen (TL);Kalan (TL);Vade Tarihi;Durum;Müşteri"));
+  assert.ok(lines.includes("=\"00123\";01.10.2026;2;1234,50;234,50;1000,00;31.10.2026;Kısmi ödendi;"));
+  assert.ok(lines.includes("Toplam;;2;1234,50;234,50;1000,00;;;"));
+  assert.ok(!csv.includes("Müşteri Bazında Toplamlar"), "no customer section without a customer reference");
+  assert.ok(csv.endsWith("Dönem sonu açık bakiye (TL);1234,50\r\n"));
   assert.ok(lines.includes("Ödeme Tarihi;Fatura No;Fatura Tarihi;Yöntem;Tutar (TL);Durum;İptal Gerekçesi;Not"));
   assert.ok(lines.includes("10.10.2026;=\"00123\";01.10.2026;Çek;234,50;Geçerli;;\"Çek; no 5\""));
   assert.ok(lines.includes("11.10.2026;=\"00123\";01.10.2026;Diğer;1,00;İptal edildi;Yanlış girildi;'=HYPERLINK(1)"));
   assert.ok(lines.includes("Toplam (geçerli);;;;234,50;;;"));
 });
 
+test("the statement by customer (#1536): invoice customer columns, per-customer totals, and the CSV's Müşteri column and section", async () => {
+  const partner = "refco", single = newRef(), mixed = newRef(), none = newRef(), partial = newRef();
+  await schema.pool.query("INSERT INTO partner_customers(partner_code,external_ref,label) VALUES($1,'ws_one','=Ali Usta'),($1,'ws_two','')", [partner]);
+  await order(1_000, single, closedDay, partner, "ws_one"); await order(500, single, closedDay, partner, "ws_one");
+  await order(400, mixed, closedDay, partner, "ws_one"); await order(600, mixed, closedDay, partner, "ws_two");
+  await order(250, none, closedDay, partner);
+  await order(300, partial, closedDay, partner, "ws_one"); await order(200, partial, closedDay, partner);
+  const statement = await periods.partnerStatement(partner, closedMonth, "2026-11-22");
+  const byRef = new Map(statement.invoices.map(invoice => [invoice.invoiceRef, invoice]));
+  assert.deepEqual([single, mixed, none, partial].map(ref => [byRef.get(ref)?.customers, byRef.get(ref)?.customerRef]),
+    [[1, "ws_one"], [2, null], [0, null], [1, null]]);
+  assert.deepEqual(statement.customers, [
+    { ref: "ws_one", label: "=Ali Usta", count: 4, totalKurus: 2_200 },
+    { ref: "ws_two", label: "", count: 1, totalKurus: 600 },
+    { ref: null, label: "", count: 2, totalKurus: 450 },
+  ]);
+  const invoiced = statement.invoices.reduce((sum, invoice) => sum + invoice.totalKurus, 0);
+  assert.equal(statement.customers.reduce((sum, customer) => sum + customer.totalKurus, 0), invoiced);
+
+  const csv = statementCsv.buildPartnerStatementCsv({ ...statement, periodLabel: "Ekim 2026", issuedOn: "2026-11-22",
+    invoices: statement.invoices.map(invoice => ({ ...invoice, state: "open" as const, dueDate: null, balanceKurus: invoice.totalKurus - invoice.collectedKurus })) });
+  const lines = csv.slice(1).split("\r\n");
+  assert.ok(lines.includes("Fatura No;Fatura Tarihi;Sipariş Adedi;Tutar (TL);Tahsil Edilen (TL);Kalan (TL);Vade Tarihi;Durum;Müşteri"));
+  const invoiceLine = (ref: string) => lines.find(line => line.startsWith(`${ref};`)) ?? "";
+  assert.ok(invoiceLine(single).endsWith(";Açık;ws_one"));
+  assert.ok(invoiceLine(mixed).endsWith(";Açık;2 müşteri"));
+  assert.ok(invoiceLine(none).endsWith(";Açık;"));
+  assert.ok(invoiceLine(partial).endsWith(";Açık;1 müşteri"), "a partly referenced invoice names no single customer");
+  const start = lines.indexOf("Müşteri Bazında Toplamlar");
+  assert.equal(lines[start - 1], "");
+  assert.equal(lines[start - 2].startsWith("Dönem sonu açık bakiye (TL);"), true, "the section follows the closing balance");
+  assert.deepEqual(lines.slice(start + 1, start + 6), ["Müşteri Referansı;Müşteri Adı;Sipariş Adedi;Tutar (TL)", "ws_one;'=Ali Usta;4;22,00", "ws_two;;1;6,00",
+    "Müşteri belirtilmemiş;;2;4,50", "Toplam;;7;32,50"]);
+  assert.equal(lines[start + 6], "");
+});
+
 test("the statement CSV formula-guards invoice numbers that are not numeric codes", () => {
-  const invoice = (invoiceRef: string) => ({ invoiceRef, invoiceDate: "2026-10-01", count: 1, totalKurus: 100, collectedKurus: 0, state: "open" as const, dueDate: null, balanceKurus: 100 });
+  const invoice = (invoiceRef: string) => ({ invoiceRef, invoiceDate: "2026-10-01", count: 1, totalKurus: 100, collectedKurus: 0, customers: 0, customerRef: null, state: "open" as const, dueDate: null, balanceKurus: 100 });
   const csv = statementCsv.buildPartnerStatementCsv({
     partner: "bakimx", period: closedMonth, periodLabel: "Ekim 2026", asOf: "2026-10-31", issuedOn: "2026-11-22", termDays: null, close: null,
-    openingKurus: 0, closingKurus: 200, invoices: [invoice("=HYPERLINK(1)"), invoice("-2026/14")],
+    openingKurus: 0, closingKurus: 200, customers: [], invoices: [invoice("=HYPERLINK(1)"), invoice("-2026/14")],
     payments: [{ id: "1", invoiceRef: "+A;1", invoiceDate: "2026-10-01", amountKurus: 100, paidOn: "2026-10-10", method: "bank_transfer", note: "", voidedAt: null, voidReason: null }],
   });
   const lines = csv.slice(1).split("\r\n");
-  assert.ok(lines.includes("'=HYPERLINK(1);01.10.2026;1;1,00;0,00;1,00;;Açık"));
-  assert.ok(lines.includes("'-2026/14;01.10.2026;1;1,00;0,00;1,00;;Açık"));
+  assert.ok(lines.includes("'=HYPERLINK(1);01.10.2026;1;1,00;0,00;1,00;;Açık;"));
+  assert.ok(lines.includes("'-2026/14;01.10.2026;1;1,00;0,00;1,00;;Açık;"));
   assert.ok(lines.includes("10.10.2026;\"'+A;1\";01.10.2026;Havale/EFT;1,00;Geçerli;;"));
   assert.ok(lines.includes("Dönem durumu;Açık"));
 });

@@ -418,7 +418,7 @@ test("partner order DTO: status names, line amounts, totals with shipping; no su
     delivery_province: "İstanbul", delivery_district: "Kadıköy", delivery_address_line: "Test Mahallesi 1. Sokak No 2", delivery_postal_code: null,
     carrier: null, carrier_name: null, tracking_no: null, tracking_url: null, shipped_at: null, delivered_at: null,
     cancelled_by: "admin", cancelled_at: new Date("2026-11-18T10:00:00Z"), created_at: new Date("2026-11-18T09:00:00Z"),
-    cancel_requested_at: null, cancel_request_rejected_at: null,
+    cancel_requested_at: null, cancel_request_rejected_at: null, partner_customer_ref: null,
   };
   const dto = toPartnerOrderDto(order, [{ product_id: "0000a569-053e-4b84-a484-d510f04fab3b", code: "LUK 510 0207 10", name: "DEBRIYAJ RULMANI", quantity: 2,
     unit_price_kurus: "888759", pricing_snapshot: { nf: 103.19, company: "BASBUG", markup_percent: 30,
@@ -431,6 +431,12 @@ test("partner order DTO: status names, line amounts, totals with shipping; no su
   assert.equal(dto.shippingAddress.email, null);
   const json = JSON.stringify(dto);
   for (const internal of [`"nf"`, "103.19", "BASBUG", "markup", "owner", "fingerprint", "payment_status"]) assert.ok(!json.includes(internal), internal);
+  // #1536: a ref-less order has no customerRef key at all (partner parsers are strict), a ref order carries it; the object stays 2.0.
+  assert.ok(!("customerRef" in dto));
+  assert.deepEqual(Object.keys(dto).sort(), ["cancellationRequest", "cancelledAt", "cancelledBy", "contractVersion", "createdAt", "currency", "id", "idempotencyKey",
+    "lines", "note", "number", "paymentStatus", "shipment", "shippingAddress", "status", "totals"]);
+  const withRef = toPartnerOrderDto({ ...order, partner_customer_ref: "ws_42" }, []);
+  assert.deepEqual([withRef.customerRef, withRef.contractVersion], ["ws_42", "2.0"]);
   const shipped = toPartnerOrderDto({ ...order, status: "shipped", cancelled_by: null, cancelled_at: null, carrier: "yurtici", tracking_no: "123456789012",
     tracking_url: "https://example.invalid/t", shipped_at: new Date("2026-11-19T08:00:00Z") }, []);
   assert.deepEqual([shipped.status, shipped.cancelledBy, shipped.shipment?.trackingNo, shipped.shipment?.shippedAt], ["SHIPPED", null, "123456789012", "2026-11-19T08:00:00.000Z"]);
@@ -608,6 +614,7 @@ test("partner webhooks (#1002): the event body wraps the order DTO and leaks no 
     delivery_province: "İstanbul", delivery_district: "Kadıköy", delivery_address_line: "Test Mahallesi 1. Sokak No 2", delivery_postal_code: null,
     carrier: "yurtici", carrier_name: null, tracking_no: "123456789012", tracking_url: null, shipped_at: new Date("2026-11-19T10:00:00Z"), delivered_at: null,
     cancelled_by: null, cancelled_at: null, created_at: new Date("2026-11-18T09:00:00Z"), cancel_requested_at: null, cancel_request_rejected_at: null,
+    partner_customer_ref: null,
   };
   const dto = toPartnerOrderDto(order, [{ product_id: "0000a569-053e-4b84-a484-d510f04fab3b", code: "LUK 510 0207 10", name: "DEBRIYAJ RULMANI", quantity: 2,
     unit_price_kurus: "888759", pricing_snapshot: { nf: 103.19, company: "BASBUG", supplier: "basbug", cost_kurus: 569720, markup_percent: 30,
@@ -617,6 +624,12 @@ test("partner webhooks (#1002): the event body wraps the order DTO and leaks no 
   assert.deepEqual(Object.keys(event), ["specVersion", "eventId", "eventType", "occurredAt", "partnerId", "order"]);
   assert.deepEqual([event.specVersion, event.eventId, event.eventType, event.occurredAt, event.partnerId], ["1.0", "e2", "partner.order.updated", "2026-11-19T10:00:01.000Z", "bakimx"]);
   assert.deepEqual(event.order, JSON.parse(JSON.stringify(dto)));
+  // #1536: the event of a customer's order carries customerRef inside the signed raw body; a ref-less one has no key.
+  assert.ok(!("customerRef" in event.order));
+  const refBody = buildPartnerOrderEvent({ eventId: "e2", occurredAt: new Date("2026-11-19T10:00:01Z"), partnerId: "bakimx",
+    order: toPartnerOrderDto({ ...order, partner_customer_ref: "ws_42" }, []) });
+  assert.equal(JSON.parse(refBody).order.customerRef, "ws_42");
+  assert.notEqual(signPartnerWebhook(webhookSecret, "1767225600", refBody), signPartnerWebhook(webhookSecret, "1767225600", body));
   for (const internal of [`"nf"`, "103.19", "BASBUG", "basbug", "cost", "569720", "markup", "fingerprint", "payment_status"]) assert.ok(!body.includes(internal), internal);
 });
 
