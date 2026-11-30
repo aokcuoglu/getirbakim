@@ -16,12 +16,15 @@
 //                    first (CONSUMABLE_GROUP_IDS), the first pass walks only that prefix and puts the vehicle back in the
 //                    queue as consumables-done; every consumable-pending vehicle is claimed before any full-pass work, which
 //                    resumes at the cursor, so each group is asked once. Lists stored before stay as they are (one full pass).
+//                    Before the full pass a consumable retry sweep (#1541) re-asks the failed consumable groups of queued
+//                    vehicles (at most CONSUMABLE_RETRY_LIMIT times per vehicle, CONSUMABLE_RETRY_BACKOFF_HOURS apart; status, lane,
+//                    cursor and group list stay as they are); 10 sweep failures in a row switch the sweep off for the run.
 //                    Resumable (cursor per vehicle). One request every
 //                    PARTS2WORLD_INTERVAL_MS (default 1800) + up to 1 s jitter; the proxy lane goes through
 //                    SUPPLIER_EGRESS_PROXY; the vps lane runs on the egress host itself (infra/p2w-crawl) and shares the proxy lane's locks; the vps2 lane
 //                    runs there too, bound to the host's second IPv4 (P2W_LOCAL_ADDRESS), with its own locks and label (#1547). HTTP 403/429/503 stops the lane at once (exit code 3; outage/failure exit 2); 10 failed requests in a row stop it as an
 //                    outage; Ctrl-C finishes the current request. Beside a running collect worker on the same IP it
-//                    waits one extra interval per request. --limit is in vehicles, --retry-failed re-walks failed groups only.
+//                    waits one extra interval per request. --limit is in vehicles, --retry-failed re-walks failed groups only (and never sweeps).
 //   match-catalog [--dry-run]
 //                    matches the clone to open products (job status pending, not_found, partial; never complete or review) by
 //                    part number (brand + part rule), OE number, then EAN; rewrites parts2world.article_matches, feeds the
@@ -31,7 +34,7 @@
 //   catalog-report   queue, storage per article, projections and match counts as JSON.
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {DatabaseError,Pool} from 'pg';
+import {DatabaseError,Pool,type PoolClient} from 'pg';
 import {Parts2WorldClient,SourceBlocked} from '../src/modules/enrichment/parts2world-client';
 import {crawlLaneEgress,parts2worldCrawlLockNames,type Parts2WorldCrawlLane} from '../src/modules/enrichment/parts2world-locks';
 import {isIP} from 'node:net';
@@ -39,7 +42,7 @@ import {parseEgressProxy} from '../src/modules/suppliers/egress-proxy';
 import {requireEnrichmentSchema} from '../src/modules/enrichment/schema';
 import {tryExclusiveRun} from '../src/modules/enrichment/source-lock';
 import {matchCatalog} from '../src/modules/enrichment/parts2world-catalog-match';
-import {LaneGuard,SPARE_GROUP_ATTEMPTS,claimVehicle,collectActive,consumablesFirst,crawlProgressSql,finishPass,leafGroupIds,parseArticleList,passEnd,parseSpareGroups,planCrawl,articleRow,storeVehicleCategories,upsertArticles,upsertCategories,type ArticleRow,type CrawlVehicle} from '../src/modules/enrichment/parts2world-catalog';
+import {CONSUMABLE_RETRY_LIMIT,LaneGuard,SPARE_GROUP_ATTEMPTS,claimVehicle,collectActive,consumablesFirst,failedConsumables,releaseConsumableRetry,crawlProgressSql,finishPass,leafGroupIds,parseArticleList,passEnd,parseSpareGroups,planCrawl,articleRow,storeVehicleCategories,upsertArticles,upsertCategories,type ArticleRow,type CrawlVehicle} from '../src/modules/enrichment/parts2world-catalog';
 
 const pool=new Pool({connectionString:process.env.DATABASE_URL,max:3});
 pool.on('error',error=>console.error('Veritabanı bağlantısı koptu:',String(error)));
@@ -101,7 +104,8 @@ async function crawl(){
   const known=(await pool.query<{n:number}>('SELECT count(*)::int AS n FROM parts2world.vehicle_crawl')).rows[0].n;
   if(!known||args.includes('--replan'))console.log(JSON.stringify({planned:await planCrawl(pool)}));
   runId=(await pool.query<{id:number}>('INSERT INTO parts2world.crawl_runs(lane) VALUES($1) RETURNING id',[egress])).rows[0].id;
-  const guard=new LaneGuard(10),handled:number[]=[];
+  const guard=new LaneGuard(10),sweepGuard=new LaneGuard(10),handled:number[]=[];
+  let sweepOn=!retry;
   let slow=false;
   // Beside a running collect worker on this IP the crawl takes one extra interval per request (the site limits per IP); the lock is probed before every request.
   const pause=async()=>{
@@ -114,19 +118,87 @@ async function crawl(){
   outcome='complete';
   while(handled.length<limit){
    if(stopping||!budgetLeft()){outcome='stopped';break;}
-   const vehicle=await claimVehicle(pool,egress,phase,{retry,skip:handled});
+   const vehicle=await claimVehicle(pool,egress,phase,{retry,skip:handled,consumableRetry:sweepOn});
    if(!vehicle)break;
    handled.push(vehicle.vehicle_type_id);
-   const result=await walkVehicle(vehicle);
+   const result=vehicle.pass==='consumable-retry'?await retryConsumables(vehicle):await walkVehicle(vehicle);
    articlesNew+=result.fresh;
    if(result.state==='stopped'){outcome='stopped';break;}
-   if(result.state!=='running')vehiclesDone++;
+   if(result.state!=='running'&&result.state!=='retried')vehiclesDone++;
+  }
+  const lastError=(error:unknown)=>String(error).slice(0,500);
+  // One group's articles request: rows, or the error (a blocked source is rethrown).
+  async function fetchGroup(id:number,group:number){
+   try{
+    const raw=await client.catalog(`/api/v2/tecdoc/articles/${id}/${group}/`);
+    const parsed=raw===null?{articles:[],invalid:0}:parseArticleList(raw);
+    if(parsed.invalid)console.log(`araç ${id} grup ${group}: ${parsed.invalid} geçersiz makale atlandı`);
+    return {rows:parsed.articles.flatMap(article=>articleRow(article,id,group)??[]) as ArticleRow[]|null,error:undefined as unknown,invalid:parsed.invalid};
+   }catch(caught){
+    if(caught instanceof SourceBlocked)throw caught;
+    return {rows:null as ArticleRow[]|null,error:caught as unknown,invalid:0};
+   }
+  }
+  // Runs one group's database work in a transaction; a concurrent writer can deadlock the upsert (rows are sorted), so one more try.
+  async function groupTransaction<T>(id:number,group:number,work:(db:PoolClient,attempt:number)=>Promise<T>):Promise<T>{
+   for(let attempt=1;;attempt++){
+    const db=await pool.connect();
+    try{
+     await db.query('BEGIN');
+     const result=await work(db,attempt);
+     await db.query('COMMIT');
+     return result;
+    }catch(dbError){
+     await db.query('ROLLBACK').catch(()=>undefined);
+     if(dbError instanceof DatabaseError&&dbError.code==='40P01'&&attempt===1){console.log(`araç ${id} grup ${group}: kilitlenme, bir kez daha deneniyor`);continue;}
+     throw dbError;
+    }finally{db.release();}
+   }
+  }
+  // Consumable retry sweep (#1541): asks the failed consumable groups of a queued vehicle again; the vehicle stays queued.
+  async function retryConsumables(v:CrawlVehicle){
+   const id=v.vehicle_type_id;
+   let ok=0,outcomes=0,fresh=0,state:'stopped'|'retried'='retried',counted=client.requests;
+   const delta=()=>{const n=client.requests-counted;counted=client.requests;return n;};
+   try{
+    for(const group of failedConsumables(v.failed_group_ids)){
+     if(stopping||!budgetLeft()){state='stopped';break;}
+     await pause();
+     const {rows,error}=await fetchGroup(id,group);
+     const requests=delta();
+     outcomes++;
+     if(rows){
+      const stored=await groupTransaction(id,group,async db=>{
+       const result=await upsertArticles(db,rows);
+       await db.query(`UPDATE parts2world.vehicle_crawl SET failed_group_ids=array_remove(failed_group_ids,$2),requests=requests+$3,articles_seen=articles_seen+$4,articles_new=articles_new+$5,updated_at=now() WHERE vehicle_type_id=$1`,
+        [id,group,requests,result.seen,result.inserted]);
+       return result;
+      });
+      fresh+=stored.inserted;ok++;
+      guard.success();sweepGuard.success();
+     }else{
+      await pool.query('UPDATE parts2world.vehicle_crawl SET requests=requests+$2,last_error=$3,updated_at=now() WHERE vehicle_type_id=$1',[id,requests,lastError(error)]);
+      console.log(`araç ${id} grup ${group}: sarf yeniden denemesi başarısız (${lastError(error)})`);
+      if(sweepGuard.failure().stop){
+       sweepOn=false;
+       console.log('sarf yeniden denemesi bu koşuda durduruldu (art arda 10 hata)');
+       break;
+      }
+     }
+    }
+   }finally{
+    if(!outcomes)await releaseConsumableRetry(pool,id).catch(()=>undefined);
+   }
+   if(outcomes){
+    const left=failedConsumables((await pool.query<{failed_group_ids:number[]}>('SELECT failed_group_ids FROM parts2world.vehicle_crawl WHERE vehicle_type_id=$1',[id])).rows[0]?.failed_group_ids??[]).length;
+    console.log(`araç ${id}: sarf yeniden deneme (${v.consumable_retries}/${CONSUMABLE_RETRY_LIMIT}): ${ok} grup alındı, ${left} hâlâ başarısız`);
+   }
+   return {state,fresh};
   }
   async function walkVehicle(v:CrawlVehicle){
    const id=v.vehicle_type_id;
    let leaves=v.leaf_group_ids,cursor=v.cursor,consumableCount=v.consumable_count;const failed=[...v.failed_group_ids];let seen=0,fresh=0,invalid=0,counted=client.requests;
    const delta=()=>{const n=client.requests-counted;counted=client.requests;return n;};
-   const lastError=(error:unknown)=>String(error).slice(0,500);
    if(!leaves){
     await pause();
     try{
@@ -164,41 +236,22 @@ async function crawl(){
     if(stopping||!budgetLeft())return {state:'stopped' as const,fresh};
     const group=leaves[cursor];
     await pause();
-    let rows:ArticleRow[]|null=null,error:unknown;
-    try{
-     const raw=await client.catalog(`/api/v2/tecdoc/articles/${id}/${group}/`);
-     const parsed=raw===null?{articles:[],invalid:0}:parseArticleList(raw);
-     rows=parsed.articles.flatMap(article=>articleRow(article,id,group)??[]);
-     if(parsed.invalid){invalid+=parsed.invalid;console.log(`araç ${id} grup ${group}: ${parsed.invalid} geçersiz makale atlandı`);}
-    }catch(caught){
-     if(caught instanceof SourceBlocked)throw caught;
-     error=caught;
-    }
+    const {rows,error,invalid:skipped}=await fetchGroup(id,group);
+    invalid+=skipped;
     const requests=delta();
-    for(let attempt=1;;attempt++){
-     const db=await pool.connect();
-     let stored:{seen:number;inserted:number}|undefined;
-     try{
-      await db.query('BEGIN');
-      if(rows){
-       stored=await upsertArticles(db,rows);
-       await db.query(`UPDATE parts2world.vehicle_crawl SET cursor=$2,requests=requests+$3,articles_seen=articles_seen+$4,articles_new=articles_new+$5,updated_at=now() WHERE vehicle_type_id=$1`,
-        [id,cursor+1,requests,stored.seen,stored.inserted]);
-      }else{
-       if(attempt===1)failed.push(group);
-       await db.query('UPDATE parts2world.vehicle_crawl SET cursor=$2,requests=requests+$3,failed_group_ids=$4,last_error=$5,updated_at=now() WHERE vehicle_type_id=$1',
-        [id,cursor+1,requests,failed,lastError(error)]);
-      }
-      await db.query('COMMIT');
-      if(stored){seen+=stored.seen;fresh+=stored.inserted;}
-      break;
-     }catch(dbError){
-      await db.query('ROLLBACK').catch(()=>undefined);
-      // A concurrent writer can deadlock this group's upsert; the rows are sorted, so one more try is enough.
-      if(dbError instanceof DatabaseError&&dbError.code==='40P01'&&attempt===1){console.log(`araç ${id} grup ${group}: kilitlenme, bir kez daha deneniyor`);continue;}
-      throw dbError;
-     }finally{db.release();}
-    }
+    const stored=await groupTransaction(id,group,async(db,attempt)=>{
+     if(rows){
+      const result=await upsertArticles(db,rows);
+      await db.query(`UPDATE parts2world.vehicle_crawl SET cursor=$2,requests=requests+$3,articles_seen=articles_seen+$4,articles_new=articles_new+$5,updated_at=now() WHERE vehicle_type_id=$1`,
+       [id,cursor+1,requests,result.seen,result.inserted]);
+      return result;
+     }
+     if(attempt===1)failed.push(group);
+     await db.query('UPDATE parts2world.vehicle_crawl SET cursor=$2,requests=requests+$3,failed_group_ids=$4,last_error=$5,updated_at=now() WHERE vehicle_type_id=$1',
+      [id,cursor+1,requests,failed,lastError(error)]);
+     return undefined;
+    });
+    if(stored){seen+=stored.seen;fresh+=stored.inserted;}
     if(rows)guard.success();
     else{console.log(`araç ${id} grup ${group}: istek başarısız (${lastError(error)})`);if(guard.failure().stop){cursor++;throw new LaneOutage('10 failed requests in a row');}}
    }

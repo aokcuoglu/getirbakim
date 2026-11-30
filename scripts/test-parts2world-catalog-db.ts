@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { Pool, type PoolClient } from "pg";
-import { articleRow, claimVehicle, consumablesFirst, finishPass, passEnd, planCrawl, storeVehicleCategories, upsertArticles, upsertCategories, type ArticleRow } from "../src/modules/enrichment/parts2world-catalog";
+import { articleRow, claimVehicle, consumablesFirst, finishPass, passEnd, planCrawl, releaseConsumableRetry, storeVehicleCategories, upsertArticles, upsertCategories, type ArticleRow } from "../src/modules/enrichment/parts2world-catalog";
 import { gtinValid, matchCatalog } from "../src/modules/enrichment/parts2world-catalog-match";
 
 // Do not run this while a local crawl is active: the claim test selects from the shared vehicle_crawl queue. Its rows are
@@ -304,5 +304,108 @@ test("planCrawl refuses a database without the vehicle catalog (crawl-only VPS d
   await inTransaction(async client => {
     await client.query("SET LOCAL search_path=parts2world");
     await assert.rejects(planCrawl(client), /no vehicle catalog/);
+  });
+});
+
+// Consumable retry sweep (#1541). Every claim passes the non-synthetic queued ids as skip, so a populated local queue
+// cannot interfere.
+const othersQueued = async (client: PoolClient) => (await client.query<{ id: number }>(
+  "SELECT vehicle_type_id AS id FROM parts2world.vehicle_crawl WHERE vehicle_type_id<>ALL($1::int[])", [SYNTHETIC])).rows.map(r => r.id);
+const sweepRow = (client: PoolClient, id: number, rank: number, columns: Record<string, unknown> = {}) =>
+  crawlRow(client, id, rank, { leaf_group_ids: [100259, 100133, 10], consumable_count: 2, cursor: 3, failed_group_ids: [100133], consumables_done_at: new Date(), ...columns });
+
+test("claimVehicle: consumable-pending, then the retry sweep, then the full pass (#1541)", async () => {
+  await clearSynthetic();
+  await inTransaction(async client => {
+    const [full, sweep, pending] = SYNTHETIC;
+    const skip = await othersQueued(client);
+    await crawlRow(client, full, -2000000000, { leaf_group_ids: [100259, 10], consumable_count: 1, cursor: 1, consumables_done_at: new Date() });
+    await sweepRow(client, sweep, -1999999000);
+    await crawlRow(client, pending, -1999998000);
+    const first = (await claimVehicle(client, "test-sweep", "A", { skip }))!;
+    assert.deepEqual([first.vehicle_type_id, first.pass], [pending, "walk"]);
+    await client.query("UPDATE parts2world.vehicle_crawl SET status='queued',lane=NULL,consumables_done_at=now() WHERE vehicle_type_id=$1", [pending]);
+    const second = (await claimVehicle(client, "test-sweep", "A", { skip: [...skip, pending] }))!;
+    assert.deepEqual([second.vehicle_type_id, second.pass], [sweep, "consumable-retry"]);
+    assert.equal(second.consumable_retries, 1);
+    assert.ok(second.consumables_retried_at);
+    const third = (await claimVehicle(client, "test-sweep", "A", { skip: [...skip, pending, sweep] }))!;
+    assert.deepEqual([third.vehicle_type_id, third.pass], [full, "walk"]);
+  });
+});
+
+test("claimVehicle: a sweep leaves status, lane, cursor and group list alone (#1541)", async () => {
+  await clearSynthetic();
+  await inTransaction(async client => {
+    const id = SYNTHETIC[0];
+    const skip = await othersQueued(client);
+    await sweepRow(client, id, -2000000000);
+    const claimed = (await claimVehicle(client, "test-sweep", "A", { skip }))!;
+    assert.equal(claimed.pass, "consumable-retry");
+    assert.deepEqual(claimed.failed_group_ids, [100133]);
+    const row = (await client.query("SELECT status,lane,cursor,leaf_group_ids,consumable_retries,consumables_retried_at IS NOT NULL AS stamped FROM parts2world.vehicle_crawl WHERE vehicle_type_id=$1", [id])).rows[0];
+    assert.deepEqual(row, { status: "queued", lane: null, cursor: 3, leaf_group_ids: [100259, 100133, 10], consumable_retries: 1, stamped: true });
+  });
+});
+
+test("claimVehicle: which rows a sweep may take (#1541)", async () => {
+  await clearSynthetic();
+  await inTransaction(async client => {
+    const [other, capped, leased] = SYNTHETIC;
+    const skip = await othersQueued(client);
+    await sweepRow(client, other, -2000000000, { failed_group_ids: [10] });
+    await sweepRow(client, capped, -1999999000, { consumable_retries: 2 });
+    await sweepRow(client, leased, -1999998000, { consumable_retries: 1, consumables_retried_at: new Date() });
+    // Only a non-consumable group failed: full pass. Cap reached: full pass. Swept just now: neither.
+    const first = (await claimVehicle(client, "test-sweep", "A", { skip }))!;
+    assert.deepEqual([first.vehicle_type_id, first.pass], [other, "walk"]);
+    const second = (await claimVehicle(client, "test-sweep", "A", { skip: [...skip, other] }))!;
+    assert.deepEqual([second.vehicle_type_id, second.pass], [capped, "walk"]);
+    assert.equal(await claimVehicle(client, "test-sweep", "A", { skip: [...skip, other, capped] }), null, "a leased row is claimable by neither pass");
+    await client.query("UPDATE parts2world.vehicle_crawl SET consumables_retried_at=now()-interval '7 hours' WHERE vehicle_type_id=$1", [leased]);
+    const again = (await claimVehicle(client, "test-sweep", "A", { skip: [...skip, other, capped] }))!;
+    assert.deepEqual([again.vehicle_type_id, again.pass, again.consumable_retries], [leased, "consumable-retry", 2], "after the backoff it is swept again");
+  });
+});
+
+test("claimVehicle: consumableRetry false never gives a sweep-eligible row to the full pass (#1541)", async () => {
+  await clearSynthetic();
+  await inTransaction(async client => {
+    const skip = await othersQueued(client);
+    await sweepRow(client, SYNTHETIC[0], -2000000000);
+    assert.equal(await claimVehicle(client, "test-sweep", "A", { skip, consumableRetry: false }), null);
+    assert.equal((await crawlState(client, SYNTHETIC[0])).status, "queued");
+  });
+});
+
+test("claimVehicle: two lanes never sweep the same vehicle, before or after the commit (#1541)", async () => {
+  await clearSynthetic();
+  const a = await pool.connect(), b = await pool.connect();
+  try {
+    const skip = await othersQueued(b);
+    await sweepRow(b, SYNTHETIC[0], -2000000000);
+    await a.query("BEGIN");
+    const first = await claimVehicle(a, "test-a", "A", { skip });
+    assert.deepEqual([first?.vehicle_type_id, first?.pass], [SYNTHETIC[0], "consumable-retry"]);
+    assert.equal(await claimVehicle(b, "test-b", "A", { skip }), null, "locked by lane a's open transaction");
+    await a.query("COMMIT");
+    assert.equal(await claimVehicle(b, "test-b", "A", { skip }), null, "the stamp leases it for the backoff window");
+  } finally { await a.query("ROLLBACK").catch(() => undefined); a.release(); b.release(); await clearSynthetic(); }
+});
+
+test("releaseConsumableRetry gives the attempt back; array_remove drops only the retried group (#1541)", async () => {
+  await clearSynthetic();
+  await inTransaction(async client => {
+    const id = SYNTHETIC[0];
+    const skip = await othersQueued(client);
+    await sweepRow(client, id, -2000000000, { failed_group_ids: [100133, 100259, 10] });
+    await claimVehicle(client, "test-sweep", "A", { skip });
+    await releaseConsumableRetry(client, id);
+    const row = (await client.query("SELECT consumable_retries,consumables_retried_at FROM parts2world.vehicle_crawl WHERE vehicle_type_id=$1", [id])).rows[0];
+    assert.deepEqual(row, { consumable_retries: 0, consumables_retried_at: null });
+    await releaseConsumableRetry(client, id);
+    assert.equal((await client.query("SELECT consumable_retries FROM parts2world.vehicle_crawl WHERE vehicle_type_id=$1", [id])).rows[0].consumable_retries, 0, "never below zero");
+    await client.query("UPDATE parts2world.vehicle_crawl SET failed_group_ids=array_remove(failed_group_ids,$2) WHERE vehicle_type_id=$1", [id, 100133]);
+    assert.deepEqual((await crawlState(client, id)).failed_group_ids, [100259, 10]);
   });
 });

@@ -34,6 +34,11 @@ export const CONSUMABLE_GROUP_IDS=[100259,100470,100260,100384,100263,100346,100
  101994,706233,102203,101996,102201,
  102205,102208,104813] as const;
 const consumableGroups=new Set<number>(CONSUMABLE_GROUP_IDS);
+/** The consumable groups among failed group ids, in the given order. */
+export const failedConsumables=(failed:number[])=>failed.filter(id=>consumableGroups.has(id));
+/** Sweep attempts per vehicle for failed consumable groups (#1541), counted at claim time, and the least hours between two. */
+export const CONSUMABLE_RETRY_LIMIT=2;
+export const CONSUMABLE_RETRY_BACKOFF_HOURS=6;
 /** The leaf list the crawl stores: consumable groups first, then the rest, each part in its given order. */
 export function consumablesFirst(leaves:number[]):{leaves:number[];consumableCount:number}{
  const consumables=leaves.filter(id=>consumableGroups.has(id));
@@ -139,11 +144,12 @@ export async function planCrawl(db:Db){
 }
 
 export type CrawlVehicle={vehicle_type_id:number;leaf_group_ids:number[]|null;cursor:number;failed_group_ids:number[];requests:number;articles_seen:number;articles_new:number;group_attempts:number;
- consumable_count:number|null;consumables_done_at:Date|null};
-const vehicleColumns='vehicle_type_id,leaf_group_ids,cursor,failed_group_ids,requests,articles_seen,articles_new,group_attempts,consumable_count,consumables_done_at';
+ consumable_count:number|null;consumables_done_at:Date|null;consumable_retries:number;consumables_retried_at:Date|null};
+const vehicleColumns='vehicle_type_id,leaf_group_ids,cursor,failed_group_ids,requests,articles_seen,articles_new,group_attempts,consumable_count,consumables_done_at,consumable_retries,consumables_retried_at';
 /** Where this pass over a vehicle's leaf list stops (#1539): at the end of the consumable prefix while the consumable
  *  pass is not over, else at the end. A list stored before (consumable_count NULL) and a --retry-failed list (the
- *  vehicle is consumables-done) are walked to the end. */
+ *  vehicle is consumables-done) are walked to the end. The consumable retry sweep (#1541) does not use it: it re-asks only
+ *  the failed consumable groups and leaves the cursor alone. */
 export const passEnd=(v:Pick<CrawlVehicle,'consumable_count'|'consumables_done_at'>,leafCount:number)=>
  v.consumables_done_at===null&&v.consumable_count!==null?Math.min(v.consumable_count,leafCount):leafCount;
 /** Closes a pass over a vehicle. The consumable pass puts it back in the queue (cursor and failed groups stay, the full
@@ -157,24 +163,54 @@ export async function finishPass(db:Db,vehicleTypeId:number,{consumablesOnly,fai
  await db.query(`UPDATE parts2world.vehicle_crawl SET status=$2,finished_at=now(),consumables_done_at=COALESCE(consumables_done_at,now()),updated_at=now() WHERE vehicle_type_id=$1`,[vehicleTypeId,status]);
  return status;
 }
-/** The next vehicle for a lane: its own running row first (a crashed or blocked pass resumes where it stopped), else the
- *  best queued one: every consumable-pending vehicle (phase A, then B) before any full-pass work (#1539). Two lanes
- *  never take the same row (SKIP LOCKED). `retry` takes partial rows instead and walks only their failed groups; `skip`
- *  lists vehicles this pass already handled. */
-export async function claimVehicle(db:Db,lane:string,phase:'A'|'B'|null,options:{retry?:boolean;skip?:number[]}={}):Promise<CrawlVehicle|null>{
+/** The next vehicle for a lane, in this order: its own running row (a crashed or blocked pass resumes where it stopped);
+ *  a queued vehicle whose consumable pass is pending (phase A, then B; #1539); a consumable retry sweep (#1541): a queued,
+ *  consumables-done vehicle with failed consumable groups, under CONSUMABLE_RETRY_LIMIT sweeps and CONSUMABLE_RETRY_BACKOFF_HOURS
+ *  since the last, which stays queued (the sweep changes no status, lane, cursor or group list; `pass` is 'consumable-retry');
+ *  then the full pass. The sweep claim stamps consumables_retried_at, so every queued claim skips a row swept within the
+ *  backoff window: two lanes never take the same row (SKIP LOCKED + that lease). `consumableRetry:false` turns the sweep off.
+ *  `retry` takes partial rows instead and walks only their failed groups; `skip` lists vehicles this pass already handled. */
+export async function claimVehicle(db:Db,lane:string,phase:'A'|'B'|null,options:{retry?:boolean;skip?:number[];consumableRetry?:boolean}={}):Promise<(CrawlVehicle&{pass:'walk'|'consumable-retry'})|null>{
  const skip=options.skip??[];
- if(!options.retry){
-  const own=await db.query<CrawlVehicle>(`SELECT ${vehicleColumns} FROM parts2world.vehicle_crawl WHERE status='running' AND lane=$1 AND ($2::text IS NULL OR phase=$2)
-   AND vehicle_type_id<>ALL($3::int[]) ORDER BY phase,rank,vehicle_type_id LIMIT 1`,[lane,phase,skip]);
-  if(own.rows[0])return own.rows[0];
+ const walk=(vehicle:CrawlVehicle)=>({...vehicle,pass:'walk' as const});
+ if(options.retry){
+  // A retry walks only the failed groups; a vehicle parked without a group list (spare-groups kept failing) asks for it again.
+  const claimed=await db.query<CrawlVehicle>(`UPDATE parts2world.vehicle_crawl SET status='running',lane=$1,started_at=COALESCE(started_at,now()),updated_at=now(),
+   leaf_group_ids=CASE WHEN leaf_group_ids IS NULL THEN NULL ELSE failed_group_ids END,cursor=0,failed_group_ids='{}',group_attempts=0
+   WHERE vehicle_type_id=(SELECT vehicle_type_id FROM parts2world.vehicle_crawl WHERE status='partial' AND ($2::text IS NULL OR phase=$2) AND vehicle_type_id<>ALL($3::int[])
+    AND (cardinality(failed_group_ids)>0 OR leaf_group_ids IS NULL) ORDER BY phase,rank,vehicle_type_id FOR UPDATE SKIP LOCKED LIMIT 1)
+   RETURNING ${vehicleColumns}`,[lane,phase,skip]);
+  return claimed.rows[0]?walk(claimed.rows[0]):null;
  }
- // A retry walks only the failed groups; a vehicle parked without a group list (spare-groups kept failing) asks for it again.
- const reset=options.retry?",leaf_group_ids=CASE WHEN leaf_group_ids IS NULL THEN NULL ELSE failed_group_ids END,cursor=0,failed_group_ids='{}',group_attempts=0":'';
- const claimed=await db.query<CrawlVehicle>(`UPDATE parts2world.vehicle_crawl SET status='running',lane=$1,started_at=COALESCE(started_at,now()),updated_at=now()${reset}
-  WHERE vehicle_type_id=(SELECT vehicle_type_id FROM parts2world.vehicle_crawl WHERE status=$4 AND ($2::text IS NULL OR phase=$2) AND vehicle_type_id<>ALL($3::int[])
-   ${options.retry?'AND (cardinality(failed_group_ids)>0 OR leaf_group_ids IS NULL)':''} ORDER BY ${options.retry?'':'(consumables_done_at IS NOT NULL),'}phase,rank,vehicle_type_id FOR UPDATE SKIP LOCKED LIMIT 1)
-  RETURNING ${vehicleColumns}`,[lane,phase,skip,options.retry?'partial':'queued']);
- return claimed.rows[0]??null;
+ const own=await db.query<CrawlVehicle>(`SELECT ${vehicleColumns} FROM parts2world.vehicle_crawl WHERE status='running' AND lane=$1 AND ($2::text IS NULL OR phase=$2)
+  AND vehicle_type_id<>ALL($3::int[]) ORDER BY phase,rank,vehicle_type_id LIMIT 1`,[lane,phase,skip]);
+ if(own.rows[0])return walk(own.rows[0]);
+ const consumables=[...CONSUMABLE_GROUP_IDS];
+ const promote=(extra:string)=>`UPDATE parts2world.vehicle_crawl SET status='running',lane=$1,started_at=COALESCE(started_at,now()),updated_at=now()
+  WHERE vehicle_type_id=(SELECT vehicle_type_id FROM parts2world.vehicle_crawl WHERE status='queued' AND ($2::text IS NULL OR phase=$2) AND vehicle_type_id<>ALL($3::int[])
+   ${extra} ORDER BY phase,rank,vehicle_type_id FOR UPDATE SKIP LOCKED LIMIT 1)
+  RETURNING ${vehicleColumns}`;
+ const pending=await db.query<CrawlVehicle>(promote('AND consumables_done_at IS NULL'),[lane,phase,skip]);
+ if(pending.rows[0])return walk(pending.rows[0]);
+ // Parameters from `at`: consumable group ids, retry limit, backoff hours (the sweep claim does not use the lane parameter).
+ const sweepable=(at:number)=>`failed_group_ids && $${at}::int[] AND consumable_retries<$${at+1}`;
+ const leased=(at:number)=>`(consumables_retried_at IS NULL OR consumables_retried_at<now()-make_interval(hours=>$${at}))`;
+ if(options.consumableRetry!==false){
+  const sweep=await db.query<CrawlVehicle>(`UPDATE parts2world.vehicle_crawl SET consumable_retries=consumable_retries+1,consumables_retried_at=now(),updated_at=now()
+   WHERE vehicle_type_id=(SELECT vehicle_type_id FROM parts2world.vehicle_crawl
+    WHERE status='queued' AND consumables_done_at IS NOT NULL AND ($1::text IS NULL OR phase=$1) AND vehicle_type_id<>ALL($2::int[])
+     AND ${sweepable(3)} AND ${leased(5)}
+    ORDER BY phase,rank,vehicle_type_id FOR UPDATE SKIP LOCKED LIMIT 1)
+   RETURNING ${vehicleColumns}`,[phase,skip,consumables,CONSUMABLE_RETRY_LIMIT,CONSUMABLE_RETRY_BACKOFF_HOURS]);
+  if(sweep.rows[0])return {...sweep.rows[0],pass:'consumable-retry'};
+ }
+ const full=await db.query<CrawlVehicle>(promote(`AND consumables_done_at IS NOT NULL AND NOT (${sweepable(4)}) AND ${leased(6)}`),
+  [lane,phase,skip,consumables,CONSUMABLE_RETRY_LIMIT,CONSUMABLE_RETRY_BACKOFF_HOURS]);
+ return full.rows[0]?walk(full.rows[0]):null;
+}
+/** Gives a sweep attempt back when no group of the sweep reached an outcome (stopped or blocked before the first request). */
+export async function releaseConsumableRetry(db:Db,vehicleTypeId:number){
+ await db.query(`UPDATE parts2world.vehicle_crawl SET consumable_retries=GREATEST(consumable_retries-1,0),consumables_retried_at=NULL,updated_at=now() WHERE vehicle_type_id=$1`,[vehicleTypeId]);
 }
 
 /** Crawl progress per phase (#1539): vehicles still waiting for (or in) their consumable pass, consumables-done ones,
@@ -185,7 +221,9 @@ export const crawlProgressSql=`SELECT phase,
  count(*) FILTER (WHERE status='queued' AND consumables_done_at IS NOT NULL)::int AS "fullQueued",
  count(*) FILTER (WHERE status IN ('done','empty'))::int AS "fullDone",
  count(*) FILTER (WHERE status='partial')::int AS partial,
- count(*) FILTER (WHERE status='running')::int AS running
+ count(*) FILTER (WHERE status='running')::int AS running,
+ count(*) FILTER (WHERE status='queued' AND consumables_done_at IS NOT NULL AND failed_group_ids && ARRAY[${CONSUMABLE_GROUP_IDS.join(',')}]::int[]
+  AND consumable_retries<${CONSUMABLE_RETRY_LIMIT})::int AS "consumableRetryPending"
  FROM parts2world.vehicle_crawl GROUP BY phase ORDER BY phase`;
 
 /** Stops a lane after `limit` failures in a row (HTTP 529 or another request error); any success starts the count again. */

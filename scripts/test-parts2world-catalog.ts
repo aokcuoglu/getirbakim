@@ -8,7 +8,7 @@ import {crawlLaneEgress,parts2worldCrawlLockNames,parts2worldLockNames} from '..
 import {TARGET_JOB_STATUSES,gtinValid,pickMatches,type Lookups,type MatchRow} from '../src/modules/enrichment/parts2world-catalog-match';
 import {Parts2WorldClient} from '../src/modules/enrichment/parts2world-client';
 import {localAddressFetch} from '../src/modules/suppliers/egress-proxy';
-import {CONSUMABLE_GROUP_IDS,LaneGuard,articleRow,consumablesFirst,crawlOrder,leafGroupIds,parseArticleList,parseSpareGroups,passEnd} from '../src/modules/enrichment/parts2world-catalog';
+import {CONSUMABLE_GROUP_IDS,LaneGuard,articleRow,consumablesFirst,crawlOrder,failedConsumables,leafGroupIds,parseArticleList,parseSpareGroups,passEnd} from '../src/modules/enrichment/parts2world-catalog';
 
 const fixture=(name:string)=>JSON.parse(readFileSync(`tests/fixtures/parts2world-catalog/${name}.json`,'utf8')) as unknown;
 
@@ -25,6 +25,12 @@ test('consumablesFirst: consumable groups first, each part keeps its order, the 
  assert.deepEqual(consumablesFirst([]),{leaves:[],consumableCount:0});
  assert.deepEqual(consumablesFirst([104813,100259]),{leaves:[104813,100259],consumableCount:2});
  assert.equal(new Set(CONSUMABLE_GROUP_IDS).size,20);
+});
+
+test('failedConsumables: only consumable group ids, in the given order (#1541)',()=>{
+ assert.deepEqual(failedConsumables([10,100133,20,100259]),[100133,100259]);
+ assert.deepEqual(failedConsumables([10,20]),[]);
+ assert.deepEqual(failedConsumables([]),[]);
 });
 
 test('passEnd: the consumable prefix until consumables-done, then the whole list (#1539)',()=>{
