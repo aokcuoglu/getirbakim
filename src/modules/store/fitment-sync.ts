@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { enrichmentDataSchema } from "./enrichment-contract";
-import { createFitmentMatcher, FITMENT_MATCHER_VERSION, type FitmentCatalogModel, type FitmentCatalogType, type FitmentMatch } from "./fitment-matcher";
+import { createFitmentMatcher, FITMENT_MATCHER_VERSION, type FitmentCatalogModel, type FitmentCatalogType, type FitmentMatch, type SourceVehicle } from "./fitment-matcher";
 
 // Call before locking/updating enrichment rows. Both imports and rebuilds use
 // these locks, and the vehicle catalog importer already uses (20261003, 1).
@@ -15,16 +15,22 @@ export async function loadFitmentMatcher(client: PoolClient) {
     to_char(year_of_constr_from,'YYYY-MM') AS date_from,to_char(year_of_constr_to,'YYYY-MM') AS date_to FROM vehicle_types`)).rows;
   return createFitmentMatcher(models, types);
 }
-export async function syncProductFitments(client: PoolClient, productId: string, payload: unknown, match: ReturnType<typeof createFitmentMatcher>) {
-  const data = enrichmentDataSchema.parse(payload);
-  const matches = data.vehicles.map(match);
-  // Replace only this product's derived observations, in the caller's transaction.
+export type FitmentMatcher = ReturnType<typeof createFitmentMatcher>;
+export function matchPayloadVehicles(vehicles: SourceVehicle[], match: FitmentMatcher): FitmentMatch[] {
+  return vehicles.map(match);
+}
+/** Replaces only this product's derived observations, in the caller's transaction. */
+export async function writeProductFitments(client: PoolClient, productId: string, matches: FitmentMatch[]) {
   await client.query("DELETE FROM product_vehicle_fitments WHERE supplier_item_id=$1", [productId]);
   if (matches.length) await client.query(`INSERT INTO product_vehicle_fitments
     (supplier_item_id,source_index,source_vehicle,vehicle_type_id,match_status,candidate_type_ids,matcher_version)
     SELECT $1,source_index,source_vehicle,vehicle_type_id,match_status,candidate_type_ids,$3
     FROM jsonb_to_recordset($2::jsonb) AS r(source_index integer,source_vehicle jsonb,vehicle_type_id integer,match_status text,candidate_type_ids integer[])`,
     [productId, JSON.stringify(matches.map(row => ({ source_index: row.sourceIndex, source_vehicle: row.source, vehicle_type_id: row.typeId, match_status: row.status, candidate_type_ids: row.candidateTypeIds }))), FITMENT_MATCHER_VERSION]);
+}
+export async function syncProductFitments(client: PoolClient, productId: string, payload: unknown, match: FitmentMatcher) {
+  const matches = matchPayloadVehicles(enrichmentDataSchema.parse(payload).vehicles, match);
+  await writeProductFitments(client, productId, matches);
   return matches.reduce<Partial<Record<FitmentMatch["status"], number>>>((counts, row) => { counts[row.status] = (counts[row.status] || 0) + 1; return counts; }, {});
 }
 
