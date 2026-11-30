@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { Pool, type PoolClient } from "pg";
-import { lockFitmentSync, loadFitmentMatcher, syncProductFitments } from "../src/modules/store/fitment-sync";
+import { rebuildFitmentsBounded } from "../src/modules/store/fitment-rebuild";
+import { lockFitmentSync } from "../src/modules/store/fitment-sync";
 import { vehicleBrandSlug } from "../src/modules/store/vehicle-catalog";
 import { uncoveredSlugLosses, vehicleTreeDelta, type TableDelta } from "../src/modules/store/vehicle-catalog-delta";
 import { readVehicleCatalogImport, type VehicleTree } from "../src/modules/store/vehicle-catalog-import";
@@ -10,11 +11,13 @@ import { compareSlugSnapshots, treeSlugSnapshot } from "../src/modules/store/veh
 import { parseVehicleImportArgs } from "./vehicle-import-args";
 
 // Import the CSV vehicle tree (data/vehicle_*.csv). Never deletes; DB-only rows stay.
-//   (no flags)         add/update the tree and reconcile every product's vehicle links in one transaction (local).
+//   (no flags)         add/update the tree (short transaction, plus db/vehicle-schema.sql), then, after the commit, the bounded fitment
+//                      rebuild of rebuild-product-fitments.ts (#1523): batches, a write only for products whose matches change.
+//                      Tree and fitments are no longer atomic: if the rebuild fails the tree stays committed; re-run the rebuild.
 //   --dry-run          read-only: per-table added/updated/DB-only ids, lost model page addresses and whether the redirect table
-//                      covers them, and how many enrichments a fitment reconcile would touch. Writes nothing; also accepts the
+//                      covers them, and how many enrichments the fitment rebuild would scan. Writes nothing; also accepts the
 //                      read-only role (AWS operations task, docs/vehicle-catalog.md "AWS'ye aktarım").
-//   --tree-only        add/update the tree only (short transaction, no fitment reconcile, no db/vehicle-schema.sql) — the AWS path.
+//   --tree-only        add/update the tree only (short transaction, no fitment rebuild, no db/vehicle-schema.sql) — the AWS path.
 //   --allow-slug-loss  accept lost model page addresses that the redirect table does not cover (every real run refuses them).
 const args = parseVehicleImportArgs(process.argv.slice(2));
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -41,7 +44,7 @@ async function analyze(client: PoolClient, source: VehicleTree, redirects: Vehic
   for (const loss of slugs.lost) console.log(`LOST ${loss.make}/${loss.slug} -> ${loss.movedTo.join(", ") || "nowhere"} [${uncovered.has(loss) ? "NO REDIRECT" : "redirect covered"}]: ${loss.series.join("; ")}`);
   for (const change of slugs.changed) console.log(`CHANGED ${change.make}/${change.slug}: +[${change.added.join("; ")}] -[${change.removed.join("; ")}]`);
   const enrichments = (await client.query("SELECT CASE WHEN to_regclass('product_enrichments') IS NULL THEN 0 ELSE (SELECT count(*) FROM product_enrichments) END AS count")).rows[0].count;
-  console.log(`A fitment reconcile would touch ${enrichments} enrichments (the AWS path skips it).`);
+  console.log(`A fitment rebuild then scans ${enrichments} enrichments and rewrites only products whose matches change (rebuild-product-fitments.ts --dry-run reports the count after the tree import).`);
   return { delta, uncovered: [...uncovered] };
 }
 
@@ -76,22 +79,24 @@ try {
           throw new Error(`${table}: wrote ${changed} rows but the delta predicted ${expected.insert.length + expected.update.length}; rolled back, nothing written.`);
         }
       }
-      if (!args.treeOnly) {
-        // Reconcile installed product links against the new catalog in this transaction.
-        const fitmentsInstalled = (await client.query("SELECT to_regclass('product_vehicle_fitments') IS NOT NULL AS installed")).rows[0].installed;
-        if (fitmentsInstalled) {
-          const matcher = await loadFitmentMatcher(client);
-          const products = (await client.query("SELECT supplier_item_id,payload FROM product_enrichments ORDER BY supplier_item_id FOR UPDATE")).rows;
-          for (const product of products) await syncProductFitments(client, product.supplier_item_id, product.payload, matcher);
-          console.log(`Product vehicle links: ${products.length} products reconciled (pending commit)`);
-        }
-      }
       await client.query("COMMIT");
       committed = true;
-      console.log(args.treeOnly ? "Tree-only import committed; product vehicle links were not reconciled." : "TecDoc import committed; brands, models and vehicle types are ready.");
+      console.log(args.treeOnly ? "Tree-only import committed; product vehicle links were not rebuilt." : "TecDoc import committed; brands, models and vehicle types are ready.");
       // Committed data stays whatever happens next: a failing stats refresh (e.g. a concurrent refresh_search_vocabulary(), 23505) is only a warning.
       try { await refreshVehicleStats(client); }
       catch (error) { console.warn(`Stats refresh after the commit failed (${error instanceof Error ? error.message : String(error)}); the import is committed, re-running is safe.`); }
+      if (!args.treeOnly) {
+        const installed = (await client.query("SELECT to_regclass('product_vehicle_fitments') IS NOT NULL AS installed")).rows[0].installed;
+        if (installed) {
+          try {
+            const result = await rebuildFitmentsBounded(pool, { onProgress: progress => { if (progress.batch % 20 === 0) console.log(JSON.stringify({ progress })); } });
+            console.log(`Product vehicle links: ${JSON.stringify(result)}`);
+            if (result.invalidCount > 0) process.exitCode = 1;
+          } catch (error) {
+            throw new Error(`The tree is committed but the fitment rebuild failed: ${error instanceof Error ? error.message : String(error)}. Re-run scripts/rebuild-product-fitments.ts.`, { cause: error });
+          }
+        }
+      }
     }
   } catch (error) { if (!committed) await client.query("ROLLBACK"); throw error; }
   finally { client.release(); }

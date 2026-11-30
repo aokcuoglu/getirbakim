@@ -4,7 +4,7 @@ export type VehicleImportArgs = { dryRun: boolean; treeOnly: boolean; allowSlugL
 
 const usage = "Usage: import-vehicles.ts [--dry-run | --tree-only] [--allow-slug-loss]";
 
-/** No flags is the full import (tree + fitment reconcile). Unknown or repeated flags are errors; --dry-run cannot be combined with --tree-only. */
+/** No flags is the full import (tree + bounded fitment rebuild after the commit, #1523). Unknown or repeated flags are errors; --dry-run cannot be combined with --tree-only. */
 export function parseVehicleImportArgs(argv: string[]): VehicleImportArgs {
   const parsed: VehicleImportArgs = { dryRun: false, treeOnly: false, allowSlugLoss: false };
   for (const arg of argv) {

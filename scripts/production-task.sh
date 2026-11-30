@@ -18,7 +18,7 @@ case "${1:-}" in
     exec "${compose[@]}" run --rm --no-deps -T operations node --import tsx scripts/configure-supplier-sync.ts "$@"
     ;;
   rebuild-fitments)
-    # Usage: rebuild-fitments [--items=FILE]; without arguments every product (the file must be readable inside the container).
+    # Usage: rebuild-fitments [--items=FILE | --dry-run | --after=UUID]; without arguments a bounded rebuild of every product (the file must be readable inside the container).
     shift
     exec "${compose[@]}" run --rm --no-deps -T operations node --import tsx scripts/rebuild-product-fitments.ts "$@"
     ;;
@@ -30,5 +30,5 @@ case "${1:-}" in
     mv "${target}.partial" "$target"
     find .local/backups -maxdepth 1 -type f -name 'daily-*.dump' -mtime +14 -delete
     ;;
-  *) echo 'Usage: production-task.sh supplier-sync [--force [--group=A,B] [--mode=full|commerce]]|supplier-health|supplier-configure --group=ALL ...|rebuild-fitments [--items=FILE]|backup' >&2; exit 2 ;;
+  *) echo 'Usage: production-task.sh supplier-sync [--force [--group=A,B] [--mode=full|commerce]]|supplier-health|supplier-configure --group=ALL ...|rebuild-fitments [--items=FILE | --dry-run | --after=UUID]|backup' >&2; exit 2 ;;
 esac

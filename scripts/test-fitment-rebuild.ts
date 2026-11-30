@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 import { isolatedSchema } from "./isolated-schema";
 import { parseRebuildArgs, parseRebuildItems } from "./fitment-rebuild-args";
-import { FITMENT_MATCHER_VERSION } from "../src/modules/store/fitment-matcher";
+import { FITMENT_MATCHER_VERSION, type FitmentMatch } from "../src/modules/store/fitment-matcher";
+import { fitmentsDiffer, rebuildFitmentsBounded, takeBatch, type StoredFitment } from "../src/modules/store/fitment-rebuild";
 import { rebuildProductFitments } from "../src/modules/store/fitment-sync";
 import { importBundleEnrichments } from "./storefront-bundle-enrichments";
 
@@ -11,8 +12,16 @@ import { importBundleEnrichments } from "./storefront-bundle-enrichments";
 // older matcher version leaves product_vehicle_fitments exactly as a full rebuild would.
 
 test("rebuild arguments are strict: no arguments rebuild everything, anything unknown is an error", () => {
-  assert.deepEqual(parseRebuildArgs([]), { itemsFile: null });
-  assert.deepEqual(parseRebuildArgs(["--items=/tmp/items.json"]), { itemsFile: "/tmp/items.json" });
+  assert.deepEqual(parseRebuildArgs([]), { itemsFile: null, dryRun: false, after: null });
+  assert.deepEqual(parseRebuildArgs(["--items=/tmp/items.json"]), { itemsFile: "/tmp/items.json", dryRun: false, after: null });
+  const resume = randomUUID();
+  assert.deepEqual(parseRebuildArgs(["--dry-run"]), { itemsFile: null, dryRun: true, after: null });
+  assert.deepEqual(parseRebuildArgs([`--after=${resume}`, "--dry-run"]), { itemsFile: null, dryRun: true, after: resume });
+  assert.throws(() => parseRebuildArgs(["--after=nope"]), /--after must be a supplier item uuid/);
+  assert.throws(() => parseRebuildArgs(["--after="]), /--after must be a supplier item uuid/);
+  assert.throws(() => parseRebuildArgs(["--items=/tmp/x.json", "--dry-run"]), /cannot be combined/);
+  assert.throws(() => parseRebuildArgs([`--after=${resume}`, "--items=/tmp/x.json"]), /cannot be combined/);
+  assert.throws(() => parseRebuildArgs(["--dry-run", "--dry-run"]), /Unknown or repeated argument/);
   for (const argv of [["--item=/tmp/x.json"], ["--items"], ["--items="], ["/tmp/x.json"], ["--items=a", "--items=b"], ["--full"]]) {
     assert.throws(() => parseRebuildArgs(argv), /Unknown or repeated argument/, argv.join(" "));
   }
@@ -22,6 +31,37 @@ test("rebuild arguments are strict: no arguments rebuild everything, anything un
   assert.throws(() => parseRebuildItems(JSON.stringify(["not-a-uuid"])), /JSON array of supplier item uuids/);
   assert.throws(() => parseRebuildItems(JSON.stringify({ items: [id] })), /JSON array of supplier item uuids/);
   assert.throws(() => parseRebuildItems(JSON.stringify([1])), /JSON array of supplier item uuids/);
+});
+
+test("takeBatch takes the longest prefix within the byte cap, and at least one row", () => {
+  const key = (id: string, bytes: number) => ({ id, bytes });
+  assert.deepEqual(takeBatch([], 100), []);
+  assert.deepEqual(takeBatch([key("a", 40), key("b", 40), key("c", 40)], 100).map(k => k.id), ["a", "b"]);
+  assert.deepEqual(takeBatch([key("a", 40), key("b", 60), key("c", 1)], 100).map(k => k.id), ["a", "b"]);
+  assert.deepEqual(takeBatch([key("a", 500), key("b", 1)], 100).map(k => k.id), ["a"], "an oversized payload still runs alone");
+  assert.deepEqual(takeBatch([key("a", 10), key("b", 500), key("c", 1)], 100).map(k => k.id), ["a"], "a prefix, never a skip");
+});
+
+test("fitmentsDiffer compares count, type, status, candidates, matcher version and the source flag", () => {
+  const match = (over: Partial<FitmentMatch> = {}): FitmentMatch => ({ sourceIndex: 0, source: {} as FitmentMatch["source"], typeId: 340, status: "matched", candidateTypeIds: [340], ...over });
+  const row = (at?: number, value?: unknown, at2?: number, value2?: unknown): StoredFitment => {
+    const stored: unknown[] = [0, 340, "matched", [340], FITMENT_MATCHER_VERSION, true];
+    if (at !== undefined) stored[at] = value;
+    if (at2 !== undefined) stored[at2] = value2;
+    return stored as StoredFitment;
+  };
+  assert.equal(fitmentsDiffer([row()], [match()]), "same");
+  assert.equal(fitmentsDiffer([], []), "same");
+  assert.equal(fitmentsDiffer([], [match()]), "differs");
+  assert.equal(fitmentsDiffer([row()], []), "differs");
+  assert.equal(fitmentsDiffer([row(1, 341)], [match()]), "differs");
+  assert.equal(fitmentsDiffer([row(1, null)], [match()]), "differs");
+  assert.equal(fitmentsDiffer([row(2, "ambiguous")], [match()]), "differs");
+  assert.equal(fitmentsDiffer([row(3, [340, 341])], [match()]), "differs");
+  assert.equal(fitmentsDiffer([row(4, "strict-v2")], [match()]), "differs");
+  assert.equal(fitmentsDiffer([row(0, 1)], [match()]), "differs");
+  assert.equal(fitmentsDiffer([row(5, false)], [match()]), "source-unknown");
+  assert.equal(fitmentsDiffer([row(5, false, 2, "ambiguous")], [match()]), "differs");
 });
 
 describe("scoped fitment rebuild", { skip: !process.env.DATABASE_URL }, () => {
@@ -149,5 +189,119 @@ describe("scoped fitment rebuild", { skip: !process.env.DATABASE_URL }, () => {
       assert.deepEqual(await importBundleEnrichments(client, rows), { written: 1, items: [ids.D] });
       assert.deepEqual(await importBundleEnrichments(client, rows), { written: 1, items: [ids.D] }, "a retried, unchanged row is written and returned again");
     } finally { await client.query("ROLLBACK"); client.release(); }
+  });
+
+  describe("bounded rebuild", () => {
+    const oneRowPerBatch = { batchBytes: 1 };
+    const rows = (key: string) => schema.pool.query("SELECT source_index,match_status,matcher_version,matched_at::text,xmin::text FROM product_vehicle_fitments WHERE supplier_item_id=$1 ORDER BY 1", [ids[key]]).then(result => result.rows);
+    const fullSnapshotWithTimes = async () => (await schema.pool.query("SELECT supplier_item_id,source_index,matched_at::text FROM product_vehicle_fitments ORDER BY 1,2")).rows;
+    /** What a full rebuild derives from the current state, computed in a transaction that is rolled back. */
+    async function oracle() {
+      const client = await schema.pool.connect();
+      try {
+        await client.query("BEGIN");
+        await rebuildProductFitments(client, {});
+        return (await client.query(`SELECT supplier_item_id,source_index,source_vehicle,vehicle_type_id,match_status,candidate_type_ids,matcher_version
+          FROM product_vehicle_fitments ORDER BY 1,2`)).rows;
+      } finally { await client.query("ROLLBACK"); client.release(); }
+    }
+
+    test("a consistent state is left alone: nothing written, nothing queued", async () => {
+      for (const key of ["F", "G", "H", "I"]) await item(key);
+      for (const key of ["F", "G", "H", "I"]) await enrich(key, [matched, datesDiffer]);
+      await rebuild();
+      await schema.pool.query("TRUNCATE product_enrichment_shared_queue");
+      const times = await fullSnapshotWithTimes();
+      const dryRun = await rebuildFitmentsBounded(schema.pool, { dryRun: true, ...oneRowPerBatch });
+      const result = await rebuildFitmentsBounded(schema.pool, oneRowPerBatch);
+      for (const run of [dryRun, result]) {
+        assert.deepEqual({ scanned: run.scanned, changed: run.changed, unchanged: run.unchanged, invalidCount: run.invalidCount, sourceFallbacks: run.sourceFallbacks },
+          { scanned: 9, changed: 0, unchanged: 9, invalidCount: 0, sourceFallbacks: 0 });
+        assert.equal(run.batches, 9, "one row per batch");
+      }
+      assert.deepEqual(await queued(), []);
+      assert.deepEqual(await fullSnapshotWithTimes(), times);
+    });
+
+    test("a payload key the schema strips does not rewrite the product on every run", async () => {
+      await schema.pool.query(`UPDATE product_enrichments SET payload=jsonb_set(payload,'{vehicles,0,extra}','"x"') WHERE supplier_item_id=$1`, [ids.F]);
+      const before = await rows("F");
+      const result = await rebuildFitmentsBounded(schema.pool);
+      assert.equal(result.changed, 0);
+      assert.equal(result.sourceFallbacks, 1);
+      assert.deepEqual(await rows("F"), before);
+    });
+
+    test("changed products are the only ones rewritten; the dry run writes nothing; the result equals a full rebuild", async () => {
+      await schema.pool.query(`INSERT INTO vehicle_brands(id,name,display_name) VALUES(3,'OPEL','OPEL');
+        INSERT INTO vehicle_models(id,brand_id,name) VALUES(30,3,'ASTRA G');
+        INSERT INTO vehicle_types(id,model_id,name,cc,fuel_type,fuel_name,hp,kwt,year_of_constr_from,year_of_constr_to,search_text) VALUES
+         (950,30,'2.0',1997,'Petrol','Benzin',122,90,'1984-09-01','1993-08-01','2.0')`);
+      await setVehicles("C", [matched, matched, byType]);
+      await schema.pool.query("UPDATE product_vehicle_fitments SET matcher_version='strict-v2' WHERE supplier_item_id=$1", [ids.F]);
+      await schema.pool.query("DELETE FROM product_vehicle_fitments WHERE supplier_item_id=$1 AND source_index=1", [ids.G]);
+      await schema.pool.query(`INSERT INTO product_vehicle_fitments(supplier_item_id,source_index,source_vehicle,vehicle_type_id,match_status,candidate_type_ids,matcher_version)
+        VALUES($1,7,'{}',NULL,'model_missing','{}',$2)`, [ids.H, FITMENT_MATCHER_VERSION]);
+      await schema.pool.query("TRUNCATE product_enrichment_shared_queue");
+      const changedKeys = ["A", "C", "F", "G", "H"];
+      const untouched = ["B", "D", "E", "I"];
+      const keep = Object.fromEntries(await Promise.all(untouched.map(async key => [key, await rows(key)])));
+      const snapshotBefore = await snapshot();
+
+      const dryRun = await rebuildFitmentsBounded(schema.pool, { dryRun: true, ...oneRowPerBatch });
+      assert.deepEqual({ dryRun: dryRun.dryRun, scanned: dryRun.scanned, changed: dryRun.changed, unchanged: dryRun.unchanged }, { dryRun: true, scanned: 9, changed: 5, unchanged: 4 });
+      assert.deepEqual(await snapshot(), snapshotBefore);
+      assert.deepEqual(await queued(), []);
+
+      const result = await rebuildFitmentsBounded(schema.pool, oneRowPerBatch);
+      assert.deepEqual({ mode: result.mode, scanned: result.scanned, changed: result.changed, unchanged: result.unchanged, invalidCount: result.invalidCount },
+        { mode: "bounded", scanned: 9, changed: 5, unchanged: 4, invalidCount: 0 });
+      assert.equal(result.lastId, Object.values(ids).sort().at(-1));
+      assert.deepEqual(await snapshot(), await oracle());
+      assert.deepEqual(await statuses("A"), ["matched", "ambiguous", "matched"]);
+      assert.deepEqual(new Set((await queued()).map(row => row.id)), new Set(changedKeys.map(key => ids[key])));
+      for (const key of untouched) assert.deepEqual(await rows(key), keep[key], `${key} keeps matched_at and xmin`);
+
+      const again = await rebuildFitmentsBounded(schema.pool, oneRowPerBatch);
+      assert.equal(again.changed, 0);
+      assert.equal(again.unchanged, 9);
+    });
+
+    test("--after scans only larger ids, and the batches span the run", async () => {
+      const sorted = Object.values(ids).sort();
+      const result = await rebuildFitmentsBounded(schema.pool, { dryRun: true, after: sorted[4], batchBytes: 1 });
+      assert.equal(result.scanned, sorted.length - 5);
+      assert.equal(result.batches, sorted.length - 5);
+      const paged = await rebuildFitmentsBounded(schema.pool, { dryRun: true, pageSize: 2 });
+      assert.equal(paged.scanned, sorted.length);
+    });
+
+    test("the advisory lock is released between batches", async () => {
+      let probed = 0;
+      await rebuildFitmentsBounded(schema.pool, { ...oneRowPerBatch, onProgress: async () => {
+        const other = await schema.pool.connect();
+        try {
+          await other.query("BEGIN");
+          assert.equal((await other.query("SELECT pg_try_advisory_xact_lock(20261003,3) AS ok")).rows[0].ok, true);
+          probed++;
+        } finally { await other.query("ROLLBACK"); other.release(); }
+      } });
+      assert.equal(probed, 9);
+    });
+
+    test("a catalog change during the run aborts it", async () => {
+      await assert.rejects(rebuildFitmentsBounded(schema.pool, { ...oneRowPerBatch, onProgress: async progress => {
+        if (progress.batch === 2) await schema.pool.query("UPDATE vehicle_types SET name=name WHERE id=340");
+      } }), /catalog changed.*last committed id/);
+    });
+
+    test("an invalid payload is skipped, counted and left untouched", async () => {
+      await schema.pool.query(`UPDATE product_enrichments SET payload=jsonb_set(payload,'{vehicles}','"broken"') WHERE supplier_item_id=$1`, [ids.I]);
+      await schema.pool.query("UPDATE product_vehicle_fitments SET matcher_version='strict-v2' WHERE supplier_item_id=$1", [ids.I]);
+      const before = await rows("I");
+      const result = await rebuildFitmentsBounded(schema.pool);
+      assert.deepEqual({ invalid: result.invalid, invalidCount: result.invalidCount, scanned: result.scanned }, { invalid: [ids.I], invalidCount: 1, scanned: 8 });
+      assert.deepEqual(await rows("I"), before);
+    });
   });
 });
