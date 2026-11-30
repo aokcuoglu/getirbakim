@@ -4,7 +4,7 @@ Katalog PostgreSQL'de tutulur. Mağazanın çalışma anında CSV okumaya veya b
 
 ## Şema
 
-Şemanın kaynağı `db/vehicle-schema.sql`; hem `db:setup` hem `db:vehicles` bu dosyayı uygular.
+Şemanın kaynağı `db/vehicle-schema.sql`; hem `db:setup` hem `db:vehicles` bu dosyayı uygular (`db:vehicles -- --tree-only` ve `--dry-run` uygulamaz).
 
 | Tablo | Kimlik ve ilişki | Alanlar |
 | --- | --- | --- |
@@ -27,6 +27,8 @@ npm run test:vehicles
 
 Aktarım `data/vehicle_brands.csv`, `vehicle_models.csv`, `vehicle_types.csv` dosyalarını okur. Hedef veritabanının `getirbakim`, kullanıcının `getirbakim_app` olduğu doğrulanır. CSV tırnakları/virgülleri, kimliklerin benzersizliği, ilişkiler, tarihler ve yakıt eşlemeleri kontrol edilir. Marka, model ve tipler bir transaction içinde, eşzamanlı aktarımları engelleyen advisory lock ile eklenir/güncellenir. Hata oluşursa transaction geri alınır. Kaynakta bulunmayan mevcut kayıtlar silinmez. Tekrar çalıştırma aynı kimlikleri günceller; veri değişmemişse sıfır kayıt güncellenir.
 
+`npm run db:vehicles -- --dry-run` salt-okunur bir transaction'da CSV'yi veritabanıyla karşılaştırır (tablo başına eklenen/güncellenen/yalnız-DB kimlikleri, kaybolan model adresleri ve yönlendirme kapsamı) ve hiçbir şey yazmaz; `--tree-only` yalnız ağacı yazar (ürün bağlantılarını uzlaştırmaz, şemayı uygulamaz). Bayraksız koşu da dahil her gerçek koşu, `data/vehicle-model-redirects.json` ile kapsanmayan kaybolan model adresi varsa reddedilir; bilerek kabul etmek için `--allow-slug-loss`. Yazılan satır sayısı karşılaştırmanın öngördüğünden farklıysa transaction geri alınır. "committed" satırından sonra çıkan istatistik yenileme uyarısı (ör. eşzamanlı arama sözlüğü yenilemesi) zararsızdır; veri commit edilmiştir ve yeniden koşmak güvenlidir.
+
 Tarihsel not: ilk aktarım 251 marka, 5.767 model, 37.937 tipti; katalog parts2world eşitlemesiyle büyüyebildiği için testler bu sayıları alt sınır olarak denetler. Testler bütün kaynak alanlarını DB kayıtlarıyla karşılaştırır; ayrıca API, arama/sayfalama, hatalı kimlik/yıl, SQL arama karakterleri ve DB ilişki/tarih kısıtlarını sınar. Bunlar yerel DB üzerinde çalışan entegrasyon testleridir.
 
 ### parts2world ile ağaç eşitleme (#1508)
@@ -47,7 +49,34 @@ Kurallar:
 - Model sayfası adresleri (#639) bellekte önce/sonra karşılaştırılır; kaybolan adres varsa ya da çekilemeyen dal varsa gerçek koşu reddedilir (`--allow-slug-loss` yalnız adres kaybını kabul eder).
 - `vehicle_type_specs`, görseller ve motor kodlarına dokunulmaz; ürün bağlantıları (fitment) bu komutta uzlaştırılmaz.
 
-Sıra: `--dry-run` → raporu sahibi okur → gerçek koşu (önce birleşik ağacın kısıtları doğrulanır ve CSV'ler `data/` altında hazırlanıp birleşik ağaçla birebir okunduğu kanıtlanır; sonra veritabanı transaction'ı, commit'ten sonra yalnızca atomik yeniden adlandırma ve istatistik yenileme) → `npm run test:vehicles` → üç CSV'yi (ve adres kaybı olduysa `data/vehicle-model-redirects.json`'ı) commit → tip eklendi/güncellendiyse `npm run fitment:rebuild` → crawl `--replan` (#1507 CLI). Veritabanı commit edildikten sonra bir şey başarısız olursa (ör. dosya yeniden adlandırma) aynı komut önbellekten yeniden koşulabilir; idempotenttir.
+Sıra: `--dry-run` → raporu sahibi okur → gerçek koşu (önce birleşik ağacın kısıtları doğrulanır ve CSV'ler `data/` altında hazırlanıp birleşik ağaçla birebir okunduğu kanıtlanır; sonra veritabanı transaction'ı, commit'ten sonra yalnızca atomik yeniden adlandırma ve istatistik yenileme) → `npm run test:vehicles` → üç CSV'yi (ve adres kaybı olduysa `data/vehicle-model-redirects.json`'ı) commit → tip eklendi/güncellendiyse `npm run fitment:rebuild` → crawl `--replan` (#1507 CLI). Veritabanı commit edildikten sonra bir şey başarısız olursa (ör. dosya yeniden adlandırma) aynı komut önbellekten yeniden koşulabilir; idempotenttir. AWS'ye aktarım için bkz. [AWS'ye aktarım (#1509)](#awsye-aktarım-1509).
+
+### AWS'ye aktarım (#1509)
+
+**Karar:** Ağaç sürümle gelir, mağaza paketiyle (`storefront:sync`) gitmez. Yönlendirmeler (`data/vehicle-model-redirects.json`) uygulama derlemesine gömülüdür; AWS'de ayrı bir yönlendirme tablosu yoktur. Paket ağaç taşımaz; eklemek her senkronda ~37 bin tip satırını izlemeyi ve yeni bir özet/durum kaydı gerektirirdi, oysa ağaç yalnız bir parts2world eşitlemesinden sonra değişir. Bu yüzden yol: sürüm CSV'leri ve yönlendirme JSON'unu getirir, ardından operations görevinde `scripts/import-vehicles.ts --dry-run` ve `--tree-only` çalışır (`--dry-run` salt-okunur rol `getirbakim_readonly` ile de çalışır; `--tree-only` uygulama kullanıcısı gerektirir).
+
+**Neyi taşır:** `vehicle_brands`, `vehicle_models`, `vehicle_types` satırlarının eklenmesi/güncellenmesi (silme yok) ve ANALYZE ile arama sözlüğü yenilemesi. **Neyi taşımaz:** `db/vehicle-schema.sql` uygulanmaz (şema `release-aws`/`db:setup` ile gelir), ürün bağlantıları (fitment) uzlaştırılmaz, `vehicle_type_specs`/görseller/yağ verisi dokunulmaz.
+
+**Sıra** (her canlı yazma için ayrı sahip onayı gerekir; bir önceki onay sonrakini kapsamaz):
+1. Yerel adımlar (parts2world eşitlemesi, `npm run test:vehicles`, CSV + yönlendirme commit'i), ardından sürümlü `main` ve `release-aws` (her biri ayrı onayla). Yönlendirmeleri ağaçtan önce yayınlamak zararsızdır: `movedModelPath` yalnız `findListing` bulamayınca sorulur.
+2. Operations görev tanımında `ecs run-task` ile kuru koşu (`.claude/skills/release-check/SKILL.md` içindeki küme/görev ailesi/konteyner/alt ağ/güvenlik grubu biçimi; değerler App/Network yığını çıktılarından):
+   ```
+   aws ecs run-task --cluster <App.ClusterName> --task-definition <App.OperationsTaskFamily> --launch-type FARGATE --count 1 \
+     --network-configuration '{"awsvpcConfiguration":{"subnets":[<Network.PrivateSubnetIds>],"securityGroups":["<Network.OperationsSecurityGroupId>"],"assignPublicIp":"DISABLED"}}' \
+     --overrides '{"containerOverrides":[{"name":"<App.OperationsContainerName>","command":["node","--import","tsx","scripts/import-vehicles.ts","--dry-run"]}]}'
+   ```
+   Çıktı operations log grubundadır; grup adı bu repoda yazılı değil, görev tanımının `logConfiguration` değerinden (`aws ecs describe-task-definition`) doğrulanır.
+3. Sahip raporu okur (eklenen/güncellenen/yalnız-DB sayıları, `LOST`/`CHANGED` satırları, yönlendirme kapsamı) ve onaylar.
+4. Gerçek koşu: aynı komut, `"--dry-run"` yerine `"--tree-only"`. 04:30-06:30 TRT arasında koşmayın (mağaza senkronunun içe aktarımı aynı advisory lock'u tutar; 06:15'te çalışabilen açıklama uyumluluk türetmesi aynı araç ağacını okur). Kapsanmayan kayıp adres varsa koşu reddedilir (`--allow-slug-loss` yalnız bilerek kabulde). Gerçek ilk operasyon #1524'te izlenir.
+5. `npm run storefront:sync -- --vehicle-data` (yeni tiplere ait araç verisi canlıya gitsin).
+6. Gerekirse yağ verisi: `scripts/import-vehicle-oils.ts` (release-check skill'i).
+7. Doğrulama: salt-okunur tünelle marka/model/tip sayıları (`docs/aws-db-tunnel.md`); kaybolan bir adreste 308; seçicide yeni marka. Model/marka/liste önbellekleri uygulama örneği başına bellektedir (`staleCache`, 10 dk TTL; süre dolunca eski değer dönerken yenilenir), bu yüzden eski veri yaklaşık 10 dakika (ilk istek dahil biraz fazlası) görünebilir.
+
+**Uyum (fitment) sınırı:** AWS'de argümansız `import-vehicles.ts` ya da argümansız `rebuild-product-fitments.ts` çalıştırmayın. Yerelde bu ~247 bin zenginleştirme, 4,3 GB payload ve ~23,6 milyon uyum satırı demektir; 4 GB'lık operations görevine sığmaz. Bu yüzden mevcut ürünlerin uyumları yeni ağaca göre AWS'de yeniden eşleşmez; sınırlı bir yeniden kurulum #1523'te izlenir. O zamana kadar yeni tipler ürün uyumlarında yalnız sonraki paketle gelen/yeniden eşleşen ürünlerde görünür.
+
+**Geri alma:** İçe aktarma silmez ve idempotenttir. Hatalı bir CSV yeni bir sürüm ve yeniden koşuyla düzeltilir; son çare RDS PITR'dir.
+
+**Yasaklar:** `--write` tünelle AWS'ye içe aktarma yapılmaz; ağaç, yönlendirmelerini taşıyan sürümden önce aktarılmaz.
 
 ## Araç tercihi
 

@@ -33,7 +33,8 @@ import { objectStorage } from "../src/lib/object-storage";
 //   (enrichment-states.ts sync). product_model_fitments comes from production's own Dinamik items, not from this sync.
 // - tombstones (#564): enrichments deleted locally are deleted here by part-00 (storefront-bundle-tombstones.ts);
 //   invalidated jobs are only counted.
-// - not carried: vehicle_type_oil_specs (data/vehicle_type_oil_specs.csv + db:vehicle-oils), vehicle_type_trodo_oils,
+// - not carried: vehicle_type_oil_specs (data/vehicle_type_oil_specs.csv + db:vehicle-oils), the vehicle tree (shipped with the
+//   release, import-vehicles.ts --tree-only, #1509), vehicle_type_trodo_oils,
 //   product_enrichment_sources.
 const prefix = process.argv[2]?.replace(/^\/+|\/+$/g, "");
 if (!prefix) throw new Error("Usage: import-storefront-inbound.ts <prefix>");

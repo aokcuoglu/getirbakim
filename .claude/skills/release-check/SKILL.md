@@ -10,6 +10,7 @@ Policy: `docs/development-workflow.md` → "`main` sürümleri ve Git tag'leri" 
 - Scope: `git log --first-parent --format='%h %s' origin/main..origin/dev` and merged PRs (`gh pr list --state merged --base dev --search "merged:>=<last release date>" --json number,title,labels`).
 - Impact: any `feat` / `release:minor` → MINOR; only `fix`/`perf` → PATCH; MAJOR only if the user asks. Docs/CI alone do not need a release.
 - Vehicle oil data: `git diff --quiet <last-tag> origin/dev -- data/vehicle_type_oil_specs.csv scripts/import-vehicle-oils.ts` (exit 1 = changed). `release-aws` / `db:setup` do not import this CSV; if changed, tell the user and add it to the "Deploy and operations" part of the CHANGELOG release section and the release PR body (with the command in step 4).
+- Vehicle tree: `git diff --quiet <last-tag> origin/dev -- data/vehicle_brands.csv data/vehicle_models.csv data/vehicle_types.csv data/vehicle-model-redirects.json scripts/import-vehicles.ts` (exit 1 = changed). `release-aws` does not import the tree; if changed, add a "Deploy and operations" CHANGELOG entry and, after release-aws, remind the user of the dry-run then `--tree-only` operations task in `docs/vehicle-catalog.md` ("AWS'ye aktarım (#1509)"); each prod write needs separate owner approval.
 - Read the top section of `CHANGELOG.md` (keep its format).
 
 ## 2. Proposal and APPROVAL
