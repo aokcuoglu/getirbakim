@@ -10,7 +10,7 @@
 //                    docker stop p2w-archive-peek && docker rm p2w-archive-peek
 //   plan             plans the crawl queue (vehicle types not yet known, phase/rank of queued ones) without any HTTP request;
 //                    needs the vehicle catalog, so it runs on the main database (infra/p2w-crawl/sync.sh replan pushes it to the VPS).
-//   crawl --lane direct|proxy|vps [--phase A|B|all] [--limit N] [--max-requests N] [--retry-failed] [--replan]
+//   crawl --lane direct|proxy|vps|vps2 [--phase A|B|all] [--limit N] [--max-requests N] [--retry-failed] [--replan]
 //                    walks the vehicle queue: spare-groups/{car}/ once, then articles/{car}/{leaf group}/ for LEAF groups only,
 //                    storing one row per TecDoc article id. Two passes (#1539): the leaf list is stored consumable groups
 //                    first (CONSUMABLE_GROUP_IDS), the first pass walks only that prefix and puts the vehicle back in the
@@ -18,7 +18,8 @@
 //                    resumes at the cursor, so each group is asked once. Lists stored before stay as they are (one full pass).
 //                    Resumable (cursor per vehicle). One request every
 //                    PARTS2WORLD_INTERVAL_MS (default 1800) + up to 1 s jitter; the proxy lane goes through
-//                    SUPPLIER_EGRESS_PROXY; the vps lane runs on the egress host itself (infra/p2w-crawl) and shares the proxy lane's locks. HTTP 403/429/503 stops the lane at once (exit code 3; outage/failure exit 2); 10 failed requests in a row stop it as an
+//                    SUPPLIER_EGRESS_PROXY; the vps lane runs on the egress host itself (infra/p2w-crawl) and shares the proxy lane's locks; the vps2 lane
+//                    runs there too, bound to the host's second IPv4 (P2W_LOCAL_ADDRESS), with its own locks and label (#1547). HTTP 403/429/503 stops the lane at once (exit code 3; outage/failure exit 2); 10 failed requests in a row stop it as an
 //                    outage; Ctrl-C finishes the current request. Beside a running collect worker on the same IP it
 //                    waits one extra interval per request. --limit is in vehicles, --retry-failed re-walks failed groups only.
 //   match-catalog [--dry-run]
@@ -33,6 +34,7 @@ import {resolve} from 'node:path';
 import {DatabaseError,Pool} from 'pg';
 import {Parts2WorldClient,SourceBlocked} from '../src/modules/enrichment/parts2world-client';
 import {crawlLaneEgress,parts2worldCrawlLockNames,type Parts2WorldCrawlLane} from '../src/modules/enrichment/parts2world-locks';
+import {isIP} from 'node:net';
 import {parseEgressProxy} from '../src/modules/suppliers/egress-proxy';
 import {requireEnrichmentSchema} from '../src/modules/enrichment/schema';
 import {tryExclusiveRun} from '../src/modules/enrichment/source-lock';
@@ -72,10 +74,12 @@ type RunOutcome='complete'|'blocked'|'outage'|'stopped'|'failed';
 
 async function crawl(){
  const laneOption=option('lane');
- if(laneOption!=='direct'&&laneOption!=='proxy'&&laneOption!=='vps')throw Error('crawl needs --lane direct|proxy|vps');
+ if(laneOption!=='direct'&&laneOption!=='proxy'&&laneOption!=='vps'&&laneOption!=='vps2')throw Error('crawl needs --lane direct|proxy|vps|vps2');
  const lane:Parts2WorldCrawlLane=laneOption,egress=crawlLaneEgress(lane);
  const proxy=lane==='proxy'?parseEgressProxy(process.env.SUPPLIER_EGRESS_PROXY):undefined;
  if(lane==='proxy'&&!proxy)throw Error('--lane proxy needs SUPPLIER_EGRESS_PROXY=http://user:password@host:port');
+ const localAddress=lane==='vps2'?process.env.P2W_LOCAL_ADDRESS?.trim():undefined;
+ if(lane==='vps2'&&!isIP(localAddress??''))throw Error('--lane vps2 needs P2W_LOCAL_ADDRESS=<second IP address of this host>');
  const phaseOption=option('phase')??'all';
  if(!['A','B','all'].includes(phaseOption))throw Error('--phase must be A, B or all');
  const phase=phaseOption==='all'?null:phaseOption as 'A'|'B';
@@ -89,7 +93,7 @@ async function crawl(){
  let stopping=false;
  const stop=()=>{stopping=true;};
  process.on('SIGINT',stop);process.on('SIGTERM',stop);
- const client=new Parts2WorldClient(Number(process.env.PARTS2WORLD_INTERVAL_MS||1800),1000,proxy);
+ const client=new Parts2WorldClient(Number(process.env.PARTS2WORLD_INTERVAL_MS||1800),1000,proxy,localAddress);
  let runId=0,vehiclesDone=0,articlesNew=0,outcome:RunOutcome='failed',detail:string|null=null,invalidTotal=0;
  try{
   client.onRequest=({path,ms,error})=>{if(error)console.log(`istek başarısız: ${path} (${(ms/1000).toFixed(1)} sn): ${error}`);else if(ms>=10000)console.log(`yavaş istek: ${path} ${(ms/1000).toFixed(1)} sn`);};
@@ -262,5 +266,5 @@ try{
  else if(command==='crawl')await crawl();
  else if(command==='match-catalog')await matchCommand();
  else if(command==='catalog-report')await catalogReport();
- else throw Error('Usage: parts2world-catalog.ts seed-categories [--file F]|plan|crawl --lane direct|proxy|vps [--phase A|B|all] [--limit N] [--max-requests N] [--retry-failed] [--replan]|match-catalog [--dry-run]|catalog-report');
+ else throw Error('Usage: parts2world-catalog.ts seed-categories [--file F]|plan|crawl --lane direct|proxy|vps|vps2 [--phase A|B|all] [--limit N] [--max-requests N] [--retry-failed] [--replan]|match-catalog [--dry-run]|catalog-report');
 }finally{await pool.end();}
