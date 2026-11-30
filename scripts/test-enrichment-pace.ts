@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { coverageRatio, partialGaps, passForecast, runProgress, summarizeOrigins, summarizeSources, type OriginRow, type PassPace, type SourceKey, type SourceRun } from "../src/modules/admin/enrichment-pace";
+import { coverageRatio, pickBrandCoverage, type BrandCoverage, partialGaps, passForecast, runProgress, summarizeOrigins, summarizeSources, type OriginRow, type PassPace, type SourceKey, type SourceRun } from "../src/modules/admin/enrichment-pace";
 import { dashboardTab, gapText } from "../src/modules/admin/enrichment-labels";
 import { completeWithImage, imageNote, keepsRicherPartial } from "../src/modules/enrichment/partial-gaps";
 
@@ -121,4 +121,58 @@ test("origins come in a fixed order, zero-filled, with other hidden while empty"
 test("brand coverage is the enriched share, zero for an empty brand", () => {
   assert.equal(coverageRatio({ label: "A", total: 0, enriched: 0 }), 0);
   assert.equal(coverageRatio({ label: "A", total: 10, enriched: 5 }), 0.5);
+});
+
+const brandRows = (): BrandCoverage[] => [
+  { label: "Yağ A", total: 10, enriched: 5 },
+  { label: "", total: 4, enriched: 4 },
+  { label: "bosch", total: 0, enriched: 0 },
+  { label: "Çelik", total: 10, enriched: 1 },
+  { label: "Zeta", total: 8, enriched: 6 },
+];
+const labels = (rows: BrandCoverage[]) => rows.map(row => row.label);
+
+test("brand table keeps the incoming order and slices pages", () => {
+  const first = pickBrandCoverage(brandRows(), { pageSize: 2 });
+  assert.deepEqual(labels(first.listed), ["Yağ A", ""]);
+  assert.deepEqual([first.all, first.total, first.pages, first.page, first.sort, first.dir], [5, 5, 3, 1, "", ""]);
+  assert.deepEqual(labels(pickBrandCoverage(brandRows(), { pageSize: 2, page: "3" }).listed), ["Zeta"]);
+});
+test("brand table clamps the page", () => {
+  for (const [page, expected] of [["0", 1], ["999", 3], ["abc", 1], [undefined, 1], ["-4", 1], ["1.5", 1]] as const)
+    assert.equal(pickBrandCoverage(brandRows(), { pageSize: 2, page }).page, expected, String(page));
+});
+test("brand search covers every row with Turkish and case folding", () => {
+  assert.deepEqual(labels(pickBrandCoverage(brandRows(), { pageSize: 2, q: "YAG" }).listed), ["Yağ A"]);
+  assert.deepEqual(labels(pickBrandCoverage(brandRows(), { pageSize: 2, q: "yağ" }).listed), ["Yağ A"]);
+  assert.deepEqual(labels(pickBrandCoverage(brandRows(), { pageSize: 2, q: "zeta" }).listed), ["Zeta"]);
+  assert.deepEqual(labels(pickBrandCoverage(brandRows(), { pageSize: 2, q: "markasız" }).listed), [""]);
+  assert.equal(pickBrandCoverage(brandRows(), { pageSize: 2, q: "  " }).total, 5);
+});
+test("brand search without a match is empty but keeps the full count", () => {
+  const none = pickBrandCoverage(brandRows(), { pageSize: 2, q: "yok", page: "4" });
+  assert.deepEqual([none.total, none.pages, none.page, none.listed, none.all], [0, 1, 1, [], 5]);
+});
+test("brand sort covers each key both ways with stable ties", () => {
+  const sorted = (sort: string, dir?: string) => labels(pickBrandCoverage(brandRows(), { pageSize: 10, sort, dir }).listed);
+  assert.deepEqual(sorted("label"), ["", "bosch", "Çelik", "Yağ A", "Zeta"]);
+  assert.deepEqual(sorted("label", "desc"), ["Zeta", "Yağ A", "Çelik", "bosch", ""]);
+  assert.deepEqual(sorted("total"), ["bosch", "", "Zeta", "Yağ A", "Çelik"]);
+  assert.deepEqual(sorted("total", "desc"), ["Yağ A", "Çelik", "Zeta", "", "bosch"]);
+  assert.deepEqual(sorted("enriched"), ["bosch", "Çelik", "", "Yağ A", "Zeta"]);
+  assert.deepEqual(sorted("ratio"), ["bosch", "Çelik", "Yağ A", "Zeta", ""]);
+  assert.deepEqual(sorted("ratio", "desc"), ["", "Zeta", "Yağ A", "Çelik", "bosch"]);
+});
+test("brand sort ignores unknown and prototype keys", () => {
+  for (const sort of ["updated", "constructor", "__proto__", undefined]) {
+    const result = pickBrandCoverage(brandRows(), { pageSize: 10, sort, dir: "desc" });
+    assert.equal(result.sort, "");
+    assert.equal(result.dir, "");
+    assert.deepEqual(labels(result.listed), labels(brandRows()));
+  }
+});
+test("brand table does not mutate its input", () => {
+  const rows = brandRows();
+  pickBrandCoverage(rows, { pageSize: 2, sort: "label", dir: "desc", q: "a" });
+  assert.deepEqual(rows, brandRows());
 });
