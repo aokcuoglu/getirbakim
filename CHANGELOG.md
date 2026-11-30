@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.45.1 — 2026-11-30
+
+Patch release of `dev` since v0.45.0 (1 pull request). It makes the vehicle fitment rebuild safe to run on the AWS operations task, so existing products can be re-matched to the vehicle tree imported with v0.45.0.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`.
+
+### Changed
+- **Bounded, changed-only fitment rebuild** (`scripts/rebuild-product-fitments.ts`, `src/modules/store/fitment-rebuild.ts`):
+  - Products are processed in keyset batches of at most 500 rows and 4 MB of stored payload, each batch in its own transaction.
+  - `lockFitmentSync` is held per batch only, so the 04:30 inbound `--items` step waits at most one batch.
+  - Only products whose computed matches differ are rewritten. Unchanged products get no statement, no trigger fire and no queue row.
+  - `--dry-run` runs read-only without the lock and reports how many products would change. `--after=<uuid>` resumes a failed run.
+  - Invalid payloads are skipped and counted (exit code 1). A product whose enrichment vanishes mid-batch is skipped as `vanished`. The run aborts if the vehicle catalog changes mid-run.
+  - Measured locally on the full DB as a dry run: peak RSS ~494 MB, 125 s, 248,655 products scanned.
+- **Flagless vehicle import** (`scripts/import-vehicles.ts`) commits the tree in a short transaction, then runs the bounded rebuild. Tree and fitments are no longer written atomically ([#1530](https://github.com/aokcuoglu/getirbakim/pull/1530), [#1523](https://github.com/aokcuoglu/getirbakim/issues/1523)).
+
+### Deploy and operations
+- No schema change and no new environment variables.
+- **AWS fitment rebuild, manual and owner-approved:** after `release-aws`, run `scripts/rebuild-product-fitments.ts --dry-run` as an ECS operations task, read `changed`, then run the same command without `--dry-run` after a separate approval. Avoid 04:30–06:30 TRT. See `docs/vehicle-catalog.md` "AWS'ye aktarım", step 5.
+
 ## v0.45.0 — 2026-11-30
 
 Release of `dev` since v0.44.0 (12 pull requests). This release:
