@@ -125,13 +125,13 @@ Commerce Manager'da "Katalog → Veri kaynakları → Veri akışı → Zamanlan
 
 | Konu | İstek |
 | --- | --- |
-| Zamanlama | EventBridge → ECS `operations` görevi, günde 4 kez (ör. 00:30, 06:45, 12:30, 18:30 Europe/Istanbul; biri 06:30 IndexNow taramasından sonra). Komut `node --conditions=react-server --import tsx scripts/merchant-feed.ts`. Çıkış 1 = alarm. Koşu yerelde ~1 dk sürer. |
+| Zamanlama | EventBridge Scheduler `getirbakim-production-merchant-feed` → ECS `operations` görevi, günde 4 kez: 00:45, 06:45, 12:45, 18:45 Europe/Istanbul (06:45, 06:30 IndexNow taramasından sonra). Komut `node --conditions=react-server --import tsx scripts/merchant-feed.ts`. Çıkış 1 = alarm. Altyapıda `PRODUCTION_MERCHANT_FEED_ENABLED=true` ile açık (getirbakim-infra #42/#43, 30 Kas 2026). |
 | Ortam (`operations`) | `APP_ENV=production`, `SITE_URL=https://getirbakim.com`, `S3_BUCKET`, `S3_REGION`. |
 | IAM | `operations` rolü: `s3:GetObject` ve `s3:PutObject`, önek `feeds/*`. `app` rolü: `s3:GetObject`, önek `feeds/*`. Önek kısıtı yoksa mevcut izinler yeterlidir. |
 | CloudFront `/feeds/*` | Kaynağın `Cache-Control` değerine uyulur (`max-age=3600`). Sorgu dizesi, çerez ve `Authorization` önbellek anahtarında olmaz. Ek sıkıştırma yapılmaz (dosya zaten gzip). |
 | WAF | `/feeds/*` ve ürün sayfalarında engellenmeyecekler: Merchant Center'ın zamanlanmış getirme istekleri (kullanıcı aracısı doğrulanmadı), `Googlebot`, `Storebot-Google` ve `facebookexternalhit`. |
 
-İlk yayın sırası:
+İlk yayın sırası (adım 1–3 30 Kas 2026'da yapıldı: 118.483 öğe, ~17 MB gzip; adım 4 kullanıcıda):
 
 1. `operations` görevinde `npm run seo:feed -- --dry-run` (ya da yukarıdaki node komutu `--dry-run` ile) koşulur ve sayaçlara bakılır.
 2. Sonra gerçek koşu yapılır.
