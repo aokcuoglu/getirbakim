@@ -2,6 +2,62 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.45.0 — 2026-11-30
+
+Release of `dev` since v0.44.0 (12 pull requests). This release:
+- syncs the vehicle tree with parts2world (6 brands, 207 models and 1,047 types added locally) and answers moved vehicle model addresses with permanent redirects;
+- adds a guarded, dry-run-first vehicle tree import for AWS;
+- adds a local-only parts2world catalog clone (crawler, categories, matching into the collect queue) that runs on the VPS;
+- reworks the admin enrichment Kaynaklar tab: data origin per source, and a paginated, sortable, searchable per-brand table.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`.
+
+### Added
+- **Vehicle model redirects:** when an old model address no longer resolves, `/yedek-parca/<make>/<model>` and `/kategori/<cat>/<make>/<model>` answer a permanent 308 to the model's new slug. A model that split into several redirects to the make page instead. Unknown slugs still get 404.
+  - The 39 moves live in `data/vehicle-model-redirects.json` and are compiled into the app.
+  - `vehicles:parts2world --allow-slug-loss` maintains the file ([#1520](https://github.com/aokcuoglu/getirbakim/pull/1520), [#1519](https://github.com/aokcuoglu/getirbakim/issues/1519)).
+- **parts2world vehicle tree sync** (`npm run vehicles:parts2world -- [--dry-run] [--lane direct|proxy] [--refetch] [--allow-slug-loss]`):
+  - It diffs and merges the tree into the CSVs: a null at the source never overwrites our data, nothing is deleted, and conflicting date ranges keep our dates.
+  - A slug guard refuses runs that would lose model addresses.
+  - Uncached paths are fetched live under the lane's crawl lock, and the cache is resumable ([#1510](https://github.com/aokcuoglu/getirbakim/pull/1510), [#1513](https://github.com/aokcuoglu/getirbakim/pull/1513), [#1508](https://github.com/aokcuoglu/getirbakim/issues/1508)).
+- **parts2world catalog clone** (local data only): schema `parts2world` (`db/parts2world-catalog.sql`) holds a light copy of the TecDoc catalog, walked vehicle type → leaf group → article list, with one row per `articleId`.
+  - The crawler covers the 30 popular brands first, all years.
+  - The tables store every category of an article and each vehicle type's categories.
+  - `match-catalog` feeds part number and OE matches into the existing collect queue ([#1511](https://github.com/aokcuoglu/getirbakim/pull/1511), [#1516](https://github.com/aokcuoglu/getirbakim/pull/1516), [#1518](https://github.com/aokcuoglu/getirbakim/pull/1518), [#1507](https://github.com/aokcuoglu/getirbakim/issues/1507)).
+  - The crawl runs on the VPS (`infra/p2w-crawl`) with its own crawl-only Postgres, a supervisor script and a new `vps` lane ([#1522](https://github.com/aokcuoglu/getirbakim/pull/1522), [#1521](https://github.com/aokcuoglu/getirbakim/issues/1521)).
+- **Admin enrichment sources tab** (`/yonetim/urun-verileri?tab=sources`):
+  - **Verinin kaynağı:** master-product counts per source (parts2world, spareto, Trodo, otoparcasan, admin upload), with the counts that got images, OEM numbers, specifications and vehicles.
+  - **Markalara göre zenginleştirme:** totals and the enriched ratio per brand. Both tables sit behind `staleCache` ([#1502](https://github.com/aokcuoglu/getirbakim/pull/1502), [#1498](https://github.com/aokcuoglu/getirbakim/issues/1498)).
+
+### Changed
+- **Vehicle tree data:** `data/vehicle_brands.csv`, `vehicle_models.csv` and `vehicle_types.csv` are regenerated from the parts2world sync (1,622 types and 299 models updated) ([#1520](https://github.com/aokcuoglu/getirbakim/pull/1520)).
+- **Vehicle import** (`scripts/import-vehicles.ts`):
+  - `--dry-run` runs in a READ ONLY transaction. It prints the per-table delta, lost or changed model slugs with their redirect coverage, and how many enrichments a fitment reconcile would touch.
+  - `--tree-only` upserts the tree under the lock without the fitment reconcile. A delta mismatch rolls back, and a stats refresh failing after commit is only a warning.
+  - The AWS path is documented in `docs/vehicle-catalog.md` "AWS'ye aktarım (#1509)" ([#1526](https://github.com/aokcuoglu/getirbakim/pull/1526), [#1509](https://github.com/aokcuoglu/getirbakim/issues/1509)).
+- **Per-brand enrichment table:**
+  - 25 brands per page, with a search across all brands that folds case and Turkish characters.
+  - Sorting from the headers, an empty state, and a range text.
+  - The filtering runs on the cached array, and the SQL is unchanged ([#1525](https://github.com/aokcuoglu/getirbakim/pull/1525), [#1505](https://github.com/aokcuoglu/getirbakim/issues/1505)).
+- **Sources tab cleanup:**
+  - The duplicate "Toplam ürün" column is removed from "Veri kaynakları".
+  - "Toplanan veri" comes first on narrow screens ([#1506](https://github.com/aokcuoglu/getirbakim/pull/1506), [#1504](https://github.com/aokcuoglu/getirbakim/issues/1504)).
+
+### Fixed
+- **Catalog crawl pacing:** beside a collect worker on the same IP, the crawl's interval now really doubles (it was about 1.4×) ([#1514](https://github.com/aokcuoglu/getirbakim/pull/1514), [#1512](https://github.com/aokcuoglu/getirbakim/issues/1512)).
+
+### Deploy and operations
+- **Schema:**
+  - `db/parts2world-catalog.sql` is new. On AWS it creates empty `parts2world` tables, or skips with a NOTICE when the role cannot create a schema.
+  - There are no other `db:setup` changes, and the vehicle oil specs are unchanged.
+- **Vehicle tree (manual, owner-approved):** `release-aws` does not import the vehicle tree. The redirects ship with the app and only act once a model address stops resolving, so shipping them before the tree is harmless. After the release, run the operations task from `docs/vehicle-catalog.md` "AWS'ye aktarım (#1509)" on the released image:
+  1. `--dry-run`
+  2. owner approval
+  3. `--tree-only`
+  - Each production write needs separate owner approval ([#1524](https://github.com/aokcuoglu/getirbakim/issues/1524)).
+  - The full fitment reconcile is not run on AWS, pending #1523.
+- **No new environment variables.**
+
 ## v0.44.0 — 2026-11-29
 
 Release of `dev` since v0.43.1 (10 pull requests). This release:
