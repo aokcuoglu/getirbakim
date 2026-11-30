@@ -4,6 +4,8 @@ import { readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { Pool, type PoolClient } from "pg";
 import { articleRow, claimVehicle, consumablesFirst, finishPass, passEnd, planCrawl, releaseConsumableRetry, storeVehicleCategories, upsertArticles, upsertCategories, type ArticleRow } from "../src/modules/enrichment/parts2world-catalog";
+import { LaneOutage, retryConsumables, walkGroups, type CrawlContext } from "../src/modules/enrichment/parts2world-crawl";
+import { LaneGuard } from "../src/modules/enrichment/parts2world-catalog";
 import { gtinValid, matchCatalog } from "../src/modules/enrichment/parts2world-catalog-match";
 
 // Do not run this while a local crawl is active: the claim test selects from the shared vehicle_crawl queue. Its rows are
@@ -408,4 +410,88 @@ test("releaseConsumableRetry gives the attempt back; array_remove drops only the
     await client.query("UPDATE parts2world.vehicle_crawl SET failed_group_ids=array_remove(failed_group_ids,$2) WHERE vehicle_type_id=$1", [id, 100133]);
     assert.deepEqual((await crawlState(client, id)).failed_group_ids, [100259, 10]);
   });
+});
+
+// The crawl loop's per-group steps with a stub client (#1541). Rows are committed (the steps open their own
+// transactions) and removed again; the console output of the steps is silenced.
+const stubContext = (answers: Array<"ok" | "fail">, overrides: Partial<CrawlContext> = {}) => {
+  const queue = [...answers];
+  const client = { requests: 0, catalog: async () => { client.requests++; if (queue.shift() === "fail") throw new Error("boom"); return { data: [] }; } };
+  const ctx: CrawlContext = { pool, client, guard: new LaneGuard(10), sweepGuard: new LaneGuard(10), sweep: { on: true },
+    pause: async () => undefined, stopping: () => false, budgetLeft: () => true, ...overrides };
+  return ctx;
+};
+const quietly = async <T>(work: () => Promise<T>) => { const log = console.log; console.log = () => undefined; try { return await work(); } finally { console.log = log; } };
+const crawlRowOf = async (id: number) => (await pool.query(
+  "SELECT status,lane,cursor,failed_group_ids,requests,consumable_retries,consumables_retried_at,last_error FROM parts2world.vehicle_crawl WHERE vehicle_type_id=$1", [id])).rows[0];
+const claimSweep = async (id: number) => {
+  const claimed = await claimVehicle(pool, "test-sweep", "A", { skip: await pool.query<{ id: number }>("SELECT vehicle_type_id AS id FROM parts2world.vehicle_crawl WHERE vehicle_type_id<>ALL($1::int[])", [SYNTHETIC]).then(r => r.rows.map(x => x.id)) });
+  assert.equal(claimed?.vehicle_type_id, id);
+  assert.equal(claimed?.pass, "consumable-retry");
+  return claimed!;
+};
+
+test("walkGroups: a failed request lands in failed_group_ids, the cursor advances, the guard counts (#1541)", async () => {
+  await clearSynthetic();
+  try {
+    const id = SYNTHETIC[0];
+    await pool.query(`INSERT INTO parts2world.vehicle_crawl(vehicle_type_id,phase,rank,status,lane,leaf_group_ids,consumable_count,cursor) VALUES($1,'A',-2000000000,'running','test-walk',$2,1,0)`, [id, [100259, 10, 20]]);
+    const ctx = stubContext(["fail", "ok", "ok"]);
+    const failed: number[] = [];
+    const walked = await quietly(() => walkGroups(ctx, { id, leaves: [100259, 10, 20], cursor: 0, end: 3, failed, delta: () => 1 }));
+    assert.equal(walked.state, "walked");
+    assert.deepEqual(failed, [100259]);
+    const row = await crawlRowOf(id);
+    assert.deepEqual([row.cursor, row.failed_group_ids, row.requests, row.last_error], [3, [100259], 3, "Error: boom"]);
+    assert.equal(ctx.guard.failure().stop, false, "a success after the failure reset the streak");
+    const tripping = stubContext(["fail", "fail"], { guard: new LaneGuard(2) });
+    await assert.rejects(quietly(() => walkGroups(tripping, { id, leaves: [1, 2, 3], cursor: 0, end: 3, failed: [], delta: () => 1 })), LaneOutage);
+  } finally { await clearSynthetic(); }
+});
+
+test("retryConsumables: success removes only that group, failure keeps the attempt (#1541)", async () => {
+  await clearSynthetic();
+  try {
+    const id = SYNTHETIC[0];
+    await pool.query(`INSERT INTO parts2world.vehicle_crawl(vehicle_type_id,phase,rank,leaf_group_ids,consumable_count,cursor,failed_group_ids,consumables_done_at)
+      VALUES($1,'A',-2000000000,$2,3,4,$3,now())`, [id, [100259, 100133, 102205, 10], [100259, 100133, 10]]);
+    const ctx = stubContext(["ok", "fail"]);
+    const result = await quietly(async () => retryConsumables(ctx, await claimSweep(id)));
+    assert.equal(result.state, "retried");
+    const row = await crawlRowOf(id);
+    assert.deepEqual([row.status, row.lane, row.cursor, row.failed_group_ids, row.consumable_retries, row.requests], ["queued", null, 4, [100133, 10], 1, 2]);
+    assert.ok(row.consumables_retried_at, "the lease stays while a consumable group is still failed");
+    assert.equal(row.last_error, "Error: boom");
+  } finally { await clearSynthetic(); }
+});
+
+test("retryConsumables: the lease is cleared once no consumable group is left failed (#1541)", async () => {
+  await clearSynthetic();
+  try {
+    const id = SYNTHETIC[0];
+    await pool.query(`INSERT INTO parts2world.vehicle_crawl(vehicle_type_id,phase,rank,leaf_group_ids,consumable_count,cursor,failed_group_ids,consumables_done_at)
+      VALUES($1,'A',-2000000000,$2,1,2,$3,now())`, [id, [100259, 10], [100259, 10]]);
+    await quietly(async () => retryConsumables(stubContext(["ok"]), await claimSweep(id)));
+    const row = await crawlRowOf(id);
+    assert.deepEqual([row.failed_group_ids, row.consumable_retries, row.consumables_retried_at], [[10], 1, null]);
+  } finally { await clearSynthetic(); }
+});
+
+test("retryConsumables: no outcome refunds the attempt; ten failures switch the sweep off without an outage (#1541)", async () => {
+  await clearSynthetic();
+  try {
+    const stopped = SYNTHETIC[0];
+    await pool.query(`INSERT INTO parts2world.vehicle_crawl(vehicle_type_id,phase,rank,leaf_group_ids,consumable_count,cursor,failed_group_ids,consumables_done_at)
+      VALUES($1,'A',-2000000000,$2,1,1,$2,now())`, [stopped, [100259]]);
+    const refused = await quietly(async () => retryConsumables(stubContext([], { stopping: () => true }), await claimSweep(stopped)));
+    assert.equal(refused.state, "stopped");
+    const row = await crawlRowOf(stopped);
+    assert.deepEqual([row.consumable_retries, row.consumables_retried_at, row.failed_group_ids], [0, null, [100259]]);
+    const ctx = stubContext(["fail"], { sweepGuard: new LaneGuard(1) });
+    const result = await quietly(async () => retryConsumables(ctx, await claimSweep(stopped)));
+    assert.equal(result.state, "retried", "no LaneOutage and no stop of the run");
+    assert.equal(ctx.sweep.on, false);
+    assert.equal(ctx.guard.failure().stop, false, "the main guard is untouched by sweep failures");
+    assert.equal((await crawlRowOf(stopped)).consumable_retries, 1, "an attempt that asked is kept");
+  } finally { await clearSynthetic(); }
 });

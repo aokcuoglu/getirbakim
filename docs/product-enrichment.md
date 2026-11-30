@@ -608,7 +608,9 @@ bildirimle atlanır).
   (`CONSUMABLE_RETRY_BACKOFF_HOURS`); tur alınırken `consumables_retried_at` damgalanır ve bu damga pencere içindeki satırı iki
   hat için de (tur ve tam geçiş) kilitler. Hiçbir grup sonuçlanmadan biterse (durdurma, engel) hak geri verilir
   (`releaseConsumableRetry`). Turun kendi art arda hata sayacı vardır (10): dolarsa sarf yeniden denemesi koşunun sonuna kadar
-  kapanır (hat durmaz, ana sayaca dokunmaz). Sınıra varan araç tam geçişe gider, başarısız grup `failed_group_ids`'de kalır ve
+  kapanır (hat durmaz, ana sayaca hata yazmaz; tur başarısı ana sayacı yine sıfırlar). Son başarısız sarf grubu da alınırsa
+  kilit (`consumables_retried_at`) temizlenir, tam geçiş 6 saat beklemez. Her iki hat da yeni sürümle birlikte çalışmalıdır (eski
+  kodlu hat kilidi yok sayar): iki servisi de `build` + `up -d` ile yenileyin. Sınıra varan araç tam geçişe gider, başarısız grup `failed_group_ids`'de kalır ve
   araç `partial` biter; `--retry-failed` eskisi gibi çalışır ve tur atmaz.
 - **Rapor:** `catalog-report` kuyruğu faz × durum, faz başına ilerlemeyi (`progress`: `consumablesPending` sarf geçişi bekleyen veya
   süren, `consumablesDone`, `fullQueued` tam geçiş için kuyrukta, `fullDone` `done`+`empty`, `partial`, `running`, `consumableRetryPending` başarısız sarf grubu olup tur hakkı kalan `queued` araç), istek sayısını, son 20 aracın yeni makale payını, hat başına son koşuyu,
