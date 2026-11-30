@@ -48,7 +48,8 @@ export const priceOnlyChunkSql = `SELECT s.id,s.code,${brandSql} AS brand,COALES
 
 /**
  * parts2world's price-only queue: every brand's ready rows matched to an archived article, with the columns of the
- * pending queue's rows (scripts/parts2world-enrichment.ts). The proxy worker walks it from the other end (`descending`).
+ * pending queue's rows (scripts/parts2world-enrichment.ts), consumable matches first (#1539). The proxy worker walks
+ * the rest from the other end (`descending`).
  */
 export const priceOnlyArticleQueueSql = (descending: boolean) => `SELECT s.id,s.code,${brandSql} AS brand,COALESCE(s.product_data->>'oe','') AS oem,
  COALESCE(s.product_data->>'kull1s','') AS make,${masterBrandSql} AS "masterBrand",
@@ -56,7 +57,7 @@ export const priceOnlyArticleQueueSql = (descending: boolean) => `SELECT s.id,s.
  FROM parts2world_job_articles m JOIN parts2world_articles a USING(brand_key,part_key)
  JOIN product_enrichment_jobs j ON j.supplier_item_id=m.supplier_item_id JOIN supplier_items s ON s.id=m.supplier_item_id
  WHERE ${priceOnlyRowSql}
- ORDER BY md5(s.id::text)${descending ? " DESC" : ""}`;
+ ORDER BY m.consumable DESC,md5(s.id::text)${descending ? " DESC" : ""}`;
 
 export const enabledBrandsSql = "SELECT label FROM enrichment_price_only_brands ORDER BY label";
 

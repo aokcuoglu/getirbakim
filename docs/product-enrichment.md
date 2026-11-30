@@ -553,7 +553,8 @@ beslenir. Veri yalnız yerelde tutulur; AWS'de tablolar boştur (şema `db/parts
 bildirimle atlanır).
 
 - **Tablolar (`parts2world` şeması):** `categories` (yedek parça grubu ağacı; Türkçe adlar `name_tr`),
-  `vehicle_crawl` (araç tipi başına faz, sıra, yaprak grup listesi, imleç, durum, başarısız gruplar),
+  `vehicle_crawl` (araç tipi başına faz, sıra, yaprak grup listesi, imleç, durum, başarısız gruplar; `consumable_count` listenin
+  baştaki sarf grubu sayısı, NULL = #1539 öncesi artan sıralı liste; `consumables_done_at` sarf geçişinin bittiği an),
   `articles` (TecDoc `articleId` başına TEK satır: ilk görülen link/araç/grup, marka, parça no, anahtarlar, `spare_info`,
   özellikler, EAN[], OE numaraları ve `oe_keys`, görsel yolları), `article_matches` (ürün ↔ makale; dayanak `part_number|oe|ean`,
   `queued`), `crawl_runs` (hat başına koşu günlüğü). **Saklanmaz:** uygulanabilirlik (applicability), `compabilityParts`,
@@ -565,6 +566,16 @@ bildirimle atlanır).
 - **Sıra:** faz A her modelin tek temsilci tipi, faz B kalan tipler. Her fazda 2000 ve sonrası üretilenler (veya hâlâ
   üretilenler) önce, sonra bizim `product_vehicle_fitments` yoğunluğu (azalan), sonra `id`. Her araç için bir `spare-groups`
   isteği, sonra yalnız YAPRAK gruplar için `articles/{araç}/{grup}/` (kök gruplar 1–2,5 dk sürer, hiç istenmez).
+- **Önce sarf malzemeleri, iki geçiş (#1539):** yaprak liste ilk alındığında sarf grupları (`CONSUMABLE_GROUP_IDS`: filtreler,
+  silecek, yağlar, sıvılar; `src/modules/enrichment/parts2world-catalog.ts`) başa, kalanlar arkaya yazılır (ikisi de artan
+  sırada) ve `consumable_count` saklanır. İlk geçiş yalnız bu ön eki yürür (araç başına ~20 istek), sonra araç
+  `consumables_done_at` ile yeniden `queued` olur; imleç ve başarısız gruplar kalır. Sarf geçişi bekleyen her araç (faz A, sonra
+  B) tam geçiş işinden önce alınır (`ORDER BY (consumables_done_at IS NOT NULL),phase,rank`); tam geçiş imleçten devam eder,
+  böylece her grup bir kez istenir. Sarf grubu olmayan araç tek `spare-groups` isteğinden sonra yeniden kuyruğa girer;
+  yalnız sarf grubu olan araç doğrudan `done`/`partial` olur; `empty` araç da sarf geçişini bitirmiş sayılır. Önceden bitmiş
+  araçlar (`done`, `empty`, listeli `partial`) şema dosyasıyla sarf geçişi bitmiş sayılır; listesi önceden yazılmış yarım
+  araçlar (`consumable_count` NULL) kendi sırasıyla tek geçişte biter. `--retry-failed` değişmedi: liste başarısız gruplara
+  daralır ve sonuna kadar yürünür (grup listesi hiç alınamamış park edilmiş araç önce sarf geçişini yapar).
 - **Durdurma kuralları:** HTTP 403/429/503 hattı hemen durdurur (`crawl_runs.outcome='blocked'`, çıkış kodu 3; araç `running`
   imleçle kalır). 529 veya başka istek hatası grubu `failed_group_ids`'e yazıp devam eder (zaman aşımı yeniden denenmez; `articles/`
   istekleri 300 sn, ağaç istekleri 120 sn bekler); bir aracın `spare-groups` isteği 3 kez başarısız olursa araç `partial`
@@ -583,10 +594,14 @@ bildirimle atlanır).
   `public.parts2world_articles` / `parts2world_article_oems`'e eklenir (arşiv satırı aynı anahtarda kazanır; anahtar başına en
   düşük `article_id`). Arşiv satırı kazandığı için, arşivde zaten denenip `not_found` olmuş ürünler `collect --retry` olmadan
   yeniden sorulmaz. Ardından `match` mantığı (`rebuildJobArticles`) `parts2world_job_articles`'i yeniden kurar. OE ile
-  eşleşen ürün yalnız araç ve görsel alır (#422), `collect` eski kurallarıyla çalışır.
+  eşleşen ürün yalnız araç ve görsel alır (#422), `collect` eski kurallarıyla çalışır. `rebuildJobArticles` eşleşen makale
+  katalog klonunda (`parts2world.article_categories`) bir sarf grubunda listeleniyorsa `parts2world_job_articles.consumable`
+  işaretler; `collect`'in bekleyen kuyruğu ve fiyat listesi kuyruğu (#1075) bunları önce alır (#1539). Tamamlama/inceleme
+  kuralları ve #422 OE kuralı değişmedi.
 - **`index` / `index-oems`** `parts2world_articles` / `parts2world_article_oems`'i boşaltır: beslenen satırlar gider, ardından
   `match-catalog` yeniden koşulmalıdır.
-- **Rapor:** `catalog-report` kuyruğu faz × durum, istek sayısını, son 20 aracın yeni makale payını, hat başına son koşuyu,
+- **Rapor:** `catalog-report` kuyruğu faz × durum, faz başına ilerlemeyi (`progress`: `consumablesPending` sarf geçişi bekleyen veya
+  süren, `consumablesDone`, `fullQueued` tam geçiş için kuyrukta, `fullDone` `done`+`empty`, `partial`, `running`), istek sayısını, son 20 aracın yeni makale payını, hat başına son koşuyu,
   kategori sayısını, makale başına depolamayı (heap, indeks, toast, ortalama `properties`/`oe_numbers` boyutu; 1M/2M/3M
   projeksiyonu) ve dayanak × iş durumu eşleşme sayılarını JSON basar.
 - **İşlem sırası:** `db:setup` → `seed-categories` → araç ağacı eşitlemesi (ayrı iş) → `crawl --replan` → `crawl --lane direct`
@@ -616,11 +631,16 @@ $C up -d crawler && $C logs -f --tail 50 crawler
 - **Başlat/durdur/günlük:** `$C up -d crawler`, `$C stop crawler` (SIGTERM; mevcut isteği bitirir, 660 sn bekler),
   `$C logs -f --tail 50 crawler`. `run.sh` taramayı döngüde koşar: çıkış 0 ise `P2W_IDLE_SECONDS` (3600), 2 (kesinti/hata)
   ise `P2W_RETRY_SECONDS` (1800), 3 (HTTP 403/429/503 engeli) ise `P2W_BLOCKED_SECONDS` (21600 = 6 sa; art arda her engelde
-  iki katına çıkar, en çok 24 sa; başarılı koşu sıfırlar) bekler. Faz `P2W_PHASE` (varsayılan A), aralık
+  iki katına çıkar, en çok 24 sa; başarılı koşu sıfırlar) bekler. Faz `P2W_PHASE` (varsayılan `all`: sarf geçişi faz A,
+  sonra B; ardından tam geçiş), aralık
   `PARTS2WORLD_INTERVAL_MS` (varsayılan 1800); hepsi `/opt/p2w-crawl/.env` ile değiştirilebilir. CLI çıkış kodları: 0 tamam,
   2 kesinti/hata, 3 engel.
-- **Güncelleme:** `git -C /opt/p2w-crawl/repo pull --ff-only && $C build crawler && $C up -d crawler`. Şema değiştiyse
-  ardından VPS veritabanına uygulayın: `docker exec -i p2w-crawl-postgres-1 psql -U p2w -d p2w < /opt/p2w-crawl/repo/db/parts2world-catalog.sql`.
+- **Güncelleme:** `git -C /opt/p2w-crawl/repo pull --ff-only`, şema değiştiyse **önce** VPS veritabanına uygulayın
+  (`docker exec -i p2w-crawl-postgres-1 psql -U p2w -d p2w < /opt/p2w-crawl/repo/db/parts2world-catalog.sql`; eski kod yeni
+  sütunları yok sayar), sonra `$C build crawler && $C up -d crawler`. Ters sırada yeni kod eski şemada her alımda hata verir
+  (çıkış 2, 30 dk bekleme). `crawl_runs.vehicles_done` sarf geçişini bitiren araçları da sayar.
+  Aynı şema dosyası `pull`'dan önce yerelde de uygulanmış olmalıdır (`pull` `vehicle_crawl`'u sütun sırasıyla kopyalar; #1539
+  sütunları yerelde yoksa kopya hata verir): `psql "$DATABASE_URL" -f db/parts2world-catalog.sql`.
 - **`seed`** (Mac): yerel `parts2world` şemasını (`article_matches` verisi hariç) `pg_dump | pg_restore --single-transaction`
   ile VPS'e kopyalar ve Mac'in direct hattından kalan `running` satırlarını `queued`'a alır (imleç kalır). Yerel `pg_dump`
   yerel sunucudan eski olmamalı (Homebrew 18). Şema varsa ikinci koşu hata verir (korumadır, tek işlemde olduğu için yarım
@@ -630,10 +650,13 @@ $C up -d crawler && $C logs -f --tail 50 crawler
   `crawl_runs` durumunu yerel aynaya tek işlemde yazar; makale hiç silinmez, `article_matches`'e dokunulmaz. Sınırlar:
   `article_categories` zaman damgası taşımadığı için her seferinde tam çekilir (milyonlarca satıra büyüdükçe pull uzar);
   mevcut makalelerin `last_seen_at` değeri yerele taşınmaz (yalnız yeni makaleler gelir). Yerelde makalesi olmayan
-  `article_categories` satırlarının sayısı yazdırılır.
+  `article_categories` satırlarının sayısı yazdırılır. `vehicle_categories` sınırı, `queued` olmayan satırların en son
+  `updated_at` değeri ile en son `consumables_done_at` değerinden büyüğüdür (sarf geçişinden sonra yeniden `queued` olan
+  araçlar da gelir).
 - **`replan`**: `pull`, sonra yerelde `plan`, ardından VPS'e yalnız `queued` satırların faz/sıra/yoğunluğunu yazar; VPS'te
   başlamış veya bitmiş araçlara dokunulmaz, yeni araçlar `queued` girer.
-- **`status`**: VPS'te faz × durum × hat sayıları ve son 3 `crawl_runs`.
+- **`status`**: VPS'te faz başına ilerleme (`consumables_pending`, `consumables_done`, `full_queued`, `full_done`, `partial`,
+  `running`), faz × durum × hat sayıları ve son 3 `crawl_runs`.
 - **İsteğe bağlı Mac tüneli:** `ssh -N -L 55432:127.0.0.1:55432 <vps>`, ardından
   `DATABASE_URL=postgresql://p2w:<parola>@127.0.0.1:55432/p2w ... crawl --lane direct`.
 - **IP kuralları:** VPS taraması koşarken Mac'ten `collect --via-proxy`, `fetch-types --via-proxy` ve `crawl --lane proxy`

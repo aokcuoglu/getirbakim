@@ -25,6 +25,21 @@ export function parseArticleList(raw:unknown){
 /** Ids of the groups with no children, ascending: only those are asked for articles (a root group takes minutes). */
 export const leafGroupIds=(groups:SpareGroup[])=>groups.filter(g=>!g.hasChilds).map(g=>g.id).sort((a,b)=>a-b);
 
+/** Leaf groups of the products getirbakim sells most (#1539); the crawl walks them for every vehicle type before the rest.
+ *  Filters: oil 100259, 100470; air 100260, 100384; cabin 100263, 100346; fuel 100261, 100253; hydraulic 706725;
+ *  filter set 102901; DPF 100318. Wipers: 100133. Oils: 101994, 706233, 102203, 101996, 102201. Fluids: antifreeze
+ *  102205, brake fluid 102208, hydraulic fluid 104813. */
+export const CONSUMABLE_GROUP_IDS=[100259,100470,100260,100384,100263,100346,100261,100253,706725,102901,100318,
+ 100133,
+ 101994,706233,102203,101996,102201,
+ 102205,102208,104813] as const;
+const consumableGroups=new Set<number>(CONSUMABLE_GROUP_IDS);
+/** The leaf list the crawl stores: consumable groups first, then the rest, each part in its given order. */
+export function consumablesFirst(leaves:number[]):{leaves:number[];consumableCount:number}{
+ const consumables=leaves.filter(id=>consumableGroups.has(id));
+ return {leaves:[...consumables,...leaves.filter(id=>!consumableGroups.has(id))],consumableCount:consumables.length};
+}
+
 export type ArticleRow={article_id:number;first_link_id:number;first_car_id:number;first_group_id:number;brand:string;brand_id:number|null;
  part_number:string;brand_key:string;part_key:string;spare_info:string|null;spare_info_id:number|null;properties:Record<string,unknown>|null;
  eans:string[];oe_numbers:[string,string][];oe_keys:string[];image_urls:string[]};
@@ -123,11 +138,29 @@ export async function planCrawl(db:Db){
  return {types:types.length,phaseA:order.filter(o=>o.phase==='A').length};
 }
 
-export type CrawlVehicle={vehicle_type_id:number;leaf_group_ids:number[]|null;cursor:number;failed_group_ids:number[];requests:number;articles_seen:number;articles_new:number;group_attempts:number};
-const vehicleColumns='vehicle_type_id,leaf_group_ids,cursor,failed_group_ids,requests,articles_seen,articles_new,group_attempts';
+export type CrawlVehicle={vehicle_type_id:number;leaf_group_ids:number[]|null;cursor:number;failed_group_ids:number[];requests:number;articles_seen:number;articles_new:number;group_attempts:number;
+ consumable_count:number|null;consumables_done_at:Date|null};
+const vehicleColumns='vehicle_type_id,leaf_group_ids,cursor,failed_group_ids,requests,articles_seen,articles_new,group_attempts,consumable_count,consumables_done_at';
+/** Where this pass over a vehicle's leaf list stops (#1539): at the end of the consumable prefix while the consumable
+ *  pass is not over, else at the end. A list stored before (consumable_count NULL) and a --retry-failed list (the
+ *  vehicle is consumables-done) are walked to the end. */
+export const passEnd=(v:Pick<CrawlVehicle,'consumable_count'|'consumables_done_at'>,leafCount:number)=>
+ v.consumables_done_at===null&&v.consumable_count!==null?Math.min(v.consumable_count,leafCount):leafCount;
+/** Closes a pass over a vehicle. The consumable pass puts it back in the queue (cursor and failed groups stay, the full
+ *  pass resumes there); the full pass finishes it as done or partial and marks it consumables-done as well. */
+export async function finishPass(db:Db,vehicleTypeId:number,{consumablesOnly,failed}:{consumablesOnly:boolean;failed:boolean}):Promise<'consumables'|'done'|'partial'>{
+ if(consumablesOnly){
+  await db.query(`UPDATE parts2world.vehicle_crawl SET status='queued',lane=NULL,consumables_done_at=now(),updated_at=now() WHERE vehicle_type_id=$1`,[vehicleTypeId]);
+  return 'consumables';
+ }
+ const status=failed?'partial':'done';
+ await db.query(`UPDATE parts2world.vehicle_crawl SET status=$2,finished_at=now(),consumables_done_at=COALESCE(consumables_done_at,now()),updated_at=now() WHERE vehicle_type_id=$1`,[vehicleTypeId,status]);
+ return status;
+}
 /** The next vehicle for a lane: its own running row first (a crashed or blocked pass resumes where it stopped), else the
- *  best queued one. Two lanes never take the same row (SKIP LOCKED). `retry` takes partial rows instead and walks only
- *  their failed groups; `skip` lists vehicles this pass already handled. */
+ *  best queued one: every consumable-pending vehicle (phase A, then B) before any full-pass work (#1539). Two lanes
+ *  never take the same row (SKIP LOCKED). `retry` takes partial rows instead and walks only their failed groups; `skip`
+ *  lists vehicles this pass already handled. */
 export async function claimVehicle(db:Db,lane:string,phase:'A'|'B'|null,options:{retry?:boolean;skip?:number[]}={}):Promise<CrawlVehicle|null>{
  const skip=options.skip??[];
  if(!options.retry){
@@ -139,10 +172,21 @@ export async function claimVehicle(db:Db,lane:string,phase:'A'|'B'|null,options:
  const reset=options.retry?",leaf_group_ids=CASE WHEN leaf_group_ids IS NULL THEN NULL ELSE failed_group_ids END,cursor=0,failed_group_ids='{}',group_attempts=0":'';
  const claimed=await db.query<CrawlVehicle>(`UPDATE parts2world.vehicle_crawl SET status='running',lane=$1,started_at=COALESCE(started_at,now()),updated_at=now()${reset}
   WHERE vehicle_type_id=(SELECT vehicle_type_id FROM parts2world.vehicle_crawl WHERE status=$4 AND ($2::text IS NULL OR phase=$2) AND vehicle_type_id<>ALL($3::int[])
-   ${options.retry?'AND (cardinality(failed_group_ids)>0 OR leaf_group_ids IS NULL)':''} ORDER BY phase,rank,vehicle_type_id FOR UPDATE SKIP LOCKED LIMIT 1)
+   ${options.retry?'AND (cardinality(failed_group_ids)>0 OR leaf_group_ids IS NULL)':''} ORDER BY ${options.retry?'':'(consumables_done_at IS NOT NULL),'}phase,rank,vehicle_type_id FOR UPDATE SKIP LOCKED LIMIT 1)
   RETURNING ${vehicleColumns}`,[lane,phase,skip,options.retry?'partial':'queued']);
  return claimed.rows[0]??null;
 }
+
+/** Crawl progress per phase (#1539): vehicles still waiting for (or in) their consumable pass, consumables-done ones,
+ *  those queued for the full pass, fully done (done or empty), partial and running. */
+export const crawlProgressSql=`SELECT phase,
+ count(*) FILTER (WHERE consumables_done_at IS NULL AND status IN ('queued','running'))::int AS "consumablesPending",
+ count(*) FILTER (WHERE consumables_done_at IS NOT NULL)::int AS "consumablesDone",
+ count(*) FILTER (WHERE status='queued' AND consumables_done_at IS NOT NULL)::int AS "fullQueued",
+ count(*) FILTER (WHERE status IN ('done','empty'))::int AS "fullDone",
+ count(*) FILTER (WHERE status='partial')::int AS partial,
+ count(*) FILTER (WHERE status='running')::int AS running
+ FROM parts2world.vehicle_crawl GROUP BY phase ORDER BY phase`;
 
 /** Stops a lane after `limit` failures in a row (HTTP 529 or another request error); any success starts the count again. */
 export class LaneGuard{

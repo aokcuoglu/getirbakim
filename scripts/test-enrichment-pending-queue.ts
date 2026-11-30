@@ -463,6 +463,18 @@ describe("Dinamik price-list-only codes", () => {
     }
   });
 
+  test("parts2world's price-only queue takes a consumable match first, in both directions (#1539)", { skip }, async () => {
+    await schema.pool.query("UPDATE parts2world_job_articles SET consumable=true WHERE supplier_item_id=$1", [price.other]);
+    try {
+      for (const descending of [false, true]) {
+        const rows = (await schema.pool.query<{ id: string }>(priceOnlyArticleQueueSql(descending))).rows;
+        assert.deepEqual(rows.map((row) => keyOfPrice(row.id)), ["other", "matched"], `descending ${descending}`);
+      }
+    } finally {
+      await schema.pool.query("UPDATE parts2world_job_articles SET consumable=false WHERE supplier_item_id=$1", [price.other]);
+    }
+  });
+
   test("the progress counts each enabled brand's rows", { skip }, async () => {
     await schema.pool.query("INSERT INTO enrichment_source_attempts(source,queue,supplier_item_id,outcome) VALUES('parts2world','price_only',$1,'found')", [price.finished]);
     const stats = (await schema.pool.query(priceOnlyStatsSql)).rows;

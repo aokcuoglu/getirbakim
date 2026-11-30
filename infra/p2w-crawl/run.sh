@@ -13,7 +13,7 @@ forward(){
 trap forward TERM INT
 
 while [ -z "$stopping" ]; do
- node --conditions=react-server --import tsx scripts/parts2world-catalog.ts crawl --lane vps --phase "${P2W_PHASE:-A}" &
+ node --conditions=react-server --import tsx scripts/parts2world-catalog.ts crawl --lane vps --phase "${P2W_PHASE:-all}" &
  child=$!
  wait "$child"
  code=$?
