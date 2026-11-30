@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Mac-side helper of the VPS crawl (#1521): seed / pull / replan / status (docs/product-enrichment.md, "VPS'te tarama").
+# Mac-side helper of the VPS crawl (#1521): seed / pull / replan / status / backup-pull (docs/product-enrichment.md,
+# "VPS'te tarama").
 # Needs DATABASE_URL (local main database) and P2W_VPS_SSH (e.g. root@host), from the environment or .env.local.
 # P2W_VPS_SSH=local runs the container's docker exec on this machine instead of over ssh (tests against a throwaway stack).
 # Needs psql >= 11 locally (ROW_COUNT variable). The VPS database is the source of truth for crawl state; the local one is
@@ -130,11 +131,36 @@ SELECT id,lane,started_at,finished_at,outcome,requests,vehicles_done,articles_ne
 SQL
 }
 
+backup_pull(){
+ # Off-host copy of the nightly VPS dump (#1545, infra/p2w-crawl/backup.sh). Copies the newest dump into
+ # P2W_BACKUP_LOCAL_DIR (default .local/p2w-backups, gitignored), checks it with the local pg_restore (>= the VPS
+ # server's major, Homebrew 18) and keeps the newest P2W_BACKUP_LOCAL_KEEP (14). Exits 1 when the newest VPS dump is older
+ # than two days (the cron job stopped), after copying it.
+ [ "$P2W_VPS_SSH" != local ] || { echo "backup-pull needs a remote P2W_VPS_SSH" >&2; exit 1; }
+ local dest=${P2W_BACKUP_LOCAL_DIR:-.local/p2w-backups} keep=${P2W_BACKUP_LOCAL_KEEP:-14} latest stale name
+ latest=$(ssh "$P2W_VPS_SSH" 'ls -1t /opt/p2w-crawl/backups/p2w-*.dump 2>/dev/null | head -n 1')
+ [ -n "$latest" ] || { echo "no backup on the VPS yet (/opt/p2w-crawl/backups)" >&2; exit 1; }
+ stale=$(ssh "$P2W_VPS_SSH" find "$latest" -mmin +2880)
+ name=${latest##*/}
+ mkdir -p "$dest"
+ if [ -f "$dest/$name" ]; then
+  echo "already copied: $name"
+ else
+  scp -q "$P2W_VPS_SSH:$latest" "$dest/$name.partial"
+  pg_restore --list "$dest/$name.partial" > /dev/null
+  mv "$dest/$name.partial" "$dest/$name"
+  echo "$(date '+%Y-%m-%dT%H:%M:%S%z') copied $name ($(du -h "$dest/$name" | cut -f1))"
+ fi
+ ls -1t "$dest"/p2w-*.dump | tail -n +"$((keep + 1))" | while read -r old; do rm -f "$old"; done
+ [ -z "$stale" ] || { echo "newest VPS backup is older than two days: $name (check the VPS cron job)" >&2; exit 1; }
+}
+
 case "${1:-}" in
  seed) seed ;;
  pull) pull ;;
  replan) replan ;;
  push-plan) push_plan ;;
  status) status ;;
- *) echo "Usage: sync.sh seed|pull|replan|status" >&2; exit 1 ;;
+ backup-pull) backup_pull ;;
+ *) echo "Usage: sync.sh seed|pull|replan|status|backup-pull" >&2; exit 1 ;;
 esac
