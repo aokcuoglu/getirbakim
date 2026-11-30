@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { EnrichmentDetails } from "@/components/admin/enrichment-details";
+import { SupplierPagination } from "@/components/admin/supplier-pagination";
 import { LiveRefresh } from "@/components/admin/live-refresh";
 import { StatusBadge, type StatusTone } from "@/components/admin/status-badge";
 import { formatDateTime, formatNumber } from "@/modules/admin/format";
@@ -48,9 +49,13 @@ export default async function ProductDataAdmin({searchParams}:{searchParams:Prom
   const run=data.run?{...data.run,...runProgress(data.run,parts2world?.last_hour??0)}:null;
   const href=(changes:Record<string,string>)=>{
     const params=new URLSearchParams({...data.filters,tab:data.tab,...changes});
-    for(const [key,value] of [...params])if(!value||value==="all"||value==="complete"||(key==="tab"&&value==="records"))params.delete(key);
+    for(const [key,value] of [...params])if(!value||(key!=="brandQ"&&(value==="all"||value==="complete"))||(key==="tab"&&value==="records"))params.delete(key);
     return `/yonetim/urun-verileri${params.size?`?${params}`:""}`;
   };
+  const bt=data.brandTable;
+  const brandHref=(changes:Record<string,string>)=>href({brandQ:bt.q,...(bt.sort?{sort:bt.sort,dir:bt.dir}:{}),...changes});
+  const brandParams=Object.fromEntries(new URL(brandHref({}),"http://local").searchParams);
+  const brandFrom=(bt.page-1)*bt.pageSize+1, brandTo=brandFrom+bt.listed.length-1;
   const cards=[
     {label:"OEM referansıyla eşleşen",value:data.metrics.oem_matches,icon:GitCompareArrows,note:`${number(data.metrics.direct_matches)} doğrudan marka / parça eşleşmesi`},
     {label:"Araç / motor kaydı",value:data.metrics.vehicles,icon:CarFront,note:`${number(data.metrics.oem_numbers)} OEM referansı toplandı`},
@@ -150,17 +155,31 @@ export default async function ProductDataAdmin({searchParams}:{searchParams:Prom
             <TableCell className="text-right font-semibold tabular-nums">{number(card.value)}</TableCell>
           </TableRow>)}</TableBody></Table></CardContent>
         </Card>
-        <Card className="xl:col-span-2">
-          <CardHeader><CardTitle><h2>Markalara göre zenginleştirme</h2></CardTitle><CardDescription>Ürünler sayfasındaki ana ürünler, markaya göre. Zenginleştirilen: verisi tamamlanan veya kısmi olan ürünler. Sayılar en çok 5 dakika gecikir.</CardDescription><CardAction><Badge variant="outline" className="tabular-nums">{number(data.brandCoverage.length)} marka</Badge></CardAction></CardHeader>
-          <CardContent>{data.brandCoverage.length?<Table>
-            <TableHeader><TableRow><TableHead>Marka</TableHead><TableHead className="text-right">Toplam ürün</TableHead><TableHead className="text-right">Zenginleştirilen</TableHead><TableHead className="text-right">Oran</TableHead></TableRow></TableHeader>
-            <TableBody>{data.brandCoverage.map(row=>{const ratio=coverageRatio(row);return <TableRow key={row.label}>
-              <TableCell className="font-medium">{row.label?<Button variant="link" nativeButton={false} render={<Link href={`/yonetim/urunler?brand=${encodeURIComponent(row.label)}`} prefetch={false}/>}>{row.label}</Button>:"Markasız"}</TableCell>
-              <TableCell value={row.total} className="text-right tabular-nums">{number(row.total)}</TableCell>
-              <TableCell value={row.enriched} className="text-right tabular-nums">{number(row.enriched)}</TableCell>
-              <TableCell className="text-right tabular-nums">%{(ratio*100).toLocaleString("tr-TR",{maximumFractionDigits:1})}</TableCell>
-            </TableRow>})}</TableBody>
-          </Table>:<Empty><EmptyHeader><EmptyMedia variant="icon"><Layers3/></EmptyMedia><EmptyTitle>Henüz ürün yok</EmptyTitle></EmptyHeader></Empty>}</CardContent>
+        <Card id="marka-kapsami" className="xl:col-span-2">
+          <CardHeader><CardTitle><h2>Markalara göre zenginleştirme</h2></CardTitle><CardDescription>Ürünler sayfasındaki ana ürünler, markaya göre. Zenginleştirilen: verisi tamamlanan veya kısmi olan ürünler. Sayılar en çok 5 dakika gecikir.</CardDescription><CardAction><Badge variant="outline" className="tabular-nums">{bt.q?`${number(bt.total)} / ${number(bt.all)} marka`:`${number(bt.all)} marka`}</Badge></CardAction></CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            {bt.all>0&&<form method="get" action="/yonetim/urun-verileri#marka-kapsami" key={bt.q} className="flex flex-wrap items-center gap-2">
+              {Object.entries(brandParams).filter(([key])=>key!=="brandQ"&&key!=="page").map(([key,value])=><input key={key} type="hidden" name={key} value={value}/>)}
+              <InputGroup className="w-full sm:w-96"><InputGroupAddon><Search aria-hidden="true"/></InputGroupAddon><InputGroupInput name="brandQ" maxLength={80} aria-label="Marka ara" defaultValue={bt.q} placeholder="Marka ara…"/></InputGroup>
+              <Button type="submit">Ara</Button>
+              {bt.q&&<Button variant="ghost" nativeButton={false} render={<Link href={brandHref({brandQ:""})} scroll={false}/>}>Temizle</Button>}
+            </form>}
+            {bt.total?<Table server>
+              <caption className="sr-only">Markalara göre zenginleştirme</caption>
+              <TableHeader><TableRow><TableHead sortKey="label">Marka</TableHead><TableHead sortKey="total" className="text-right">Toplam ürün</TableHead><TableHead sortKey="enriched" className="text-right">Zenginleştirilen</TableHead><TableHead sortKey="ratio" className="text-right">Oran</TableHead></TableRow></TableHeader>
+              <TableBody>{bt.listed.map(row=>{const ratio=coverageRatio(row);return <TableRow key={row.label}>
+                <TableCell className="font-medium">{row.label?<Button variant="link" nativeButton={false} render={<Link href={`/yonetim/urunler?brand=${encodeURIComponent(row.label)}`} prefetch={false}/>}>{row.label}</Button>:"Markasız"}</TableCell>
+                <TableCell value={row.total} className="text-right tabular-nums">{number(row.total)}</TableCell>
+                <TableCell value={row.enriched} className="text-right tabular-nums">{number(row.enriched)}</TableCell>
+                <TableCell className="text-right tabular-nums">%{(ratio*100).toLocaleString("tr-TR",{maximumFractionDigits:1})}</TableCell>
+              </TableRow>})}</TableBody>
+            </Table>:bt.all===0?<Empty><EmptyHeader><EmptyMedia variant="icon"><Layers3/></EmptyMedia><EmptyTitle>Henüz ürün yok</EmptyTitle></EmptyHeader></Empty>
+            :<Empty><EmptyHeader><EmptyMedia variant="icon"><Search/></EmptyMedia><EmptyTitle>Aramayla eşleşen marka yok</EmptyTitle></EmptyHeader><EmptyContent><Button variant="outline" nativeButton={false} render={<Link href={brandHref({brandQ:""})} scroll={false}/>}>Aramayı temizle</Button></EmptyContent></Empty>}
+          </CardContent>
+          {bt.total>0&&<CardFooter className="flex-col items-stretch gap-2 text-sm text-muted-foreground tabular-nums">
+            <span>{number(brandFrom)}–{number(brandTo)} / {number(bt.total)} marka</span>
+            {bt.pages>1&&<SupplierPagination base="/yonetim/urun-verileri" params={brandParams} keys={Object.keys(brandParams)} page={bt.page} pages={bt.pages}/>}
+          </CardFooter>}
         </Card>
       </div>
     </>:<>

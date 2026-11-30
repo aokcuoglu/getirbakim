@@ -4,7 +4,7 @@ import { requireAdmin } from "@/modules/auth/session";
 import { sortOrder } from "@/lib/table-sort";
 import { parseSearchQuery } from "@/modules/search/query";
 import { binder, enrichmentStateMatch } from "@/modules/search/sql";
-import { sourceHosts, summarizeOrigins, summarizeSources, type BrandCoverage, type OriginRow, type PassPace, type SourceActivity, type SourceKey, type SourceRun } from "./enrichment-pace";
+import { sourceHosts, pickBrandCoverage, summarizeOrigins, summarizeSources, type BrandCoverage, type OriginRow, type PassPace, type SourceActivity, type SourceKey, type SourceRun } from "./enrichment-pace";
 import type { PartialGap } from "../enrichment/partial-gaps";
 import { blockedMediaSql, shownImageSql, uploadedImageSql } from "../store/product-image-sql";
 import { staleCache, weighJson } from "@/lib/stale-cache";
@@ -112,7 +112,7 @@ export async function enrichmentRow(id:string){
   const result=await db.query<EnrichmentRow>(rowQuery("SELECT j.* FROM enrichment_product_states j WHERE j.supplier_item_id=$1 OR (j.supplier_item_id IS NULL AND j.product_id=$1) LIMIT 1"),[id]);
   return result.rows[0]??null;
 }
-export async function enrichmentDashboard(query: { q?: string; status?: string; match?: string; source?: string; name?: string; code?: string; brand?: string; gap?: string; page?: string; sort?: string; dir?: string; tab?: string }) {
+export async function enrichmentDashboard(query: { q?: string; status?: string; match?: string; source?: string; name?: string; code?: string; brand?: string; gap?: string; page?: string; sort?: string; dir?: string; tab?: string; brandQ?: string }) {
   await requireAdmin();
   const tab = dashboardTab(query.tab), records = tab === "records";
   const q = query.q?.trim().slice(0,120) || "";
@@ -224,6 +224,6 @@ export async function enrichmentDashboard(query: { q?: string; status?: string; 
   // every row OFFSET skipped (a deep pending page took minutes).
   const rows=records?await db.query<EnrichmentRow>(`${rowQuery(`SELECT j.* ${from} ORDER BY ${order} LIMIT ${pageSize} OFFSET $${values.length+1}`)} ORDER BY ${order}`,[...values,(page-1)*pageSize]):{rows:[] as EnrichmentRow[]};
   const sourceSummary=summarizeSources(activity.rows,Boolean(pass.blocked)||pilot.rows[0]?.status==='blocked',latestRun?.rows[0]?.empty?new Set<SourceKey>(['parts2world']):new Set<SourceKey>());
-  return { tab, pass, pilot:pilot.rows[0]??null, run:run?.rows[0]??null, origins:summarizeOrigins(origins??[]), brandCoverage:brandRows??[], sourceSummary, counts:counts.rows, metrics:summary, rows:rows.rows, brands:brands?.rows??[], gaps:gaps?.rows[0]??null,
-    total:totalCount, page,pages,pageSize, filters:{q,status,match,source,name,code,brand,gap,sort:query.sort&&Object.hasOwn(sortColumns,query.sort)?query.sort:'',dir:query.dir==='desc'?'desc':''} };
+  return { tab, pass, pilot:pilot.rows[0]??null, run:run?.rows[0]??null, origins:summarizeOrigins(origins??[]), brandTable:pickBrandCoverage(brandRows??[],{q:query.brandQ,sort:query.sort,dir:query.dir,page:query.page,pageSize:25}), sourceSummary, counts:counts.rows, metrics:summary, rows:rows.rows, brands:brands?.rows??[], gaps:gaps?.rows[0]??null,
+    total:totalCount, page,pages,pageSize, filters:{q,status,match,source,name,code,brand,gap,sort:query.sort&&Object.hasOwn(sortColumns,query.sort)?query.sort:'',dir:query.sort&&Object.hasOwn(sortColumns,query.sort)&&query.dir==='desc'?'desc':''} };
 }

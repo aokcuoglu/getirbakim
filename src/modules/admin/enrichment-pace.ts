@@ -1,3 +1,5 @@
+import { normalizeSearchText } from "../search/query";
+
 export type PassPace = {
   finished_24h: number; active_windows_24h: number; linked_products: number; fallback_pending_found_24h: number;
   interval_ms: number | null; challenge_since: Date | null; blocked: boolean | null;
@@ -42,6 +44,34 @@ export function summarizeOrigins(rows: OriginRow[]): OriginRow[] {
 }
 export type BrandCoverage = { label: string; total: number; enriched: number };
 export const coverageRatio = (row: BrandCoverage) => row.total ? row.enriched / row.total : 0;
+
+export const brandSortKeys = ["label", "total", "enriched", "ratio"] as const;
+type BrandSortKey = typeof brandSortKeys[number];
+
+/** Search, sort and page the cached brand rows (#1505). Never mutates `rows`: staleCache holds that array. */
+export function pickBrandCoverage(rows: BrandCoverage[], options: { q?: string; sort?: string; dir?: string; page?: string; pageSize: number }) {
+  const needle = normalizeSearchText(options.q?.trim().slice(0, 80) || "");
+  const q = needle ? options.q!.trim().slice(0, 80) : "";
+  const sort: BrandSortKey | "" = (brandSortKeys as readonly string[]).includes(options.sort ?? "") ? options.sort as BrandSortKey : "";
+  const dir = sort && options.dir === "desc" ? "desc" : "";
+  const filtered = needle ? rows.filter(row => normalizeSearchText(row.label || "Markasız").includes(needle)) : rows;
+  let ordered = filtered;
+  if (sort) {
+    const sign = dir === "desc" ? -1 : 1;
+    const value = (row: BrandCoverage) => sort === "ratio" ? coverageRatio(row) : sort === "label" ? row.label || "Markasız" : row[sort];
+    ordered = filtered.map((row, index) => ({ row, index })).sort((a, b) => {
+      const x = value(a.row), y = value(b.row);
+      const diff = typeof x === "string" && typeof y === "string" ? x.localeCompare(y, "tr") : Number(x) - Number(y);
+      return diff * sign || a.index - b.index;
+    }).map(item => item.row);
+  }
+  const total = ordered.length;
+  const pages = Math.max(1, Math.ceil(total / options.pageSize));
+  const requested = Number(options.page);
+  const page = Number.isSafeInteger(requested) ? Math.max(1, Math.min(pages, requested)) : 1;
+  const listed = ordered.slice((page - 1) * options.pageSize, page * options.pageSize);
+  return { all: rows.length, total, page, pages, pageSize: options.pageSize, q, sort, dir, listed };
+}
 
 export type SourceRun = { queue: string; total: number; processed: number; errors: number; started_at: Date; finished_at: Date | null;
   outcome: "complete" | "blocked" | "stopped" | "failed" | null; last: Date | null };
