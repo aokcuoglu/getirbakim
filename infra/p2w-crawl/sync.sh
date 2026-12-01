@@ -145,6 +145,13 @@ backup_pull(){
  # than two days (the cron job stopped), after copying it.
  [ "$P2W_VPS_SSH" != local ] || { echo "backup-pull needs a remote P2W_VPS_SSH" >&2; exit 1; }
  local dest=${P2W_BACKUP_LOCAL_DIR:-.local/p2w-backups} keep=${P2W_BACKUP_LOCAL_KEEP:-14} latest stale name
+ # The launchd run can start before the network is back after a wake (#1556): wait for the VPS before giving up.
+ local tries=${P2W_BACKUP_SSH_TRIES:-10} wait=${P2W_BACKUP_SSH_WAIT:-60} try=1
+ until ssh -o BatchMode=yes -o ConnectTimeout=15 "$P2W_VPS_SSH" true 2>/dev/null; do
+  [ "$try" -lt "$tries" ] || { echo "VPS unreachable after $tries tries ($P2W_VPS_SSH)" >&2; exit 1; }
+  echo "VPS unreachable (try $try/$tries), retrying in ${wait}s" >&2
+  try=$((try + 1)); sleep "$wait"
+ done
  latest=$(ssh "$P2W_VPS_SSH" 'ls -1t /opt/p2w-crawl/backups/p2w-*.dump 2>/dev/null | head -n 1')
  [ -n "$latest" ] || { echo "no backup on the VPS yet (/opt/p2w-crawl/backups)" >&2; exit 1; }
  stale=$(ssh "$P2W_VPS_SSH" find "$latest" -mmin +2880)

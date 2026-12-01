@@ -8,6 +8,9 @@ import {crawlLaneEgress,parts2worldCrawlLockNames,parts2worldLockNames} from '..
 import {TARGET_JOB_STATUSES,gtinValid,pickMatches,type Lookups,type MatchRow} from '../src/modules/enrichment/parts2world-catalog-match';
 import {Parts2WorldClient} from '../src/modules/enrichment/parts2world-client';
 import {localAddressFetch} from '../src/modules/suppliers/egress-proxy';
+import {EventEmitter} from 'node:events';
+import {Pool} from 'pg';
+import {logClientErrors} from '../src/modules/enrichment/source-lock';
 import {CONSUMABLE_GROUP_IDS,LaneGuard,articleRow,consumablesFirst,crawlOrder,failedConsumables,leafGroupIds,parseArticleList,parseSpareGroups,passEnd} from '../src/modules/enrichment/parts2world-catalog';
 
 const fixture=(name:string)=>JSON.parse(readFileSync(`tests/fixtures/parts2world-catalog/${name}.json`,'utf8')) as unknown;
@@ -204,4 +207,16 @@ test('localAddressFetch connects from the given address and fails for one the ho
   // 192.0.2.1 (TEST-NET-1) is on no interface: the bind fails before any packet leaves.
   await assert.rejects(localAddressFetch('192.0.2.1',url));
  }finally{server.close();}
+});
+
+test('logClientErrors: a dropped checked-out client logs instead of throwing, idle errors too (#1556)',async()=>{
+ const pool=new Pool(),logged:string[]=[];
+ logClientErrors(pool,error=>logged.push(error.message));
+ const client=new EventEmitter();
+ assert.throws(()=>new EventEmitter().emit('error',new Error('bare')),/bare/);
+ pool.emit('connect',client);
+ assert.doesNotThrow(()=>client.emit('error',new Error('Connection terminated unexpectedly')));
+ assert.doesNotThrow(()=>pool.emit('error',new Error('idle client dropped')));
+ assert.deepEqual(logged,['Connection terminated unexpectedly','idle client dropped']);
+ await pool.end();
 });

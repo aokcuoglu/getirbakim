@@ -681,7 +681,8 @@ $C up -d crawler && $C logs -f --tail 50 crawler
   `30 3 * * * /opt/p2w-crawl/repo/infra/p2w-crawl/backup.sh >> /var/log/p2w-backup.log 2>&1`.
   Sunucu dışı kopya: Mac'te `npm run enrichment:parts2world-vps -- backup-pull` en yeni yedeği `.local/p2w-backups/`'a
   (gitignored) çeker, yerel `pg_restore --list` ile denetler, en yeni 14'ü tutar; VPS'teki en yeni yedek 2 günden eskiyse
-  kopyaladıktan sonra çıkış 1 verir (cron durmuş demektir). Günlük çalıştırma launchd ile (Mac uykudaysa uyanınca koşar):
+  kopyaladıktan sonra çıkış 1 verir (cron durmuş demektir). Uyanışta ağ henüz gelmemişse VPS'e ulaşana kadar bekler
+  (`P2W_BACKUP_SSH_TRIES` deneme, varsayılan 10; aralarında `P2W_BACKUP_SSH_WAIT` saniye, varsayılan 60), sonra çıkış 1 (#1556). Günlük çalıştırma launchd ile (Mac uykudaysa uyanınca koşar):
   `~/Library/LaunchAgents/com.getirbakim.p2w-backup-pull.plist`, `ProgramArguments` = `/bin/bash`,
   `<repo>/infra/p2w-crawl/sync.sh`, `backup-pull`; `WorkingDirectory` = repo; `StartCalendarInterval` saat 10:00;
   `EnvironmentVariables` `PATH` = `/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin` ve `P2W_VPS_SSH`; günlük
