@@ -1,5 +1,10 @@
 import {SPARETO,fitmentPath} from './spareto-adapter';
 export class SourceBlocked extends Error {}
+/** cdn.spareto.com is Cloudflare in front of S3: S3 answers a missing photo with 403 AccessDenied (an XML body and
+ *  x-amz-request-id). That is no photo, not a block; a Cloudflare 403 (challenge or mitigation) still is (#1590). */
+export function isMissingObject(status:number,headers:Headers){
+ return status===403&&!headers.has('cf-mitigated')&&(headers.has('x-amz-request-id')||/\bxml\b/i.test(headers.get('content-type')||''));
+}
 const UA='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36';
 const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
 /** Sequential, paced client for spareto.com's public catalog (robots.txt: Crawl-delay 1). Any block or rate-limit
@@ -33,6 +38,7 @@ export class SparetoClient {
   const parsed=new URL(url);if(parsed.protocol!=='https:'||parsed.hostname!=='cdn.spareto.com')throw Error('Image host rejected: '+url);
   await this.pace();
   const response=await fetch(parsed,{redirect:'error',signal:AbortSignal.timeout(40000),headers:{'User-Agent':UA,Referer:SPARETO+'/',Accept:'image/avif,image/webp,image/png,image/jpeg,*/*;q=0.5'}});
+  if(isMissingObject(response.status,response.headers)){await response.body?.cancel();return null;}
   if([403,429,503].includes(response.status))throw new SourceBlocked(`cdn.spareto.com answered HTTP ${response.status}`);
   const type=response.headers.get('content-type')||'',length=Number(response.headers.get('content-length')||0);
   if(!response.ok||!type.startsWith('image/')||length>10*1024*1024){await response.body?.cancel();return null;}

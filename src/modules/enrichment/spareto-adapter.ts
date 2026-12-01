@@ -21,6 +21,10 @@ const productPath=/^\/products\/[a-z0-9-]+\/[a-z0-9-]+$/;
 export const searchPath=(query:string)=>'/products?utf8=%E2%9C%93&keywords='+encodeURIComponent(query.trim());
 
 /** Search result cards in page order: the card's analytics payload names the manufacturer and its part number. */
+/** The first product photo a page links on cdn.spareto.com (src or srcset), or null. */
+export function firstPhoto(html:string):string|null{
+ return html.match(/https:\/\/cdn\.spareto\.com\/variants\/[^\s"'<>,]+/)?.[0]??null;
+}
 export function parseSearch(html:string):SearchCard[]{
  const cards=new Map<string,SearchCard>();
  for(const block of html.split(/(?=<div class='card bg-transparent card-product)/).slice(1)){
