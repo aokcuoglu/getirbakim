@@ -101,7 +101,7 @@ Yerel ölçüm (17 Kasım, yerel veritabanı, snapshot modu): 538.186 dizine aç
 3. **Ürün kaynağı:** "Ürünler → Ürün kaynakları → Dosya ekle → Bir dosya bağlantısı ekleyin (zamanlanmış getirme)".
    - Adres: `https://getirbakim.com/feeds/google.xml.gz`
    - Ülke Türkiye, dil Türkçe, para birimi TRY.
-   - Getirme sıklığı günlük; saat, besleme koşularından birinin hemen sonrası.
+   - Getirme sıklığı günlük, 07:00 (Europe/Istanbul): 06:45 besleme koşusunun hemen sonrası.
 4. **Otomatik öğe güncellemeleri** (fiyat ve stok) açık bırakılır. Merchant Center iki getirme arasındaki fiyat farkını ürün sayfasındaki yapılandırılmış veriden (Offer) düzeltir.
 5. **Kargo ayarı** (hesap düzeyi; beslemede `shipping` yok). Girilecek değerler:
    - Teslimat bölgesi: Türkiye.
@@ -131,7 +131,7 @@ Commerce Manager'da "Katalog → Veri kaynakları → Veri akışı → Zamanlan
 | CloudFront `/feeds/*` | Kaynağın `Cache-Control` değerine uyulur (`max-age=3600`). Sorgu dizesi, çerez ve `Authorization` önbellek anahtarında olmaz. Ek sıkıştırma yapılmaz (dosya zaten gzip). |
 | WAF | `/feeds/*` ve ürün sayfalarında engellenmeyecekler: Merchant Center'ın zamanlanmış getirme istekleri (kullanıcı aracısı doğrulanmadı), `Googlebot`, `Storebot-Google` ve `facebookexternalhit`. |
 
-İlk yayın sırası (adım 1–3 30 Kas 2026'da yapıldı: 118.483 öğe, ~17 MB gzip; adım 4 kullanıcıda):
+İlk yayın sırası (adım 1–3 30 Kas 2026'da yapıldı: 118.483 öğe, ~17 MB gzip; adım 4 1 Ara 2026'da yapıldı, hesap 5921325036):
 
 1. `operations` görevinde `npm run seo:feed -- --dry-run` (ya da yukarıdaki node komutu `--dry-run` ile) koşulur ve sayaçlara bakılır.
 2. Sonra gerçek koşu yapılır.
