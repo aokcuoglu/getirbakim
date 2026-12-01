@@ -47,15 +47,19 @@ export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscositie
   const [choices, setChoices] = useState<Partial<Record<KitSlotKey, Choice>>>(() => Object.fromEntries(slots.flatMap(slot => { const choice = defaultChoice(slot); return choice ? [[slot.key, choice]] : []; })));
   const [result, setResult] = useState<KitCartResult | null>(null);
   const [pending, startTransition] = useTransition();
-  // The compact bar appears once step 1 has scrolled above the viewport.
+  // The compact bar appears once step 1 has scrolled above the viewport (checked on scroll, not by an observer, so a jump cannot miss it).
   const stepOne = useRef<HTMLElement>(null);
   const [stuck, setStuck] = useState(false);
   useEffect(() => {
     const node = stepOne.current;
     if (!node) return;
-    const observer = new IntersectionObserver(([entry]) => setStuck(!entry.isIntersecting && entry.boundingClientRect.top < 0));
-    observer.observe(node);
-    return () => observer.disconnect();
+    let frame = 0;
+    const update = () => { frame = 0; setStuck(node.getBoundingClientRect().bottom < 0); };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+    update();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => { window.removeEventListener("scroll", schedule); window.removeEventListener("resize", schedule); if (frame) cancelAnimationFrame(frame); };
   }, []);
 
   const activeKeys = orderSlotKeys(enabled);
@@ -102,12 +106,12 @@ export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscositie
         </div>
       </section>
       <div className="sticky top-0 z-20 h-0 motion-safe:transition-[top] motion-safe:duration-200 max-[599.98px]:in-data-[header-pin=shown]:top-(--header-pin-h)">
-        <div role="group" aria-label="Paket ve yuvalar (kısayol)" hidden={!stuck} inert={!stuck} className="absolute inset-x-0 top-0 flex flex-nowrap items-center gap-2 overflow-x-auto scroll-px-[15px] border-b border-border bg-white py-2 shadow-[0_4px_16px_rgb(33_43_54/0.08)] max-[1000px]:-mx-[15px] max-[1000px]:px-[15px]">
+        <div role="group" aria-label="Paket ve yuvalar (kısayol)" hidden={!stuck} inert={!stuck} className="absolute inset-x-0 top-0 flex flex-nowrap items-center gap-2 overflow-x-auto scroll-px-[15px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-b border-border bg-white py-2 shadow-[0_4px_16px_rgb(33_43_54/0.08)] max-[1000px]:-mx-[15px] max-[1000px]:px-[15px]">
           {kitPackages.map(option => { const active = pack?.size === option.size; return <Button key={option.size} type="button" variant="outline" aria-pressed={active} aria-label={`${kitCountLabel(option.size)} ${kitKindLabel(option.slots)}`} onClick={() => choosePackage(option.slots)}
             className={cn(storeButton({ intent: "outline", size: "compact" }), "shrink-0", pressed)}>{kitCountLabel(option.size)}</Button>; })}
           <span aria-hidden="true" className="h-6 w-px shrink-0 bg-border"/>
           <SlotChips compact enabled={enabled} byKey={byKey} onToggle={toggle}/>
-          <span aria-hidden="true" className="pointer-events-none sticky right-0 ml-auto h-10 w-6 shrink-0 bg-linear-to-l from-white"/>
+          <span aria-hidden="true" className="pointer-events-none sticky right-0 ml-auto h-10 w-10 shrink-0 bg-linear-to-l from-white"/>
         </div>
       </div>
       <h2 className="mb-3 flex items-center gap-2.5 text-[23px] leading-[29px] font-semibold tracking-[-.5px] max-[768px]:text-xl"><span className="grid size-7 place-items-center rounded-full bg-brand text-sm font-semibold text-white">2</span>Ürünleri seç</h2>

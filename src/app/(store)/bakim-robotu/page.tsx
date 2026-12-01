@@ -73,7 +73,7 @@ export default async function MaintenanceRobot() {
       <nav aria-label="Sayfa yolu" className="flex min-h-[45px] flex-wrap items-center gap-[5px] pt-2 pb-4 text-[13px] leading-[21px] text-[#54626e] max-[600px]:text-xs">
         <Link href="/" className="hover:text-primary hover:underline underline-offset-4">Ana sayfa</Link><StoreIcon name="chevron-right" size={10}/><span aria-current="page">Bakım Robotu</span>
       </nav>
-      {options && vehicleName ? <KitBuilder slots={options.slots} vehicleName={vehicleName} oilCapacityLabel={options.oilCapacityLabel} oilViscosities={options.oilSpec?.viscosities ?? []}/>
+      {options && vehicleName ? <KitBuilder key={typeId} slots={options.slots} vehicleName={vehicleName} oilCapacityLabel={options.oilCapacityLabel} oilViscosities={options.oilSpec?.viscosities ?? []}/>
         : <div className="mx-auto my-4 grid max-w-[1000px] grid-cols-2 overflow-hidden rounded-xl border border-border bg-white max-[760px]:grid-cols-1">
           <div className="flex flex-col justify-center px-10 py-10 max-[600px]:px-5 max-[600px]:py-7">
             <span className="mb-4 grid size-12 place-items-center rounded-full bg-[#eef7fd] text-primary"><StoreIcon name="car-front" size={26} strokeWidth={1.6}/></span>
