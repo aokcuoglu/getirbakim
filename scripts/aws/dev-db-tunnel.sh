@@ -12,10 +12,14 @@
 # reused and left running.
 #
 # --write-env [file] writes the dev settings into an env file (default
-# .env.local, backed up first): DATABASE_URL (dev application role through the
-# tunnel), the dev media bucket (S3_*, AWS_PROFILE) and the dev /yonetim admin
-# (ADMIN_EMAIL, ADMIN_PASSWORD; db:setup needs them). Secrets are never
-# printed. --admin copies the dev /yonetim password to the clipboard.
+# .env.development.local, backed up first when it exists): DATABASE_URL (dev
+# application role through the tunnel), the dev media bucket (S3_*, AWS_PROFILE)
+# and the dev /yonetim admin (ADMIN_EMAIL, ADMIN_PASSWORD; db:setup needs them).
+# Only `next dev` loads .env.development.local, over .env.local. .env.local stays
+# the local configuration: the launchd enrichment and supplier jobs and the npm
+# scripts read it with --env-file until enrichment runs in AWS (#1567, #1579).
+# Secrets are never printed. --admin copies the dev /yonetim password to the
+# clipboard.
 #
 # Requirements: AWS CLI v2, Session Manager plugin, Node.js; the AWS profile
 # getirbakim-dev (access key of the getirbakim-dev IAM user) or any profile with
@@ -23,7 +27,7 @@
 #
 # Usage:
 #   bash scripts/aws/dev-db-tunnel.sh [--profile getirbakim-dev] [--port 15433]
-#   bash scripts/aws/dev-db-tunnel.sh --write-env [.env.local]
+#   bash scripts/aws/dev-db-tunnel.sh --write-env [.env.development.local]
 #   bash scripts/aws/dev-db-tunnel.sh --admin
 #   Setup and notes: docs/aws-dev-environment.md
 # -----------------------------------------------------------------------------
@@ -44,7 +48,7 @@ usage() {
   exit 64
 }
 
-PROFILE=getirbakim-dev; LOCAL_PORT=15433; ACTION=tunnel; ENV_FILE=.env.local
+PROFILE=getirbakim-dev; LOCAL_PORT=15433; ACTION=tunnel; ENV_FILE=.env.development.local
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --profile|--port)
@@ -93,9 +97,12 @@ case "${ACTION}" in
     APP_SECRET="$(output AppUserSecretArn)"; BUCKET="$(output MediaBucketName)"; DB_NAME="$(output DatabaseName)"
     ADMIN_SECRET="$(output AdminSecretArn)"
     [[ -n "${APP_SECRET}" && -n "${BUCKET}" && -n "${DB_NAME}" && -n "${ADMIN_SECRET}" ]] || die "could not read the stack outputs"
+    if [[ "$(basename "${ENV_FILE}")" == .env.local ]]; then
+      log "warning: .env.local is read by the local launchd jobs and npm scripts too; they will use the dev database"
+    fi
+    BACKUP=""
+    if [[ -s "${ENV_FILE}" ]]; then BACKUP="${ENV_FILE}.bak-$(date +%Y%m%d-%H%M%S)"; cp -p "${ENV_FILE}" "${BACKUP}"; fi
     touch "${ENV_FILE}"
-    BACKUP="${ENV_FILE}.bak-$(date +%Y%m%d-%H%M%S)"
-    cp -p "${ENV_FILE}" "${BACKUP}"
     # Values travel through the environment of node, never through argv or the terminal.
     { IFS= read -r DB_USER && IFS= read -r DB_PASSWORD; } < <(
       aws secretsmanager get-secret-value --secret-id "${APP_SECRET}" --query SecretString --output text \
@@ -127,9 +134,9 @@ case "${ACTION}" in
         }
         fs.writeFileSync(e.FILE, out.join("\n"), { mode: 0o600 });
         console.log(`updated ${e.FILE}: ${Object.keys(values).join(", ")}`);'
-    chmod 600 "${ENV_FILE}" "${BACKUP}"
-    echo "backup: ${BACKUP}"
-    echo "Open the tunnel (npm run db:tunnel:dev) before npm run dev"
+    chmod 600 "${ENV_FILE}"
+    if [[ -n "${BACKUP}" ]]; then chmod 600 "${BACKUP}"; echo "backup: ${BACKUP}"; fi
+    echo "Open the tunnel (npm run db:tunnel:dev) before npm run dev; restart a running npm run dev"
     exit 0 ;;
 esac
 
@@ -235,7 +242,7 @@ watchdog() {
 }
 
 echo "  localhost:${LOCAL_PORT} -> ${DB_HOST}:${DB_PORT:-5432} (dev database, account ${ACCOUNT_ID})"
-echo "  .env.local: bash scripts/aws/dev-db-tunnel.sh --write-env   Ctrl-C closes the tunnel"
+echo "  settings: bash scripts/aws/dev-db-tunnel.sh --write-env (.env.development.local)   Ctrl-C closes the tunnel"
 start_db
 BACKOFF=3
 while [[ ${STOPPING} -eq 0 ]]; do
