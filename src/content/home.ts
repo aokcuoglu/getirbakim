@@ -12,7 +12,7 @@ export const homeTrust: { icon: HomeTrustIcon; title: string; text: string; href
   { icon: "truck", title: "Kargo ücreti sepette gösterilir", text: "Ödemeden önce sepet ve sipariş özetinde görürsün.", href: "/bilgi/yardim#kargo-ve-teslimat" },
 ];
 
-export const homeFeatured: { image: string; alt: string; category: number; label: string; title: string; description: string }[] = [
-  { image: "home-brake-discs.webp", alt: "Atölye tezgahında üst üste duran iki fren diski", category: 269, label: "FREN DİSKLERİ", title: "Her duruşta güven", description: "Fren disklerini ölçü ve montaj konumuna göre karşılaştır." },
-  { image: "home-wiper-blades.webp", alt: "Ön camda silecek kolu ve silecek süpürgesi", category: 607, label: "SİLECEKLER", title: "Her koşulda net görüş", description: "Silecekleri uzunluk ve bağlantı tipine göre incele." },
+export const homeFeatured: { image: string; mobileImage: string; alt: string; category: number; label: string; title: string; description: string }[] = [
+  { image: "home-brake-discs.webp", mobileImage: "home-brake-discs-mobile.webp", alt: "Atölye tezgahında üst üste duran iki fren diski", category: 269, label: "FREN DİSKLERİ", title: "Her duruşta güven", description: "Fren disklerini ölçü ve montaj konumuna göre karşılaştır." },
+  { image: "home-wiper-blades.webp", mobileImage: "home-wiper-blades-mobile.webp", alt: "Ön camda silecek kolu ve silecek süpürgesi", category: 607, label: "SİLECEKLER", title: "Her koşulda net görüş", description: "Silecekleri uzunluk ve bağlantı tipine göre incele." },
 ];

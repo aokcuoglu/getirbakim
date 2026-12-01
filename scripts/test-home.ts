@@ -9,7 +9,7 @@ import { createElement as stubElement } from "react";
 const nodeRequire = createRequire(import.meta.url);
 const imageId = realpathSync(nodeRequire.resolve("next/image"));
 const StubImage = ({ src, alt, className }: { src: string; alt: string; className?: string }) => stubElement("img", { src, alt, className });
-nodeRequire.cache[imageId] = { id: imageId, filename: imageId, loaded: true, exports: Object.assign(StubImage, { __esModule: true, default: StubImage }) } as unknown as NodeJS.Module;
+nodeRequire.cache[imageId] = { id: imageId, filename: imageId, loaded: true, exports: Object.assign(StubImage, { __esModule: true, default: StubImage, getImageProps: ({ src }: { src: string }) => ({ props: { src } }) }) } as unknown as NodeJS.Module;
 
 import test from "node:test";
 import { childCategories, homeCategoryTabs, homeCollectionSize, homeRailSize, spreadByBrand } from "@/modules/store/home-rail";
@@ -33,7 +33,7 @@ test("popularVehicleMakes leads with the Türkiye makes and has no duplicates", 
 });
 
 test("home first-screen copy is policy-backed and makes no unsupported claims", async () => {
-  const { readFileSync, existsSync } = await import("node:fs");
+  const { readFileSync, existsSync, statSync } = await import("node:fs");
   const { homeFeatured, homeHero, homeTrust } = await import("@/content/home");
   assert.equal(homeTrust.length, 3);
   assert.equal(homeFeatured.length, 2);
@@ -49,6 +49,21 @@ test("home first-screen copy is policy-backed and makes no unsupported claims", 
   assert.ok(days.includes("14 gün"));
   for (const day of days) assert.ok(policy.includes(day), `${day} is not in teslimat-ve-iade`);
   for (const { image } of homeFeatured) assert.ok(existsSync(`public/media/site/images/${image}`), image);
+  const webpWidth = (file: string) => { const head = readFileSync(file); return head.subarray(12, 16).toString() === "VP8 " ? head.readUInt16LE(26) & 0x3fff : 0; };
+  for (const { image, mobileImage } of homeFeatured) {
+    const [desktop, mobile] = [image, mobileImage].map(name => `public/media/site/images/${name}`);
+    assert.ok(existsSync(mobile), mobileImage);
+    assert.ok(statSync(mobile).size < statSync(desktop).size, `${mobileImage} must be smaller than ${image}`);
+    assert.ok(webpWidth(mobile) > 0 && webpWidth(mobile) < webpWidth(desktop), `${mobileImage} must be narrower than ${image}`);
+  }
+  const { createElement } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { HomeFeaturedCards } = await import("@/components/home-highlights");
+  const markup = renderToStaticMarkup(createElement(HomeFeaturedCards, { categories: [] }));
+  for (const { image, mobileImage } of homeFeatured) {
+    assert.ok(markup.includes(`<source media="(max-width: 767.98px)" srcSet="/media/site/images/${mobileImage}"`), mobileImage);
+    assert.ok(markup.includes(`src="/media/site/images/${image}"`), image);
+  }
   assert.doesNotMatch(readFileSync("src/app/(store)/page.tsx", "utf8"), /promotions/);
   assert.doesNotMatch(readFileSync("src/components/home-controls.tsx", "utf8"), /promotions/);
 });
