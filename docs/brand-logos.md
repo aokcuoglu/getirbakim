@@ -32,7 +32,7 @@ Markalar tablosundaki "Logo" filtresi ("Logosu olmayanlar") logosu eksik markala
 - Yeni içe aktarmalar (`scripts/vehicle-logos.ts`, `importManufacturerLogo`) aynı kutulara sığdırır.
 - `/api/manufacturer-logos/[key]?v=` eski bir sürümle istenirse 404 yerine güncel logo `public, max-age=3600` ile döner.
 
-Bayt bütçesi (#1602): Lighthouse image-delivery 4096 B veya altındaki kazançları listelemez; bu yüzden 4096 B (`logoByteBudget`) altındaki bir logo hiç işaretlenmez. `compactLogo` bütçeyi aşan WebP logoyu piksel boyutunu değiştirmeden daha güçlü kayıplı sıkıştırmayla küçültür: (quality, alphaQuality) basamakları 80/100, 80/80, 75/80, 70/70, 60/60; bütçeye giren ilk basamakta durur. Yalnızca bütçeyi aşan dosyalar ve yalnızca en az %10 küçülüyorsa yeniden kodlanır; ikinci çalıştırma 0 değişiklik bildirir. Hem `logos:reencode -- static` hem `scripts/vehicle-logos.ts` bunu uygular. Kayıpsız ve palet WebP ölçüldü, daha küçük çıkmadı.
+Bayt bütçesi (#1602): Lighthouse image-delivery 4096 B veya altındaki kazançları listelemez; bu yüzden 4096 B (`logoByteBudget`) altındaki bir logo hiç işaretlenmez. `compactLogo` bütçeyi aşan WebP logoyu piksel boyutunu değiştirmeden daha güçlü kayıplı sıkıştırmayla küçültür: (quality, alphaQuality) basamakları 80/100, 80/80, 75/80, 70/70, 60/60; hem bütçeye giren hem en az %10 küçülen ilk basamakta durur (hiçbiri ikisini birden sağlamazsa son basamak yalnızca en az %10 küçülüyorsa alınır). Yalnızca bütçeyi aşan WebP dosyalar yeniden kodlanır, diğer biçimler olduğu gibi döner; ikinci çalıştırma 0 değişiklik bildirir. Hem `logos:reencode -- static` hem `scripts/vehicle-logos.ts` bunu uygular. Kayıpsız ve palet WebP ölçüldü, daha küçük çıkmadı.
 
 ### AWS yolu
 
