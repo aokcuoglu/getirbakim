@@ -10,12 +10,12 @@ Bireysel araç sahiplerine yönelik B2C yedek parça mağazası; profesyonel ser
 
 ```sh
 npm install
-npm run db:setup
-npm run db:assets
-npm run dev -- --port 3100
+npm run db:tunnel:dev -- --write-env   # bir kez: .env.local'i AWS dev ortamına çevirir
+npm run db:tunnel:dev                  # ayrı terminalde açık kalır
+npm run dev
 ```
 
-Yerel `.env.local` hazırdır ve Git dışında tutulur. PostgreSQL 18 Homebrew servisi, `getirbakim` veritabanı ve bağımsız `getirbakim_app` rolü kullanılır. `db:setup` bunları doğrular, yeni tablolar/alanlar ekler ve ilk yöneticiyi oluşturur. Başka makinede `.env.example` alanlarını doldurun ve bağımsız rol/veritabanı oluşturun. `.env.example` yalnızca değişken adlarını içerir.
+Mac'te veritabanı ve görsel verisi tutulmaz: `npm run dev` AWS'teki dev veritabanına SSM tüneli (`localhost:15433`) ve dev S3 görsel kovasına bağlanır. Dev veritabanı her hafta canlının kişisel verisi ayıklanmış kopyasıyla yenilenir. Kurulum (AWS CLI, Session Manager eklentisi, `getirbakim-dev` profili), şema ve `db:setup` kuralları, kişisel veri kontrolü: [AWS geliştirme ortamı](docs/aws-dev-environment.md). `.env.local` Git dışındadır; `.env.example` yalnızca değişken adlarını içerir. Eski Homebrew PostgreSQL + MinIO düzeni geçiş bitene kadar `.env.local` yedeğindedir (#1568).
 
 ## B2C ve B2B
 

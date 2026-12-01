@@ -1,5 +1,6 @@
 # Production veritabanına yerel erişim
 
+> Geliştirme için bu tünel değil, AWS dev ortamı kullanılır: `npm run db:tunnel:dev` (`localhost:15433`, canlının kişisel verisi ayıklanmış kopyası), bkz. [AWS geliştirme ortamı](aws-dev-environment.md). Bu belge yalnızca canlı veritabanına bakmak içindir.
 
 Production veritabanına kendi bilgisayarınızdan `psql` veya bir veritabanı arayüzüyle bağlanabilirsiniz. Bağlantı AWS Session Manager üzerinden kuruluyor:
 
