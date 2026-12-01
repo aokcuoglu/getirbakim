@@ -149,7 +149,7 @@ export default async function ProductDataAdmin({searchParams}:{searchParams:Prom
       </div>
       <div className="grid items-start gap-4 xl:grid-cols-3">
         <Card className="xl:order-last">
-          <CardHeader><CardTitle><h2>Toplanan veri</h2></CardTitle><CardDescription>Veriler PostgreSQL&apos;de, görseller özel MinIO alanında.</CardDescription></CardHeader>
+          <CardHeader><CardTitle><h2>Toplanan veri</h2></CardTitle><CardDescription>Veriler PostgreSQL&apos;de, görseller özel S3 kovasında.</CardDescription></CardHeader>
           <CardContent><Table controls={false}><TableBody>{cards.map(card=><TableRow key={card.label}>
             <TableCell className="whitespace-normal"><div className="flex flex-col"><span className="flex items-center gap-2 font-medium"><card.icon className="size-4 text-muted-foreground" aria-hidden="true"/>{card.label}</span><span className="text-sm text-muted-foreground">{card.note}</span></div></TableCell>
             <TableCell className="text-right font-semibold tabular-nums">{number(card.value)}</TableCell>

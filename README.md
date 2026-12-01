@@ -2,7 +2,7 @@
 
 ## Mevcut GitHub reposuna geçiş
 
-Yeni sistem mevcut `aokcuoglu/getirbakim` reposunda hazırlanır; geliştirme klasörü `/Users/void/www/getirbakim` olur. Yerel PostgreSQL ve MinIO verileri canlıya taşınır; eski `gb` kodu/verileri arşiv olarak korunur. Geliştirme, Issue/worktree/PR akışı ve sürüm kuralları: [geliştirme politikası](docs/development-workflow.md). Production AWS'tedir (`release-aws.yml`); staging yoktur. Contabo dönemi tarihçesi: [geçiş rehberi](docs/deployment-migration.md).
+Yeni sistem mevcut `aokcuoglu/getirbakim` reposunda hazırlanır; geliştirme klasörü `/Users/void/www/getirbakim` olur. Eski `gb` kodu/verileri arşiv olarak korunur. Geliştirme, Issue/worktree/PR akışı ve sürüm kuralları: [geliştirme politikası](docs/development-workflow.md). Production AWS'tedir (`release-aws.yml`); staging yoktur. Contabo dönemi tarihçesi: [geçiş rehberi](docs/deployment-migration.md).
 
 Bireysel araç sahiplerine yönelik B2C yedek parça mağazası; profesyonel servisler için ayrı B2B erişimi. Next.js, TypeScript, App Router, Tailwind ve bağımsız PostgreSQL ile sıfırdan geliştirildi. Eski `gb` kodu, şeması ve verileri kullanılmaz; yalnızca tedarikçi bağlantı değişkenleri seçilmiştir.
 
@@ -15,7 +15,7 @@ npm run db:tunnel:dev                  # ayrı terminalde açık kalır
 npm run dev
 ```
 
-Mac'te veritabanı ve görsel verisi tutulmaz: `npm run dev` AWS'teki dev veritabanına SSM tüneli (`localhost:15433`) ve dev S3 görsel kovasına bağlanır. Dev veritabanı her hafta canlının kişisel verisi ayıklanmış kopyasıyla yenilenir. Kurulum (AWS CLI, Session Manager eklentisi, `getirbakim-dev` profili), şema ve `db:setup` kuralları, kişisel veri kontrolü: [AWS geliştirme ortamı](docs/aws-dev-environment.md). `.env.local` Git dışındadır; `.env.example` yalnızca değişken adlarını içerir. Eski Homebrew PostgreSQL + MinIO düzeni geçiş bitene kadar `.env.local` yedeğindedir (#1568).
+Mac'te veritabanı ve görsel verisi tutulmaz: `npm run dev` AWS'teki dev veritabanına SSM tüneli (`localhost:15433`) ve dev S3 görsel kovasına bağlanır. Dev veritabanı her hafta canlının kişisel verisi ayıklanmış kopyasıyla yenilenir. Kurulum (AWS CLI, Session Manager eklentisi, `getirbakim-dev` profili), şema ve `db:setup` kuralları, kişisel veri kontrolü: [AWS geliştirme ortamı](docs/aws-dev-environment.md). `.env.local` Git dışındadır; `.env.example` yalnızca değişken adlarını içerir. Mac'teki eski yerel veri `s3://getirbakim-production-archive-221484883374/mac-2026-12-01/` altında arşivlidir (#1568).
 
 ## B2C ve B2B
 
@@ -98,6 +98,6 @@ Marka doğrulaması: `npm run test:brand` (girdi ve TAMI sözleşmesi, sentetik/
 Üst alandaki hesap, garaj ve sepet ayrı `Suspense` sınırlarında yüklenir. Oturum sorgusu React render isteği kapsamında paylaşılır; sepet rozeti yalnızca adet toplamını okur. `global-error.tsx` kök render hatalarını karşılar.
 
 Review regresyonları: `npm run test:review` ve çalışan uygulamada `npm run test:review:http` (`VERIFY_URL` ile adres seçilebilir).
-# Ürün zenginleştirme ve MinIO
+# Ürün zenginleştirme ve görsel deposu
 
-Yerel S3 uyumlu görsel deposu, PostgreSQL zenginleştirme tabloları ve içe aktarma komutları için [ürün zenginleştirme rehberine](docs/product-enrichment.md) bakın. Yönetim ekranı: `/yonetim/urun-verileri`. Kuyruk hazırlığı ürünlerin kaynaktan toplandığı anlamına gelmez; kaynak erişim durumu ve tamamlanan/kısmi kayıtlar ayrı izlenir.
+S3 görsel deposu (dev kovası yerelde, production kovası AWS'te), PostgreSQL zenginleştirme tabloları ve içe aktarma komutları için [ürün zenginleştirme rehberine](docs/product-enrichment.md) bakın. Yönetim ekranı: `/yonetim/urun-verileri`. Kuyruk hazırlığı ürünlerin kaynaktan toplandığı anlamına gelmez; kaynak erişim durumu ve tamamlanan/kısmi kayıtlar ayrı izlenir.
