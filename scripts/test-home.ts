@@ -184,6 +184,12 @@ test("home request-budget source guards (#1226)", async () => {
   const newsletter = readFileSync("src/components/newsletter-signup.tsx", "utf8");
   assert.doesNotMatch(newsletter, /backgroundImage|style=/);
   assert.match(newsletter, /loading="lazy"/);
+  const { statSync } = await import("node:fs");
+  const [bgDesktop, bgMobile] = ["home-footer-bg", "home-footer-bg-mobile"].map(name => `public/media/site/images/${name}.webp`);
+  const bgWidth = (file: string) => readFileSync(file).readUInt16LE(26) & 0x3fff;
+  assert.ok(statSync(bgMobile).size < statSync(bgDesktop).size, "footer mobile crop must be smaller");
+  assert.ok(bgWidth(bgMobile) < bgWidth(bgDesktop), "footer mobile crop must be narrower");
+  assert.match(newsletter, /<source media="\(max-width: 767\.98px\)" srcSet=\{footerBgMobile\.src\}/);
   assert.match(readFileSync("src/components/home-highlights.tsx", "utf8"), /prefetch=\{false\}/);
   const { HomeTrustLine } = await import("@/components/home-highlights");
   assert.equal((renderToStaticMarkup(createElement(HomeTrustLine)).match(/<a /g) ?? []).length, 3);
