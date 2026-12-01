@@ -35,6 +35,7 @@ npm run db:tunnel:dev      # ayrı bir terminalde açık kalır; Ctrl-C kapatır
 npm run dev                # ikinci terminalde
 ```
 
+- **Veritabanı yalnızca kullanılırken çalışır.** Dev RDS her gece 02:00'de (Europe/Istanbul) otomatik durur. `npm run db:tunnel:dev` onu kapalı bulursa başlatır; açılış 5–10 dakika sürer ve betik bu sürede bekler. Gece tünel açık kalırsa veritabanı durunca tünel kendini kapatır; sabah yeniden açman yeterli. Pazar yenilemesi de veritabanını kendisi başlatır.
 - **Tünel kendini onarır.** Mac uyuyup uyandığında, ağ değiştiğinde ya da oturum düştüğünde yeniden bağlanır. `pg_isready` art arda üç kez yanıt alamazsa oturumu kendisi yeniler. Tünel görevi 12 saat sonra kendini durdurur; betik bunu görünce yenisini başlatır.
 - **Görev paylaşılır.** Başka bir terminalde açık bir tünel görevi varsa betik onu kullanır ve kapanırken durdurmaz. Kendi başlattığı görevi Ctrl-C ile durdurur.
 - Yerel port doluysa: `npm run db:tunnel:dev -- --port 15434`. Bu durumda `--write-env --port 15434` ile `DATABASE_URL`'i yeniden yaz.
@@ -105,6 +106,8 @@ SELECT count(*) FROM accounts WHERE phone NOT IN ('', '05000000000');
 | `profile 'getirbakim-dev' is not configured` | Kurulum adımı 2. `aws configure --profile getirbakim-dev`. |
 | `cannot read the GetirbakimProduction-Dev stack` | Dev stack kurulmamış ya da profil yanlış hesapta. |
 | `localhost:15433 is in use` | Başka bir tünel açık. Onu kullan ya da `--port`. |
+| `dev database was stopped (nightly stop): starting it` | Beklenen davranış. Veritabanı gece durmuştu, 5–10 dk içinde açılır. |
+| `dev database stopped (nightly stop); closing the tunnel` | Gece 02:00 durdurması. Tüneli yeniden aç. |
 | `tunnel task not ready, retrying` | Görev başlıyor (ilk açılış ~30–60 sn) ya da internet yok. Betik bekler. |
 | Uygulama `ECONNREFUSED 127.0.0.1:15433` | Tünel açık değil: `npm run db:tunnel:dev`. |
 | Görseller 403 / `CredentialsProviderError` | `.env.local`'de `AWS_PROFILE=getirbakim-dev` var mı ve `S3_ENDPOINT` boş mu? |
@@ -112,7 +115,7 @@ SELECT count(*) FROM accounts WHERE phone NOT IN ('', '05000000000');
 
 ## Maliyet
 
-Yaklaşık 70 $/ay: RDS t4g.medium ~54 $, 100 GB disk ~14 $, geri kalan S3, sırlar, Fargate ve loglar. Ayrıntı infra README'de.
+Yaklaşık 25–30 $/ay: RDS t4g.small yalnızca açık kaldığı saatler için (~0,04 $/saat; ayda ~250 saatle ~10 $), 100 GB disk ~14 $ (durdurulmuşken de ödenir), geri kalan tünel görevi (Fargate), S3, sırlar ve loglar. Gece durdurma olmasaydı aynı sunucu 7/24 açık kalırdı. Ayrıntı infra README'de.
 
 ## Eski yerel düzen
 

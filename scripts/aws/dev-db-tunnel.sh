@@ -138,7 +138,7 @@ HAVE_PG_ISREADY=0; command -v pg_isready >/dev/null && HAVE_PG_ISREADY=1
 
 CLUSTER="$(output ClusterName)"; FAMILY="$(output TunnelTaskFamily)"
 SUBNETS="$(output PrivateSubnetIds)"; SG="$(output TunnelSecurityGroupId)"; DB_HOST="$(output DatabaseEndpoint)"
-DB_PORT="$(output DatabasePort)"
+DB_PORT="$(output DatabasePort)"; DB_INSTANCE="$(output DatabaseInstanceId)"; DB_INSTANCE="${DB_INSTANCE:-${DB_HOST%%.*}}"
 [[ -n "${CLUSTER}" && -n "${FAMILY}" && -n "${SUBNETS}" && -n "${SG}" && -n "${DB_HOST}" ]] || die "could not read the stack outputs"
 if nc -z localhost "${LOCAL_PORT}" 2>/dev/null; then die "localhost:${LOCAL_PORT} is in use (another tunnel?); use --port"; fi
 
@@ -162,6 +162,31 @@ task_state() {
   aws ecs describe-tasks --cluster "${CLUSTER}" --tasks "$1" \
     --query 'tasks[0].[lastStatus,containers[0].managedAgents[0].lastStatus,containers[0].runtimeId]' --output text 2>/dev/null \
     || echo "UNKNOWN None None"
+}
+
+# The dev instance is stopped every night (Dev stack schedule) and started here on demand.
+db_state() {
+  aws rds describe-db-instances --db-instance-identifier "${DB_INSTANCE}" \
+    --query 'DBInstances[0].DBInstanceStatus' --output text 2>/dev/null || echo unknown
+}
+start_db() {
+  local state; state="$(db_state)"
+  while [[ "${state}" == stopping ]]; do log "dev database is stopping, waiting to start it..."; sleep 20; state="$(db_state)"; done
+  if [[ "${state}" == stopped ]]; then
+    aws rds start-db-instance --db-instance-identifier "${DB_INSTANCE}" >/dev/null || die "could not start the dev database ${DB_INSTANCE}"
+    log "dev database was stopped (nightly stop): starting it, this takes 5-10 minutes"
+  fi
+}
+wait_db() {
+  local state i
+  for i in $(seq 1 90); do
+    state="$(db_state)"
+    # unknown: the profile cannot read the instance state (older Dev stack); the tunnel itself will tell.
+    [[ "${state}" == available || "${state}" == unknown ]] && return 0
+    (( i % 4 == 1 )) && log "dev database: ${state}, waiting..."
+    sleep 15
+  done
+  die "dev database ${DB_INSTANCE} not available after 20 minutes"
 }
 
 # A running tunnel task (this script's or another terminal's), or a new one.
@@ -211,12 +236,14 @@ watchdog() {
 
 echo "  localhost:${LOCAL_PORT} -> ${DB_HOST}:${DB_PORT:-5432} (dev database, account ${ACCOUNT_ID})"
 echo "  .env.local: bash scripts/aws/dev-db-tunnel.sh --write-env   Ctrl-C closes the tunnel"
+start_db
 BACKOFF=3
 while [[ ${STOPPING} -eq 0 ]]; do
   if ! ensure_task; then
     log "tunnel task not ready, retrying in ${BACKOFF}s"
     sleep "${BACKOFF}"; BACKOFF=$(( BACKOFF < 60 ? BACKOFF * 2 : 60 )); continue
   fi
+  wait_db
   set -m
   aws ssm start-session --target "ecs:${CLUSTER}_${TASK_ARN##*/}_${RUNTIME_ID}" \
     --document-name AWS-StartPortForwardingSessionToRemoteHost \
@@ -231,6 +258,10 @@ while [[ ${STOPPING} -eq 0 ]]; do
   [[ -n "${WATCHDOG_PID}" ]] && kill "${WATCHDOG_PID}" 2>/dev/null || true
   SESSION_PID=""
   [[ ${STOPPING} -eq 1 ]] && break
+  # Stopped under an open tunnel (nightly stop): close instead of starting it again; reopening starts it.
+  case "$(db_state)" in
+    stopping|stopped) log "dev database stopped (nightly stop); closing the tunnel. Run it again to start the database."; exit 0 ;;
+  esac
   # A session that lasted a while resets the backoff; one that dies at once (e.g. offline) backs off.
   if (( SECONDS - STARTED_AT > 60 )); then BACKOFF=3; else BACKOFF=$(( BACKOFF < 60 ? BACKOFF * 2 : 60 )); fi
   log "session ended, reconnecting in ${BACKOFF}s"
