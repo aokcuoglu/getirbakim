@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.48.0 — 2026-12-01
+
+Release of `dev` since v0.47.0 (1 pull request). This release moves the VPS parts2world catalog crawl into AWS production through S3 (export on the VPS, import as an ECS operations task).
+
+It does not deploy; AWS production is released separately through `release-aws.yml`. It includes v0.46.0, so the production release runs in a quiet hour (v0.46.0's `commerce_orders` ADD COLUMN).
+
+### Added
+- **VPS → S3 → AWS transfer of the parts2world crawl** (`npm run enrichment:parts2world-transfer`, [#1575](https://github.com/aokcuoglu/getirbakim/pull/1575), [#1569](https://github.com/aokcuoglu/getirbakim/issues/1569)):
+  - `export [--full] [--since-hours 72]` writes gzip NDJSON files and a `manifest.json` (written last) under `s3://<INBOUND_BUCKET>/p2w-crawl/exports/<id>/`. On the VPS it runs as the `exporter` compose service (profile `export`, crawler image) behind `flock` + `timeout 2h`.
+  - `import [--export <id>]` merges the newest (or named) export in one transaction under an advisory lock, with `sync.sh pull` semantics, and records it in the new `parts2world.crawl_imports` table. A gap since the last import exits 2 and asks for a full export.
+  - The manifest, file keys, columns and row counts are validated before writing; S3 calls time out after 10 minutes.
+
+### Deploy and operations
+- `release-aws` applies the new `parts2world.crawl_imports` table (`CREATE TABLE IF NOT EXISTS`).
+- The VPS exporter (env keys, crawler image rebuild, cron line) and the first `export --full` + ECS import are separate operations steps; follow `docs/product-enrichment.md` ("VPS → AWS aktarımı (#1569)"). Uploader identity, lifecycle expiry and prefix scoping are getirbakim-infra#48.
+
 ## v0.47.0 — 2026-12-01
 
 Release of `dev` since v0.46.0 (3 pull requests). This release:
