@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {fileCheckpoint} from '../src/modules/enrichment/parts2world-checkpoint';
+import {fileCheckpoint,importFailureEntry} from '../src/modules/enrichment/parts2world-checkpoint';
 import {blockCooldownActive,probeOutcome,runBudget} from '../src/modules/enrichment/parts2world-run-budget';
 import {articleIdsFromUrl,articleInfoPath,articleInfoPattern,articleType,articleTypeAnswer,buildData,buildVehicles,identify,identifyBasis,imageUrl,madeBy,makerApplicability,oemBrandMakers,oemList,oemMatchedData,partCodeMakers,type SourceVehicle,parseArticleInfo,parts2worldComplete,productUrl,type CatalogType} from '../src/modules/enrichment/parts2world-adapter';
 import {CANARY_PATH,OUTAGE_STREAK,OutageGuard,canaryPaths,canaryPathFromUrl,names529,openRow,runCanary,seen529,unavailableEntry} from '../src/modules/enrichment/parts2world-retry';
@@ -324,4 +324,9 @@ test('probe outcome: healthy 0, blocked 3, any other failure 2',()=>{
  assert.deepEqual(probeOutcome(new SourceBlocked('HTTP 429')),{ok:false,exit:3});
  assert.deepEqual(probeOutcome(new ArticleUnavailable('HTTP 529')),{ok:false,exit:2});
  assert.deepEqual(probeOutcome(new Error('timeout')),{ok:false,exit:2});
+});
+
+test('an import exception is recorded as skipped in file mode and leaves the item open in db mode (#1567)',()=>{
+ assert.deepEqual(importFailureEntry('file','a',Error('S3 down')),{supplierItemId:'a',outcome:'skipped',error:'Error: S3 down'});
+ assert.equal(importFailureEntry('db','a',Error('S3 down')),null);
 });

@@ -18,7 +18,8 @@ export class Parts2WorldClient {
  onRequest?:(info:{path:string;ms:number;error?:string})=>void;
  /** proxy: send every request through that CONNECT proxy (its own egress IP); localAddress: connect from that IP of this
   *  host (the VPS's second IPv4, #1547); neither = direct connection. */
- constructor(readonly intervalMs=2500,readonly jitterMs=1000,private readonly proxy?:EgressProxy,private readonly localAddress?:string){}
+ constructor(readonly intervalMs=2500,readonly jitterMs=1000,private readonly proxy?:EgressProxy,private readonly localAddress?:string,
+  /** Retries after a failed attempt (30 s later); `probe` sets 0 so it makes exactly one request. */private readonly retries=1){}
  private get=(url:URL|string,init:RequestInit)=>this.proxy?proxiedFetch(this.proxy,url,init):this.localAddress?localAddressFetch(this.localAddress,url,init):fetch(url,init);
  /** Opens and closes one tunnel (proxy) or TCP connection (localAddress) to parts2world.com so a down tunnel, a host the
   *  proxy refuses or an address this host does not have fails the run at once. */
@@ -63,7 +64,7 @@ export class Parts2WorldClient {
    }catch(error){
     this.onRequest?.({path,ms:Date.now()-startedAt,error:String(error).slice(0,200)});
     // A timeout is not retried: the same slow answer would cost another full timeout.
-    if(error instanceof SourceBlocked||error instanceof ArticleUnavailable||(error as Error).name==='TimeoutError'||attempt>=1)throw error;
+    if(error instanceof SourceBlocked||error instanceof ArticleUnavailable||(error as Error).name==='TimeoutError'||attempt>=this.retries)throw error;
     await sleep(30000);
    }
   }

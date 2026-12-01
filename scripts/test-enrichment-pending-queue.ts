@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { after, before, describe, test } from "node:test";
 import { isolatedSchema } from "./isolated-schema";
 import { syncProductStates } from "./test-helpers/product-states";
-import { enqueueProductSources } from "../src/modules/enrichment/product-queue";
+import { enqueueProductSources, previewProductSources } from "../src/modules/enrichment/product-queue";
 import { brandRateSql, pendingChunkSql, pendingOrderSql, pendingSuppliers, type PendingSupplier } from "../src/modules/enrichment/pending-queue";
 import {
   enqueuePriceOnlySources, interleaveByShare, interleaveStreams, priceOnlyArticleQueueSql, priceOnlyChunkSql, priceOnlyOrderSql,
@@ -150,6 +150,9 @@ test("the queue fill reads the materialized states", { skip }, async (t) => {
     assert.equal(await enqueueProductSources(schema.pool), 0, "an unchanged catalog queues nothing");
     await schema.pool.query("UPDATE product_enrichment_jobs SET status='complete',updated_at=now() WHERE supplier_item_id=ANY($1::uuid[])", [[ids.stocka, ids.stockb]]);
     await schema.pool.query(`UPDATE supplier_items SET product_data=product_data||'{"oe":"OE 923"}' WHERE id=$1`, [ids.stocka]);
+    await schema.pool.query("SELECT enrichment_product_states_sync()");
+    assert.deepEqual(await previewProductSources(schema.pool), { inserted: 0, reset: 1 }, "the preview counts the reset of a finished job without writing");
+    assert.equal((await schema.pool.query("SELECT status FROM product_enrichment_jobs WHERE supplier_item_id=$1", [ids.stocka])).rows[0].status, "complete");
     assert.equal(await enqueueProductSources(schema.pool), 1);
     const jobs = (await schema.pool.query<{ id: string; status: string; oem: string }>(
       "SELECT supplier_item_id::text AS id,status,oem FROM product_enrichment_jobs WHERE supplier_item_id=ANY($1::uuid[])", [[ids.stocka, ids.stockb]])).rows;

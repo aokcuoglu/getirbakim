@@ -52,9 +52,10 @@ export function dbCheckpoint(pool:Pick<Pool,'query'>,lane:CheckpointLane,readOnl
   async record(entry){
    if(entry.outcome==='collected'){if(entry.url)urls.set(entry.supplierItemId,entry.url);return;}
    if(readOnly)return;
-   await pool.query(`INSERT INTO parts2world_collect_state(supplier_item_id,lane,outcome,error,url) VALUES($1,$2,$3,$4,$5)
-    ON CONFLICT(supplier_item_id,lane) DO UPDATE SET outcome=EXCLUDED.outcome,error=EXCLUDED.error,url=COALESCE(EXCLUDED.url,parts2world_collect_state.url),attempted_at=now()`,
-    [entry.supplierItemId,lane,entry.outcome,entry.error??null,entry.url??urls.get(entry.supplierItemId)??null]);
+   const statusCode=Number(/\bHTTP (\d{3})\b/.exec(entry.error??'')?.[1])||null;
+   await pool.query(`INSERT INTO parts2world_collect_state(supplier_item_id,lane,outcome,status_code,error,url) VALUES($1,$2,$3,$4,$5,$6)
+    ON CONFLICT(supplier_item_id,lane) DO UPDATE SET outcome=EXCLUDED.outcome,status_code=EXCLUDED.status_code,error=EXCLUDED.error,url=COALESCE(EXCLUDED.url,parts2world_collect_state.url),attempted_at=now()`,
+    [entry.supplierItemId,lane,entry.outcome,statusCode,entry.error??null,entry.url??urls.get(entry.supplierItemId)??null]);
   },
   async unwritten(){return [];}};
 }
@@ -66,3 +67,11 @@ export function checkpointFromEnv(pool:Pick<Pool,'query'>,lane:CheckpointLane,op
  if(mode!=='file')throw Error('PARTS2WORLD_CHECKPOINT must be db or file');
  return fileCheckpoint(options.file??checkpointFile(lane));
 }
+
+/** What a failed package write leaves in the checkpoint. File mode keeps its package, so the failure is recorded as skipped
+ *  (as always). Database mode stores no package: an import exception (S3/IAM, configuration) must leave the item open so
+ *  the next run asks it again; null = record nothing. */
+export function importFailureEntry(mode:'db'|'file',supplierItemId:string,error:unknown):Omit<CheckpointEntry,'at'>|null{
+ return mode==='db'?null:{supplierItemId,outcome:'skipped',error:String(error)};
+}
+export const checkpointMode=():'db'|'file'=>process.env.PARTS2WORLD_CHECKPOINT==='db'?'db':'file';

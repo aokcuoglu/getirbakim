@@ -26,6 +26,27 @@ export async function reconcileProductQueue(pool: Pool | PoolClient, runId: stri
   return result.rowCount ?? 0;
 }
 
+/** Candidate jobs of enqueueProductSources: products without a job (is_new) or whose code, brand or OEM changed (reset of a finished job). */
+const CHANGED_CANDIDATES_SQL = `SELECT c.supplier_item_id,c.supplier_code,c.supplier_brand,c.oem,pj.supplier_item_id IS NULL AS is_new
+      FROM enrichment_product_states c
+      LEFT JOIN product_enrichment_jobs pj ON pj.supplier_item_id=c.supplier_item_id
+      WHERE c.supplier_item_id IS NOT NULL
+        AND (pj.supplier_item_id IS NULL OR pj.supplier_code IS DISTINCT FROM c.supplier_code
+          OR pj.supplier_brand IS DISTINCT FROM c.supplier_brand OR pj.oem IS DISTINCT FROM c.oem)`;
+/** Keeps a candidate only while it still equals the live supplier row (see the doc of enqueueProductSources). */
+const LIVE_IDENTITY_SQL = `CROSS JOIN LATERAL (SELECT s.code,COALESCE(NULLIF(s.product_data->>'uk',''),supplier_item_brand(s.supplier,s.product_data),'') AS brand,
+      COALESCE(s.product_data->>'oe','') AS oem FROM supplier_items s WHERE s.id=c.supplier_item_id OFFSET 0) s
+    WHERE s.code=c.supplier_code AND s.brand=c.supplier_brand AND s.oem=c.oem`;
+
+/** Read-only count of what enqueueProductSources would do now: jobs to insert and finished jobs to reset to pending.
+ *  It does not run the states sync, so it reflects the last sync. */
+export async function previewProductSources(pool: Pool | PoolClient) {
+  const row = (await pool.query<{ inserted: number; reset: number }>(`WITH changed AS MATERIALIZED (${CHANGED_CANDIDATES_SQL})
+    SELECT count(*) FILTER (WHERE c.is_new)::int AS inserted,count(*) FILTER (WHERE NOT c.is_new)::int AS reset
+    FROM changed c ${LIVE_IDENTITY_SQL}`)).rows[0];
+  return { inserted: row.inserted, reset: row.reset };
+}
+
 /**
  * Queues each product's representative supplier row, read from the materialized enrichment_product_states (#921/#923):
  * reading the catalog view took seconds. Only rows without a job or whose code, brand or OEM changed are candidates.
@@ -36,20 +57,12 @@ export async function reconcileProductQueue(pool: Pool | PoolClient, runId: stri
  * The candidates are narrowed first, then each is looked up in supplier_items by primary key (the OFFSET 0 keeps the
  * lookup from being flattened into a hash join that scans every supplier row): the equalities inside an EXISTS dropped
  * the row estimate to 1 and planned a nested loop over the jobs.
- */
-export async function enqueueProductSources(pool: Pool | PoolClient) {
+ */export async function enqueueProductSources(pool: Pool | PoolClient) {
   await pool.query("SELECT enrichment_product_states_sync()");
-  return (await pool.query(`WITH changed AS MATERIALIZED (
-      SELECT c.supplier_item_id,c.supplier_code,c.supplier_brand,c.oem FROM enrichment_product_states c
-      LEFT JOIN product_enrichment_jobs pj ON pj.supplier_item_id=c.supplier_item_id
-      WHERE c.supplier_item_id IS NOT NULL
-        AND (pj.supplier_item_id IS NULL OR pj.supplier_code IS DISTINCT FROM c.supplier_code
-          OR pj.supplier_brand IS DISTINCT FROM c.supplier_brand OR pj.oem IS DISTINCT FROM c.oem))
+  return (await pool.query(`WITH changed AS MATERIALIZED (${CHANGED_CANDIDATES_SQL})
     INSERT INTO product_enrichment_jobs(supplier_item_id,supplier_code,supplier_brand,oem)
     SELECT c.supplier_item_id,c.supplier_code,c.supplier_brand,c.oem FROM changed c
-    CROSS JOIN LATERAL (SELECT s.code,COALESCE(NULLIF(s.product_data->>'uk',''),supplier_item_brand(s.supplier,s.product_data),'') AS brand,
-      COALESCE(s.product_data->>'oe','') AS oem FROM supplier_items s WHERE s.id=c.supplier_item_id OFFSET 0) s
-    WHERE s.code=c.supplier_code AND s.brand=c.supplier_brand AND s.oem=c.oem
+    ${LIVE_IDENTITY_SQL}
     ON CONFLICT(supplier_item_id) DO UPDATE SET supplier_code=EXCLUDED.supplier_code,supplier_brand=EXCLUDED.supplier_brand,
       oem=EXCLUDED.oem,status='pending',last_error=NULL,updated_at=now()
     WHERE product_enrichment_jobs.supplier_code<>EXCLUDED.supplier_code

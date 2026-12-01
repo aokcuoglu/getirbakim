@@ -40,6 +40,7 @@
 //   trim-oem-vehicles [--dry-run]  products written through an OE number keep only the maker's vehicles and no EAN,
 //                    properties or cross references of the other article (#422)
 //                    (#401; collect filters new ones the same way)
+//   --out F          (file checkpoint) overrides the checkpoint path; images always go to PARTS2WORLD_WORK_DIR/images (default artifacts/parts2world/images).
 //   report           summarises the checkpoint
 import {mkdir,readFile,rm,writeFile} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
@@ -48,7 +49,7 @@ import {join,resolve} from 'node:path';
 import {Pool} from 'pg';
 import {PARTS2WORLD,articleInfoPath,articleType,articleTypeAnswer,buildData,buildVehicles,identifyBasis,imageUrl,madeBy,makerApplicability,oemBrandMakers,oemList,oemMatchedData,partCodeMakers,parseArticleInfo,parts2worldComplete,productUrl,type CatalogType,type Supplier} from '../src/modules/enrichment/parts2world-adapter';
 import {ArticleUnavailable,Parts2WorldClient,SourceBlocked} from '../src/modules/enrichment/parts2world-client';
-import {checkpointFile,checkpointFromEnv,workDir,type CheckpointEntry as Entry,type CheckpointLane} from '../src/modules/enrichment/parts2world-checkpoint';
+import {checkpointFile,checkpointFromEnv,checkpointMode,importFailureEntry,workDir,type CheckpointEntry as Entry,type CheckpointLane} from '../src/modules/enrichment/parts2world-checkpoint';
 import {blockCooldownActive,probeOutcome,runBudget,stopSignal} from '../src/modules/enrichment/parts2world-run-budget';
 import {CANARY_PATH,OutageGuard,canaryPaths,openRow,runCanary,rowStillOpenSql,seen529,unavailableEntry,type Held} from '../src/modules/enrichment/parts2world-retry';
 import {oemKey,rebuildJobArticles,supplierColumns} from '../src/modules/enrichment/parts2world-match';
@@ -198,7 +199,8 @@ async function write(entry:{supplierItemId:string;package?:unknown}){
    await record({supplierItemId:entry.supplierItemId,outcome:'imported'});await dropImage(entry.package);return 'imported';
   }catch(error){
    if(connectionError(error))continue;
-   await record({supplierItemId:entry.supplierItemId,outcome:'skipped',error:String(error)});console.error(entry.supplierItemId,String(error));return 'skipped';
+   const failure=importFailureEntry(checkpointMode(),entry.supplierItemId,error);if(failure)await record(failure);
+   console.error(entry.supplierItemId,String(error));return 'skipped';
   }
  }
  throw new DatabaseUnavailable('Database unavailable; collected packages stay in the checkpoint and are written on the next run');
@@ -254,7 +256,7 @@ async function collect(){
   // links, so a re-collection without them would drop what backfill-types wrote.
   const dictionary=await loadTypeCategoriesOrEmpty(pool);
   let storeTypes=!dryRun;
-  console.log(JSON.stringify({collecting:rows.length,status,egress,checkpoint,intervalMs:client.intervalMs}));
+  console.log(JSON.stringify({collecting:rows.length,status,egress,checkpoint:checkpointMode()==='db'?'db':checkpoint,intervalMs:client.intervalMs}));
   // A full queue pass is shown with its progress on the admin page (#403); an --ids pick is not a run.
   const finishRun=dryRun||ids?null:await startSourceRun(pool,'parts2world',status,rows.length);
   let index=0,outcome:RunOutcome='failed';
@@ -440,7 +442,7 @@ async function fetchTypes(){
 
 /** One article-info request, no preflight, no database, no writes: is the site (from this IP) answering? */
 async function probe(){
- const client=new Parts2WorldClient(0,0,egressProxy),startedAt=Date.now();
+ const client=new Parts2WorldClient(0,0,undefined,undefined,0),startedAt=Date.now();
  let status:number|null=null,bytes=0,failure:unknown;
  try{const answer=await client.articleInfo(CANARY_PATH);status=answer===null?404:200;bytes=answer===null?0:JSON.stringify(answer).length;}
  catch(error){failure=error;status=Number(/HTTP (\d{3})/.exec(String(error))?.[1])||null;}

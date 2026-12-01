@@ -240,7 +240,8 @@ DO $$ BEGIN
  END IF;
 END $$;
 -- Latest outcome of a parts2world collect pass per supplier item and lane (PARTS2WORLD_CHECKPOINT=db, #1567): the headless
--- worker has no persistent checkpoint file. No package is stored; an item whose write failed stays unrecorded and is asked again.
+-- worker has no persistent checkpoint file. No package is stored; an item whose write failed (an import exception) stays unrecorded and is asked again;
+-- only a job that is no longer open or a poorer partial is recorded as skipped.
 CREATE TABLE IF NOT EXISTS parts2world_collect_state (
  supplier_item_id uuid NOT NULL, lane text NOT NULL, outcome text NOT NULL, status_code integer, error text, url text,
  attempted_at timestamptz NOT NULL DEFAULT now(),
