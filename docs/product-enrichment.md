@@ -10,14 +10,13 @@ Görseller özel bir S3 kovasında durur: yerelde dev kovası (`AWS_PROFILE=geti
 
 ```sh
 npm run enrichment:prepare
-npm run enrichment:import -- artifacts/trodo-sample/enrichment-import.json
-npm run enrichment:import -- artifacts/trodo-sample/partial-enrichment-import.json
+npm run enrichment:import -- <dosya.json>
 npm run enrichment:status
 npm run enrichment:probe
 node --import tsx --test scripts/test-product-enrichment.ts
 ```
 
-(Örnek JSON dosyaları `artifacts/` arşivindedir; yerelde yoktur.)
+(Önceki örnek dosyalar `artifacts/trodo-sample/` altındaydı; `artifacts/` arşivlenmiştir, kullanmak için `artifacts.tar.zst` geri yüklenmelidir.)
 
 `enrichment:prepare` şemayı oluşturur ve `supplier_items` kayıtlarını takip tablosuna ekler. Tekrar çalıştırılması tamamlanan kayıtları sıfırlamaz. Şema dosyalarını 5 sn'lik `lock_timeout` ile uygular: her tablo kilidi için en fazla 5 sn bekler, alamazsa "schema is busy" hatasıyla çıkar; sonra yeniden deneyin. Alınan şema kilitleri yalnız şema dosyalarının transaction'ı boyunca tutulur; kuyruğu dolduran ve `enrichment_product_states`'i okuyan (#923) adım ayrı transaction'da, yalnız satır kilitleriyle koşar. İki `prepare` aynı anda koşmaz (oturum düzeyinde advisory lock). İşçiler (`enrichment:continue`, spareto, parts2world, `vehicles:oil-trodo`) açılışta şema uygulamaz, yalnız tabloların var olduğunu kilitsiz denetler; eksikse `npm run db:setup` ister (#921). Önceden her açılıştaki `ALTER TABLE`, uzun bir okumanın arkasında beklerken `/yonetim/urun-verileri` okumalarını da sıraya sokuyordu. Bu **kuyruk hazırlığıdır**; bekleyen ürünlerin kaynaktan çekildiği anlamına gelmez. Yeni tedarikçi kayıtları geldikten sonra yeniden çalıştırılabilir.
 
@@ -167,6 +166,8 @@ Parti tamamlanınca tarayıcı toplayıcıları durdurulur, koşu kilidi ve yere
 
 ### Canlıya düzenli aktarım — 11.10.2026
 
+> **Tarihsel (#1568):** bu bölüm yerel Mac düzenini anlatır; zenginleştirme artık AWS ECS ve VPS'te koşar (#1567). `storefront:sync` akışının tamamen kaldırılması ayrı bir iştir.
+
 Tarama yerel veritabanına yazar; canlı, aktarılana kadar eski veriyi gösterir. `npm run storefront:sync` şu adımları çalıştırır:
 
 1. Son başarılı aktarımdan sonra içe aktarılan zenginleştirmeleri, bunların kategori eşlemelerini ve görsellerini dışa aktarır. Kategori ağacı, etiketleri ve tamamlanmış/kısmi zenginleştirme işlerinin durumları her seferinde tam gönderilir; kategori görselleri ve logolar (#1379) ile REPXPERT araç verisi (#1359) yalnız değiştiğinde ya da tam gönderimin zorunlu olduğu durumlarda gider (aşağıda).
@@ -176,7 +177,7 @@ parts2world detay toplama (#1567) AWS'e taşınıyor: toplanan veri doğrudan AW
 
 Filigran yalnızca canlı paketi uyguladıktan sonra ilerler; başarısız bir çalıştırma bir sonrakinde tamamen tekrarlanır. Anlık görüntü sırasında sürmekte olan içe aktarmaları kaçırmamak için 1 saat geri örtüşme bırakılır; içe aktarma upsert olduğu için tekrar zararsızdır.
 
-`npm run storefront:sync:install` her gün 04:30'da çalışan launchd işini kurar. Mac o saatte uykudaysa iş uyanınca çalışır. Günlük `.local/storefront-sync/sync.log` dosyasına yazılır; kaldırmak için `npm run storefront:sync:uninstall`.
+(Tarihsel, #1568: Mac'te launchd işi artık kurulmaz.) `npm run storefront:sync:install` her gün 04:30'da çalışan launchd işini kurar. Mac o saatte uykudaysa iş uyanınca çalışır. Günlük `.local/storefront-sync/sync.log` dosyasına yazılır; kaldırmak için `npm run storefront:sync:uninstall`.
 
 #### Hedef, filigran ve bayraklar (#553)
 
@@ -243,7 +244,7 @@ Parçalar S3 inbound kovasına yüklenir ve tek bir ECS görevi `scripts/import-
 
 #### Yerelde topla → AWS'ye aktar
 
-Zenginleştirme işçileri (Trodo, otoparcasan, spareto, parts2world) yerelde çalışır ve yerel veritabanına yazar; canlıya yalnızca bu aktarım taşır.
+Zenginleştirme işçileri (Trodo, otoparcasan, spareto, parts2world) yerelde çalışır ve yerel veritabanına yazar; canlıya yalnızca bu aktarım taşır. (Tarihsel: #1567/#1568'den beri işçiler AWS ECS ve VPS'te koşar; `storefront:sync`'in kaldırılması ayrı bir iştir.)
 
 1. `.env.local`: `PRODUCTION_AWS_PROFILE` (adlandırılmış profil, `default` değil).
 2. İlk kez: son aktarılan anı kaydedin, sonra kuru çalıştırma ile ne gideceğine bakın:
