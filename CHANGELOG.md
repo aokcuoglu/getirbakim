@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.49.1 — 2026-12-01
+
+Patch release of `dev` since v0.49.0 (2 pull requests). It fixes how the spareto collector reads a missing photo, the last code fix before the AWS spareto schedules are enabled ([#1567](https://github.com/aokcuoglu/getirbakim/issues/1567)), and removes the Mac storage tooling.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`. There are no `db/*.sql` changes.
+
+### Fixed
+- **A missing spareto photo is not a block** ([#1591](https://github.com/aokcuoglu/getirbakim/pull/1591), [#1590](https://github.com/aokcuoglu/getirbakim/issues/1590)):
+  - `SparetoClient.image()` treats a 403 from the S3 origin behind `cdn.spareto.com` (XML body / `x-amz-request-id`, no `cf-mitigated`) as no photo. A Cloudflare 403/429/503 is still `SourceBlocked`.
+  - Before, one product linking a removed photo recorded a `blocked` attempt, stopped the run and started the 6 h cooldown; blocked attempts never count as tried, so the AWS schedule would have retried that product first on every run.
+  - `spareto-enrichment probe` downloads the first photo the search page links instead of a fixed, since-removed photo.
+
+### Removed
+- **Mac storage tooling** ([#1589](https://github.com/aokcuoglu/getirbakim/pull/1589), [#1568](https://github.com/aokcuoglu/getirbakim/issues/1568)): the local MinIO compose, its Dockerfile, `storage:setup` and the one-off `enrichment:attempts:backfill`. Docs describe the local test database and the S3 archive of the former Mac data. No production behaviour changes.
+
+### Deploy and operations
+- After `release-aws`, the spareto probe runs from the NAT IP; the `spareto-collect` and `enrichment-fallback` schedules are enabled only after that, with separate owner approval (#1567).
+
 ## v0.49.0 — 2026-12-01
 
 Release of `dev` since v0.48.0 (4 pull requests). This release:

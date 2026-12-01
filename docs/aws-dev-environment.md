@@ -28,7 +28,7 @@ Canlı veritabanına bakmak için ayrı bir araç var: [AWS DB tüneli](aws-db-t
 
    Yazılan değerler: `DATABASE_URL` (dev uygulama rolü, `localhost:15433`, `sslmode=no-verify`), `S3_BUCKET` / `S3_REGION=eu-central-1`, boş `S3_ENDPOINT` ve `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` (kova erişimi `AWS_PROFILE=getirbakim-dev` profilinden gelir), `ADMIN_EMAIL` / `ADMIN_PASSWORD` (dev `/yonetim` yöneticisi; `db:setup` bunları ister). Diğer değişkenler olduğu gibi kalır.
 
-   **Neden `.env.local` değil (#1579):** `next dev`, `.env.development.local`'i `.env.local`'in üstüne yükler (boş değerler de geçerli sayılır), dolayısıyla yalnız `npm run dev` dev ortamını görür. `.env.local` yerel fabrikanın ayarı olarak kalır. Yerel launchd işleri (`supplier-sync`, `spareto-pending`, `parts2world-pending`, `enrichment-fallback`, 04:30 `storefront-sync`) ve `node --env-file=.env.local` ile çalışan npm betikleri/testler onu okur. Dev ayarları `.env.local`'e yazılırsa zenginleştirme dev veritabanına yazar ve yenilemede kaybolur; `storefront-sync` da dev veritabanını kaynak alıp canlıya gönderir. Bu ayrım zenginleştirme AWS'e taşınana kadar (#1567, #1568) geçerlidir. Betik `.env.local` hedefini yine kabul eder ama uyarı yazar.
+   **Neden `.env.local` değil (#1579):** `next dev`, `.env.development.local`'i `.env.local`'in üstüne yükler (boş değerler de geçerli sayılır), dolayısıyla yalnız `npm run dev` dev ortamını görür. `.env.local`'i `node --env-file=.env.local` ile çalışan npm betikleri/testler okur. #1568'den sonra Mac'te yerel fabrika ve launchd işi yoktur (zenginleştirme AWS ECS'te koşar); `.env.local`'de yerel veritabanı için `DATABASE_URL` tutulmaz, boş bırak ya da sil. Dev URL'i yalnız `.env.development.local`'de durur, böylece `.env.local` üzerinden çalışan bir betik yanlışlıkla dev veritabanına yazmaz. Betik `.env.local` hedefini yine kabul eder ama uyarı yazar.
 
 `sslmode=no-verify`: RDS sertifikası RDS adına düzenlenmiştir, `localhost`'a değil. Trafik zaten şifreli SSM tünelinin içindedir. node-postgres 8.x `sslmode=require` değerini tam doğrulama olarak yorumlar ve tünelde bağlantıyı reddeder.
 
@@ -71,7 +71,7 @@ npm run db:tunnel:dev            # açık değilse
 node scripts/flow/db-setup-guard.mjs && node --env-file=.env.local --env-file=.env.development.local --import tsx scripts/setup.ts
 ```
 
-`npm run db:setup` yalnız `.env.local`'i okur, yani yerel veritabanına uygular. Dev veritabanına uygulamak için yukarıdaki satır iki dosyayı katmanlar; sonraki `--env-file` öncekini ezer.
+`npm run db:setup` yalnız `.env.local`'i okur; #1568'den sonra orada veritabanı olmadığından tek başına bir yere uygulamaz (yerel bir test veritabanına uygulanacaksa `DATABASE_URL`'yi komutta ver). Dev veritabanına uygulamak için yukarıdaki satır iki dosyayı katmanlar; sonraki `--env-file` öncekini ezer.
 
 `db:setup` dalın `origin/dev`'i içermediğini görürse durur (`scripts/flow/db-setup-guard.mjs`). Bu korumayı geçme. Worktree'deki ajanlar ortak dev veritabanında `db:setup` çalıştırmaz. Yeni bir şemayı denemek için SQL'i önce gözden geçir, sonra `psql` ile tek seferlik uygula.
 
@@ -125,6 +125,11 @@ SELECT count(*) FROM accounts WHERE phone NOT IN ('', '05000000000');
 
 Yaklaşık 25–30 $/ay: RDS t4g.small yalnızca açık kaldığı saatler için (~0,04 $/saat; ayda ~250 saatle ~10 $), 100 GB disk ~14 $ (durdurulmuşken de ödenir), geri kalan tünel görevi (Fargate), S3, sırlar ve loglar. Gece durdurma olmasaydı aynı sunucu 7/24 açık kalırdı. Ayrıntı infra README'de.
 
-## Eski yerel düzen
+## Mac'te veri yok (#1568)
 
-Homebrew PostgreSQL 18, yerel `getirbakim` veritabanı ve OrbStack/MinIO düzeni (`S3_ENDPOINT=http://localhost:9000`) geçiş tamamlanana kadar `.env.local`'de durur. `npm run dev`'i yerel düzene döndürmek için `.env.development.local`'i sil (ya da adını değiştir) ve sunucuyu yeniden başlat. Yerel veritabanı ve MinIO'nun kaldırılması #1568'dedir. Zenginleştirme işlerinin AWS'e taşınması #1567'dedir.
+Mac artık veri taşımaz: yerel Homebrew PostgreSQL veritabanı, OrbStack/MinIO ve `artifacts/` kaldırıldı; `deploy/storage.compose.yml`, `storage:setup` ve tek seferlik `enrichment:attempts:backfill` betiği repodan silindi. Zenginleştirme işçileri AWS ECS'te çalışır (#1567). Eski veri `s3://getirbakim-production-archive-221484883374/mac-2026-12-01/` altında arşivlidir:
+
+- `artifacts.tar.zst`, `minio-product-media.tar.zst` ve yerel veritabanının `pg_dump -Fc` dökümü: Deep Archive. Önce `aws s3api restore-object --bucket getirbakim-production-archive-221484883374 --key mac-2026-12-01/<dosya> --restore-request Days=7` ile geri yükleme iste (saatler sürer), hazır olunca indir; `tar --zstd -xf` ile aç, dökümü boş bir veritabanına `pg_restore` ile yükle.
+- `minio-unsynced/`: canlıya hiç eşitlenmemiş 521 medya nesnesi (STANDARD_IA, doğrudan indirilebilir).
+
+Testler için yerel veritabanı gerekiyorsa bkz. [geliştirme politikası, Yerel test veritabanı](development-workflow.md#yerel-test-veritabanı). Dev veritabanına karşı test koşma.

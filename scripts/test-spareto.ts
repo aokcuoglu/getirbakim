@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {buildData,identify,sparetoTypeFromUrl,improvesPartial,sparetoComplete,parseFitment,parseProductPage,parseSearch,parseVehicleFrames,partQuery,resolveVehicles,searchPath} from '../src/modules/enrichment/spareto-adapter';
+import {buildData,firstPhoto,identify,sparetoTypeFromUrl,improvesPartial,sparetoComplete,parseFitment,parseProductPage,parseSearch,parseVehicleFrames,partQuery,resolveVehicles,searchPath} from '../src/modules/enrichment/spareto-adapter';
 import {createFitmentMatcher} from '../src/modules/store/fitment-matcher';
 import {typeSlug} from '../src/modules/enrichment/type-categories';
 import {sourcePartQueries} from '../src/modules/enrichment/trodo-adapter';
 import {enrichmentImportSchema,matchesEnrichment} from '../src/modules/store/enrichment-contract';
+import {isMissingObject} from '../src/modules/enrichment/spareto-client';
 
 const fixture=(name:string)=>readFile(`tests/fixtures/${name}`,'utf8');
 
@@ -167,4 +168,21 @@ test('built data carries the part type categories, none by default',async()=>{
  assert.deepEqual(buildData(page).categories,[]);
  const categories=[{source:'trodo' as const,id:10,name:'Brake discs',path:[{id:3,name:'Car parts'},{id:10,name:'Brake discs'}]}];
  assert.deepEqual(buildData(page,[],categories).categories,categories);
+});
+
+test('a 403 from the S3 origin is a missing photo; a Cloudflare 403 is a block (#1590)',()=>{
+ const s3=new Headers({'content-type':'application/xml','x-amz-request-id':'5FHAH95KRNPXXD06',server:'cloudflare'});
+ assert.equal(isMissingObject(403,s3),true);
+ assert.equal(isMissingObject(403,new Headers({'content-type':'application/xml'})),true);
+ assert.equal(isMissingObject(403,new Headers({'content-type':'text/html; charset=UTF-8',server:'cloudflare'})),false);
+ assert.equal(isMissingObject(403,new Headers({'content-type':'application/xml','x-amz-request-id':'x','cf-mitigated':'challenge'})),false);
+ assert.equal(isMissingObject(429,s3),false);
+ assert.equal(isMissingObject(503,s3),false);
+});
+
+test('the probe photo is the first cdn photo the page links, src or srcset (#1590)',()=>{
+ const html='<img srcset="https://cdn.spareto.com/variants/images_webp/004/280/479/small/15-00105-FFA97E0C.webp?1794388879 360w,https://cdn.spareto.com/variants/images_webp/004/280/479/medium/15-00105-FFA97E0C.webp?1794388879 720w" src="x">';
+ assert.equal(firstPhoto(html),'https://cdn.spareto.com/variants/images_webp/004/280/479/small/15-00105-FFA97E0C.webp?1794388879');
+ assert.equal(firstPhoto('<img src="https://cdn.spareto.com/variants/images/000/001/original/a.jpg?1">'),'https://cdn.spareto.com/variants/images/000/001/original/a.jpg?1');
+ assert.equal(firstPhoto('<img src="https://example.com/variants/a.jpg">'),null);
 });

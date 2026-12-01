@@ -1,6 +1,6 @@
 {
   "name": "getirbakim",
-  "version": "0.49.0",
+  "version": "0.49.1",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -150,7 +150,6 @@
     "verify:brand": "node --env-file=.env.local --import tsx scripts/verify-brand-launch.ts",
     "test:review": "node --import tsx --test scripts/test-review.ts",
     "test:review:http": "node --import tsx --test scripts/test-review-http.ts",
-    "storage:setup": "node --import tsx scripts/setup-storage.ts",
     "enrichment:prepare": "node --env-file=.env.local --conditions=react-server --import tsx scripts/product-enrichment.ts prepare",
     "enrichment:import": "node --env-file=.env.local --conditions=react-server --import tsx scripts/product-enrichment.ts import",
     "enrichment:status": "node --env-file=.env.local --conditions=react-server --import tsx scripts/product-enrichment.ts status",
@@ -213,7 +212,6 @@
     "enrichment:parts2world-vps": "bash infra/p2w-crawl/sync.sh",
     "enrichment:parts2world": "node --env-file=.env.local --conditions=react-server --import tsx scripts/parts2world-enrichment.ts",
     "enrichment:price-only": "node --env-file=.env.local --conditions=react-server --import tsx scripts/enrichment-price-only.ts",
-    "enrichment:attempts:backfill": "node --env-file=.env.local --import tsx scripts/backfill-source-attempts.ts",
     "enrichment:image-fill": "node --env-file=.env.local --conditions=react-server --import tsx scripts/enrichment-image-fill.ts",
     "enrichment:placeholders": "node --env-file=.env.local --conditions=react-server --import tsx scripts/placeholder-images.ts",
     "enrichment:fallback": "node --env-file=.env.local --import tsx scripts/enrichment-fallback.ts",

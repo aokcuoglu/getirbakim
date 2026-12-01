@@ -12,6 +12,6 @@
 
 ## Yerelde kalanlar
 
-- `deploy/storage.compose.yml` + `deploy/Dockerfile.storage`: yerel MinIO (`scripts/setup-storage.ts`).
+- ~~`deploy/storage.compose.yml` + `deploy/Dockerfile.storage`: yerel MinIO (`scripts/setup-storage.ts`).~~ #1568'de kaldırıldı; görseller S3'tedir.
 - `SUPPLIER_EGRESS_PROXY`: tedarikçi çağrılarını bir HTTPS proxy'si üzerinden geçiren genel ayar (kod `src/modules/suppliers/egress-proxy.ts`). Canlıda boştur; anahtar AWS sırrında boş değerle durur.
 - Yerelde Dinamik'e erişim allow-list'teki VPS IP'si üzerinden SSH tüneliyle yapılır: `ssh -N -L 127.0.0.1:18443:dinamikapp-api.dinamik.online:443 getirbakim-prod` + `DINAMIK_DIRECT_TUNNEL=127.0.0.1:18443` ([entegrasyonlar](integrations.md)).

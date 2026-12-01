@@ -28,7 +28,7 @@ import {readFile,stat} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {createInterface} from 'node:readline';
 import {Pool} from 'pg';
-import {SPARETO,buildData,findProduct as find,searchPath,identify,improvesPartial,sparetoComplete,parseFitment,resolveVehicles,type FitmentRow,type ProductPage,type Supplier} from '../src/modules/enrichment/spareto-adapter';
+import {SPARETO,buildData,findProduct as find,firstPhoto,searchPath,identify,improvesPartial,sparetoComplete,parseFitment,resolveVehicles,type FitmentRow,type ProductPage,type Supplier} from '../src/modules/enrichment/spareto-adapter';
 import {SparetoClient,SourceBlocked} from '../src/modules/enrichment/spareto-client';
 import {imageSize} from '../src/modules/enrichment/otoparcasan-adapter';
 import {importEnrichments} from '../src/modules/enrichment/import';
@@ -102,7 +102,7 @@ const connectionError=(error:unknown)=>{const e=error as {code?:string;message?:
   ||/Connection terminated|connection timeout|Client has encountered a connection error|terminating connection/i.test(e.message||'');};
 const matcher=createMatcherCache();
 // A product photo on the site's CDN (the test fixture's page); a 404 still proves the CDN answers.
-const PROBE_IMAGE='https://cdn.spareto.com/variants/images/000/292/567/original/converted.jpg?1676782835';
+const PROBE_IMAGE='https://cdn.spareto.com/variants/images_webp/004/280/479/medium/15-00105-FFA97E0C.webp?1794388879';
 /** Writes one collected package; in file mode it is already in the checkpoint, so a database outage loses nothing. */
 async function write(entry:{supplierItemId:string;package?:unknown}){
  for(const [attempt,delay] of [0,5000,30000,120000].entries()){
@@ -250,8 +250,9 @@ async function probe(){
  const client=new SparetoClient(0,0),startedAt=Date.now();
  let searchBytes=0,imageBytes=0,failure:unknown;
  try{
-  searchBytes=(await client.page(searchPath('oil filter')))?.length??0;
-  imageBytes=(await client.image(PROBE_IMAGE))?.length??0;
+  const html=await client.page(searchPath('oil filter'));searchBytes=html?.length??0;
+  // A photo the search page itself links: a fixed URL fails once spareto removes that photo (#1590).
+  imageBytes=(await client.image((html&&firstPhoto(html))||PROBE_IMAGE))?.length??0;
  }catch(error){failure=error;}
  const outcome=probeOutcome(failure,error=>error instanceof SourceBlocked);
  console.log(JSON.stringify({ok:outcome.ok,ms:Date.now()-startedAt,searchBytes,imageBytes,...failure?{error:String(failure).slice(0,200)}:{}}));
