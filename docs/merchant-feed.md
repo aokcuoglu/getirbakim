@@ -115,11 +115,14 @@ Yerel ölçüm (17 Kasım, yerel veritabanı, snapshot modu): 538.186 dizine aç
 
 ## Meta kataloğu (kullanıcı)
 
-Commerce Manager'da "Katalog → Veri kaynakları → Veri akışı → Zamanlanmış akış" seçilir ve aynı adres verilir. Meta, Google biçimindeki RSS XML beslemesini kabul eder. Aşağıdakiler doğrulanmadı (takip işi):
+Commerce Manager'da "Katalog → Veri kaynakları → Veri dosyası → URL" seçilir, biçim olarak "Google Merchant Center" işaretlenir ve aynı adres verilir. Meta, Google biçimindeki RSS XML beslemesini kabul eder.
 
-- `in_stock` yazımı.
-- WebP görseller.
-- 500 px altı görseller: Meta en az 500×500 önerir, yerelde ~53.000 satır bu sınırın altında.
+Kurulum (1 Ara 2026, işletme portfolyosu `bakimxcom`):
+
+- Katalog "getirbakim.com ürünleri" (`1429492452283706`), tür "Çevrimiçi ürünler". Bağlı veri seti yalnız `getirbakim.com` Pixel'i (`29119124694363087`).
+- Veri akışı "getirbakim.com Google beslemesi" (`1467644511521445`): varsayılan para birimi TRY, her gün 07:00 (GMT+3), değiştirme planı (dosyada olmayan ürün katalogdan silinir).
+- İlk yükleme (1 Ara 11:04): 121,5 bin ürün eklendi, başarısız 0, sorun 0. `in_stock` yazımı ve WebP görseller sorun çıkarmadı; 500 px altı görseller için uyarı gelmedi.
+- "Ürünler reklam olaylarıyla eşleşmiyor" (eşleşme oranı %90 altı) hatası Pixel olay göndermeye başlayana kadar beklenir. Pixel `content_ids` olarak ürün kimliğini (`item_id` = `products.id`) gönderir; beslemedeki `g:id` ile aynıdır.
 
 ## AWS gereksinimleri (altyapı ortağı)
 
@@ -140,7 +143,6 @@ Commerce Manager'da "Katalog → Veri kaynakları → Veri akışı → Zamanlan
 
 ## Takip işleri
 
-- Meta kataloğu doğrulaması (`in_stock` yazımı, WebP ve 500 px altı görseller), gerekirse ayrı dosya.
 - Başlık ve açıklamada uyumlu araç adları.
 - GTIN kaynaklarını genişletme (zenginleştirme `EAN` özelliği, manuel liste barkodu) ve ürün sayfasında gösterme.
 - `/yonetim`'de besleme durumu kartı: manifestten son koşu, öğe sayısı ve elenme nedenleri; manifest N saatten eskiyse (zamanlanmış koşu durmuşsa) uyarı.
