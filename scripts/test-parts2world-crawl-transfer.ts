@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { Pool } from "pg";
+import type { S3Client } from "@aws-sdk/client-s3";
 import {
   ARTICLE_CATEGORIES_COLUMNS, ARTICLES_COLUMNS, CATEGORIES_COLUMNS, CRAWL_RUNS_COLUMNS, VEHICLE_CATEGORIES_COLUMNS, VEHICLE_CRAWL_COLUMNS,
-  checkManifest, directoryStore, EXPORT_PREFIX, exportCrawl, GAP_MARGIN_MS, importCrawl, newestManifest, TRANSFER_TABLES, type TransferTable,
+  checkManifest, directoryStore, EXPORT_PREFIX, exportCrawl, GAP_MARGIN_MS, importCrawl, newestManifest, s3Store, TRANSFER_TABLES, type TransferTable,
 } from "../src/modules/enrichment/parts2world-crawl-transfer";
 
 // Two throwaway schemas per test (p2w_src_<hex> exports, p2w_dst_<hex> imports) built from db/parts2world-catalog.sql with the
@@ -41,7 +42,7 @@ after(async () => {
 async function seedSource(ns: string) {
   await pool.query(`INSERT INTO ${ns}.articles(article_id,first_link_id,first_car_id,first_group_id,brand,brand_id,part_number,brand_key,part_key,
       spare_info,spare_info_id,properties,eans,oe_numbers,oe_keys,image_urls,first_seen_at,last_seen_at) VALUES
-    ($1,11,1,5,'BRAND-A',7,'PN-1','branda','pn1','Info "q" \n line',3,'{"a":[1,2,{"b":null}],"s":"xé"}','{4045385095063}','[{"brand":"X","code":"A-1"}]','{a1}','{http://i/1.jpg}',
+    ($1,11,1,5,'BRAND-A',7,'PN-1','branda','pn1','Info "q" \n line \u2028 sep \u2029 end',3,'{"a":[1,2,{"b":null}],"s":"xé"}','{4045385095063}','[{"brand":"X","code":"A-1"}]','{a1}','{http://i/1.jpg}',
       now()-interval '10 days','2026-01-02T03:04:05.123456Z'),
     ($2,12,2,6,'BRAND-B',NULL,'PN-2','brandb','pn2',NULL,NULL,NULL,'{}',NULL,'{}','{}',now(),now())`, [A_OLD, A_NEW]);
   await pool.query(`INSERT INTO ${ns}.categories(id,parent_id,name,name_tr,has_childs) VALUES (1,NULL,'Brakes','Frenler',true),(2,1,'Pads',NULL,false)`);
@@ -49,6 +50,7 @@ async function seedSource(ns: string) {
   await pool.query(`INSERT INTO ${ns}.vehicle_crawl(vehicle_type_id,phase,rank,fitments,status,lane,leaf_group_ids,cursor,failed_group_ids,updated_at,consumable_count,consumables_done_at) VALUES
     (100,'A',1,5,'done','vps','{5,6}',2,'{6}',now()-interval '10 days',1,now()-interval '10 days'),
     (101,'B',2,7,'queued',NULL,'{6}',0,'{}',now(),NULL,NULL)`);
+  await pool.query(`UPDATE ${ns}.vehicle_crawl SET last_error='bad \u2028 line \u2029 here' WHERE vehicle_type_id=100`);
   await pool.query(`INSERT INTO ${ns}.vehicle_categories VALUES (100,5),(101,6)`);
   await pool.query(`INSERT INTO ${ns}.crawl_runs(id,lane,started_at,outcome,requests,detail) VALUES (5,'vps',now(),'complete',9,'one'),(9,'vps2',now(),NULL,1,NULL)`);
 }
@@ -226,4 +228,72 @@ test("an import skips when another import holds the advisory lock", async () => 
     await holder.query("SELECT pg_advisory_unlock(hashtextextended('parts2world-crawl-import',0))");
     holder.release();
   }
+});
+
+type LooseManifest = { tables: Record<string, { columns: string[]; files: { rows: number; key: string }[] }> };
+async function tamper(dir: string, exportId: string, edit: (manifest: LooseManifest) => void) {
+  const path = join(dir, EXPORT_PREFIX, exportId, "manifest.json");
+  const manifest = JSON.parse(await readFile(path, "utf8")) as LooseManifest;
+  edit(manifest);
+  await writeFile(path, JSON.stringify(manifest));
+}
+
+test("raw U+2028/U+2029 in a row survive the transfer", async () => {
+  const { src, dst, work, store } = await scenario();
+  await exportCrawl(pool, store, { full: true, schema: src, workDir: work });
+  await importCrawl(pool, store, { schema: dst, workDir: work });
+  assert.equal((await pool.query(`SELECT spare_info FROM ${dst}.articles WHERE article_id=$1`, [A_OLD])).rows[0].spare_info, 'Info "q" \n line \u2028 sep \u2029 end');
+  assert.equal((await pool.query(`SELECT last_error FROM ${dst}.vehicle_crawl WHERE vehicle_type_id=100`)).rows[0].last_error, "bad \u2028 line \u2029 here");
+});
+
+test("files rotate at fileRows and still import", async () => {
+  const { src, dst, work, store } = await scenario();
+  const manifest = await exportCrawl(pool, store, { full: true, schema: src, workDir: work, fileRows: 1 });
+  assert.equal(manifest.tables.articles.files.length, 2);
+  assert.ok(manifest.tables.articles.files[0].key.endsWith("articles-0001.ndjson.gz"));
+  assert.ok(manifest.tables.articles.files[1].key.endsWith("articles-0002.ndjson.gz"));
+  await importCrawl(pool, store, { schema: dst, workDir: work });
+  assert.equal(await count(dst, "articles"), 2);
+});
+
+test("an unknown or missing column and a row count mismatch are rejected without changes", async () => {
+  const { src, dst, dir, work, store } = await scenario();
+  const manifest = await exportCrawl(pool, store, { full: true, schema: src, workDir: work });
+  const original = JSON.parse(await readFile(join(dir, EXPORT_PREFIX, manifest.exportId, "manifest.json"), "utf8"));
+  const restore = () => tamper(dir, manifest.exportId, current => Object.assign(current, structuredClone(original)));
+  await tamper(dir, manifest.exportId, current => current.tables.articles.columns.push("bogus"));
+  await assert.rejects(importCrawl(pool, store, { schema: dst, workDir: work }), /does not know \(bogus\)/);
+  await restore();
+  await tamper(dir, manifest.exportId, current => { current.tables.vehicle_crawl.columns = current.tables.vehicle_crawl.columns.filter((column: string) => column !== "last_error"); });
+  await assert.rejects(importCrawl(pool, store, { schema: dst, workDir: work }), /lacks columns \(last_error\)/);
+  await restore();
+  await tamper(dir, manifest.exportId, current => { current.tables.articles.files[0].rows += 1; });
+  await assert.rejects(importCrawl(pool, store, { schema: dst, workDir: work }), /manifest says/);
+  assert.equal(await count(dst, "articles"), 0);
+  assert.equal(await count(dst, "crawl_imports"), 0);
+  await restore();
+  await tamper(dir, manifest.exportId, current => { current.tables.articles.files[0].key = "elsewhere/x.gz"; });
+  await assert.rejects(importCrawl(pool, store, { schema: dst, workDir: work }));
+});
+
+test("s3Store sends the checksum, maps NoSuchKey to false and follows list pages", async () => {
+  const work = await makeDir();
+  const sent: { name: string; input: Record<string, unknown> }[] = [];
+  const pages = [{ CommonPrefixes: [{ Prefix: "a/1/" }], NextContinuationToken: "t1" }, { CommonPrefixes: [{ Prefix: "a/2/" }] }];
+  const fake = { send: async (command: { constructor: { name: string }; input: Record<string, unknown> }) => {
+    sent.push({ name: command.constructor.name, input: command.input });
+    if (command.constructor.name === "GetObjectCommand") throw Object.assign(new Error("gone"), { name: "NoSuchKey" });
+    if (command.constructor.name === "ListObjectsV2Command") return pages[command.input.ContinuationToken ? 1 : 0];
+    return {};
+  } } as unknown as Pick<S3Client, "send">;
+  const store = s3Store(fake, "bucket");
+  const file = join(work, "f.gz");
+  await writeFile(file, "abc");
+  const hex = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+  await store.put("k/f.gz", file, hex);
+  assert.equal(sent[0].input.ChecksumSHA256, Buffer.from(hex, "hex").toString("base64"));
+  assert.equal(sent[0].input.ContentLength, 3);
+  assert.equal(await store.get("k/missing", join(work, "m")), false);
+  assert.deepEqual(await store.listPrefixes("a/"), ["a/1/", "a/2/"]);
+  assert.equal(sent.filter(call => call.name === "ListObjectsV2Command").length, 2);
 });

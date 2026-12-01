@@ -12,51 +12,14 @@
 // Bucket: P2W_TRANSFER_BUCKET, else INBOUND_BUCKET (the operations task's bucket); S3 settings as in src/lib/object-storage.ts.
 // P2W_TRANSFER_SCHEMA overrides the schema name; it exists for the isolated test schemas only.
 // Output: one JSON line. Exit 0 exported/imported/skipped, 2 gap, 1 anything else.
-import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, type S3Client } from "@aws-sdk/client-s3";
 import { Pool } from "pg";
-import { directoryStore, exportCrawl, importCrawl, type TransferStore } from "../src/modules/enrichment/parts2world-crawl-transfer";
+import { directoryStore, exportCrawl, importCrawl, s3Store, type TransferStore } from "../src/modules/enrichment/parts2world-crawl-transfer";
 import { logClientErrors } from "../src/modules/enrichment/source-lock";
 import { objectStorage } from "../src/lib/object-storage";
-
-function s3Store(storage: Pick<S3Client, "send">, bucket: string): TransferStore {
-  return {
-    async put(key, filePath, sha256Hex) {
-      const { size } = await stat(filePath);
-      await storage.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: createReadStream(filePath), ContentLength: size,
-        ChecksumSHA256: Buffer.from(sha256Hex, "hex").toString("base64") }));
-    },
-    async get(key, filePath) {
-      const object = await storage.send(new GetObjectCommand({ Bucket: bucket, Key: key })).catch((error: unknown) => {
-        if ((error as { name?: unknown } | null)?.name === "NoSuchKey") return null;
-        throw error;
-      });
-      if (!object?.Body) return false;
-      await mkdir(dirname(filePath), { recursive: true });
-      await pipeline(object.Body as Readable, createWriteStream(filePath));
-      return true;
-    },
-    async listPrefixes(prefix) {
-      const prefixes: string[] = [];
-      let token: string | undefined;
-      do {
-        const page = await storage.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, Delimiter: "/", ContinuationToken: token }));
-        for (const common of page.CommonPrefixes ?? []) {
-          if (!common.Prefix || common.Prefix.includes("..")) throw new Error(`Unsafe object key: ${common.Prefix}`);
-          prefixes.push(common.Prefix);
-        }
-        token = page.NextContinuationToken;
-      } while (token);
-      return prefixes;
-    },
-  };
-}
 
 const { positionals, values } = parseArgs({ allowPositionals: true, options: {
   full: { type: "boolean" }, "since-hours": { type: "string" }, dir: { type: "string" }, export: { type: "string" } } });

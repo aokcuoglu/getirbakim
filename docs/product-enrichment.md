@@ -775,22 +775,22 @@ değerinden değil; `vehicle_categories` ölçütü `queued` satırları dışla
 atlanır (`already-imported` / `not-newer`, çıkış 0). Tam dışa aktarım her zaman uygulanır. Artımlı dışa aktarımın `since`'i son
 içe aktarılan anlık görüntüden bir saatten fazla geriye gitmiyorsa (ya da hiç içe aktarma yoksa) **boşluk** vardır: çıkış 2,
 stderr "run \"export --full\" on the VPS, then import again". Bilinmeyen sütun (şema/sürüm farkı), eksik dosya ya da sha256/satır
-sayısı uyuşmazlığı hata verir (çıkış 1) ve hiçbir şey yazılmaz. `import --full` yoktur. Çıktı tek satır JSON'dur.
+sayısı uyuşmazlığı hata verir (çıkış 1) ve hiçbir şey yazılmaz. `import --full` yoktur; belirli (tam) bir dışa aktarımı içe aktarmak için `import --export <id>`. `vehicle_crawl`/`crawl_runs` manifestosunda içe aktarıcının bildiği bir sütun eksikse de hata verilir (eski dışa aktarıcı). Çıktı tek satır JSON'dur.
 
 **VPS kurulumu.** `/opt/p2w-crawl/.env` anahtarları: `P2W_EXPORT_BUCKET`, `P2W_EXPORT_REGION` (varsayılan `eu-central-1`),
-`P2W_EXPORT_ACCESS_KEY_ID`, `P2W_EXPORT_SECRET_ACCESS_KEY` (kimlik getirbakim-infra#48'den). Derleme: `$C build exporter`
-(`C` yukarıdaki komut öneki). Elle: `$C --profile export run --rm --no-deps exporter` (artımlı) ya da sonuna `export --full`.
+`P2W_EXPORT_ACCESS_KEY_ID`, `P2W_EXPORT_SECRET_ACCESS_KEY` (kimlik getirbakim-infra#48'den). `exporter` taramanın imajını (`p2w-crawl-crawler`) kullanır: `$C build crawler` onu da günceller
+(`C` yukarıdaki komut öneki). `flock` üst üste binmeyi, `timeout 2h` takılmayı önler; S3 isteklerinin kendi zaman aşımı da vardır. Elle: `$C --profile export run --rm --no-deps exporter` (artımlı) ya da sonuna `export --full`.
 Cron (6 saatte bir):
 
 ```
-0 */6 * * * docker compose -p p2w-crawl --env-file /opt/p2w-crawl/.env -f /opt/p2w-crawl/repo/infra/p2w-crawl/compose.yml --profile export run --rm --no-deps exporter >> /opt/p2w-crawl/export.log 2>&1
+0 */6 * * * flock -n /opt/p2w-crawl/export.lock timeout 2h docker compose -p p2w-crawl --env-file /opt/p2w-crawl/.env -f /opt/p2w-crawl/repo/infra/p2w-crawl/compose.yml --profile export run --rm -T --no-deps exporter >> /opt/p2w-crawl/export.log 2>&1
 ```
 
 **AWS (ECS operasyon görevi).** `node --conditions=react-server --import tsx scripts/parts2world-crawl-transfer.ts import`
 (kova: `P2W_TRANSFER_BUCKET`, yoksa `INBOUND_BUCKET`; `db:setup` `crawl_imports` tablosunu kurmuş olmalı). Yerel prova:
 `npm run enrichment:parts2world-transfer -- export --dir /tmp/p2w-x` ve `… import --dir /tmp/p2w-x` (yalıtılmış şema için
 yalnız testte kullanılan `P2W_TRANSFER_SCHEMA`). **Canlıdaki ilk `export --full` ve içe aktarma sahibinin onayını gerektirir.**
-`sync.sh pull` geçişe kadar geçerlidir. Test: `npm run test:parts2world-crawl-transfer` (iki yalıtılmış şema, ortak şemaya dokunmaz).
+`exports/` önekinde yaşam döngüsü süresi ve `PutObject` yetkisini bu önekle sınırlama getirbakim-infra#48 işleridir. `sync.sh pull` geçişe kadar geçerlidir. Test: `npm run test:parts2world-crawl-transfer` (iki yalıtılmış şema, ortak şemaya dokunmaz).
 
 ### Bekletmeli yazım: `--hold` ve `release-categories` (#855)
 

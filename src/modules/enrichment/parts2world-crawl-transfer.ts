@@ -2,10 +2,12 @@ import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
-import { createInterface } from "node:readline";
+import { StringDecoder } from "node:string_decoder";
 import { once } from "node:events";
+import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip, createGzip, type Gzip } from "node:zlib";
+import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, type S3Client } from "@aws-sdk/client-s3";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
 
@@ -44,6 +46,7 @@ export const FORMAT_VERSION = 1;
 /** An incremental export may start this long before the last imported snapshot; further back leaves a gap. */
 export const GAP_MARGIN_MS = 3_600_000;
 export const FILE_ROWS = 200_000;
+const REQUEST_TIMEOUT_MS = 600_000;
 export const BATCH = 2_000;
 const FETCH_ROWS = 5_000;
 const SCAN_LIMIT = 20;
@@ -85,6 +88,7 @@ export function directoryStore(root: string): TransferStore {
   };
 }
 
+const isTimestamp = (value: string) => !Number.isNaN(Date.parse(value));
 const fileSchema = z.object({ key: z.string().min(1), rows: z.number().int().nonnegative(), bytes: z.number().int().nonnegative(),
   sha256: z.string().regex(/^[0-9a-f]{64}$/) });
 const tableSchema = z.object({ columns: z.array(z.string().min(1)).min(1), rows: z.number().int().nonnegative(), files: z.array(fileSchema) });
@@ -92,10 +96,17 @@ export const manifestSchema = z.object({
   formatVersion: z.literal(FORMAT_VERSION),
   exportId: z.string().regex(/^\d{8}T\d{6}Z$/),
   kind: z.enum(["full", "incremental"]),
-  since: z.string().nullable(),
-  snapshotAt: z.string().refine(value => !Number.isNaN(Date.parse(value)), "snapshotAt is not a timestamp"),
+  since: z.string().refine(isTimestamp, "since is not a timestamp").nullable(),
+  snapshotAt: z.string().refine(isTimestamp, "snapshotAt is not a timestamp"),
   tables: z.object({ articles: tableSchema, categories: tableSchema, article_categories: tableSchema,
     vehicle_categories: tableSchema, vehicle_crawl: tableSchema, crawl_runs: tableSchema }),
+}).superRefine((manifest, context) => {
+  const prefix = `${EXPORT_PREFIX}/${manifest.exportId}/`;
+  for (const table of TRANSFER_TABLES) {
+    for (const file of manifest.tables[table].files) {
+      if (!file.key.startsWith(prefix) || file.key.includes("..")) context.addIssue({ code: "custom", message: `${table}: file key ${file.key} is outside ${prefix}` });
+    }
+  }
 });
 export type Manifest = z.infer<typeof manifestSchema>;
 
@@ -132,12 +143,13 @@ async function sha256OfFile(path: string) {
   return hash.digest("hex");
 }
 
-export type ExportOptions = { full: boolean; sinceHours?: number; schema?: string; workDir: string };
+export type ExportOptions = { full: boolean; sinceHours?: number; schema?: string; workDir: string; fileRows?: number };
 
 /** Writes the whole crawl clone (full) or its recent part (incremental) to the store; manifest.json goes last. */
 export async function exportCrawl(pool: Pool, store: TransferStore, options: ExportOptions): Promise<Manifest> {
   const schema = schemaName(options.schema ?? "parts2world");
   const sinceHours = options.sinceHours ?? 72;
+  const fileRows = options.fileRows ?? FILE_ROWS;
   if (!Number.isFinite(sinceHours) || sinceHours <= 0) throw new Error("sinceHours must be a positive number");
   const client = await pool.connect();
   try {
@@ -170,7 +182,7 @@ export async function exportCrawl(pool: Pool, store: TransferStore, options: Exp
         const { rows } = await client.query<{ line: string }>(`FETCH ${FETCH_ROWS} FROM transfer_cursor`);
         if (rows.length === 0) break;
         for (const { line } of rows) {
-          if (open && open.rows >= FILE_ROWS) await close();
+          if (open && open.rows >= fileRows) await close();
           if (!open) {
             const name = `${table}-${String(files.length + 1).padStart(4, "0")}.ndjson.gz`;
             const path = join(options.workDir, `${exportId}-${name}`);
@@ -204,6 +216,7 @@ async function readManifest(store: TransferStore, prefix: string, workDir: strin
   if (!(await store.get(`${prefix}manifest.json`, path))) return null;
   const manifest = manifestSchema.parse(JSON.parse(await readFile(path, "utf8")));
   await rm(path, { force: true });
+  if (prefix !== `${EXPORT_PREFIX}/${manifest.exportId}/`) throw new Error(`${prefix}manifest.json names export ${manifest.exportId}`);
   return manifest;
 }
 
@@ -231,7 +244,7 @@ export function checkManifest(manifest: Pick<Manifest, "exportId" | "kind" | "si
   if (last && (manifest.exportId === last.exportId)) return { action: "skip", reason: "already-imported" };
   if (last && Date.parse(manifest.snapshotAt) <= last.snapshotAt.getTime()) return { action: "skip", reason: "not-newer" };
   if (manifest.kind === "full") return { action: "import" };
-  const advice = `run "export --full" on the VPS, then import again`;
+  const advice = `run "export --full" on the VPS, then import again (or import a full export with --export <id>)`;
   if (!last) return { action: "gap", detail: `no export was imported yet, so the incremental export ${manifest.exportId} (since ${manifest.since}) has no base: ${advice}` };
   if (!manifest.since || Date.parse(manifest.since) > last.snapshotAt.getTime() - GAP_MARGIN_MS) {
     return { action: "gap", detail: `gap between the last imported export (${last.snapshotAt.toISOString()}) and ${manifest.exportId} (since ${manifest.since}): ${advice}` };
@@ -249,16 +262,58 @@ export type ImportResult =
 
 export type ImportOptions = { schema?: string; exportId?: string; workDir: string };
 
-/** Batches of lines of a gzip NDJSON file (split on LF; a row never contains a raw line break). */
+/** Batches of lines of a gzip NDJSON file. Split on LF only: a row may hold raw U+2028/U+2029 (readline would split there). */
 export async function* gzipLines(path: string, size = BATCH): AsyncGenerator<string[]> {
-  const lines = createInterface({ input: createReadStream(path).pipe(createGunzip()), crlfDelay: Infinity });
+  const decoder = new StringDecoder("utf8");
+  let rest = "";
   let batch: string[] = [];
-  for await (const line of lines) {
-    if (line === "") continue;
-    batch.push(line);
-    if (batch.length >= size) { yield batch; batch = []; }
+  for await (const chunk of createReadStream(path).pipe(createGunzip())) {
+    const parts = (rest + decoder.write(chunk as Buffer)).split("\n");
+    rest = parts.pop() ?? "";
+    for (const line of parts) {
+      if (line === "") continue;
+      batch.push(line);
+      if (batch.length >= size) { yield batch; batch = []; }
+    }
   }
+  rest += decoder.end();
+  if (rest !== "") batch.push(rest);
   if (batch.length > 0) yield batch;
+}
+
+/** A store on an S3 bucket; `storage` is injected (scripts/parts2world-crawl-transfer.ts builds it with objectStorage()). */
+export function s3Store(storage: Pick<S3Client, "send">, bucket: string): TransferStore {
+  const abortSignal = () => AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  return {
+    async put(key, filePath, sha256Hex) {
+      const { size } = await stat(filePath);
+      await storage.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: createReadStream(filePath), ContentLength: size,
+        ChecksumSHA256: Buffer.from(sha256Hex, "hex").toString("base64") }), { abortSignal: abortSignal() });
+    },
+    async get(key, filePath) {
+      const object = await storage.send(new GetObjectCommand({ Bucket: bucket, Key: key }), { abortSignal: abortSignal() }).catch((error: unknown) => {
+        if ((error as { name?: unknown } | null)?.name === "NoSuchKey") return null;
+        throw error;
+      });
+      if (!object?.Body) return false;
+      await mkdir(dirname(filePath), { recursive: true });
+      await pipeline(object.Body as Readable, createWriteStream(filePath));
+      return true;
+    },
+    async listPrefixes(prefix) {
+      const prefixes: string[] = [];
+      let token: string | undefined;
+      do {
+        const page = await storage.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, Delimiter: "/", ContinuationToken: token }), { abortSignal: abortSignal() });
+        for (const common of page.CommonPrefixes ?? []) {
+          if (!common.Prefix || common.Prefix.includes("..")) throw new Error(`Unsafe object key: ${common.Prefix}`);
+          prefixes.push(common.Prefix);
+        }
+        token = page.NextContinuationToken;
+      } while (token);
+      return prefixes;
+    },
+  };
 }
 
 async function download(store: TransferStore, manifest: Manifest, workDir: string) {
@@ -269,8 +324,9 @@ async function download(store: TransferStore, manifest: Manifest, workDir: strin
     if (unknown.length > 0) {
       throw new Error(`Export ${manifest.exportId}: ${table} has columns this importer does not know (${unknown.join(", ")}): apply db/parts2world-catalog.sql / deploy the same revision`);
     }
-    const missingKey = PRIMARY_KEY[table].filter(column => !info.columns.includes(column));
-    if (missingKey.length > 0) throw new Error(`Export ${manifest.exportId}: ${table} lacks key columns (${missingKey.join(", ")})`);
+    const mirrored = table === "vehicle_crawl" || table === "crawl_runs";
+    const missing = (mirrored ? TABLE_COLUMNS[table] : PRIMARY_KEY[table]).filter(column => !info.columns.includes(column));
+    if (missing.length > 0) throw new Error(`Export ${manifest.exportId}: ${table} lacks columns (${missing.join(", ")}): the exporter is older than this importer; deploy the same revision on the VPS`);
     downloaded[table] = [];
     for (const file of info.files) {
       const path = join(workDir, manifest.exportId, file.key.split("/").pop() ?? file.key);
