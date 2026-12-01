@@ -234,6 +234,7 @@
     "test:type-categories": "node --env-file-if-exists=.env.local --import tsx --test scripts/test-type-categories.ts",
     "test:parts2world-vehicle-sync": "node --import tsx --test scripts/test-parts2world-vehicle-sync.ts",
     "test:parts2world-crawl-transfer": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-parts2world-crawl-transfer.ts",
+    "test:attempt-checkpoint": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-attempt-checkpoint.ts",
     "test:parts2world-catalog-db": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-parts2world-catalog-db.ts",
     "test:parts2world": "node --import tsx --test scripts/test-parts2world.ts scripts/test-parts2world-proxy.ts scripts/test-parts2world-catalog.ts",
     "test:health-route": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test --test-force-exit scripts/test-health-route.ts",

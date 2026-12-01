@@ -10,7 +10,11 @@
 //                 without its photo (#1076): the stored page is read again (identity was verified when it was collected)
 //                 and only its photo is written. One page per URL; checkpoint artifacts/image-fill/spareto-own.jsonl.
 //   report        summarises the checkpoint
-import {appendFile,mkdir,readFile,writeFile} from 'node:fs/promises';
+// Headless (AWS, #1567): ENRICHMENT_CHECKPOINT=db takes what was tried from enrichment_source_attempts instead of JSONL files
+// (images only transiently under ENRICHMENT_WORK_DIR/image-fill; ENRICHMENT_KEEP_IMAGES=0 deletes them after the write);
+// own-spareto needs the file checkpoint. collect --max-minutes N stops cleanly (also on SIGTERM/SIGINT) and exits 0;
+// SPARETO_BLOCK_COOLDOWN_HOURS skips the run while spareto's latest blocked attempt is younger.
+import {appendFile,mkdir,readFile,rm,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {Pool} from 'pg';
 import {imageSize,type Supplier} from '../src/modules/enrichment/otoparcasan-adapter';
@@ -18,21 +22,30 @@ import {SPARETO,findProduct as findSpareto,parseProductPage as parseSparetoPage}
 import {SparetoClient,SourceBlocked as SparetoBlocked} from '../src/modules/enrichment/spareto-client';
 import {attachProductImage,type ImageFillResult} from '../src/modules/enrichment/image-fill';
 import {recordAttempt,type FallbackSource} from '../src/modules/enrichment/source-attempts';
-import {withSourceLock} from '../src/modules/enrichment/source-lock';
+import {logClientErrors,tryExclusiveRun,withSourceLock} from '../src/modules/enrichment/source-lock';
+import {checkpointMode,latestBlockedAt,triedFromAttempts,workDir} from '../src/modules/enrichment/attempt-checkpoint';
+import {blockCooldownActive,runBudget,stopSignal} from '../src/modules/enrichment/parts2world-run-budget';
 import {isPlaceholderImage} from '../src/modules/enrichment/placeholder-images';
 
-const pool=new Pool({connectionString:process.env.DATABASE_URL,max:2});
-pool.on('error',error=>console.error('Database connection lost:',String(error)));
+const pool=new Pool({connectionString:process.env.DATABASE_URL,max:3});
+logClientErrors(pool,error=>console.error('Database connection lost:',String(error)));
 const [command='report',...args]=process.argv.slice(2);
 const option=(name:string)=>{const at=args.indexOf('--'+name);return at>=0?args[at+1]:undefined;};
 const status=option('status')||'partial';
 if(status!=='partial')throw Error('--status must be partial');
 const dryRun=args.includes('--dry-run');
+const dbMode=checkpointMode()==='db',keepImages=process.env.ENRICHMENT_KEEP_IMAGES!=='0';
+if(dbMode&&command==='own-spareto')throw Error('own-spareto needs ENRICHMENT_CHECKPOINT=file (its pages are tracked in the checkpoint file)');
 const checkpoint=resolve(option('out')||(command==='own-spareto'?'artifacts/image-fill/spareto-own.jsonl':'artifacts/image-fill/results.jsonl'));
 type Entry={supplierItemId:string;outcome:'image'|'no_image'|'error';source?:string;url?:string;result?:ImageFillResult;error?:string;at:string};
-const record=async(entry:Omit<Entry,'at'>)=>{await mkdir(resolve(checkpoint,'..'),{recursive:true});await appendFile(checkpoint,JSON.stringify({...entry,at:new Date().toISOString()})+'\n');};
+// Database mode has no checkpoint file: what was tried lives in enrichment_source_attempts (recordAttempt).
+const record=async(entry:Omit<Entry,'at'>)=>{if(dbMode)return;await mkdir(resolve(checkpoint,'..'),{recursive:true});await appendFile(checkpoint,JSON.stringify({...entry,at:new Date().toISOString()})+'\n');};
+const imageDirectory=dbMode?resolve(workDir('image-fill'),'images'):resolve(checkpoint,'..','images');
+/** Database mode only: the photo has been written (or was not needed), so it is deleted when ENRICHMENT_KEEP_IMAGES=0. */
+const dropImage=async(file?:string)=>{if(dbMode&&!keepImages&&file)await rm(file,{force:true});};
 async function entries(){
  const latest=new Map<string,Entry>();
+ if(dbMode)return latest;
  try{for(const line of (await readFile(checkpoint,'utf8')).split('\n'))if(line.trim()){const e=JSON.parse(line) as Entry;latest.set(e.supplierItemId,e);}}
  catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}
  return latest;
@@ -56,8 +69,8 @@ async function saveImage(bytes:Buffer|null,source:string,id:string){
  const size=bytes&&imageSize(bytes);
  // A listed source placeholder (#1098) is no photo: the product is saved without one.
  if(!bytes||!size||isPlaceholderImage(bytes))return null;
- const directory=resolve(checkpoint,'..','images');await mkdir(directory,{recursive:true});
- const file=resolve(directory,`${id}.bin`);await writeFile(file,bytes);
+ await mkdir(imageDirectory,{recursive:true});
+ const file=resolve(imageDirectory,`${id}.bin`);await writeFile(file,bytes);
  return {file,source,...size};
 }
 type Found={url:string;basis:string;image:Awaited<ReturnType<typeof saveImage>>};
@@ -75,12 +88,27 @@ function setup(){
 }
 
 async function collect(){
+ const cooldownHours=Number(process.env.SPARETO_BLOCK_COOLDOWN_HOURS||0);
+ if(cooldownHours>0&&blockCooldownActive(await latestBlockedAt(pool),cooldownHours)){console.log(JSON.stringify({skipped:'block-cooldown'}));return;}
+ const alone=await tryExclusiveRun(pool,'image-fill');
+ if(!alone){console.log(JSON.stringify({skipped:'another image fill is running'}));return;}
+ try{await collectRows();}finally{await alone.release();}
+}
+async function collectRows(){
+ const maxMinutes=option('max-minutes')?Number(option('max-minutes')):undefined;
+ if(maxMinutes!==undefined&&!(maxMinutes>0))throw Error('--max-minutes must be a positive number');
+ const budget=runBudget({maxMinutes}),stop=maxMinutes!==undefined||dbMode?stopSignal():{stopped:()=>false};
  const done=await entries(),limit=Number(option('limit')||100),retryNoImage=args.includes('--retry-no-image');
- const rows=(await pool.query<Candidate>(candidateSql)).rows.filter(row=>{const entry=done.get(row.id);return !entry||retryNoImage&&entry.outcome==='no_image';}).slice(0,limit);
+ const attempted=dbMode?await triedFromAttempts(pool,'image-fill',retryNoImage):null;
+ const rows=(await pool.query<Candidate>(candidateSql)).rows.filter(row=>{
+  if(attempted)return !attempted.has(row.id);
+  const entry=done.get(row.id);return !entry||retryNoImage&&entry.outcome==='no_image';}).slice(0,limit);
  const clients=setup(),blocked=new Set<FallbackSource>();
  const counts={image:0,complete:0,noImage:0,errors:0};
- console.log(JSON.stringify({collecting:rows.length,status,checkpoint,dryRun}));
+ console.log(JSON.stringify({collecting:rows.length,status,checkpoint:dbMode?'enrichment_source_attempts':checkpoint,dryRun}));
  for(const [index,supplier] of rows.entries()){
+  // The current product is finished; the run then ends cleanly (exit 0), the rest is asked on the next pass.
+  if(budget.expired()||stop.stopped()){console.log(JSON.stringify({stopped:budget.expired()?'max-minutes':'signal',index}));break;}
   const label=`${index+1}/${rows.length} ${supplier.brand} ${supplier.code}`;
   let found:Found|null=null,searched=0;
   for(const source of sources){
@@ -100,8 +128,9 @@ async function collect(){
   if(!searched)continue;
   if(!found){counts.noImage++;await record({supplierItemId:supplier.id,outcome:'no_image'});console.log(`${label} → görsel bulunamadı`);continue;}
   const image=found.image!;
-  if(dryRun){counts.image++;console.log(`${label} → ${found.url} [${found.basis}] ${image.width}×${image.height} · toplandı`);continue;}
+  if(dryRun){counts.image++;await dropImage(image.file);console.log(`${label} → ${found.url} [${found.basis}] ${image.width}×${image.height} · toplandı`);continue;}
   const result=await attachProductImage(pool,{supplierItemId:supplier.id,...image});
+  await dropImage(image.file);
   if(result==='complete')counts.complete++;else if(result==='partial')counts.image++;
   await record({supplierItemId:supplier.id,outcome:'image',source:new URL(found.url).hostname,url:found.url,result});
   console.log(`${label} → ${found.url} [${found.basis}] ${image.width}×${image.height} · ${result==='complete'?'görsel eklendi, tamamlandı':result==='partial'?'görsel eklendi, kısmi kaldı':'yazılmadı'}`);
@@ -150,6 +179,10 @@ async function ownSpareto(){
 }
 
 async function report(){
+ if(dbMode){
+  const {rows}=await pool.query<{outcome:string;items:number}>("SELECT outcome,count(DISTINCT supplier_item_id)::int AS items FROM enrichment_source_attempts WHERE source='spareto' AND queue='partial' GROUP BY 1 ORDER BY 1");
+  console.log(JSON.stringify({source:'enrichment_source_attempts',partialQueue:Object.fromEntries(rows.map(row=>[row.outcome,row.items]))},null,1));return;
+ }
  const all=[...(await entries()).values()],by=(outcome:string)=>all.filter(e=>e.outcome===outcome).length;
  console.log(JSON.stringify({checkpoint,total:all.length,images:by('image'),completed:all.filter(e=>e.result==='complete').length,noImage:by('no_image'),errors:by('error'),
   bySource:Object.fromEntries(['otoparcasan.com','spareto.com'].map(host=>[host,all.filter(e=>e.outcome==='image'&&e.source===host).length]))},null,1));

@@ -568,6 +568,25 @@ Kapsayıcıda (imajda `.env.local` yok) npm betiği değil doğrudan çağrılı
 
 **Geçiş sırası:** son Mac pull + match → `collect` boşta → `npm run enrichment:parts2world:uninstall` → son `storefront:sync` → tohumlar → ilk `export --full` (VPS) + `import` (ECS görevi; ayrıntı: "VPS → AWS aktarımı (#1569)", sahibinin onayı gerekir) → `match-catalog --enqueue` (tek seferlik, sakin saat, ≈1 M bekleyen satır) → sınırlı tek seferlik `collect` → zamanlama anahtarları (getirbakim-infra#48).
 
+#### spareto ve yedek geçiş AWS'te (#1567)
+
+`scripts/spareto-enrichment.ts`, `scripts/enrichment-image-fill.ts` ve saatlik `scripts/enrichment-fallback.ts` başsız koşar; şema değişikliği yoktur, Mac varsayılanları (`artifacts/` altında dosya kontrol noktası) aynen sürer.
+
+| Ad | Varsayılan | Anlamı |
+|---|---|---|
+| `ENRICHMENT_CHECKPOINT` | `file` | `db`: sorulanlar `enrichment_source_attempts` tablosundan okunur (JSONL yazılmaz, `--dry-run` hiçbir şey yazmaz). Açık iş (`pending`/`not_found`/`review`, kuyruk `partial` değil): `not_found`/`error` her zaman sorulmuş sayılır, `found` yalnız 7 günden gençse (işi hâlâ açık bir `found` = başarısız yazım, haftada bir yeniden sorulur); `blocked` sayılmaz. `partial` kuyruğu `partial` işlere bakar; `image-fill` `partial` kuyruğunda `found`/`not_found`. `--retry` / `--retry-no-image` yalnız genç `found`'u sorulmuş bırakır |
+| `ENRICHMENT_WORK_DIR` | `artifacts` | tüm toplayıcıların ortak üst dizini; görseller `<dizin>/spareto/images` ve `<dizin>/image-fill/images` altına geçici düşer (kapsayıcıda `/app` salt okunurdur: `/tmp/enrichment`) |
+| `ENRICHMENT_KEEP_IMAGES` | `1` | `0`: görsel (db modunda) paket yazıldıktan ya da koşu satırı bitince silinir |
+| `SPARETO_BLOCK_COOLDOWN_HOURS` | `0` (kapalı) | en son `blocked` arama bu süreden gençse spareto ve image-fill `{"skipped":"block-cooldown"}` yazıp 0 ile çıkar |
+| `ENRICHMENT_FALLBACK_MAX_MINUTES` | yok | saatlik geçişin toplam bütçesi: her adım kalan süreyi `--max-minutes` olarak alır, süre bitince kalan adımlar atlanır |
+| `--max-minutes N` | yok | `spareto-enrichment.ts collect` ve `enrichment-image-fill.ts collect`: süre ya da SIGTERM/SIGINT gelince geçerli ürün biter, `{"stopped":…}` yazılır, çıkış 0 (db modunda sinyal her zaman dinlenir) |
+
+`enrichment-image-fill.ts collect` artık tek koşu kilidi (`image-fill`) alır; `own-spareto` db modunda reddedilir (sayfaları dosya kontrol noktasında izler). `spareto-enrichment.ts probe`: bir arama sayfası ve bir `cdn.spareto.com` görseli, veritabanı ve yazma yok; `{ok,ms,searchBytes,imageBytes}` basar. Çıkış 0 sağlıklı, 3 engel (HTTP 403/429/503), 2 diğer hata. db modunda `report` arama tablosunu özetler.
+
+Kapsayıcıda npm betiği değil doğrudan çağrılır: `ENRICHMENT_CHECKPOINT=db ENRICHMENT_WORK_DIR=/tmp/enrichment node --conditions=react-server --import tsx scripts/spareto-enrichment.ts probe|collect --status pending --max-minutes 50`; görsel ve resim dizini yalnız `ENRICHMENT_WORK_DIR` altına yazılır.
+
+**Geçiş kuralı:** AWS'te ilk yazımdan önce Mac'teki `storefront-sync` yüklemesi kaldırılır (iki taraf aynı işleri yazmasın). Canlı veritabanı spareto arama geçmişi olmadan başlar: ilk koşularda açık işlerin tümü bir kez sorulur; yinelenen aramayı önleyen tek kayıt `enrichment_source_attempts`'tır.
+
 ### parts2world katalog klonu (#1507)
 
 parts2world'de parça numarasıyla arama yoktur; `article-info` makale kimliği, makale bağlantı kimliği ve araç tipi ister.
