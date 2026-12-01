@@ -48,7 +48,7 @@ test("warm URLs avoid the burst slice, are distinct and deterministic, and null 
   assert.ok(warm.every((url) => !burst.includes(url) && /^\/kategori\/[abc]\/[xyz]$/.test(url)));
   assert.deepEqual(warmUrls(categories, makes, burst, 4), warm);
   assert.equal(warmUrls(categories, makes, burst, 5), null);
-  assert.equal(warmCookie(1700000000), "gb_consent=3.0.0.1700000000");
+  assert.equal(warmCookie(1700000000), "gb_consent=4.0.0.1700000000");
 });
 
 test("search and price URLs are distinct, deterministic, and null when there are too few", () => {
