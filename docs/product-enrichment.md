@@ -176,6 +176,8 @@ Tarama yerel veritabanına yazar; canlı, aktarılana kadar eski veriyi gösteri
 1. Son başarılı aktarımdan sonra içe aktarılan zenginleştirmeleri, bunların kategori eşlemelerini ve görsellerini dışa aktarır. Kategori ağacı, etiketleri ve tamamlanmış/kısmi zenginleştirme işlerinin durumları her seferinde tam gönderilir; kategori görselleri ve logolar (#1379) ile REPXPERT araç verisi (#1359) yalnız değiştiğinde ya da tam gönderimin zorunlu olduğu durumlarda gider (aşağıda).
 2. Paketi AWS'ye gönderir ve canlıda içe aktarır (ayrıntı aşağıda). Tek hedef AWS'dir; eski VPS hedefi (SSH + rsync, `production-task.sh import-storefront`) #563 ile kaldırıldı.
 
+parts2world detay toplama (#1567) AWS'e taşınıyor: toplanan veri doğrudan AWS veritabanına yazılır ve bu aktarıma gerek kalmaz. Spareto ve yedek kaynaklar kendi dilimlerine kadar yerelde kalır, bu aktarım onlar için geçerlidir.
+
 Filigran yalnızca canlı paketi uyguladıktan sonra ilerler; başarısız bir çalıştırma bir sonrakinde tamamen tekrarlanır. Anlık görüntü sırasında sürmekte olan içe aktarmaları kaçırmamak için 1 saat geri örtüşme bırakılır; içe aktarma upsert olduğu için tekrar zararsızdır.
 
 `npm run storefront:sync:install` her gün 04:30'da çalışan launchd işini kurar. Mac o saatte uykudaysa iş uyanınca çalışır. Günlük `.local/storefront-sync/sync.log` dosyasına yazılır; kaldırmak için `npm run storefront:sync:uninstall`.
@@ -544,12 +546,34 @@ eski kodla (kategorisiz) çalışır; durdurup bıraktığınızda yeniden başl
 olduğu için spareto'dan ağır); IndexNow/`lastmod` ve ana sayfa rafı da etkilenir. Yazan backfill'i 04:30 sync'inin hemen
 öncesinde ve spareto backfill'i ile aynı gece koşmayın; önce `npm run storefront:sync -- --dry-run` özetine bakın.
 
+#### AWS'te çalıştırma (#1567)
+
+`collect` başsız (headless) da koşar; Mac yolu varsayılanlarla aynen sürer. Ortam ve bayraklar:
+
+| Ad | Varsayılan | Anlamı |
+|---|---|---|
+| `PARTS2WORLD_CHECKPOINT` | `file` | `db`: kontrol noktası `parts2world_collect_state` tablosunda (her makale ve hat için son sonuç, paket tutulmaz; içe aktarma hatası (S3/IAM, yapılandırma) makaleyi açık bırakır ve sonraki koşuda yeniden sorulur, yalnız artık açık olmayan iş ya da daha zayıf kısmi sonuç `skipped` yazılır; aynı koşuda her satır bir kez sorulur) |
+| `PARTS2WORLD_WORK_DIR` | `artifacts/parts2world` | kontrol noktası dosyası ve `images/` dizini (`--out` verilse de görseller buraya gider) |
+| `PARTS2WORLD_KEEP_IMAGES` | `1` | `0`: görsel, başarılı yazımdan sonra silinir |
+| `PARTS2WORLD_BLOCK_COOLDOWN_HOURS` | `0` (kapalı) | son parts2world koşusu `blocked` ve bu süreden gençse koşu `{"skipped":"block-cooldown"}` yazıp 0 ile çıkar |
+| `--max-minutes N` | yok | satırlar arasında denetlenir; süre ya da SIGTERM/SIGINT gelince geçerli satır biter, koşu `stopped` kapanır, çıkış 0 |
+
+`npm run enrichment:parts2world -- probe`: tek `article-info` isteği, veritabanı ve yazma yok; `{ok,status,ms,bytes}` basar. Çıkış 0 sağlıklı, 3 engel (HTTP 403/429/503), 2 diğer hata.
+
+`match-catalog --enqueue`: eşleştirmeden önce işi olmayan ürünlere zenginleştirme işi açar (`enqueueProductSources`) **ve** kodu/markası/OEM'i değişmiş bitmiş işleri `pending`'e sıfırlar. Canlıdaki ilk koşu sahibinin onayını gerektirir. `--dry-run` hiçbir şey yazmadan `{wouldEnqueue:{inserted,reset}}` basar (son durum senkronuna göre).
+
+Kapsayıcıda (imajda `.env.local` yok) npm betiği değil doğrudan çağrılır: `node --conditions=react-server --import tsx scripts/parts2world-enrichment.ts probe|collect …` ve `scripts/parts2world-catalog.ts match-catalog …`; Mac'te npm biçimi (`npm run enrichment:parts2world -- …`) sürer.
+
+**Önkoşul kontrolleri (canlıda):** parts2world şeması var; `product_enrichment_jobs` durum sayıları; `parts2world_articles`, `parts2world_article_oems`, `parts2world_article_types`, `product_type_categories` dolu; `match-catalog --enqueue --dry-run` önizlemesi (eklenecek ve sıfırlanacak iş sayısı) incelenmiş. `product_type_categories` tohumlanmadan `collect` zamanlanmaz (kategorisiz yazar). Tohumlar tek seferliktir (`seed-categories`, tip sözlüğü).
+
+**Geçiş sırası:** son Mac pull + match → `collect` boşta → `npm run enrichment:parts2world:uninstall` → son `storefront:sync` → tohumlar → (#1569) ilk `export --full` + içe aktarma → `match-catalog --enqueue` (tek seferlik, sakin saat, ≈1 M bekleyen satır) → sınırlı tek seferlik `collect` → zamanlama anahtarları (getirbakim-infra#48).
+
 ### parts2world katalog klonu (#1507)
 
 parts2world'de parça numarasıyla arama yoktur; `article-info` makale kimliği, makale bağlantı kimliği ve araç tipi ister.
 v1 arşivinden gelen kimlik havuzu tükendi (≈589 bin ürün `pending`, kaynak yok). Çözüm: sitenin TecDoc kataloğunun hafif,
 yerel bir kopyası (araç → yaprak yedek parça grubu → makale listesi), ürünlerimizle eşleştirilip mevcut `collect` kuyruğuna
-beslenir. Veri yalnız yerelde tutulur; AWS'de tablolar boştur (şema `db/parts2world-catalog.sql`, `CREATE` yetkisi yoksa
+beslenir. Veri bugün yalnız yerelde tutulur; AWS'de tablolar boştur, hedef durum AWS'in sahibi olmasıdır (#1569; şema `db/parts2world-catalog.sql`, `CREATE` yetkisi yoksa
 bildirimle atlanır).
 
 - **Tablolar (`parts2world` şeması):** `categories` (yedek parça grubu ağacı; Türkçe adlar `name_tr`),
@@ -624,7 +648,7 @@ bildirimle atlanır).
 Tarama, Mac'in uyumasına ve IP paylaşımına bağlı kalmasın diye VPS'te kendi Postgres'iyle koşar (1 Aralık 2026'dan beri VPS'teki tek iş budur)
 (`infra/p2w-crawl/`: `compose.yml`, `run.sh`, `sync.sh`). `--lane vps` taramanın egress ana makinesinde koştuğunu söyler:
 aradaki vekil yoktur, IP `proxy` hattıyla aynıdır, bu yüzden kilit adları ve `crawl_runs.lane` etiketi `proxy` ile aynıdır.
-Tarama durumunun kaynağı VPS veritabanıdır; yerel veritabanı aynadır ve eşleştirme (`match-catalog`) yerelde kalır. VPS
+Tarama durumunun kaynağı VPS veritabanıdır; yerel veritabanı aynadır (hedef: AWS'e aktarım, #1569) ve eşleştirme (`match-catalog`) yerelde kalır. VPS
 koşarken yerelde `crawl` koşturulmaz (yerel tarama emekli). VPS veritabanında araç kataloğu yoktur: `plan` / `crawl --replan`
 orada "no vehicle catalog" hatası verir; planı ana veritabanında yapıp `replan` ile itin.
 
