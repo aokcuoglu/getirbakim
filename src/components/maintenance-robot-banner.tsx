@@ -6,7 +6,7 @@ import { StoreIcon } from "@/components/site/store-icon";
  * Home's first static featured card: an ad-style banner for /bakim-robotu, as tall as the category cards next to it.
  * The link is named by its visible text, not an aria-label: a label that leaves out what is on screen fails WCAG 2.5.3
  * Label in Name, so a voice-control user reading out the heading "Bakım setini aracına göre kur" could not activate it
- * (#1327).
+ * (#1327). The picture has its own alt (image search); the visible heading stays in the link's accessible name.
  */
 export function MaintenanceRobotBanner() {
   return <IntentLink href="/bakim-robotu"
@@ -23,7 +23,7 @@ export function MaintenanceRobotBanner() {
       <span className="inline-flex h-11 items-center gap-2 rounded-md bg-white px-5 text-sm font-semibold text-[#0b4a85] shadow-[0_6px_18px_#0a254040] transition-colors group-hover:bg-[#eef7fd] max-md:h-10 max-md:px-4 max-md:text-[13px]">Setini kur<StoreIcon name="arrow-right" size={16} className="transition-transform group-hover:translate-x-0.5"/></span>
     </div>
     <div className="relative z-[1] rotate-[3deg] overflow-hidden rounded-lg bg-white p-1.5 shadow-[0_18px_40px_#0a254066] transition-transform duration-300 group-hover:rotate-[1deg] max-md:rounded-md max-md:p-1">
-      <Image src="/media/site/images/bakim-robotu-set-480.webp" width={480} height={444} alt="" unoptimized className="h-auto w-full rounded-[5px]"/>
+      <Image src="/media/site/images/bakim-robotu-set-480.webp" width={480} height={444} sizes="(max-width:767px) 120px, (max-width:1100px) 178px, 224px" alt="3'lü filtre seti: hava, yağ ve polen filtresi" className="h-auto w-full rounded-[5px]"/>
     </div>
   </IntentLink>;
 }
