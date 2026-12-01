@@ -55,6 +55,10 @@ function effective(rules: Rule[], path: string, query: Record<string, string> = 
 
 const securityKeys = ["Content-Security-Policy", "Referrer-Policy", "Strict-Transport-Security", "X-Content-Type-Options", "X-Frame-Options"];
 
+test("the X-Powered-By header is off (#1596)", async () => {
+  assert.equal((await import("../next.config")).default.poweredByHeader, false);
+});
+
 test("every route carries exactly the five security headers", async () => {
   const rules = await load(build);
   for (const path of ["/", "/katalog", "/yonetim/siparisler", "/api/health", "/media/site/images/x.jpg"]) {
