@@ -1099,3 +1099,34 @@ test("foreground gate: STALE_CACHE_BACKGROUND_LOADS=0 (the #1471 rollback) still
     assert.equal(await cache("r", async () => "x"), "new");
   }));
 });
+
+const timeout = Object.assign(new Error("canceling statement due to statement timeout"), { code: "57014" });
+const fallbackOptions = { fallbackOnError: { value: [] as string[], ttlMs: 40, when: (error: unknown) => (error as { code?: string }).code === "57014" } };
+
+test("fallbackOnError: a timed-out first load is remembered as the fallback for its short ttl, then retried in the background", async () => {
+  const read = staleCache<string[]>(10_000, 10, fallbackOptions);
+  let loads = 0, failing = true;
+  const load = async () => { loads++; await new Promise(resolve => setTimeout(resolve, 5)); if (failing) throw timeout; return ["a"]; };
+  assert.deepEqual(await read("k", load, { persist: false }), []);
+  assert.deepEqual(await read("k", load, { persist: false }), []);
+  assert.equal(loads, 1);
+  failing = false;
+  await new Promise(resolve => setTimeout(resolve, 60));
+  assert.deepEqual(await read("k", load, { persist: false }), [], "the expired fallback is served while the reload runs");
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.deepEqual(await read("k", load, { persist: false }), ["a"]);
+  assert.equal(loads, 2);
+});
+
+test("fallbackOnError: a failed refresh keeps the value the entry holds; other errors are not absorbed", async () => {
+  const read = staleCache<string[]>(30, 10, fallbackOptions);
+  let step = 0;
+  const load = async () => { step++; if (step === 2) throw timeout; return ["good"]; };
+  assert.deepEqual(await read("k", load, { persist: false }), ["good"]);
+  await new Promise(resolve => setTimeout(resolve, 40));
+  assert.deepEqual(await read("k", load, { persist: false }), ["good"]);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.deepEqual(await read("k", load, { persist: false }), ["good"]);
+  const other = staleCache<string[]>(10_000, 10, fallbackOptions);
+  await assert.rejects(other("x", async () => { throw new Error("boom"); }, { persist: false }), /boom/);
+});
