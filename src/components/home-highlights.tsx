@@ -34,7 +34,7 @@ export function HomeFeaturedCards({ categories }: { categories: Category[] }) {
     {homeFeatured.map(card => {
       const category = categories.find(({ id }) => id === card.category);
       return <IntentLink key={card.image} href={category ? categoryPath(category.slug) : catalogPath} className="relative block h-[292px] min-w-0 overflow-hidden rounded-md bg-foreground text-white after:absolute after:inset-[65%_0_0] after:bg-[linear-gradient(transparent,#0008_30%,#000_90%)] max-md:h-40">
-        <picture>
+        <picture className="absolute inset-0">
           <source media="(max-width: 767.98px)" srcSet={"/media/site/images/" + card.mobileImage} width={360} height={292}/>
           <Image src={"/media/site/images/" + card.image} fill sizes="(max-width:768px) 50vw, (max-width:1279px) 50vw, 322px" alt={card.alt} unoptimized className="object-cover"/>
         </picture>
