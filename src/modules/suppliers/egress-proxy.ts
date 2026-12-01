@@ -2,7 +2,7 @@ import { Agent as HttpsAgent, type RequestOptions } from "node:https";
 import type { Duplex } from "node:stream";
 import { connect as netConnect, type Socket } from "node:net";
 import { connect as tlsConnect, type ConnectionOptions } from "node:tls";
-import { fetch as undiciFetch, ProxyAgent } from "undici";
+import { Agent, fetch as undiciFetch, ProxyAgent } from "undici";
 
 /**
  * Supplier APIs that allow-list the Contabo VPS address are reached through a forward proxy on that
@@ -119,6 +119,19 @@ export function proxiedFetch(proxy: EgressProxy, input: URL | string, init: Requ
   // undici's own fetch with its ProxyAgent: the dispatcher API of the npm package and of Node's
   // bundled fetch differ between major versions.
   return undiciFetch(input, { ...init, dispatcher: dispatcherFor(proxy) } as Parameters<typeof undiciFetch>[1]) as unknown as Promise<Response>;
+}
+
+const boundDispatchers = new Map<string, Agent>();
+
+/** fetch whose connections leave from `localAddress`, a secondary IP of this host (#1547). A missing address fails the
+ *  connect with EADDRNOTAVAIL. */
+export function localAddressFetch(localAddress: string, input: URL | string, init: RequestInit = {}): Promise<Response> {
+  let dispatcher = boundDispatchers.get(localAddress);
+  if (!dispatcher) {
+    dispatcher = new Agent({ localAddress });
+    boundDispatchers.set(localAddress, dispatcher);
+  }
+  return undiciFetch(input, { ...init, dispatcher } as Parameters<typeof undiciFetch>[1]) as unknown as Promise<Response>;
 }
 
 /** fetch for supplier APIs: direct unless this supplier is routed through SUPPLIER_EGRESS_PROXY. */

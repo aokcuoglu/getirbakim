@@ -130,6 +130,21 @@ test("a 2xx answer delivers the current order, signed, with the contract headers
   assert.equal(sent.length, 2);
 });
 
+test("the delivered order carries customerRef only when it was placed for a customer (#1536); the signature covers the raw body", async () => {
+  const withRef = await partnerOrder(), without = await partnerOrder();
+  await update(withRef, "partner_customer_ref='ws_hook'");
+  for (const id of [withRef, without]) await update(id, "status='confirmed'");
+  const { sent, send } = recorder(200);
+  await webhooks.deliverPartnerWebhooks({ orderId: withRef, send, config });
+  await webhooks.deliverPartnerWebhooks({ orderId: without, send, config });
+  assert.equal(sent.length, 2);
+  const [refRequest, plainRequest] = sent;
+  assert.equal(JSON.parse(refRequest.body).order.customerRef, "ws_hook");
+  assert.ok(!("customerRef" in JSON.parse(plainRequest.body).order));
+  const timestamp = refRequest.headers["X-GetirBakim-Timestamp"];
+  assert.equal(refRequest.headers["X-GetirBakim-Signature"], `v1=${createHmac("sha256", secret).update(`${timestamp}.${refRequest.body}`).digest("hex")}`);
+});
+
 test("a non-2xx answer, a redirect or a network error keeps the event pending until the backoff has passed", async () => {
   for (const [answer, httpStatus, error] of [[500, 500, "HTTP 500"], [302, 302, "HTTP 302 (redirect not followed)"], [new Error("connect ECONNREFUSED"), null, "connect ECONNREFUSED"]] as const) {
     const id = await partnerOrder();

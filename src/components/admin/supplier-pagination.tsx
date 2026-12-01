@@ -27,21 +27,23 @@ export function pageHref(base: string, params: Record<string, string | undefined
  * `dir` are always carried so a header sort survives paging. `capped`: more rows match than the last reachable page
  * shows (SUPPLIER_MAX_PAGE), so the footer asks to narrow the filters.
  */
-export function SupplierPagination({ base, params, keys, page, pages, capped = false }: {
+export function SupplierPagination({ base, params, keys, page, pages, capped = false, label = "Ürün sayfaları" }: {
   base: string;
   params: Record<string, string | undefined>;
   keys: readonly string[];
   page: number;
   pages: number;
   capped?: boolean;
+  /** The pager landmark's name. */
+  label?: string;
 }) {
   const carried = [...new Set([...keys, "sort", "dir"])];
   const href = (target: number) => pageHref(base, params, carried, target);
   const numbers = pageWindow(page, pages);
   return <div className="flex w-full flex-wrap items-center justify-between gap-3">
-    {capped && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>Sonuç çok fazla: yalnız ilk {formatNumber(pages)} sayfa listelenir. Diğer ürünler için arama yapın veya filtreleri daraltın.</AlertDescription></Alert>}
+    {capped && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>Sonuç çok fazla: yalnız ilk {formatNumber(pages)} sayfa listelenir. Diğer kayıtlar için arama yapın veya filtreleri daraltın.</AlertDescription></Alert>}
     <span className="text-muted-foreground tabular-nums">Sayfa {formatNumber(page)} / {formatNumber(pages)}{capped && " (sınırlı)"}</span>
-    <Pagination className="mx-0 w-auto" aria-label="Ürün sayfaları"><PaginationContent>
+    <Pagination className="mx-0 w-auto" aria-label={label}><PaginationContent>
       <PaginationItem>{page > 1 ? <Button variant="ghost" aria-label="Önceki sayfa" nativeButton={false} render={<Link href={href(page - 1)} scroll={false}/>}><ChevronLeft data-icon="inline-start" aria-hidden="true"/><span className="hidden sm:block">Önceki</span></Button>
         : <Button variant="ghost" aria-label="Önceki sayfa" disabled><ChevronLeft data-icon="inline-start" aria-hidden="true"/><span className="hidden sm:block">Önceki</span></Button>}</PaginationItem>
       {numbers.map((n, i) => <Fragment key={n}>

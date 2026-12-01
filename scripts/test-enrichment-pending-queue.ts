@@ -306,12 +306,12 @@ test("interleaveStreams matches the list merge and pulls an item only when it is
 });
 
 test("priceOnlyShare reads the flag, then the environment, clamped to 0..1", () => {
-  assert.equal(priceOnlyShare(undefined, undefined), 0);
+  assert.equal(priceOnlyShare(undefined, ""), 0);
   assert.equal(priceOnlyShare(undefined, "0.2"), 0.2);
   assert.equal(priceOnlyShare("0.5", "0.2"), 0.5);
-  assert.equal(priceOnlyShare("3", undefined), 1);
-  assert.equal(priceOnlyShare("-1", undefined), 0);
-  assert.throws(() => priceOnlyShare("half", undefined), /between 0 and 1/);
+  assert.equal(priceOnlyShare("3", ""), 1);
+  assert.equal(priceOnlyShare("-1", ""), 0);
+  assert.throws(() => priceOnlyShare("half", ""), /between 0 and 1/);
 });
 
 // Dinamik price-list-only codes (#1075): rows without a stock-list row and without a master product link, queued through
@@ -460,6 +460,18 @@ describe("Dinamik price-list-only codes", () => {
         "a job not aligned with its row is not searched");
     } finally {
       await schema.pool.query("UPDATE product_enrichment_jobs SET supplier_brand='PXB' WHERE supplier_item_id=$1", [price.other]);
+    }
+  });
+
+  test("parts2world's price-only queue takes a consumable match first, in both directions (#1539)", { skip }, async () => {
+    await schema.pool.query("UPDATE parts2world_job_articles SET consumable=true WHERE supplier_item_id=$1", [price.other]);
+    try {
+      for (const descending of [false, true]) {
+        const rows = (await schema.pool.query<{ id: string }>(priceOnlyArticleQueueSql(descending))).rows;
+        assert.deepEqual(rows.map((row) => keyOfPrice(row.id)), ["other", "matched"], `descending ${descending}`);
+      }
+    } finally {
+      await schema.pool.query("UPDATE parts2world_job_articles SET consumable=false WHERE supplier_item_id=$1", [price.other]);
     }
   });
 

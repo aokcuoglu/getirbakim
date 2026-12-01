@@ -28,7 +28,8 @@ BEGIN
   lane text, leaf_group_ids integer[], cursor integer NOT NULL DEFAULT 0, failed_group_ids integer[] NOT NULL DEFAULT '{}',
   requests integer NOT NULL DEFAULT 0, articles_seen integer NOT NULL DEFAULT 0, articles_new integer NOT NULL DEFAULT 0,
   last_error text, started_at timestamptz, finished_at timestamptz, updated_at timestamptz NOT NULL DEFAULT now(),
-  group_attempts integer NOT NULL DEFAULT 0
+  group_attempts integer NOT NULL DEFAULT 0, consumable_count integer, consumables_done_at timestamptz,
+  consumable_retries integer NOT NULL DEFAULT 0, consumables_retried_at timestamptz
  );
 
  -- One row per TecDoc articleId (articleLinkId differs per vehicle: the cause of the v1 duplicates).
@@ -79,6 +80,21 @@ BEGIN
  IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='parts2world.vehicle_crawl'::regclass AND attname='group_attempts' AND NOT attisdropped) THEN
   ALTER TABLE parts2world.vehicle_crawl ADD COLUMN group_attempts integer NOT NULL DEFAULT 0;
  END IF;
+ -- Consumables-first crawl (#1539): consumable_count is the length of the consumable prefix of leaf_group_ids (NULL: a
+ -- list stored before, in plain ascending order); consumables_done_at marks a vehicle whose consumable pass is over.
+ -- infra/p2w-crawl/sync.sh pull names the vehicle_crawl/crawl_runs columns (vehicle_crawl_cols/crawl_runs_cols): add new ones there too.
+ IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='parts2world.vehicle_crawl'::regclass AND attname='consumables_done_at' AND NOT attisdropped) THEN
+  ALTER TABLE parts2world.vehicle_crawl ADD COLUMN consumable_count integer, ADD COLUMN consumables_done_at timestamptz;
+ END IF;
+ -- Consumable retry sweep (#1541): consumable_retries counts sweep attempts (capped), consumables_retried_at is the backoff
+ -- clock and the cross-lane lease. Both columns are in vehicle_crawl_cols of infra/p2w-crawl/sync.sh:
+ -- apply this on the VPS schema first, then locally, before a pull.
+ IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='parts2world.vehicle_crawl'::regclass AND attname='consumables_retried_at' AND NOT attisdropped) THEN
+  ALTER TABLE parts2world.vehicle_crawl ADD COLUMN consumable_retries integer NOT NULL DEFAULT 0, ADD COLUMN consumables_retried_at timestamptz;
+ END IF;
+ -- Vehicles finished before the consumables-first pass (#1539) count as consumables-done; a no-op on re-run.
+ UPDATE parts2world.vehicle_crawl SET consumables_done_at=COALESCE(finished_at,updated_at)
+  WHERE consumables_done_at IS NULL AND (status IN ('done','empty') OR (status='partial' AND leaf_group_ids IS NOT NULL));
  IF NOT EXISTS (SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='parts2world.vehicle_crawl'::regclass AND c.relname='vehicle_crawl_queue_idx') THEN
   CREATE INDEX vehicle_crawl_queue_idx ON parts2world.vehicle_crawl(status,phase,rank);
  END IF;

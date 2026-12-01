@@ -10,13 +10,21 @@
 //                    docker stop p2w-archive-peek && docker rm p2w-archive-peek
 //   plan             plans the crawl queue (vehicle types not yet known, phase/rank of queued ones) without any HTTP request;
 //                    needs the vehicle catalog, so it runs on the main database (infra/p2w-crawl/sync.sh replan pushes it to the VPS).
-//   crawl --lane direct|proxy|vps [--phase A|B|all] [--limit N] [--max-requests N] [--retry-failed] [--replan]
+//   crawl --lane direct|proxy|vps|vps2 [--phase A|B|all] [--limit N] [--max-requests N] [--retry-failed] [--replan]
 //                    walks the vehicle queue: spare-groups/{car}/ once, then articles/{car}/{leaf group}/ for LEAF groups only,
-//                    storing one row per TecDoc article id. Resumable (cursor per vehicle). One request every
+//                    storing one row per TecDoc article id. Two passes (#1539): the leaf list is stored consumable groups
+//                    first (CONSUMABLE_GROUP_IDS), the first pass walks only that prefix and puts the vehicle back in the
+//                    queue as consumables-done; every consumable-pending vehicle is claimed before any full-pass work, which
+//                    resumes at the cursor, so each group is asked once. Lists stored before stay as they are (one full pass).
+//                    Before the full pass a consumable retry sweep (#1541) re-asks the failed consumable groups of queued
+//                    vehicles (at most CONSUMABLE_RETRY_LIMIT times per vehicle, CONSUMABLE_RETRY_BACKOFF_HOURS apart; status, lane,
+//                    cursor and group list stay as they are); 10 sweep failures in a row switch the sweep off for the run.
+//                    Resumable (cursor per vehicle). One request every
 //                    PARTS2WORLD_INTERVAL_MS (default 1800) + up to 1 s jitter; the proxy lane goes through
-//                    SUPPLIER_EGRESS_PROXY; the vps lane runs on the egress host itself (infra/p2w-crawl) and shares the proxy lane's locks. HTTP 403/429/503 stops the lane at once (exit code 3; outage/failure exit 2); 10 failed requests in a row stop it as an
+//                    SUPPLIER_EGRESS_PROXY; the vps lane runs on the egress host itself (infra/p2w-crawl) and shares the proxy lane's locks; the vps2 lane
+//                    runs there too, bound to the host's second IPv4 (P2W_LOCAL_ADDRESS), with its own locks and label (#1547). HTTP 403/429/503 stops the lane at once (exit code 3; outage/failure exit 2); 10 failed requests in a row stop it as an
 //                    outage; Ctrl-C finishes the current request. Beside a running collect worker on the same IP it
-//                    waits one extra interval per request. --limit is in vehicles, --retry-failed re-walks failed groups only.
+//                    waits one extra interval per request. --limit is in vehicles, --retry-failed re-walks failed groups only (and never sweeps).
 //   match-catalog [--dry-run]
 //                    matches the clone to open products (job status pending, not_found, partial; never complete or review) by
 //                    part number (brand + part rule), OE number, then EAN; rewrites parts2world.article_matches, feeds the
@@ -29,14 +37,16 @@ import {resolve} from 'node:path';
 import {DatabaseError,Pool} from 'pg';
 import {Parts2WorldClient,SourceBlocked} from '../src/modules/enrichment/parts2world-client';
 import {crawlLaneEgress,parts2worldCrawlLockNames,type Parts2WorldCrawlLane} from '../src/modules/enrichment/parts2world-locks';
+import {isIP} from 'node:net';
 import {parseEgressProxy} from '../src/modules/suppliers/egress-proxy';
 import {requireEnrichmentSchema} from '../src/modules/enrichment/schema';
-import {tryExclusiveRun} from '../src/modules/enrichment/source-lock';
+import {logClientErrors,tryExclusiveRun} from '../src/modules/enrichment/source-lock';
+import {LaneOutage,lastError,retryConsumables,walkGroups,type CrawlContext} from '../src/modules/enrichment/parts2world-crawl';
 import {matchCatalog} from '../src/modules/enrichment/parts2world-catalog-match';
-import {LaneGuard,SPARE_GROUP_ATTEMPTS,claimVehicle,collectActive,leafGroupIds,parseArticleList,parseSpareGroups,planCrawl,articleRow,storeVehicleCategories,upsertArticles,upsertCategories,type ArticleRow,type CrawlVehicle} from '../src/modules/enrichment/parts2world-catalog';
+import {LaneGuard,SPARE_GROUP_ATTEMPTS,claimVehicle,collectActive,consumablesFirst,crawlProgressSql,finishPass,leafGroupIds,passEnd,parseSpareGroups,planCrawl,storeVehicleCategories,upsertCategories,type CrawlVehicle} from '../src/modules/enrichment/parts2world-catalog';
 
 const pool=new Pool({connectionString:process.env.DATABASE_URL,max:3});
-pool.on('error',error=>console.error('Veritabanı bağlantısı koptu:',String(error)));
+logClientErrors(pool,error=>console.error('Veritabanı bağlantısı koptu:',String(error)));
 const [command='catalog-report',...args]=process.argv.slice(2);
 const option=(name:string)=>{const at=args.indexOf('--'+name);return at>=0?args[at+1]:undefined;};
 const connectionError=(error:unknown)=>{const e=error as {code?:string;message?:string};
@@ -63,15 +73,16 @@ async function seedCategories(){
  console.log(JSON.stringify({rows:rows.length,withTurkish:rows.filter(r=>r.nameTr).length}));
 }
 
-class LaneOutage extends Error {}
 type RunOutcome='complete'|'blocked'|'outage'|'stopped'|'failed';
 
 async function crawl(){
  const laneOption=option('lane');
- if(laneOption!=='direct'&&laneOption!=='proxy'&&laneOption!=='vps')throw Error('crawl needs --lane direct|proxy|vps');
+ if(laneOption!=='direct'&&laneOption!=='proxy'&&laneOption!=='vps'&&laneOption!=='vps2')throw Error('crawl needs --lane direct|proxy|vps|vps2');
  const lane:Parts2WorldCrawlLane=laneOption,egress=crawlLaneEgress(lane);
  const proxy=lane==='proxy'?parseEgressProxy(process.env.SUPPLIER_EGRESS_PROXY):undefined;
  if(lane==='proxy'&&!proxy)throw Error('--lane proxy needs SUPPLIER_EGRESS_PROXY=http://user:password@host:port');
+ const localAddress=lane==='vps2'?process.env.P2W_LOCAL_ADDRESS?.trim():undefined;
+ if(lane==='vps2'&&!isIP(localAddress??''))throw Error('--lane vps2 needs P2W_LOCAL_ADDRESS=<second IP address of this host>');
  const phaseOption=option('phase')??'all';
  if(!['A','B','all'].includes(phaseOption))throw Error('--phase must be A, B or all');
  const phase=phaseOption==='all'?null:phaseOption as 'A'|'B';
@@ -85,7 +96,7 @@ async function crawl(){
  let stopping=false;
  const stop=()=>{stopping=true;};
  process.on('SIGINT',stop);process.on('SIGTERM',stop);
- const client=new Parts2WorldClient(Number(process.env.PARTS2WORLD_INTERVAL_MS||1800),1000,proxy);
+ const client=new Parts2WorldClient(Number(process.env.PARTS2WORLD_INTERVAL_MS||1800),1000,proxy,localAddress);
  let runId=0,vehiclesDone=0,articlesNew=0,outcome:RunOutcome='failed',detail:string|null=null,invalidTotal=0;
  try{
   client.onRequest=({path,ms,error})=>{if(error)console.log(`istek başarısız: ${path} (${(ms/1000).toFixed(1)} sn): ${error}`);else if(ms>=10000)console.log(`yavaş istek: ${path} ${(ms/1000).toFixed(1)} sn`);};
@@ -93,7 +104,8 @@ async function crawl(){
   const known=(await pool.query<{n:number}>('SELECT count(*)::int AS n FROM parts2world.vehicle_crawl')).rows[0].n;
   if(!known||args.includes('--replan'))console.log(JSON.stringify({planned:await planCrawl(pool)}));
   runId=(await pool.query<{id:number}>('INSERT INTO parts2world.crawl_runs(lane) VALUES($1) RETURNING id',[egress])).rows[0].id;
-  const guard=new LaneGuard(10),handled:number[]=[];
+  const guard=new LaneGuard(10),sweepGuard=new LaneGuard(10),handled:number[]=[];
+  const sweep={on:!retry};
   let slow=false;
   // Beside a running collect worker on this IP the crawl takes one extra interval per request (the site limits per IP); the lock is probed before every request.
   const pause=async()=>{
@@ -103,29 +115,29 @@ async function crawl(){
    client.slowdown=slow?2:1;
   };
   const budgetLeft=()=>client.requests<maxRequests;
+  const ctx:CrawlContext={pool,client,guard,sweepGuard,sweep,pause,stopping:()=>stopping,budgetLeft};
   outcome='complete';
   while(handled.length<limit){
    if(stopping||!budgetLeft()){outcome='stopped';break;}
-   const vehicle=await claimVehicle(pool,egress,phase,{retry,skip:handled});
+   const vehicle=await claimVehicle(pool,egress,phase,{retry,skip:handled,consumableRetry:sweep.on});
    if(!vehicle)break;
    handled.push(vehicle.vehicle_type_id);
-   const result=await walkVehicle(vehicle);
+   const result=vehicle.pass==='consumable-retry'?await retryConsumables(ctx,vehicle):await walkVehicle(vehicle);
    articlesNew+=result.fresh;
    if(result.state==='stopped'){outcome='stopped';break;}
-   if(result.state!=='running')vehiclesDone++;
+   if(result.state!=='running'&&result.state!=='retried')vehiclesDone++;
   }
   async function walkVehicle(v:CrawlVehicle){
    const id=v.vehicle_type_id;
-   let leaves=v.leaf_group_ids,cursor=v.cursor;const failed=[...v.failed_group_ids];let seen=0,fresh=0,invalid=0,counted=client.requests;
+   let leaves=v.leaf_group_ids;const cursor=v.cursor;let consumableCount=v.consumable_count;const failed=[...v.failed_group_ids];let seen=0,fresh=0,invalid=0,counted=client.requests;
    const delta=()=>{const n=client.requests-counted;counted=client.requests;return n;};
-   const lastError=(error:unknown)=>String(error).slice(0,500);
    if(!leaves){
     await pause();
     try{
      const raw=await client.catalog(`/api/v2/tecdoc/spare-groups/${id}/`);
      const groups=raw===null?[]:parseSpareGroups(raw);
      await upsertCategories(pool,groups);
-     leaves=leafGroupIds(groups);
+     ({leaves,consumableCount}=consumablesFirst(leafGroupIds(groups)));
     }catch(error){
      if(error instanceof SourceBlocked||connectionError(error)||error instanceof DatabaseError)throw error;
      const attempts=(await pool.query<{n:number}>('UPDATE parts2world.vehicle_crawl SET requests=requests+$2,last_error=$3,group_attempts=group_attempts+1,updated_at=now() WHERE vehicle_type_id=$1 RETURNING group_attempts AS n',[id,delta(),lastError(error)])).rows[0].n;
@@ -143,60 +155,24 @@ async function crawl(){
     }
     guard.success();
     if(!leaves.length){
-     await pool.query(`UPDATE parts2world.vehicle_crawl SET status='empty',leaf_group_ids='{}',requests=requests+$2,finished_at=now(),updated_at=now() WHERE vehicle_type_id=$1`,[id,delta()]);
+     await pool.query(`UPDATE parts2world.vehicle_crawl SET status='empty',leaf_group_ids='{}',consumable_count=0,requests=requests+$2,finished_at=now(),consumables_done_at=now(),updated_at=now() WHERE vehicle_type_id=$1`,[id,delta()]);
      console.log(`araç ${id}: grup yok`);
      return {state:'empty' as const,fresh};
     }
     await storeVehicleCategories(pool,id,leaves);
-    await pool.query('UPDATE parts2world.vehicle_crawl SET leaf_group_ids=$2,requests=requests+$3,updated_at=now() WHERE vehicle_type_id=$1',[id,leaves,delta()]);
+    await pool.query('UPDATE parts2world.vehicle_crawl SET leaf_group_ids=$2,consumable_count=$4,requests=requests+$3,updated_at=now() WHERE vehicle_type_id=$1',[id,leaves,delta(),consumableCount]);
    }
-   for(;cursor<leaves.length;cursor++){
-    if(stopping||!budgetLeft())return {state:'stopped' as const,fresh};
-    const group=leaves[cursor];
-    await pause();
-    let rows:ArticleRow[]|null=null,error:unknown;
-    try{
-     const raw=await client.catalog(`/api/v2/tecdoc/articles/${id}/${group}/`);
-     const parsed=raw===null?{articles:[],invalid:0}:parseArticleList(raw);
-     rows=parsed.articles.flatMap(article=>articleRow(article,id,group)??[]);
-     if(parsed.invalid){invalid+=parsed.invalid;console.log(`araç ${id} grup ${group}: ${parsed.invalid} geçersiz makale atlandı`);}
-    }catch(caught){
-     if(caught instanceof SourceBlocked)throw caught;
-     error=caught;
-    }
-    const requests=delta();
-    for(let attempt=1;;attempt++){
-     const db=await pool.connect();
-     let stored:{seen:number;inserted:number}|undefined;
-     try{
-      await db.query('BEGIN');
-      if(rows){
-       stored=await upsertArticles(db,rows);
-       await db.query(`UPDATE parts2world.vehicle_crawl SET cursor=$2,requests=requests+$3,articles_seen=articles_seen+$4,articles_new=articles_new+$5,updated_at=now() WHERE vehicle_type_id=$1`,
-        [id,cursor+1,requests,stored.seen,stored.inserted]);
-      }else{
-       if(attempt===1)failed.push(group);
-       await db.query('UPDATE parts2world.vehicle_crawl SET cursor=$2,requests=requests+$3,failed_group_ids=$4,last_error=$5,updated_at=now() WHERE vehicle_type_id=$1',
-        [id,cursor+1,requests,failed,lastError(error)]);
-      }
-      await db.query('COMMIT');
-      if(stored){seen+=stored.seen;fresh+=stored.inserted;}
-      break;
-     }catch(dbError){
-      await db.query('ROLLBACK').catch(()=>undefined);
-      // A concurrent writer can deadlock this group's upsert; the rows are sorted, so one more try is enough.
-      if(dbError instanceof DatabaseError&&dbError.code==='40P01'&&attempt===1){console.log(`araç ${id} grup ${group}: kilitlenme, bir kez daha deneniyor`);continue;}
-      throw dbError;
-     }finally{db.release();}
-    }
-    if(rows)guard.success();
-    else{console.log(`araç ${id} grup ${group}: istek başarısız (${lastError(error)})`);if(guard.failure().stop){cursor++;throw new LaneOutage('10 failed requests in a row');}}
-   }
-   const status=failed.length?'partial':'done';
-   await pool.query(`UPDATE parts2world.vehicle_crawl SET status=$2,finished_at=now(),updated_at=now() WHERE vehicle_type_id=$1`,[id,status]);
-   console.log(`araç ${id}: ${leaves.length} yaprak grup, ${seen} makale, ${fresh} yeni${failed.length?`, ${failed.length} grup başarısız`:''}${invalid?`, ${invalid} geçersiz makale`:''}`);
+   // The consumable pass stops at the end of the consumable prefix; the full pass (or a list stored before) runs to the end.
+   const end=passEnd({consumable_count:consumableCount,consumables_done_at:v.consumables_done_at},leaves.length);
+   const walked=await walkGroups(ctx,{id,leaves,cursor,end,failed,delta});
+   seen=walked.seen;fresh=walked.fresh;invalid=walked.invalid;
    if(invalid)invalidTotal+=invalid;
-   return {state:status as 'done'|'partial',fresh};
+   if(walked.state==='stopped')return {state:'stopped' as const,fresh};
+   const state=await finishPass(pool,id,{consumablesOnly:end<leaves.length,failed:failed.length>0});
+   const notes=`${failed.length?`, ${failed.length} grup başarısız`:''}${invalid?`, ${invalid} geçersiz makale`:''}`;
+   if(state==='consumables')console.log(`araç ${id}: sarf geçişi ${end} grup, ${seen} makale, ${fresh} yeni${notes}`);
+   else console.log(`araç ${id}: ${leaves.length} yaprak grup, ${seen} makale, ${fresh} yeni${notes}`);
+   return {state,fresh};
   }
  }catch(error){
   detail=String(error).slice(0,500);
@@ -226,6 +202,7 @@ async function catalogReport(){
  await requireEnrichmentSchema(pool,catalogTables);
  const rows=async<T>(sql:string,params:unknown[]=[])=>(await pool.query(sql,params)).rows as T[];
  const queue=await rows<{phase:string;status:string;n:number}>('SELECT phase,status,count(*)::int AS n FROM parts2world.vehicle_crawl GROUP BY 1,2 ORDER BY 1,2');
+ const progress=await rows(crawlProgressSql);
  const totals=(await rows<{requests:number;seen:number;fresh:number}>('SELECT COALESCE(sum(requests),0)::int AS requests,COALESCE(sum(articles_seen),0)::int AS seen,COALESCE(sum(articles_new),0)::int AS fresh FROM parts2world.vehicle_crawl'))[0];
  const recent=(await rows<{seen:number;fresh:number}>(`SELECT COALESCE(sum(articles_seen),0)::int AS seen,COALESCE(sum(articles_new),0)::int AS fresh FROM
   (SELECT articles_seen,articles_new FROM parts2world.vehicle_crawl WHERE status IN ('done','partial') ORDER BY finished_at DESC LIMIT 20) x`))[0];
@@ -241,7 +218,7 @@ async function catalogReport(){
  const perArticle=count?Number(size.total)/count:null;
  const matches=await rows(`SELECT m.basis,COALESCE(j.status,'unknown') AS status,m.queued,count(*)::int AS n FROM parts2world.article_matches m
   LEFT JOIN product_enrichment_jobs j USING (supplier_item_id) GROUP BY 1,2,3 ORDER BY 1,2,3`);
- console.log(JSON.stringify({queue,requests:totals.requests,articlesSeen:totals.seen,articlesNew:totals.fresh,
+ console.log(JSON.stringify({queue,progress,requests:totals.requests,articlesSeen:totals.seen,articlesNew:totals.fresh,
   newShareLast20Vehicles:recent.seen?recent.fresh/recent.seen:null,lastRuns:runs,categories,
   storage:{articles:count,totalBytes:Number(size.total),heapBytes:Number(size.heap),indexBytes:Number(size.indexes),toastBytes:Number(size.toast),bytesPerArticle:perArticle,
    avgPropertiesBytes:averages.properties,avgOeNumbersBytes:averages.oe,avgOeKeys:averages.keys,sampledPercent:sample,
@@ -254,5 +231,5 @@ try{
  else if(command==='crawl')await crawl();
  else if(command==='match-catalog')await matchCommand();
  else if(command==='catalog-report')await catalogReport();
- else throw Error('Usage: parts2world-catalog.ts seed-categories [--file F]|plan|crawl --lane direct|proxy|vps [--phase A|B|all] [--limit N] [--max-requests N] [--retry-failed] [--replan]|match-catalog [--dry-run]|catalog-report');
+ else throw Error('Usage: parts2world-catalog.ts seed-categories [--file F]|plan|crawl --lane direct|proxy|vps|vps2 [--phase A|B|all] [--limit N] [--max-requests N] [--retry-failed] [--replan]|match-catalog [--dry-run]|catalog-report');
 }finally{await pool.end();}

@@ -2,6 +2,56 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.46.0 — 2026-12-01
+
+Release of `dev` since v0.45.1 (12 pull requests). This release:
+- prices partner API traffic per partner customer (`X-Partner-Customer-Id`), exposes the reference in order contract 2.5 and the monthly statement, and adds an admin screen to manage customer rates;
+- makes the parts2world catalog crawl consumables-first, with a retry sweep for failed consumable groups and a second VPS crawl lane;
+- adds a nightly backup of the VPS crawl database.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`.
+
+### Added
+- **Per-customer partner pricing** (`/api/partner/v1/products`, `/order-quotes`, `/orders`):
+  - Optional `X-Partner-Customer-Id` header (opaque ref, `^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$`). Values that are only 10-12 digits once separators are removed (phone, TCKN, VKN shapes) get 400 `VALIDATION_ERROR`.
+  - Precedence: customer rate, then the partner panel rate, then env, then none. The 90 % cost floor is unchanged.
+  - An unseen ref is auto-registered in `partner_customers` with a NULL rate (partner default); soft cap of 5000 per partner.
+  - The quote token binds the customer (`QUOTE_CHANGED` on mismatch); the rate is read inside the order transaction (`PRICE_CHANGED` on change). The order stores `partner_customer_ref`.
+  - Partner products contract v1.4 and order contract v2.4 ([#1538](https://github.com/aokcuoglu/getirbakim/pull/1538), [#1207](https://github.com/aokcuoglu/getirbakim/issues/1207)).
+- **Customer ref in order contract 2.5 and the statement:** the Order object, the create/replay/delete answers and the `partner.order.updated` webhook carry an optional `customerRef`, omitted (never `null`) for orders without a ref. The monthly statement CSV gets a trailing `Müşteri` column and a `Müşteri Bazında Toplamlar` section ([#1553](https://github.com/aokcuoglu/getirbakim/pull/1553), [#1536](https://github.com/aokcuoglu/getirbakim/issues/1536)).
+- **Admin partner customers page** (`/yonetim/partnerler/musteriler?partner=<code>`): per-partner customer table with effective rate and source badge, sort/filter/search, an edit dialog (`savePartnerCustomer`, stale-edit guard, audit row, cache bump), rate-change history, and a "Müşteriler (N)" link on `/yonetim/partnerler` ([#1551](https://github.com/aokcuoglu/getirbakim/pull/1551), [#1535](https://github.com/aokcuoglu/getirbakim/issues/1535)).
+- **Consumables-first parts2world crawl:** the 20 consumable groups of a vehicle are crawled first, and the collect queue orders consumable articles first. New columns `vehicle_crawl.consumable_count` / `consumables_done_at` and `parts2world_job_articles.consumable` ([#1540](https://github.com/aokcuoglu/getirbakim/pull/1540), [#1539](https://github.com/aokcuoglu/getirbakim/issues/1539)).
+- **Consumable retry sweep:** failed consumable groups are retried (at most 2 attempts per vehicle, 6 h apart) before the full pass; new columns `consumable_retries` / `consumables_retried_at` on `vehicle_crawl` ([#1554](https://github.com/aokcuoglu/getirbakim/pull/1554), [#1541](https://github.com/aokcuoglu/getirbakim/issues/1541)).
+- **Second VPS crawl lane** `vps2` (`crawl --lane vps2`), bound to the VPS's second IPv4 via `P2W_LOCAL_ADDRESS` ([#1548](https://github.com/aokcuoglu/getirbakim/pull/1548), [#1547](https://github.com/aokcuoglu/getirbakim/issues/1547)).
+
+### Changed
+- **Admin copy:** the partner discount note now reads the real cache TTL ("teklifler ve siparişler hemen, ürün fiyatları en geç 5 saniye içinde") ([#1551](https://github.com/aokcuoglu/getirbakim/pull/1551)).
+- **`sync.sh pull`** copies `vehicle_crawl` and `crawl_runs` with explicit column lists instead of by position ([#1552](https://github.com/aokcuoglu/getirbakim/pull/1552), [#1542](https://github.com/aokcuoglu/getirbakim/issues/1542)).
+
+### Performance
+- **`rebuildJobArticles`** sets the consumable flag outside the TRUNCATE transaction, so the lock window covers only TRUNCATE + INSERT ([#1550](https://github.com/aokcuoglu/getirbakim/pull/1550), [#1543](https://github.com/aokcuoglu/getirbakim/issues/1543)).
+
+### Fixed
+- **Test isolation:** the `priceOnlyShare` test no longer depends on `ENRICHMENT_PRICE_ONLY_SHARE` from `.env.local` ([#1549](https://github.com/aokcuoglu/getirbakim/pull/1549), [#1544](https://github.com/aokcuoglu/getirbakim/issues/1544)).
+- **parts2world crawl:** a dropped crawl DB connection (Mac asleep, SSH tunnel gone) no longer crashes the lane with an unhandled `error` event; the run records its outcome and exits 2. `backup-pull` retries ssh reachability after a wake before giving up ([#1558](https://github.com/aokcuoglu/getirbakim/pull/1558), [#1556](https://github.com/aokcuoglu/getirbakim/issues/1556)).
+
+### Maintenance
+- **Nightly backup of the VPS crawl database** (`infra/p2w-crawl/backup.sh`, 7 dumps kept) and `enrichment:parts2world-vps -- backup-pull` on the Mac ([#1546](https://github.com/aokcuoglu/getirbakim/pull/1546), [#1545](https://github.com/aokcuoglu/getirbakim/issues/1545)).
+- **Docs:** the Merchant Center / Meta feed is marked live and scheduled (4x/day) ([#1534](https://github.com/aokcuoglu/getirbakim/pull/1534), [#633](https://github.com/aokcuoglu/getirbakim/issues/633)).
+
+### Deploy and operations
+- **AWS (`db:setup` in `release-aws`):** creates `partner_customers` and `partner_customer_discount_changes`, adds `commerce_orders.partner_customer_ref` with a partial index, and adds the `consumable` column on `parts2world_job_articles` and the new crawl columns on `vehicle_crawl` (empty tables, metadata-only). There is no backfill and no new environment variable.
+- **Lock warning:** the first apply of `ALTER TABLE commerce_orders ADD COLUMN partner_customer_ref` takes ACCESS EXCLUSIVE on `commerce_orders` until setup commits, so `release-aws` runs at a quiet hour (planned ~23:30 TRT).
+- **Vehicle tree and oil data:** unchanged since v0.45.1 (no vehicle import needed).
+- **VPS (not AWS), manual:**
+  1. `git -C /opt/p2w-crawl/repo pull --ff-only`.
+  2. Apply the schema first: `docker exec -i p2w-crawl-postgres-1 psql -U p2w -d p2w < /opt/p2w-crawl/repo/db/parts2world-catalog.sql`. Until then a manual `sync.sh pull` fails, because it names the new columns.
+  3. Make sure `/opt/p2w-crawl/.env` does not pin `P2W_PHASE=A`; for the second lane set `P2W_IP2=<ip2>` and install `p2w-second-ip.service` (docs/product-enrichment.md, "İkinci IP hattı").
+  4. Rebuild and restart both lanes together: `$C build crawler && $C up -d crawler && $C --profile ip2 up -d crawler-ip2`.
+  5. Add the `backup.sh` cron line (03:30 Europe/Berlin) on the VPS.
+- **Mac, manual:** apply `db/parts2world-catalog.sql` and `db/enrichment-worker.sql` locally before the next `pull`/`replan`, then run `match-catalog`; install the `backup-pull` launchd agent. Verify with `npm run enrichment:parts2world-vps -- status`.
+- **BakımX prerequisite:** BakımX must accept the optional `customerRef` in its strict `procurementOrderSchema` before it starts sending `X-Partner-Customer-Id` (aokcuoglu/bakimx#1205).
+
 ## v0.45.1 — 2026-11-30
 
 Patch release of `dev` since v0.45.0 (1 pull request). It makes the vehicle fitment rebuild safe to run on the AWS operations task, so existing products can be re-matched to the vehicle tree imported with v0.45.0.

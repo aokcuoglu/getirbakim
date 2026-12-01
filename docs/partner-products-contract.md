@@ -1,4 +1,4 @@
-# Partner products contract (v1.3)
+# Partner products contract (v1.4)
 
 `GET /api/partner/v1/products` is the partner catalog search (#424). BakımX
 calls it from a work order as the mechanic types (type-ahead). It uses the
@@ -13,10 +13,20 @@ Version 1.3 (#1093) is backwards compatible with 1.1 and 1.2: it adds
 the ranking. A 1.2 reader ignores the new field and reads every other field
 unchanged.
 
+Version 1.4 of this document (#1207) adds the optional
+`X-Partner-Customer-Id` request header: prices for one of the partner's own
+customers. The response is unchanged, so every product still says
+`contractVersion: "1.3"`; a request without the header is answered exactly as
+before.
+
 ## Request
 
 `Authorization: Bearer <key>` (`PARTNER_API_KEYS`). Answers are JSON with
 `Cache-Control: no-store`.
+
+| Header | Meaning |
+| --- | --- |
+| `X-Partner-Customer-Id` | **1.4.** Optional. The partner's own customer (a workshop) the prices are for; see [Discount](#discount). An opaque reference: a letter or digit, then up to 63 letters, digits, `.`, `_`, `:` or `-`; case-sensitive. Never a personal identifier: a value that is only 10 to 12 digits once `.`, `_`, `:` and `-` are removed (the shape of a tax number, an identity number or a phone number with or without the country code, e.g. `0532-123-45-67`) is refused. A malformed value is `400 VALIDATION_ERROR` (`Invalid X-Partner-Customer-Id.`); an empty one counts as absent. |
 
 | Parameter | Meaning |
 | --- | --- |
@@ -119,20 +129,39 @@ Where each level is looked for (#1119):
   task. It is never served after
   30 seconds; a type-ahead repeating a request within that window gets the
   same answer without a new search or price read. The answer holds no partner
-  identity; the discount is part of the key, so two partners with the same
-  discount share it and a changed discount is never answered from the old one.
+  or customer identity; the discount is part of the key, so two partners (or
+  customers) with the same discount share it and a changed discount is never
+  answered from the old one.
 
 ## Discount
 
-`discountBps` is the partner's own B2B discount in basis points (0–9000), set
-by operations in `/yonetim/partnerler` (`partner_settings.discount_bps`, every
-change recorded in `partner_discount_changes`). A partner without one gets the
-deployment fallback `PARTNER_B2B_DISCOUNT_BPS`, else no discount. The price is
-never below cost, so the reported `discountBps` can be smaller than the
-configured one. A change applies without a deploy: each application task reads
-the partner's discount through a 5-second cache (dropped at once in the task
-that saved it), and because the answer cache is keyed by the discount the next
-answer carries the new price. Quotes and orders read the discount fresh.
+`discountBps` is the B2B discount in basis points (0–9000) the price was
+computed with. The requested rate is the first of:
+
+1. **The customer's rate** (1.4, #1207): with `X-Partner-Customer-Id`, the rate
+   operations set for that customer in `/yonetim/partnerler/musteriler` (`partner_customers.discount_bps`, every
+   change recorded in `partner_customer_discount_changes`). 0 is a rate: that
+   customer gets no discount even when the partner has one.
+2. **The partner's rate**: set by operations in `/yonetim/partnerler`
+   (`partner_settings.discount_bps`, every change recorded in
+   `partner_discount_changes`).
+3. The deployment fallback `PARTNER_B2B_DISCOUNT_BPS`, else no discount.
+
+The price is never below cost, so the reported `discountBps` can be smaller
+than the requested one.
+
+A customer reference is registered the first time any partner endpoint sees
+it, without a rate, so it gets the partner's discount until operations set
+one. At most 5000 customers are registered per partner; a reference past that
+gets the partner's discount and is not stored. Customers are per partner: the
+same reference sent by two partners is two customers.
+
+A change applies without a deploy: each application task reads the partner's
+and the customer's rates through 5-second caches (both dropped at once in the
+task that saved either), and because the answer cache is keyed by the discount
+the next answer carries the new price. If a customer's rate cannot be read, the
+answer uses the partner's discount (prices here are informational). Quotes and
+orders read the rates fresh.
 
 ## Limits and errors
 
@@ -143,7 +172,8 @@ answer carries the new price. Quotes and orders read the discount fresh.
   Counted per application task; over a limit `429 RATE_LIMITED` with
   `Retry-After`.
 - `401 UNAUTHORIZED` without a valid key, `400 VALIDATION_ERROR` for an
-  invalid `vehicleTypeId`, `500 INTERNAL_ERROR` when the search fails.
+  invalid `vehicleTypeId` or `X-Partner-Customer-Id`, `500 INTERNAL_ERROR`
+  when the search fails.
 - `503 SEARCH_UNAVAILABLE` with `Retry-After` (seconds, currently 5) when the
   search did not finish in time: a catalog read hit its server-side time limit
   or no database connection was free (#1395). The request was valid; the same
@@ -153,6 +183,10 @@ answer carries the new price. Quotes and orders read the discount fresh.
 
 ## Versions
 
+- **1.4** (#1207): optional `X-Partner-Customer-Id` header, priced with that
+  customer's discount (customer, then partner, then fallback). The response is
+  unchanged and the product `contractVersion` stays `"1.3"`; without the
+  header nothing changes.
 - **1.3** (#1093): `fitmentLevel`; fitting parts first; `limit` up to 30
   honoured; exact filters over the first 200 matches; 30-second answer cache.
   Engine-type fits are taken from the whole match set (#1119, same contract).

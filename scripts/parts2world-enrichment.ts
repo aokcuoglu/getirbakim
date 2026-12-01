@@ -163,10 +163,11 @@ type Row=Supplier&{id:string;articleId:string;linkId:string;vehicleTypeId:number
 // partial queue only a complete one. Pending, like Trodo and spareto, takes only storefront catalog products still
 // pending there (a supplier row linked to no master product is not in the catalog, #386), goes in the Trodo pass's
 // stock tiers and leaves products in an unfinished Trodo run to it. The pending check reads the materialized
-// enrichment_product_states (synced first): the catalog view is rebuilt per product (#921).
+// enrichment_product_states (synced first): the catalog view is rebuilt per product (#921). Matches in a consumable
+// group of the catalog clone (parts2world_job_articles.consumable, #1539) go before the stock tiers.
 const queueSql=(withIds:boolean)=>`SELECT id,code,brand,oem,make,"masterBrand","articleId","linkId","vehicleTypeId","oemReference" FROM (
  SELECT DISTINCT ON (COALESCE(ps.product_id,j.supplier_item_id)) j.supplier_item_id AS id,${supplierColumns},
-  a.article_id::text AS "articleId",a.link_id::text AS "linkId",a.vehicle_type_id AS "vehicleTypeId",m.oem_reference AS "oemReference",
+  a.article_id::text AS "articleId",a.link_id::text AS "linkId",a.vehicle_type_id AS "vehicleTypeId",m.oem_reference AS "oemReference",m.consumable,
   CASE WHEN c.id IS NULL THEN 3 WHEN COALESCE((c.stock_data->>'stok')::numeric,0)>0 OR COALESCE((c.stock_data->>'sFarkliDepo')::numeric,0)>0 THEN 1 ELSE 2 END AS tier
  FROM parts2world_job_articles m JOIN parts2world_articles a USING(brand_key,part_key)
  JOIN product_enrichment_jobs j ON j.supplier_item_id=m.supplier_item_id JOIN supplier_items s ON s.id=j.supplier_item_id
@@ -178,7 +179,7 @@ const queueSql=(withIds:boolean)=>`SELECT id,code,brand,oem,make,"masterBrand","
    AND NOT EXISTS(SELECT 1 FROM enrichment_run_items i JOIN enrichment_runs r ON r.id=i.run_id
    WHERE i.product_id=ps.product_id AND r.status IN ('prepared','running','blocked','stopped'))`:''}
  ORDER BY COALESCE(ps.product_id,j.supplier_item_id),s.presence='present' DESC,j.supplier_item_id) x
- ORDER BY tier,md5(id::text)${viaProxy?' DESC':''}`;
+ ORDER BY consumable DESC,tier,md5(id::text)${viaProxy?' DESC':''}`;
 
 class DatabaseUnavailable extends Error {}
 const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));

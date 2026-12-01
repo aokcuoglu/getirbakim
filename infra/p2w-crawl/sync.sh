@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Mac-side helper of the VPS crawl (#1521): seed / pull / replan / status (docs/product-enrichment.md, "VPS'te tarama").
+# Mac-side helper of the VPS crawl (#1521): seed / pull / replan / status / backup-pull (docs/product-enrichment.md,
+# "VPS'te tarama").
 # Needs DATABASE_URL (local main database) and P2W_VPS_SSH (e.g. root@host), from the environment or .env.local.
 # P2W_VPS_SSH=local runs the container's docker exec on this machine instead of over ssh (tests against a throwaway stack).
 # Needs psql >= 11 locally (ROW_COUNT variable). The VPS database is the source of truth for crawl state; the local one is
@@ -27,6 +28,10 @@ remote(){
 }
 remote_psql(){ remote psql -q -U p2w -d p2w -v ON_ERROR_STOP=1 "$@"; }
 local_psql(){ psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 "$@"; }
+# Column lists of the two mirrored tables, in the order the COPY streams them; both sides name them, so the VPS and the local
+# column order may differ. Keep in sync with db/parts2world-catalog.sql (a column missing here is reset to its default on each pull, or fails the copy if NOT NULL).
+vehicle_crawl_cols='vehicle_type_id,phase,rank,fitments,status,lane,leaf_group_ids,cursor,failed_group_ids,requests,articles_seen,articles_new,last_error,started_at,finished_at,updated_at,group_attempts,consumable_count,consumables_done_at,consumable_retries,consumables_retried_at'
+crawl_runs_cols='id,lane,started_at,finished_at,outcome,requests,vehicles_done,articles_new,detail'
 # remote_copy <table or (query)>: text-format COPY of the VPS table to stdout.
 remote_copy(){ printf 'COPY %s TO STDOUT\n' "$1" | remote_psql -At; }
 
@@ -47,11 +52,13 @@ pull(){
  local dir=$work since since_vehicles
  since=$(local_psql -At -c "SELECT COALESCE(max(first_seen_at)-interval '1 day','epoch'::timestamptz) FROM parts2world.articles")
  # Cutoff for vehicle_categories: only vehicles the VPS touched. Queued rows are skipped because a local replan rewrites
- # their updated_at.
- since_vehicles=$(local_psql -At -c "SELECT COALESCE(max(updated_at) FILTER (WHERE status<>'queued')-interval '1 day','epoch'::timestamptz) FROM parts2world.vehicle_crawl")
+ # their updated_at; a vehicle queued again after its consumable pass (#1539) counts by consumables_done_at.
+ since_vehicles=$(local_psql -At -c "SELECT COALESCE(GREATEST(max(updated_at) FILTER (WHERE status<>'queued'),max(consumables_done_at))-interval '1 day','epoch'::timestamptz) FROM parts2world.vehicle_crawl")
  remote_copy "(SELECT * FROM parts2world.articles WHERE first_seen_at > '$since')" > "$dir/articles"
  remote_copy "(SELECT vc.* FROM parts2world.vehicle_categories vc JOIN parts2world.vehicle_crawl v USING (vehicle_type_id) WHERE v.updated_at > '$since_vehicles')" > "$dir/vehicle_categories"
- for t in categories article_categories vehicle_crawl crawl_runs; do remote_copy "parts2world.$t" > "$dir/$t"; done
+ for t in categories article_categories; do remote_copy "parts2world.$t" > "$dir/$t"; done
+ remote_copy "(SELECT $vehicle_crawl_cols FROM parts2world.vehicle_crawl)" > "$dir/vehicle_crawl"
+ remote_copy "(SELECT $crawl_runs_cols FROM parts2world.crawl_runs)" > "$dir/crawl_runs"
  local_psql -1 <<SQL
 CREATE TEMP TABLE t_articles (LIKE parts2world.articles) ON COMMIT DROP;
 CREATE TEMP TABLE t_categories (LIKE parts2world.categories) ON COMMIT DROP;
@@ -63,8 +70,8 @@ CREATE TEMP TABLE t_crawl_runs (LIKE parts2world.crawl_runs) ON COMMIT DROP;
 \copy t_categories FROM '$dir/categories'
 \copy t_article_categories FROM '$dir/article_categories'
 \copy t_vehicle_categories FROM '$dir/vehicle_categories'
-\copy t_vehicle_crawl FROM '$dir/vehicle_crawl'
-\copy t_crawl_runs FROM '$dir/crawl_runs'
+\copy t_vehicle_crawl ($vehicle_crawl_cols) FROM '$dir/vehicle_crawl'
+\copy t_crawl_runs ($crawl_runs_cols) FROM '$dir/crawl_runs'
 INSERT INTO parts2world.articles SELECT * FROM t_articles ON CONFLICT (article_id) DO NOTHING;
 \echo articles inserted: :ROW_COUNT
 INSERT INTO parts2world.categories AS c(id,parent_id,name,name_tr,has_childs,updated_at)
@@ -79,10 +86,10 @@ INSERT INTO parts2world.article_categories SELECT t.* FROM t_article_categories 
 INSERT INTO parts2world.vehicle_categories SELECT * FROM t_vehicle_categories ON CONFLICT DO NOTHING;
 \echo vehicle_categories inserted: :ROW_COUNT
 DELETE FROM parts2world.vehicle_crawl v USING t_vehicle_crawl t WHERE v.vehicle_type_id=t.vehicle_type_id;
-INSERT INTO parts2world.vehicle_crawl SELECT * FROM t_vehicle_crawl;
+INSERT INTO parts2world.vehicle_crawl ($vehicle_crawl_cols) SELECT $vehicle_crawl_cols FROM t_vehicle_crawl;
 \echo vehicle_crawl mirrored: :ROW_COUNT
 DELETE FROM parts2world.crawl_runs r USING t_crawl_runs t WHERE r.id=t.id;
-INSERT INTO parts2world.crawl_runs SELECT * FROM t_crawl_runs;
+INSERT INTO parts2world.crawl_runs ($crawl_runs_cols) SELECT $crawl_runs_cols FROM t_crawl_runs;
 \echo crawl_runs mirrored: :ROW_COUNT
 SELECT setval(pg_get_serial_sequence('parts2world.crawl_runs','id'),GREATEST((SELECT max(id) FROM parts2world.crawl_runs),1)) > 0 AS crawl_runs_sequence_ok;
 SQL
@@ -115,10 +122,51 @@ replan(){
 }
 
 status(){
+ # Per phase: consumable pass pending / consumables-done / queued for the full pass / fully done (#1539).
  remote_psql <<'SQL'
+SELECT phase,
+ count(*) FILTER (WHERE consumables_done_at IS NULL AND status IN ('queued','running')) AS consumables_pending,
+ count(*) FILTER (WHERE consumables_done_at IS NOT NULL) AS consumables_done,
+ count(*) FILTER (WHERE status='queued' AND consumables_done_at IS NOT NULL) AS full_queued,
+ count(*) FILTER (WHERE status IN ('done','empty')) AS full_done,
+ count(*) FILTER (WHERE status='partial') AS partial,
+ count(*) FILTER (WHERE status='running') AS running,
+ count(*) FILTER (WHERE consumable_retries>0) AS consumables_retried
+ FROM parts2world.vehicle_crawl GROUP BY phase ORDER BY phase;
 SELECT phase,status,COALESCE(lane,'-') AS lane,count(*) FROM parts2world.vehicle_crawl GROUP BY 1,2,3 ORDER BY 1,2,3;
 SELECT id,lane,started_at,finished_at,outcome,requests,vehicles_done,articles_new,left(detail,80) AS detail FROM parts2world.crawl_runs ORDER BY id DESC LIMIT 3;
 SQL
+}
+
+backup_pull(){
+ # Off-host copy of the nightly VPS dump (#1545, infra/p2w-crawl/backup.sh). Copies the newest dump into
+ # P2W_BACKUP_LOCAL_DIR (default .local/p2w-backups, gitignored), checks it with the local pg_restore (>= the VPS
+ # server's major, Homebrew 18) and keeps the newest P2W_BACKUP_LOCAL_KEEP (14). Exits 1 when the newest VPS dump is older
+ # than two days (the cron job stopped), after copying it.
+ [ "$P2W_VPS_SSH" != local ] || { echo "backup-pull needs a remote P2W_VPS_SSH" >&2; exit 1; }
+ local dest=${P2W_BACKUP_LOCAL_DIR:-.local/p2w-backups} keep=${P2W_BACKUP_LOCAL_KEEP:-14} latest stale name
+ # The launchd run can start before the network is back after a wake (#1556): wait for the VPS before giving up.
+ local tries=${P2W_BACKUP_SSH_TRIES:-10} wait=${P2W_BACKUP_SSH_WAIT:-60} try=1
+ until ssh -o BatchMode=yes -o ConnectTimeout=15 "$P2W_VPS_SSH" true 2>/dev/null; do
+  [ "$try" -lt "$tries" ] || { echo "VPS unreachable after $tries tries ($P2W_VPS_SSH)" >&2; exit 1; }
+  echo "VPS unreachable (try $try/$tries), retrying in ${wait}s" >&2
+  try=$((try + 1)); sleep "$wait"
+ done
+ latest=$(ssh "$P2W_VPS_SSH" 'ls -1t /opt/p2w-crawl/backups/p2w-*.dump 2>/dev/null | head -n 1')
+ [ -n "$latest" ] || { echo "no backup on the VPS yet (/opt/p2w-crawl/backups)" >&2; exit 1; }
+ stale=$(ssh "$P2W_VPS_SSH" find "$latest" -mmin +2880)
+ name=${latest##*/}
+ mkdir -p "$dest"
+ if [ -f "$dest/$name" ]; then
+  echo "already copied: $name"
+ else
+  scp -q "$P2W_VPS_SSH:$latest" "$dest/$name.partial"
+  pg_restore --list "$dest/$name.partial" > /dev/null
+  mv "$dest/$name.partial" "$dest/$name"
+  echo "$(date '+%Y-%m-%dT%H:%M:%S%z') copied $name ($(du -h "$dest/$name" | cut -f1))"
+ fi
+ ls -1t "$dest"/p2w-*.dump | tail -n +"$((keep + 1))" | while read -r old; do rm -f "$old"; done
+ [ -z "$stale" ] || { echo "newest VPS backup is older than two days: $name (check the VPS cron job)" >&2; exit 1; }
 }
 
 case "${1:-}" in
@@ -127,5 +175,6 @@ case "${1:-}" in
  replan) replan ;;
  push-plan) push_plan ;;
  status) status ;;
- *) echo "Usage: sync.sh seed|pull|replan|status" >&2; exit 1 ;;
+ backup-pull) backup_pull ;;
+ *) echo "Usage: sync.sh seed|pull|replan|status|backup-pull" >&2; exit 1 ;;
 esac

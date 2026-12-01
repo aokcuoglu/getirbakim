@@ -29,13 +29,20 @@ export async function partnerDiscount(partner: string, fallbackBps: number, conn
 }
 
 const cachedPanel = ttlCache<number | null>(partnerDiscountTtlMs, 100, Date.now, "partner-discount-panel");
-// Saving bumps the generation, so this process never serves a discount read before the save again.
+// Saving a partner's or a customer's (customers.ts) discount bumps the generation, so this process never serves a
+// discount read before the save again. Part of every cache key of both caches.
 let generation = 0;
+export const discountGeneration = () => generation;
+export function bumpDiscountGeneration() { generation++; }
+
+/** The partner's panel discount (null = none) for the products endpoint, at most partnerDiscountTtlMs old in other processes. */
+export function cachedPanelDiscount(partner: string) {
+  return cachedPanel(`${generation}:${partner}`, async () => (await panelDiscounts([partner])).get(partner) ?? null);
+}
 
 /** The partner's discount for the products endpoint, at most partnerDiscountTtlMs old in other processes. */
 export async function cachedPartnerDiscount(partner: string, fallbackBps: number) {
-  const panel = await cachedPanel(`${generation}:${partner}`, async () => (await panelDiscounts([partner])).get(partner) ?? null);
-  return resolvePartnerDiscount(panel, fallbackBps);
+  return resolvePartnerDiscount(await cachedPanelDiscount(partner), fallbackBps);
 }
 
 /**
@@ -58,7 +65,7 @@ export async function savePartnerDiscount(partner: string, discountBps: number |
         [partner, old?.discount_bps ?? null, discountBps, adminId]);
     }
     await client.query("COMMIT");
-    generation++;
+    bumpDiscountGeneration();
     return { changed };
   } catch (error) {
     await client.query("ROLLBACK");

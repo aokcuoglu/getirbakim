@@ -70,6 +70,8 @@ export function adminBreadcrumb(segments: string[]): { label: string; href?: str
   const detail = (segments[0] === "urunler" && segments.length === 2 && matched === 1)
     || (segments[0] === "tedarikciler" && segments.length === 4 && segments[2] === "urun" && matched === 2);
   if (detail) trail.push({ label: "Ürün ayrıntısı" });
+  // Sub-pages that have no sidebar entry of their own.
+  if (segments[0] === "partnerler" && segments[1] === "musteriler" && segments.length === 2 && matched === 1) trail.push({ label: "Müşteriler" });
   delete trail[trail.length - 1].href;
   return trail;
 }

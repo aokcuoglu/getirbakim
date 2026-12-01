@@ -27,7 +27,8 @@ export type PartnerSearch = { q?: string | null; oem?: string | null; partNo?: s
 export type PartnerSearchSource = "part_no" | "oem" | "search";
 
 // Since #1394 a response may be built from an earlier ranking (the reload time plus up to 30 s); fitment levels stay live.
-// Nothing partner-specific goes in: the discount is one setting for every partner, and it is part of the key.
+// Nothing partner-specific goes in: the discount (per partner and customer, #1130, #1207) is part of the key, so partners
+// and customers with the same rate share an answer.
 const cachedResponses = ttlCache<PartnerProduct[]>(partnerResponseTtlMs, 100, Date.now, "partner-responses");
 
 /**

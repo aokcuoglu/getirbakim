@@ -1,5 +1,6 @@
 #!/bin/sh
-# Supervisor of the VPS crawler (#1521): runs `crawl --lane vps`, pauses after it ends, runs it again.
+# Supervisor of the VPS crawler (#1521): runs `crawl --lane $P2W_LANE` (default vps; vps2 = second IPv4, #1547), pauses
+# after it ends, runs it again.
 # Exit 0 (queue empty, skipped, or stopped) -> P2W_IDLE_SECONDS (default 3600); 2 (outage, failure) -> P2W_RETRY_SECONDS
 # (default 1800); 3 (blocked by HTTP 403/429/503) -> P2W_BLOCKED_SECONDS (default 21600 = 6 h), doubling per consecutive
 # block up to 24 h, reset by a successful run. SIGTERM is forwarded to the crawl, which finishes its current request (outcome `stopped`).
@@ -13,7 +14,7 @@ forward(){
 trap forward TERM INT
 
 while [ -z "$stopping" ]; do
- node --conditions=react-server --import tsx scripts/parts2world-catalog.ts crawl --lane vps --phase "${P2W_PHASE:-A}" &
+ node --conditions=react-server --import tsx scripts/parts2world-catalog.ts crawl --lane "${P2W_LANE:-vps}" --phase "${P2W_PHASE:-all}" &
  child=$!
  wait "$child"
  code=$?

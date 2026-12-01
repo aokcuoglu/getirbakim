@@ -209,6 +209,13 @@ DO $$ BEGIN
   ALTER TABLE parts2world_job_articles ADD COLUMN oem_reference text;
  END IF;
 END $$;
+-- Whether the matched article is listed under a consumable leaf group (filters, wipers, oils, fluids; #1539): the
+-- collect queue takes those first. Set by rebuildJobArticles from parts2world.article_categories.
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='parts2world_job_articles'::regclass AND attname='consumable' AND NOT attisdropped) THEN
+  ALTER TABLE parts2world_job_articles ADD COLUMN consumable boolean NOT NULL DEFAULT false;
+ END IF;
+END $$;
 -- Replaced only when the validated constraint's quoted values differ from this list: DROP + ADD locks the table
 -- (ACCESS EXCLUSIVE, re-validating every row) until setup commits. The guard's ARRAY must match the CHECK exactly, so
 -- any change to the list (add, remove, rename, reorder) edits both. Inline, not a helper: tests load single files.

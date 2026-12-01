@@ -55,15 +55,28 @@ export function resolvePartnerDiscountBps(raw: string | undefined | null): numbe
 
 export type PartnerDiscountSource = "panel" | "env" | "none";
 export type PartnerDiscount = { discountBps: number; source: PartnerDiscountSource };
+/** A discount for one of the partner's customers (#1207): the customer's own rate, else the partner's. */
+export type CustomerDiscount = { discountBps: number; source: PartnerDiscountSource | "customer" };
+
+const clampDiscount = (bps: number) => Math.min(Math.max(Math.trunc(bps), 0), maxPartnerDiscountBps);
 
 /**
  * The partner's requested discount (#1130): its /yonetim value (`panelBps`, partner_settings.discount_bps, 0 included)
  * first, then the deployment fallback (`fallbackBps`, PARTNER_B2B_DISCOUNT_BPS), else none. The cost floor applies later.
  */
 export function resolvePartnerDiscount(panelBps: number | null | undefined, fallbackBps: number): PartnerDiscount {
-  if (panelBps != null) return { discountBps: Math.min(Math.max(Math.trunc(panelBps), 0), maxPartnerDiscountBps), source: "panel" };
+  if (panelBps != null) return { discountBps: clampDiscount(panelBps), source: "panel" };
   if (fallbackBps > 0) return { discountBps: fallbackBps, source: "env" };
   return { discountBps: defaultPartnerDiscountBps, source: "none" };
+}
+
+/**
+ * The requested discount for one of the partner's customers (#1207): the customer's own rate (`customerBps`,
+ * partner_customers.discount_bps, 0 included) wins; without one the partner's discount applies (resolvePartnerDiscount).
+ */
+export function resolveCustomerDiscount(customerBps: number | null | undefined, panelBps: number | null | undefined, fallbackBps: number): CustomerDiscount {
+  if (customerBps != null) return { discountBps: clampDiscount(customerBps), source: "customer" };
+  return resolvePartnerDiscount(panelBps, fallbackBps);
 }
 
 /** The storefront's pricing inputs (`commerce_catalog.pricing_snapshot` of a supplier row). */

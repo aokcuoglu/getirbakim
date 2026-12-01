@@ -1,5 +1,6 @@
 import {PARTS2WORLD,articleInfoPattern,catalogPathPattern} from './parts2world-adapter';
-import {openTunnel,proxiedFetch,type EgressProxy} from '../suppliers/egress-proxy';
+import {connect as netConnect} from 'node:net';
+import {localAddressFetch,openTunnel,proxiedFetch,type EgressProxy} from '../suppliers/egress-proxy';
 export class SourceBlocked extends Error {}
 /** The article answered HTTP 529 ("The website is not working properly"): a per-article failure, not a block (#1469). */
 export class ArticleUnavailable extends Error {}
@@ -15,11 +16,24 @@ export class Parts2WorldClient {
  slowdown=1;
  /** Called after every catalog/article-info request with its duration and, for a failed attempt, the error (diagnosing slow leaves, #1507). */
  onRequest?:(info:{path:string;ms:number;error?:string})=>void;
- /** proxy: send every request through that CONNECT proxy (its own egress IP); unset = direct connection. */
- constructor(readonly intervalMs=2500,readonly jitterMs=1000,private readonly proxy?:EgressProxy){}
- private get=(url:URL|string,init:RequestInit)=>this.proxy?proxiedFetch(this.proxy,url,init):fetch(url,init);
- /** Opens and closes one tunnel to parts2world.com so a down tunnel or a host the proxy refuses fails the run at once. */
- async preflight(){if(!this.proxy)return;(await openTunnel(this.proxy,new URL(PARTS2WORLD).hostname,443)).destroy();}
+ /** proxy: send every request through that CONNECT proxy (its own egress IP); localAddress: connect from that IP of this
+  *  host (the VPS's second IPv4, #1547); neither = direct connection. */
+ constructor(readonly intervalMs=2500,readonly jitterMs=1000,private readonly proxy?:EgressProxy,private readonly localAddress?:string){}
+ private get=(url:URL|string,init:RequestInit)=>this.proxy?proxiedFetch(this.proxy,url,init):this.localAddress?localAddressFetch(this.localAddress,url,init):fetch(url,init);
+ /** Opens and closes one tunnel (proxy) or TCP connection (localAddress) to parts2world.com so a down tunnel, a host the
+  *  proxy refuses or an address this host does not have fails the run at once. */
+ async preflight(){
+  const host=new URL(PARTS2WORLD).hostname;
+  if(this.proxy){(await openTunnel(this.proxy,host,443)).destroy();return;}
+  const localAddress=this.localAddress;
+  if(!localAddress)return;
+  await new Promise<void>((resolve,reject)=>{
+   const socket=netConnect({host,port:443,localAddress,timeout:15000});
+   socket.once('connect',()=>{socket.destroy();resolve();});
+   socket.once('timeout',()=>{socket.destroy();reject(Error(`connect from ${localAddress} timed out`));});
+   socket.once('error',reject);
+  });
+ }
  private async pace(){const wait=this.last+this.intervalMs*this.slowdown+Math.random()*this.jitterMs-Date.now();if(wait>0)await sleep(wait);this.last=Date.now();this.requests++;}
  /** One article-info answer; null for 404. */
  async articleInfo(path:string):Promise<unknown|null>{
