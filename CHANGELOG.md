@@ -2,6 +2,38 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.51.0 — 2026-12-01
+
+Release of `dev` since v0.50.0 (4 pull requests). This release:
+- gives the Bakım Robotu tiered product suggestions per slot and a sticky package bar;
+- trims storefront home bytes on mobile and re-encodes oversized brand logos, following up the PageSpeed findings.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`. There are no `db/*.sql` changes.
+
+### Added
+- **Bakım Robotu tiers and sticky package bar** ([#1616](https://github.com/aokcuoglu/getirbakim/pull/1616), [#1610](https://github.com/aokcuoglu/getirbakim/issues/1610)):
+  - Each slot shows up to three cards: **Ekonomik / Ustaların Tercihi / Premium**.
+    - Cards are ranked by set cost (`price × packsNeeded`). Tier prices never decrease from Ekonomik to Premium, and a brand appears at most once.
+    - The REPXPERT brand class is a guard and a preference: a Budget brand is never Premium.
+    - The default selection is Ustaların Tercihi when it exists, so the initial set total can be higher than before.
+    - Remaining brands are listed under "Diğer markalar".
+  - A compact sticky bar with the 3'lü/4'lü/5'li pills and slot chips appears once step 1 scrolls away.
+  - The hero vehicle box shows an edit (pencil) icon.
+  - Picking another vehicle in place resets the selections.
+
+### Changed
+- **Home featured cards on mobile** ([#1611](https://github.com/aokcuoglu/getirbakim/pull/1611), [#1601](https://github.com/aokcuoglu/getirbakim/issues/1601)): below 768 px the cards load 360×292 crops (12 KB and 5.6 KB) through `<picture>` art direction. Desktop is unchanged.
+- **Newsletter background on mobile** ([#1613](https://github.com/aokcuoglu/getirbakim/pull/1613), [#1612](https://github.com/aokcuoglu/getirbakim/issues/1612)): below 768 px the section loads a 640×270 centre crop (11 KB) instead of the 1366 px image.
+- **Brand logos under a 4 KB budget** ([#1614](https://github.com/aokcuoglu/getirbakim/pull/1614), [#1602](https://github.com/aokcuoglu/getirbakim/issues/1602)):
+  - `compactLogo` re-encodes static WebP logos over 4096 B, keeping their pixel size; 87 files were rewritten.
+    - Vehicles: 701 → 592 KB; manufacturers: 208 → 158 KB.
+    - ford: 6.1 → 3.7 KB; hyundai: 5.9 → 4.0 KB.
+  - The `?v=` changes only for rewritten files.
+  - New vehicle logo imports apply the same budget.
+
+### Deploy and operations
+- None. The static images and logos ship inside the app image with `release-aws`.
+
 ## v0.50.0 — 2026-12-01
 
 Release of `dev` since v0.49.1 (3 pull requests). This release:
