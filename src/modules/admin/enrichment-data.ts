@@ -1,5 +1,5 @@
 import "server-only";
-import { db } from "@/lib/db";
+import { boundedQuery, db } from "@/lib/db";
 import { requireAdmin } from "@/modules/auth/session";
 import { sortOrder } from "@/lib/table-sort";
 import { parseSearchQuery } from "@/modules/search/query";
@@ -34,30 +34,26 @@ const tabStatuses = (tab: RecordTab) => tab === "error" ? errorStatuses : [tab];
 const attemptedStatuses = Object.keys(enrichmentStatuses).filter(status => status !== "pending");
 const literal = (statuses: string[]) => statuses.map(status => `'${status}'`).join(",");
 
-// Pace of the full catalog pass: 24-hour figures that change slowly, so one minute of reuse is invisible, and the
-// linked-product count walks every fitment-bearing source through the coherence check (~100 ms+).
-const pace = { at: 0, value: null as Promise<PassPace> | null, refreshing: false };
+// Pace of the full catalog pass: 24-hour figures that change slowly, so one minute of reuse is invisible. staleCache keeps
+// one refresh in flight (also after a failure: the next request starts the next one, never several at once), serves the
+// previous figures while it runs, and boundedQuery stops a slow database from pinning a connection (#1581). The statement
+// is the three 24-hour counts and three single-row reads: ~50 ms on the dev RDS. It used to carry a `linked_products`
+// count too (every fitment-bearing source through the coherence check: 60-120 s on dev, 7.6-81 s in production's slow log,
+// every minute while the page was open); nothing read it, so it is gone.
+const cachedPace = staleCache<PassPace>(60_000, 1, { name: "enrichment-pace", weigh: weighJson });
 function passPace() {
   // A 10-minute window counts as active when Trodo answered at least once in it.
-  const load = () => db.query<PassPace>(`SELECT
+  return cachedPace("pass", () => boundedQuery<PassPace>("enrichment.passPace", `SELECT
       (SELECT count(DISTINCT COALESCE(i.product_id,ps.product_id))::int FROM enrichment_run_items i
         LEFT JOIN product_sources ps ON ps.supplier_item_id=i.supplier_item_id
         JOIN products p ON p.id=COALESCE(i.product_id,ps.product_id) AND p.merged_into IS NULL
         WHERE i.finished_at>now()-interval '24 hours' AND i.status NOT IN ('queued','collecting','skipped')) AS finished_24h,
       (SELECT count(DISTINCT date_bin('10 minutes',created_at,'2026-01-01'))::int FROM enrichment_request_events
         WHERE host='www.trodo.com' AND created_at>now()-interval '24 hours') AS active_windows_24h,
-      (SELECT count(DISTINCT ps.product_id)::int FROM (SELECT DISTINCT supplier_item_id FROM product_vehicle_fitments WHERE vehicle_type_id IS NOT NULL) f
-        CROSS JOIN LATERAL (SELECT product_id FROM enrichment_current_sources ps WHERE ps.supplier_item_id=f.supplier_item_id OFFSET 0) ps) AS linked_products,
       (SELECT interval_ms FROM enrichment_source_hosts WHERE host='www.trodo.com') AS interval_ms,
       (SELECT challenge_since FROM enrichment_source_hosts WHERE host='www.trodo.com') AS challenge_since,
       (SELECT blocked FROM enrichment_source_hosts WHERE host='www.trodo.com') AS blocked,
-      (SELECT count(*)::int FROM enrichment_source_attempts WHERE queue='pending' AND outcome='found' AND attempted_at>now()-interval '24 hours') AS fallback_pending_found_24h`).then(result => result.rows[0]);
-  if (!pace.value) { pace.at = Date.now(); pace.value = load().catch(error => { pace.value = null; throw error; }); }
-  else if (Date.now() - pace.at > 60_000 && !pace.refreshing) {
-    pace.refreshing = true;
-    load().then(value => { pace.value = Promise.resolve(value); pace.at = Date.now(); }).catch(() => {}).finally(() => { pace.refreshing = false; });
-  }
-  return pace.value;
+      (SELECT count(*)::int FROM enrichment_source_attempts WHERE queue='pending' AND outcome='found' AND attempted_at>now()-interval '24 hours') AS fallback_pending_found_24h`, [], 30_000).then(result => result.rows[0]), { persist: false });
 }
 
 // Verinin kaynağı: the host of each enriched product's source URL; a host outside the four sources is a manual upload

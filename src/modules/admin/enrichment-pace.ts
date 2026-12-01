@@ -1,7 +1,7 @@
 import { normalizeSearchText } from "../search/query";
 
 export type PassPace = {
-  finished_24h: number; active_windows_24h: number; linked_products: number; fallback_pending_found_24h: number;
+  finished_24h: number; active_windows_24h: number; fallback_pending_found_24h: number;
   interval_ms: number | null; challenge_since: Date | null; blocked: boolean | null;
 };
 /** Trodo's products per active hour, and the calendar days the pending queue needs at the last 24 hours' pace. Products

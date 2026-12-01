@@ -141,7 +141,10 @@ test("the admin actions that change listings bump the epoch", async () => {
 
 test("the home rails pick skips admin-hidden products and reloads on an epoch bump (#650)", async () => {
   const home = await readFile("src/modules/store/home.ts", "utf8");
-  assert.match(home, /staleCache<string\[\]>\([^)]*\{[^}]*\bepoch:listingEpoch\b[^}]*\}\)/);
+  // The options object may nest others (fallbackOnError, #1581): match up to the end of the declaration.
+  assert.match(home, /staleCache<string\[\]>\([^;]*\bepoch:listingEpoch\b[^;]*\);/);
+  // Only a statement timeout is remembered as an empty rail (#1581).
+  assert.match(home, /fallbackOnError:\{value:\[\],ttlMs:[^,]+,when:isStatementTimeout\}/);
   assert.match(home, /NOT EXISTS \(SELECT 1 FROM commerce_item_overrides h WHERE h\.supplier_item_id=s\.id AND h\.hidden\)/);
   // Both arms (#596): the automatic one skips hidden automatic images, the upload one reads the uploads.
   assert.equal(home.match(/NOT EXISTS \(SELECT 1 FROM commerce_item_overrides h WHERE h\.supplier_item_id=s\.id AND h\.hidden\)/g)?.length, 2);

@@ -4,7 +4,7 @@ import { coverageRatio, pickBrandCoverage, type BrandCoverage, partialGaps, pass
 import { dashboardTab, gapText } from "../src/modules/admin/enrichment-labels";
 import { completeWithImage, imageNote, keepsRicherPartial } from "../src/modules/enrichment/partial-gaps";
 
-const pace = (finished: number, windows: number, fallback = 0): PassPace => ({ finished_24h: finished, active_windows_24h: windows, linked_products: 0, fallback_pending_found_24h: fallback, interval_ms: 10000, challenge_since: null, blocked: false });
+const pace = (finished: number, windows: number, fallback = 0): PassPace => ({ finished_24h: finished, active_windows_24h: windows, fallback_pending_found_24h: fallback, interval_ms: 10000, challenge_since: null, blocked: false });
 
 test("pace counts only hours the source answered", () => {
   const forecast = passForecast(pace(840, 72), 8400);
