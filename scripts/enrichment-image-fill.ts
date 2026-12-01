@@ -6,14 +6,16 @@
 //                 whose candidates have no photo is logged and not retried. A blocked source is left out for the rest
 //                 of the run; the run stops when every source is.
 //                 --retry-no-image retries products logged as having no photo (#1076: spareto photos under images_webp were missed).
-//   own-spareto [--limit N] [--dry-run]   partial products whose own data source is a spareto page but that were saved
-//                 without its photo (#1076): the stored page is read again (identity was verified when it was collected)
-//                 and only its photo is written. One page per URL; checkpoint artifacts/image-fill/spareto-own.jsonl.
+//                 Products whose own data source is a spareto page are left out before --limit (#1583): own-spareto
+//                 handles them.
+//   own-spareto [--limit N] [--max-minutes N] [--dry-run]   partial products whose own data source is a spareto page but
+//                 that were saved without its photo (#1076): the stored page is read again (identity was verified when it
+//                 was collected) and only its photo is written. One page per URL; checkpoint artifacts/image-fill/spareto-own.jsonl.
 //   report        summarises the checkpoint
 // Headless (AWS, #1567): ENRICHMENT_CHECKPOINT=db takes what was tried from enrichment_source_attempts instead of JSONL files
 // (images only transiently under ENRICHMENT_WORK_DIR/image-fill; ENRICHMENT_KEEP_IMAGES=0 deletes them after the write);
-// own-spareto needs the file checkpoint. collect --max-minutes N stops cleanly (also on SIGTERM/SIGINT) and exits 0;
-// SPARETO_BLOCK_COOLDOWN_HOURS skips the run while spareto's latest blocked attempt is younger.
+// own-spareto records its items there too (queue partial, #1583). collect/own-spareto --max-minutes N stop cleanly (also
+// on SIGTERM/SIGINT) and exit 0; SPARETO_BLOCK_COOLDOWN_HOURS skips the run while spareto's latest blocked attempt is younger.
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {Pool} from 'pg';
@@ -35,8 +37,7 @@ const status=option('status')||'partial';
 if(status!=='partial')throw Error('--status must be partial');
 const dryRun=args.includes('--dry-run');
 const mode=checkpointMode(),dbMode=mode==='db',keepImages=process.env.ENRICHMENT_KEEP_IMAGES!=='0';
-if(dbMode&&command==='collect')assertWorkDirForDb();
-if(dbMode&&command==='own-spareto')throw Error('own-spareto needs ENRICHMENT_CHECKPOINT=file (its pages are tracked in the checkpoint file)');
+if(dbMode&&(command==='collect'||command==='own-spareto'))assertWorkDirForDb();
 const checkpoint=resolve(option('out')||(command==='own-spareto'?'artifacts/image-fill/spareto-own.jsonl':'artifacts/image-fill/results.jsonl'));
 type Entry={supplierItemId:string;outcome:'image'|'no_image'|'error';source?:string;url?:string;result?:ImageFillResult;error?:string;at:string};
 // Database mode has no checkpoint file: what was tried lives in enrichment_source_attempts (recordAttempt).
@@ -53,14 +54,16 @@ const connectionError=(error:unknown)=>{const e=error as {code?:string;message?:
  return /^(08|57P0)/.test(e.code||'')||['ECONNREFUSED','ECONNRESET','ETIMEDOUT','EPIPE','ENOTFOUND','EHOSTUNREACH'].includes(e.code||'')
   ||/Connection terminated|connection timeout|Client has encountered a connection error|terminating connection/i.test(e.message||'');};
 
-// One supplier row per master product (present rows first) among partial products without an image.
+// One supplier row per master product (present rows first) among partial products without an image. Rows whose own
+// data source is spareto are left out here, before DISTINCT ON and --limit (#1583): spareto is the only search source, so
+// they would only take slots; own-spareto reads their stored page instead.
 const candidateSql=`SELECT DISTINCT ON (COALESCE(ps.product_id,j.supplier_item_id)) j.supplier_item_id AS id,s.code,
  COALESCE(NULLIF(s.product_data->>'uk',''),supplier_item_brand(s.supplier,s.product_data),'') AS brand,COALESCE(s.product_data->>'oe','') AS oem,
  (SELECT b.name FROM supplier_brands sb JOIN brands b ON b.id=sb.brand_id WHERE sb.supplier=s.supplier AND sb.label=supplier_item_brand(s.supplier,s.product_data)) AS "masterBrand",
  split_part(e.source_url,'/',3) AS host
  FROM product_enrichment_jobs j JOIN product_enrichments e USING(supplier_item_id) JOIN supplier_items s ON s.id=j.supplier_item_id
  LEFT JOIN product_sources ps ON ps.supplier_item_id=s.id
- WHERE j.status='partial' AND e.image_id IS NULL AND s.code<>''
+ WHERE j.status='partial' AND e.image_id IS NULL AND s.code<>'' AND split_part(e.source_url,'/',3)<>$1
  ORDER BY COALESCE(ps.product_id,j.supplier_item_id),s.presence='present' DESC,j.supplier_item_id`;
 type Candidate=Supplier&{id:string;host:string};
 
@@ -85,20 +88,25 @@ function setup(){
  return {requests:()=>({spareto:spareto.requests})};
 }
 
-async function collect(){
+/** collect and own-spareto: skipped during spareto's block cooldown and while another image fill runs (one lock for both). */
+async function exclusive(run:()=>Promise<void>){
  const cooldownHours=Number(process.env.SPARETO_BLOCK_COOLDOWN_HOURS||0);
  if(cooldownHours>0&&blockCooldownActive(await latestBlockedAt(pool),cooldownHours)){console.log(JSON.stringify({skipped:'block-cooldown'}));return;}
  const alone=await tryExclusiveRun(pool,'image-fill');
  if(!alone){console.log(JSON.stringify({skipped:'another image fill is running'}));return;}
- try{await collectRows();}finally{await alone.release();}
+ try{await run();}finally{await alone.release();}
 }
-async function collectRows(){
+/** --max-minutes budget and the SIGTERM/SIGINT flag (always listened to in database mode). */
+function runLimits(){
  const maxMinutes=option('max-minutes')?Number(option('max-minutes')):undefined;
  if(maxMinutes!==undefined&&!(maxMinutes>0))throw Error('--max-minutes must be a positive number');
- const budget=runBudget({maxMinutes}),stop=maxMinutes!==undefined||dbMode?stopSignal():{stopped:()=>false};
+ return {budget:runBudget({maxMinutes}),stop:maxMinutes!==undefined||dbMode?stopSignal():{stopped:()=>false}};
+}
+async function collectRows(){
+ const {budget,stop}=runLimits();
  const done=await entries(),limit=Number(option('limit')||100),retryNoImage=args.includes('--retry-no-image');
  const attempted=dbMode?await triedFromAttempts(pool,'image-fill',retryNoImage):null;
- const rows=(await pool.query<Candidate>(candidateSql)).rows.filter(row=>{
+ const rows=(await pool.query<Candidate>(candidateSql,[new URL(SPARETO).hostname])).rows.filter(row=>{
   if(attempted)return !attempted.has(row.id);
   const entry=done.get(row.id);return !entry||retryNoImage&&entry.outcome==='no_image';}).slice(0,limit);
  const clients=setup(),blocked=new Set<FallbackSource>();
@@ -146,12 +154,19 @@ const ownSparetoSql=`SELECT e.source_url AS url,array_agg(j.supplier_item_id ORD
  FROM product_enrichment_jobs j JOIN product_enrichments e USING(supplier_item_id)
  WHERE j.status='partial' AND e.image_id IS NULL AND e.source_url LIKE '${SPARETO}/products/%'
  GROUP BY e.source_url ORDER BY e.source_url`;
-async function ownSpareto(){
+// Database mode (#1583) records each item as a spareto attempt of the partial queue: found once the photo is attached,
+// not_found when the page has none, error (asked again after a week), blocked (never counts; drives the cooldown).
+async function ownSparetoPages(){
+ const {budget,stop}=runLimits();
  const done=await entries(),limit=Number(option('limit')||1000000);
- const pages=(await pool.query<{url:string;ids:string[]}>(ownSparetoSql)).rows.filter(page=>page.ids.some(id=>!done.has(id))).slice(0,limit);
+ const attempted=dbMode?await triedFromAttempts(pool,'image-fill'):null,tried=(id:string)=>attempted?attempted.has(id):done.has(id);
+ const pages=(await pool.query<{url:string;ids:string[]}>(ownSparetoSql)).rows
+  .map(page=>({...page,ids:dbMode?page.ids.filter(id=>!tried(id)):page.ids})).filter(page=>page.ids.some(id=>!tried(id))).slice(0,limit);
  const spareto=new SparetoClient(Number(process.env.SPARETO_INTERVAL_MS||1500)),counts={pages:0,image:0,complete:0,noImage:0,errors:0};
- console.log(JSON.stringify({ownSpareto:pages.length,checkpoint,dryRun}));
+ const attempt=async(id:string,outcome:'found'|'not_found'|'error'|'blocked')=>{if(dbMode&&!dryRun)await recordAttempt(pool,'spareto',status,id,outcome);};
+ console.log(JSON.stringify({ownSpareto:pages.length,checkpoint:dbMode?'enrichment_source_attempts':checkpoint,dryRun}));
  for(const [index,{url,ids}] of pages.entries()){
+  if(budget.expired()||stop.stopped()){console.log(JSON.stringify({stopped:budget.expired()?'max-minutes':'signal',index}));break;}
   const label=`${index+1}/${pages.length} ${url}`;
   try{
    // One spareto client at a time (#371): the lock is held per page, so the pending pass can interleave.
@@ -161,20 +176,22 @@ async function ownSpareto(){
     return photo?{photo,bytes:await spareto.image(photo)}:null;
    });
    counts.pages++;
-   if(!image?.bytes){counts.noImage+=ids.length;if(!dryRun)for(const id of ids)await record({supplierItemId:id,outcome:'no_image',source:'spareto.com',url});console.log(`${label} → görsel yok`);continue;}
+   if(!image?.bytes){counts.noImage+=ids.length;if(!dryRun)for(const id of ids){await record({supplierItemId:id,outcome:'no_image',source:'spareto.com',url});await attempt(id,'not_found');}console.log(`${label} → görsel yok`);continue;}
    for(const id of ids){
     const saved=await saveImage(image.bytes,image.photo,id);
-    if(!saved){counts.noImage++;if(!dryRun)await record({supplierItemId:id,outcome:'no_image',source:'spareto.com',url});continue;}
-    if(dryRun){counts.image++;continue;}
-    const result=await attachProductImage(pool,{supplierItemId:id,...saved});
+    if(!saved){counts.noImage++;if(!dryRun){await record({supplierItemId:id,outcome:'no_image',source:'spareto.com',url});await attempt(id,'not_found');}continue;}
+    if(dryRun){counts.image++;await discardImage(mode,keepImages,saved.file);continue;}
+    let result:ImageFillResult;
+    try{result=await attachProductImage(pool,{supplierItemId:id,...saved});}finally{await discardImage(mode,keepImages,saved.file);}
+    await attempt(id,'found');
     if(result==='complete')counts.complete++;else if(result==='partial')counts.image++;
     await record({supplierItemId:id,outcome:'image',source:'spareto.com',url,result});
    }
    console.log(`${label} → ${ids.length} ürün · görsel ${dryRun?'bulundu (dry-run)':'eklendi'}`);
   }catch(error){
-   if(error instanceof SparetoBlocked){console.error(String(error));process.exitCode=2;break;}
+   if(error instanceof SparetoBlocked){console.error(String(error));await attempt(ids[0],'blocked');process.exitCode=2;break;}
    if(connectionError(error))throw error;
-   counts.errors++;if(!dryRun)for(const id of ids)await record({supplierItemId:id,outcome:'error',source:'spareto.com',url,error:String(error)});console.log(`${label} → hata: ${error}`);
+   counts.errors++;if(!dryRun)for(const id of ids){await record({supplierItemId:id,outcome:'error',source:'spareto.com',url,error:String(error)});await attempt(id,'error');}console.log(`${label} → hata: ${error}`);
   }
  }
  console.log(JSON.stringify({...counts,requests:spareto.requests}));
@@ -191,7 +208,7 @@ async function report(){
 }
 
 try{
- if(command==='collect')await collect();else if(command==='own-spareto')await ownSpareto();else if(command==='report')await report();
+ if(command==='collect')await exclusive(collectRows);else if(command==='own-spareto')await exclusive(ownSparetoPages);else if(command==='report')await report();
  else throw Error('Usage: enrichment-image-fill.ts collect|own-spareto|report');
 }catch(error){
  if(connectionError(error)){console.error('Veritabanı bağlantısı yok:',String(error));process.exitCode=2;}else throw error;

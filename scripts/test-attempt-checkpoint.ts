@@ -51,6 +51,12 @@ before(async () => {
   await attempt("partialold", "partial", "found", 10);
   await attempt("fillerr", "partial", "error", 1);
   await attempt("fillolderr", "partial", "error", 10);
+  // Partial products without a photo (#1583): one collected from a spareto page, one from another source.
+  for (const [key, url] of [["ownpage", "https://spareto.com/products/own-page/123"], ["otherpage", "https://www.example.com/p/456"]]) {
+    await job(key, "partial");
+    await schema.pool.query(`INSERT INTO product_enrichments(supplier_item_id,supplier_code,supplier_brand,source_url,source_method,manufacturer,manufacturer_part_number,payload)
+      VALUES($1,$2,'B',$3,'test','B',$2,'{}')`, [ids[key], `${key.toUpperCase()} 1`, url]);
+  }
 });
 after(async () => {
   await schema?.drop();
@@ -179,10 +185,23 @@ test("database mode leaves no checkpoint or image files in the work directory", 
   assert.deepEqual(await readdir(work), []);
 });
 
-test("image-fill refuses own-spareto in database mode", { skip }, async () => {
-  const run = await cli("scripts/enrichment-image-fill.ts", ["own-spareto", "--limit", "0"]);
-  assert.notEqual(run.code, 0);
-  assert.match(run.stderr, /own-spareto needs ENRICHMENT_CHECKPOINT=file/);
+test("image-fill collect leaves spareto's own partials out before the limit", { skip }, async () => {
+  const run = await cli("scripts/enrichment-image-fill.ts", ["collect", "--limit", "10", "--dry-run"], { SPARETO_INTERVAL_MS: "0" }, ["scripts/test-helpers/blocked-fetch.mjs"]);
+  assert.match(run.stdout, /"collecting":1\b/, run.stdout + run.stderr);
+});
+
+test("own-spareto runs in database mode: needs a work directory, records a block and writes no file", { skip }, async () => {
+  const bare = await cli("scripts/enrichment-image-fill.ts", ["own-spareto", "--limit", "0"], { ENRICHMENT_WORK_DIR: "" });
+  assert.notEqual(bare.code, 0);
+  assert.match(bare.stderr, /needs ENRICHMENT_WORK_DIR/);
+  const run = await cli("scripts/enrichment-image-fill.ts", ["own-spareto", "--limit", "5"], { SPARETO_INTERVAL_MS: "0" }, ["scripts/test-helpers/blocked-fetch.mjs"]);
+  assert.equal(run.code, 2, run.stdout + run.stderr);
+  assert.match(run.stdout, /"ownSpareto":1\b/);
+  assert.match(run.stderr, /spareto\.com answered HTTP 403/);
+  const { rows } = await schema.pool.query("SELECT outcome,queue FROM enrichment_source_attempts WHERE supplier_item_id=$1", [ids.ownpage]);
+  assert.deepEqual(rows, [{ outcome: "blocked", queue: "partial" }]);
+  assert.ok(!(await triedFromAttempts(schema.pool, "image-fill")).has(ids.ownpage), "a blocked page is asked again");
+  assert.deepEqual(await readdir(work), [], "nothing under the work directory");
 });
 
 test("a blocked collector run in database mode records the attempt and writes no file anywhere", { skip }, async () => {
