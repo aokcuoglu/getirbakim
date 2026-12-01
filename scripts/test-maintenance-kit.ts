@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { kitContentLine, kitCountLabel, kitImageHref, kitImageLayout, kitImageSize, kitKindLabel, kitName, kitPackages, kitSlots, matchingPackage,
+import { kitContentLine, kitCountLabel, kitDefaultCandidateId, kitImageHref, kitImageLayout, kitImageSize, kitKindLabel, kitName, kitPackages, kitSlots, kitTierPicks, matchingPackage,
   maxKitImageItems, oilPackLitres, oilPackQuantity, orderSlotKeys, type KitSlotKey } from "../src/modules/store/maintenance-kit";
 
 test("count labels follow vowel harmony and upper-case for the headline", () => {
@@ -84,4 +84,62 @@ test("image layout is deterministic, inside the canvas and never overlapping", (
   }
   assert.deepEqual(kitImageLayout(0).cells.length, 1);
   assert.deepEqual(kitImageLayout(99).cells.length, maxKitImageItems);
+});
+
+type Offer = { id: string; brand: string; priceKurus: number; packsNeeded: number; maxQuantity: number; brandClass: string | null };
+const offer = (id: string, priceKurus: number, brandClass: string | null = null, packsNeeded = 1, maxQuantity = 99): Offer => ({ id, brand: id.toUpperCase(), priceKurus, packsNeeded, maxQuantity, brandClass });
+const picked = (offers: Offer[]) => kitTierPicks(offers).map(pick => `${pick.tier}:${pick.candidate.id}`);
+
+test("tiers are ranked by price even when every brand is Premium", () => {
+  assert.deepEqual(picked([offer("c", 300, "Premium"), offer("a", 100, "Premium"), offer("b", 200, "Premium")]), ["economy:a", "choice:b", "premium:c"]);
+  assert.deepEqual(picked([offer("a", 100, "Premium"), offer("b", 200), offer("c", 300)]), ["economy:a", "choice:b", "premium:c"]);
+});
+
+test("a Budget brand is never Premium", () => {
+  const picks = picked([offer("a", 100, "Budget"), offer("b", 300), offer("c", 900, "Budget")]);
+  assert.deepEqual(picks, ["economy:a", "premium:b"]);
+  assert.ok(!picks.includes("premium:c"));
+  assert.deepEqual(picked([offer("a", 100), offer("b", 200, "Budget")]), ["economy:a", "choice:b"]);
+  assert.deepEqual(picked([offer("a", 100), offer("b", 200)]), ["economy:a", "premium:b"]);
+});
+
+test("Price/Performance is preferred for the choice tier", () => {
+  assert.deepEqual(picked([offer("a", 100, "Budget"), offer("b", 200), offer("c", 300, "Price/Performance"), offer("d", 400), offer("e", 500, "Premium")]), ["economy:a", "choice:c", "premium:e"]);
+});
+
+test("one brand gives Ekonomik only; one product per brand", () => {
+  assert.deepEqual(picked([offer("a", 100)]), ["economy:a"]);
+  assert.deepEqual(picked([{ ...offer("a", 100), id: "a1" }, { ...offer("a", 50), id: "a2" }]), ["economy:a2"]);
+  assert.deepEqual(picked([]), []);
+});
+
+test("engine oil ranks by uncapped packs and leaves out stock-short products", () => {
+  // Five 1 L packs cost more than one 5 L pack.
+  assert.deepEqual(picked([offer("small", 400, null, 5), offer("big", 1500, null, 1)]), ["economy:big", "premium:small"]);
+  // "short" is cheapest but cannot cover 5 packs from stock.
+  assert.deepEqual(picked([offer("short", 100, null, 5, 2), offer("a", 300, null, 5), offer("b", 400, null, 5)]), ["economy:a", "premium:b"]);
+  // Nothing covers the capacity: everything stays.
+  assert.deepEqual(picked([offer("a", 100, null, 5, 1), offer("b", 200, null, 5, 1)]), ["economy:a", "premium:b"]);
+});
+
+test("tier costs never decrease from economy to premium", () => {
+  let seed = 12345;
+  const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const classes = [null, "Budget", "Price/Performance", "Premium", "Gold"];
+  for (let round = 0; round < 500; round++) {
+    const offers = Array.from({ length: Math.floor(next() * 8) }, (_, index) => offer(`b${index}`, 1 + Math.floor(next() * 50) * 100, classes[Math.floor(next() * classes.length)], 1 + Math.floor(next() * 5), 1 + Math.floor(next() * 6)));
+    const picks = kitTierPicks(offers);
+    const costs = picks.map(pick => pick.candidate.priceKurus * pick.candidate.packsNeeded);
+    assert.deepEqual(costs, [...costs].sort((a, b) => a - b));
+    assert.equal(new Set(picks.map(pick => pick.candidate.id)).size, picks.length);
+    assert.equal(new Set(picks.map(pick => pick.candidate.brand)).size, picks.length);
+    const usable = offers.filter(item => item.maxQuantity >= item.packsNeeded), pool = usable.length ? usable : offers;
+    if (new Set(pool.map(item => item.brand)).size >= 3 && picks.length < 3) assert.ok(pool.some(item => item.brandClass === "Budget"), "fewer than three tiers only with Budget brands");
+  }
+});
+
+test("the default is the choice pick, else the first tier, else nothing", () => {
+  assert.equal(kitDefaultCandidateId(kitTierPicks([offer("a", 100), offer("b", 200), offer("c", 300)])), "b");
+  assert.equal(kitDefaultCandidateId(kitTierPicks([offer("a", 100)])), "a");
+  assert.equal(kitDefaultCandidateId([]), null);
 });

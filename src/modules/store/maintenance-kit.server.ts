@@ -8,7 +8,9 @@ import { getCatalogProductImages, type CatalogProductImage } from "./product-enr
 import { getManufacturerLogos, type ManufacturerLogo } from "./manufacturer-logos";
 import { getVehicleOilSpec, vehicleOilProductIds } from "./vehicle-oil.server";
 import { engineOilNameSql, notEngineOilNameSql, oilCapacity, plainEngineOilNameSql, vehicleOilFilters, type VehicleOilSpec } from "./vehicle-oil";
-import { kitSlots, oilPackLitres, oilPackQuantity, type KitSlotKey } from "./maintenance-kit";
+import { kitSlots, kitTierPicks, oilPackLitres, oilPackQuantity, type KitSlotKey, type KitTier } from "./maintenance-kit";
+import { getOverrideSpecs } from "./product-specs";
+import { applySpecOverrides } from "./product-spec-display";
 
 /** A product the shopper can put in a slot: the listing row priced by its best offer, with picture and brand logo. */
 export type KitCandidate = {
@@ -23,6 +25,10 @@ export type KitCandidate = {
   image: CatalogProductImage | null; logo: ManufacturerLogo | null;
   /** Engine oil only: litres per pack read from the name, and the packs the vehicle's capacity needs. */
   packLitres: number | null; suggestedQuantity: number;
+  /** Packs the vehicle's capacity needs, not capped by stock: what tiers rank by (filters: 1). */
+  packsNeeded: number;
+  /** The "Brand class" specification (Budget, Price/Performance, Premium) with the admin's override, if any. */
+  brandClass: string | null;
 };
 export type KitSlotOptions = {
   key: KitSlotKey;
@@ -30,6 +36,8 @@ export type KitSlotOptions = {
   candidates: KitCandidate[];
   /** Engine oil: whether the candidates meet the vehicle's viscosity and approvals, or its viscosity only. */
   oilMatch?: "full" | "viscosity" | "none";
+  /** The recommended product per tier (Ekonomik, Ustaların Tercihi, Premium), tiers without a product omitted. */
+  tiers: { tier: KitTier; productId: string }[];
 };
 export type MaintenanceKitOptions = { slots: KitSlotOptions[]; oilSpec: VehicleOilSpec | null; oilCapacityLabel: string | null };
 
@@ -67,32 +75,56 @@ export async function maintenanceKitOptions(vehicleTypeId: string): Promise<Main
     if (slot.key === "engineOil") {
       // Without a grade or an approval to match, any oil would be a guess.
       const filters = oilSpec ? vehicleOilFilters(oilSpec) : [];
-      if (!filters.length) return { key: slot.key, candidates: [], oilMatch: "none" };
+      if (!filters.length) return { key: slot.key, candidates: [], oilMatch: "none", tiers: [] };
       let ids = await vehicleOilProductIds(vehicleTypeId, new Set(filters)), oilMatch: KitSlotOptions["oilMatch"] = filters.includes("approval") ? "full" : "viscosity";
       if (!ids.length && filters.length > 1) { ids = await vehicleOilProductIds(vehicleTypeId, new Set(["viscosity"])); oilMatch = "viscosity"; }
       const products = limitPerBrand(await sellableProducts(ids));
-      return { key: slot.key, oilMatch: products.length ? oilMatch : "none", candidates: candidates(products, oilSpec) };
+      return { key: slot.key, oilMatch: products.length ? oilMatch : "none", candidates: candidates(products, oilSpec), tiers: [] };
     }
     const inCategory = await categoryProductIds([], [slot.categoryId]);
     const products = limitPerBrand(await sellableProducts(inCategory.filter(id => fittedSet.has(id))));
-    return { key: slot.key, candidates: candidates(products, null) };
+    return { key: slot.key, candidates: candidates(products, null), tiers: [] };
   }));
   const all = slots.flatMap(slot => slot.candidates);
-  const [images, logos] = await Promise.all([
+  const [images, logos, brandClasses] = await Promise.all([
     getCatalogProductImages([...sources.values()]),
     getManufacturerLogos([...new Set(all.map(candidate => candidate.brand))]),
+    kitBrandClasses(all.map(candidate => candidate.id)),
   ]);
-  for (const candidate of all) { candidate.image = images.get(candidate.id) ?? null; candidate.logo = logos.get(candidate.brand) ?? null; }
+  for (const candidate of all) { candidate.image = images.get(candidate.id) ?? null; candidate.logo = logos.get(candidate.brand) ?? null; candidate.brandClass = brandClasses.get(candidate.id) ?? null; }
+  for (const slot of slots) slot.tiers = kitTierPicks(slot.candidates).map(({ tier, candidate }) => ({ tier, productId: candidate.id }));
   return { slots, oilSpec, oilCapacityLabel: oilSpec ? oilCapacity(oilSpec) : null };
+}
+
+/** The "Brand class" of each product (exact-part enrichment facet rows, like the catalog's property filter), the admin's override applied. */
+export async function kitBrandClasses(ids: string[]): Promise<Map<string, string>> {
+  const classes = new Map<string, string>();
+  if (!ids.length) return classes;
+  const [rows, overrides] = await Promise.all([
+    db.query<{ id: string; value: string }>(`SELECT f.supplier_item_id::text AS id, min(f.value) AS value
+      FROM storefront_facet_specs f
+      JOIN product_enrichment_shared_links l ON l.supplier_item_id=f.supplier_item_id
+      JOIN supplier_items s ON s.id=l.supplier_item_id AND s.code=l.supplier_code AND s.product_data->>'uk'=l.supplier_brand
+      WHERE f.supplier_item_id=ANY($1::uuid[]) AND f.key='Brand class' GROUP BY 1`, [ids]).then(result => result.rows),
+    getOverrideSpecs(ids),
+  ]);
+  const automatic = new Map(rows.map(row => [row.id, row.value]));
+  for (const id of new Set([...automatic.keys(), ...overrides.keys()])) {
+    const value = automatic.get(id);
+    const brandClass = applySpecOverrides(value ? [["Brand class", value]] : [], overrides.get(id) ?? []).find(([key]) => key === "Brand class")?.[1];
+    if (brandClass) classes.set(id, brandClass);
+  }
+  return classes;
 }
 
 function toCandidate(product: CatalogProduct, oilSpec: VehicleOilSpec | null): KitCandidate {
   const packLitres = oilSpec ? oilPackLitres(product.name) : null;
+  const packsNeeded = oilSpec?.capacityMax ? oilPackQuantity(oilSpec.capacityMax, packLitres) : 1;
   return {
     id: product.id, offerId: product.offer_id ?? product.id, href: productPath(product), name: shownProductName(product), brand: product.display_brand, code: product.display_code,
     priceKurus: product.price_kurus!, maxQuantity: Math.min(99, product.max_quantity), stockLabel: product.stock_label,
-    image: null, logo: null, packLitres,
-    suggestedQuantity: oilSpec?.capacityMax ? Math.min(Math.max(1, product.max_quantity), oilPackQuantity(oilSpec.capacityMax, packLitres)) : 1,
+    image: null, logo: null, packLitres, brandClass: null,
+    suggestedQuantity: oilSpec?.capacityMax ? Math.min(Math.max(1, product.max_quantity), packsNeeded) : 1, packsNeeded,
   };
 }
 

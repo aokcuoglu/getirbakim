@@ -11,6 +11,9 @@ test("the maintenance kit's product query runs on the commerce catalog", async (
     const { sellableProducts } = await import("../src/modules/store/maintenance-kit.server");
     assert.deepEqual(await sellableProducts([randomUUID()]), []);
     assert.deepEqual(await sellableProducts([]), []);
+    const { kitBrandClasses } = await import("../src/modules/store/maintenance-kit.server");
+    assert.equal((await kitBrandClasses([randomUUID()])).size, 0);
+    assert.equal((await kitBrandClasses([])).size, 0);
   } finally {
     const { db } = await import("../src/lib/db");
     await db.end();
