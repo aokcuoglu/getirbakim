@@ -57,7 +57,8 @@ export async function previewProductSources(pool: Pool | PoolClient) {
  * The candidates are narrowed first, then each is looked up in supplier_items by primary key (the OFFSET 0 keeps the
  * lookup from being flattened into a hash join that scans every supplier row): the equalities inside an EXISTS dropped
  * the row estimate to 1 and planned a nested loop over the jobs.
- */export async function enqueueProductSources(pool: Pool | PoolClient) {
+ */
+export async function enqueueProductSources(pool: Pool | PoolClient) {
   await pool.query("SELECT enrichment_product_states_sync()");
   return (await pool.query(`WITH changed AS MATERIALIZED (${CHANGED_CANDIDATES_SQL})
     INSERT INTO product_enrichment_jobs(supplier_item_id,supplier_code,supplier_brand,oem)
