@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { access, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { isolatedSchema } from "./isolated-schema";
-import { checkpointMode, latestBlockedAt, triedFromAttempts, workDir } from "../src/modules/enrichment/attempt-checkpoint";
-import { blockCooldownActive } from "../src/modules/enrichment/parts2world-run-budget";
+import { appendCheckpoint, assertWorkDirForDb, checkpointMode, discardImage, latestBlockedAt, stageImage, triedFromAttempts, workDir } from "../src/modules/enrichment/attempt-checkpoint";
+import { blockCooldownActive, probeOutcome } from "../src/modules/enrichment/parts2world-run-budget";
+import { SourceBlocked as Parts2WorldBlocked } from "../src/modules/enrichment/parts2world-client";
+import { SourceBlocked as SparetoBlocked } from "../src/modules/enrichment/spareto-client";
 import { storefrontCompanies } from "../src/modules/suppliers/storefront-sources";
 
 // The spareto collectors' database checkpoint (#1582): what was asked comes from enrichment_source_attempts, in an
@@ -36,7 +38,7 @@ before(async () => {
   schema = await isolatedSchema("attempt_checkpoint_test");
   work = await mkdtemp(join(tmpdir(), "attempt-checkpoint-"));
   for (const [key, status] of [["notfound", "pending"], ["foundnew", "not_found"], ["foundold", "review"], ["failed", "pending"], ["blocked", "pending"], ["closed", "complete"],
-    ["othersource", "pending"], ["partialnf", "partial"], ["partialnew", "partial"], ["partialold", "partial"]]) await job(key, status);
+    ["othersource", "pending"], ["partialnf", "partial"], ["partialnew", "partial"], ["partialold", "partial"], ["fillerr", "partial"], ["fillolderr", "partial"], ["fresh", "not_found"]]) await job(key, status);
   await attempt("notfound", "pending", "not_found", 30);
   await attempt("foundnew", "not_found", "found", 1);
   await attempt("foundold", "review", "found", 10);
@@ -47,6 +49,8 @@ before(async () => {
   await attempt("partialnf", "partial", "not_found", 30);
   await attempt("partialnew", "partial", "found", 1);
   await attempt("partialold", "partial", "found", 10);
+  await attempt("fillerr", "partial", "error", 1);
+  await attempt("fillolderr", "partial", "error", 10);
 });
 after(async () => {
   await schema?.drop();
@@ -75,11 +79,11 @@ test("retry keeps only the recent found attempts", { skip }, async () => {
 });
 
 test("partial scope follows the partial queue and partial jobs only", { skip }, async () => {
-  assert.deepEqual(keys(await triedFromAttempts(schema.pool, "partial")), ["partialnew", "partialnf"]);
+  assert.deepEqual(keys(await triedFromAttempts(schema.pool, "partial")), ["fillerr", "fillolderr", "partialnew", "partialnf"]);
 });
 
 test("image-fill scope: found and not_found of the partial queue, whatever their age", { skip }, async () => {
-  assert.deepEqual(keys(await triedFromAttempts(schema.pool, "image-fill")), ["partialnew", "partialnf", "partialold"]);
+  assert.deepEqual(keys(await triedFromAttempts(schema.pool, "image-fill")), ["fillerr", "partialnew", "partialnf", "partialold"]);
   assert.deepEqual(keys(await triedFromAttempts(schema.pool, "image-fill", true)), ["partialnew"]);
 });
 
@@ -94,6 +98,40 @@ test("the block cooldown comes from the latest blocked attempt", { skip }, async
   await attempt("blocked", "pending", "blocked", 0);
 });
 
+test("probe exits 3 for either source's block and 2 for any other failure", () => {
+  const sparetoBlock = (error: unknown) => error instanceof SparetoBlocked;
+  assert.deepEqual(probeOutcome(), { ok: true, exit: 0 });
+  assert.equal(probeOutcome(new SparetoBlocked("HTTP 403"), sparetoBlock).exit, 3);
+  assert.equal(probeOutcome(new Parts2WorldBlocked("HTTP 403")).exit, 3, "parts2world keeps its default");
+  assert.equal(probeOutcome(new Error("HTTP 500"), sparetoBlock).exit, 2);
+  assert.equal(probeOutcome(new Parts2WorldBlocked("HTTP 403"), sparetoBlock).exit, 2);
+});
+
+test("database mode needs an explicit work directory", () => {
+  assert.throws(() => assertWorkDirForDb({ ENRICHMENT_CHECKPOINT: "db" }), /ENRICHMENT_WORK_DIR/);
+  assert.doesNotThrow(() => assertWorkDirForDb({ ENRICHMENT_CHECKPOINT: "db", ENRICHMENT_WORK_DIR: "/tmp/enrichment" }));
+  assert.doesNotThrow(() => assertWorkDirForDb({}), "file mode keeps its artifacts default");
+});
+
+test("checkpoint and image helpers: database mode writes no checkpoint line and cleans its images", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "attempt-helpers-"));
+  try {
+    const file = join(dir, "sub", "results.jsonl");
+    await appendCheckpoint("db", file, { supplierItemId: "x", outcome: "error" });
+    await assert.rejects(access(join(dir, "sub")), "database mode creates no directory or file");
+    await appendCheckpoint("file", file, { supplierItemId: "x", outcome: "error" });
+    assert.equal(JSON.parse((await readFile(file, "utf8")).trim()).supplierItemId, "x");
+    const image = await stageImage(join(dir, "images"), "abc", Buffer.from("photo"));
+    assert.equal(image, join(dir, "images", "abc.bin"));
+    await discardImage("file", false, image);
+    await access(image);
+    await discardImage("db", true, image);
+    await access(image);
+    await discardImage("db", false, image);
+    await assert.rejects(access(image));
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
 test("mode and work directory come from the environment, file and artifacts by default", () => {
   assert.equal(checkpointMode({}), "file");
   assert.equal(checkpointMode({ ENRICHMENT_CHECKPOINT: "db" }), "db");
@@ -103,8 +141,8 @@ test("mode and work directory come from the environment, file and artifacts by d
 });
 
 /** Runs a CLI against the isolated schema (isolatedSchema points DATABASE_URL at it). */
-async function cli(script: string, args: string[], env: Record<string, string> = {}) {
-  const child = spawn(process.execPath, ["--conditions=react-server", "--import", "tsx", script, ...args],
+async function cli(script: string, args: string[], env: Record<string, string> = {}, preload: string[] = []) {
+  const child = spawn(process.execPath, ["--conditions=react-server", "--import", "tsx", ...preload.flatMap((file) => ["--import", resolve(file)]), script, ...args],
     { env: { ...process.env, ENRICHMENT_CHECKPOINT: "db", ENRICHMENT_WORK_DIR: work, ...env }, stdio: ["ignore", "pipe", "pipe"], timeout: 60000, killSignal: "SIGKILL" });
   let stdout = "", stderr = "";
   child.stdout.on("data", (chunk) => { stdout += chunk; });
@@ -122,6 +160,14 @@ test("a recent blocked attempt makes the collector skip the run without touching
   assert.match(image.stdout, /"skipped":"block-cooldown"/);
 });
 
+test("database mode refuses to collect without a work directory", async () => {
+  for (const script of ["scripts/spareto-enrichment.ts", "scripts/enrichment-image-fill.ts"]) {
+    const run = await cli(script, ["collect", "--limit", "0"], { ENRICHMENT_WORK_DIR: "" });
+    assert.notEqual(run.code, 0);
+    assert.match(run.stderr, /needs ENRICHMENT_WORK_DIR/);
+  }
+});
+
 test("database mode leaves no checkpoint or image files in the work directory", { skip }, async () => {
   const report = await cli("scripts/spareto-enrichment.ts", ["report"]);
   assert.equal(report.code, 0, report.stderr);
@@ -137,4 +183,17 @@ test("image-fill refuses own-spareto in database mode", { skip }, async () => {
   const run = await cli("scripts/enrichment-image-fill.ts", ["own-spareto", "--limit", "0"]);
   assert.notEqual(run.code, 0);
   assert.match(run.stderr, /own-spareto needs ENRICHMENT_CHECKPOINT=file/);
+});
+
+test("a blocked collector run in database mode records the attempt and writes no file anywhere", { skip }, async () => {
+  const local = async () => readdir(resolve("artifacts/spareto")).catch(() => null);
+  const before = await local();
+  const run = await cli("scripts/spareto-enrichment.ts", ["collect", "--status", "not_found", "--limit", "5"], { SPARETO_INTERVAL_MS: "0" }, ["scripts/test-helpers/blocked-fetch.mjs"]);
+  assert.equal(run.code, 2, run.stderr);
+  assert.match(run.stderr, /spareto\.com answered HTTP 403/);
+  const { rows } = await schema.pool.query("SELECT outcome,queue FROM enrichment_source_attempts WHERE supplier_item_id=$1 AND attempted_at>now()-interval '1 minute'", [ids.fresh]);
+  assert.deepEqual(rows, [{ outcome: "blocked", queue: "not_found" }]);
+  assert.ok(!(await triedFromAttempts(schema.pool, "open")).has(ids.fresh), "a blocked item is asked again");
+  assert.deepEqual(await readdir(work), [], "nothing under the work directory");
+  assert.deepEqual(await local(), before, "nothing under artifacts/spareto");
 });

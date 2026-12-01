@@ -14,7 +14,7 @@
 // (images only transiently under ENRICHMENT_WORK_DIR/image-fill; ENRICHMENT_KEEP_IMAGES=0 deletes them after the write);
 // own-spareto needs the file checkpoint. collect --max-minutes N stops cleanly (also on SIGTERM/SIGINT) and exits 0;
 // SPARETO_BLOCK_COOLDOWN_HOURS skips the run while spareto's latest blocked attempt is younger.
-import {appendFile,mkdir,readFile,rm,writeFile} from 'node:fs/promises';
+import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {Pool} from 'pg';
 import {imageSize,type Supplier} from '../src/modules/enrichment/otoparcasan-adapter';
@@ -23,7 +23,7 @@ import {SparetoClient,SourceBlocked as SparetoBlocked} from '../src/modules/enri
 import {attachProductImage,type ImageFillResult} from '../src/modules/enrichment/image-fill';
 import {recordAttempt,type FallbackSource} from '../src/modules/enrichment/source-attempts';
 import {logClientErrors,tryExclusiveRun,withSourceLock} from '../src/modules/enrichment/source-lock';
-import {checkpointMode,latestBlockedAt,triedFromAttempts,workDir} from '../src/modules/enrichment/attempt-checkpoint';
+import {appendCheckpoint,assertWorkDirForDb,checkpointMode,discardImage,latestBlockedAt,stageImage,triedFromAttempts,workDir} from '../src/modules/enrichment/attempt-checkpoint';
 import {blockCooldownActive,runBudget,stopSignal} from '../src/modules/enrichment/parts2world-run-budget';
 import {isPlaceholderImage} from '../src/modules/enrichment/placeholder-images';
 
@@ -34,15 +34,14 @@ const option=(name:string)=>{const at=args.indexOf('--'+name);return at>=0?args[
 const status=option('status')||'partial';
 if(status!=='partial')throw Error('--status must be partial');
 const dryRun=args.includes('--dry-run');
-const dbMode=checkpointMode()==='db',keepImages=process.env.ENRICHMENT_KEEP_IMAGES!=='0';
+const mode=checkpointMode(),dbMode=mode==='db',keepImages=process.env.ENRICHMENT_KEEP_IMAGES!=='0';
+if(dbMode&&command==='collect')assertWorkDirForDb();
 if(dbMode&&command==='own-spareto')throw Error('own-spareto needs ENRICHMENT_CHECKPOINT=file (its pages are tracked in the checkpoint file)');
 const checkpoint=resolve(option('out')||(command==='own-spareto'?'artifacts/image-fill/spareto-own.jsonl':'artifacts/image-fill/results.jsonl'));
 type Entry={supplierItemId:string;outcome:'image'|'no_image'|'error';source?:string;url?:string;result?:ImageFillResult;error?:string;at:string};
 // Database mode has no checkpoint file: what was tried lives in enrichment_source_attempts (recordAttempt).
-const record=async(entry:Omit<Entry,'at'>)=>{if(dbMode)return;await mkdir(resolve(checkpoint,'..'),{recursive:true});await appendFile(checkpoint,JSON.stringify({...entry,at:new Date().toISOString()})+'\n');};
+const record=(entry:Omit<Entry,'at'>)=>appendCheckpoint(mode,checkpoint,entry);
 const imageDirectory=dbMode?resolve(workDir('image-fill'),'images'):resolve(checkpoint,'..','images');
-/** Database mode only: the photo has been written (or was not needed), so it is deleted when ENRICHMENT_KEEP_IMAGES=0. */
-const dropImage=async(file?:string)=>{if(dbMode&&!keepImages&&file)await rm(file,{force:true});};
 async function entries(){
  const latest=new Map<string,Entry>();
  if(dbMode)return latest;
@@ -69,8 +68,7 @@ async function saveImage(bytes:Buffer|null,source:string,id:string){
  const size=bytes&&imageSize(bytes);
  // A listed source placeholder (#1098) is no photo: the product is saved without one.
  if(!bytes||!size||isPlaceholderImage(bytes))return null;
- await mkdir(imageDirectory,{recursive:true});
- const file=resolve(imageDirectory,`${id}.bin`);await writeFile(file,bytes);
+ const file=await stageImage(imageDirectory,id,bytes);
  return {file,source,...size};
 }
 type Found={url:string;basis:string;image:Awaited<ReturnType<typeof saveImage>>};
@@ -115,22 +113,26 @@ async function collectRows(){
    if(blocked.has(source.key)||source.host===supplier.host)continue;
    try{
     searched++;found=await source.search(supplier);
-    if(!dryRun)await recordAttempt(pool,source.key,status,supplier.id,found?.image?'found':'not_found');
+    // Database mode records a found photo only after it is attached: a failed or killed attach leaves the item to be asked again.
+    if(!dryRun&&!(dbMode&&found?.image))await recordAttempt(pool,source.key,status,supplier.id,found?.image?'found':'not_found');
     if(found?.image){found={...found,url:found.url};break;}
     found=null;
    }catch(error){
     if(source.blocked(error)){blocked.add(source.key);console.error(String(error));if(!dryRun)await recordAttempt(pool,source.key,status,supplier.id,'blocked');continue;}
     if(connectionError(error))throw error;
-    counts.errors++;await record({supplierItemId:supplier.id,outcome:'error',source:source.key,error:String(error)});console.log(`${label} → ${source.key} hata: ${error}`);
+    counts.errors++;await record({supplierItemId:supplier.id,outcome:'error',source:source.key,error:String(error)});
+    // The file checkpoint remembers the error; database mode asks again only after a week.
+    if(dbMode&&!dryRun)await recordAttempt(pool,source.key,status,supplier.id,'error');console.log(`${label} → ${source.key} hata: ${error}`);
    }
   }
   if(blocked.size===sources.length){console.error('Kaynak engelledi; koşu durdu');process.exitCode=2;break;}
   if(!searched)continue;
   if(!found){counts.noImage++;await record({supplierItemId:supplier.id,outcome:'no_image'});console.log(`${label} → görsel bulunamadı`);continue;}
   const image=found.image!;
-  if(dryRun){counts.image++;await dropImage(image.file);console.log(`${label} → ${found.url} [${found.basis}] ${image.width}×${image.height} · toplandı`);continue;}
-  const result=await attachProductImage(pool,{supplierItemId:supplier.id,...image});
-  await dropImage(image.file);
+  if(dryRun){counts.image++;await discardImage(mode,keepImages,image.file);console.log(`${label} → ${found.url} [${found.basis}] ${image.width}×${image.height} · toplandı`);continue;}
+  let result:ImageFillResult;
+  try{result=await attachProductImage(pool,{supplierItemId:supplier.id,...image});}finally{await discardImage(mode,keepImages,image.file);}
+  if(dbMode)await recordAttempt(pool,'spareto',status,supplier.id,'found');
   if(result==='complete')counts.complete++;else if(result==='partial')counts.image++;
   await record({supplierItemId:supplier.id,outcome:'image',source:new URL(found.url).hostname,url:found.url,result});
   console.log(`${label} → ${found.url} [${found.basis}] ${image.width}×${image.height} · ${result==='complete'?'görsel eklendi, tamamlandı':result==='partial'?'görsel eklendi, kısmi kaldı':'yazılmadı'}`);

@@ -24,7 +24,7 @@
 // collect --max-minutes N stops cleanly (also on SIGTERM/SIGINT) and exits 0; SPARETO_BLOCK_COOLDOWN_HOURS skips the run
 // while the latest blocked attempt is younger. See docs/product-enrichment.md.
 import {createReadStream} from 'node:fs';
-import {appendFile,mkdir,readFile,rm,stat,writeFile} from 'node:fs/promises';
+import {readFile,stat} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {createInterface} from 'node:readline';
 import {Pool} from 'pg';
@@ -34,7 +34,7 @@ import {imageSize} from '../src/modules/enrichment/otoparcasan-adapter';
 import {importEnrichments} from '../src/modules/enrichment/import';
 import {recordAttempt} from '../src/modules/enrichment/source-attempts';
 import {acquireSourceLock,logClientErrors,tryExclusiveRun,withSourceLock} from '../src/modules/enrichment/source-lock';
-import {checkpointMode,latestBlockedAt,triedFromAttempts,workDir} from '../src/modules/enrichment/attempt-checkpoint';
+import {appendCheckpoint,assertWorkDirForDb,checkpointMode,discardImage,latestBlockedAt,stageImage,triedFromAttempts,workDir} from '../src/modules/enrichment/attempt-checkpoint';
 import {blockCooldownActive,probeOutcome,runBudget,stopSignal} from '../src/modules/enrichment/parts2world-run-budget';
 import {createMatcherCache} from '../src/modules/enrichment/matcher-cache';
 import {pendingSuppliers,type PendingSupplier} from '../src/modules/enrichment/pending-queue';
@@ -52,13 +52,14 @@ const statuses=['not_found','review','pending','partial'] as const;
 const status=(option('status')||'not_found') as typeof statuses[number];
 if(!statuses.includes(status))throw Error('--status must be pending, not_found, review or partial');
 const mode=checkpointMode(),dbMode=mode==='db',keepImages=process.env.ENRICHMENT_KEEP_IMAGES!=='0';
+if(dbMode&&command==='collect')assertWorkDirForDb();
 const checkpoint=resolve(option('out')||(status==='partial'?'artifacts/spareto/partial.jsonl':'artifacts/spareto/results.jsonl'));
 // Database mode has no checkpoint file: images wait in the work directory only until their package is written.
 const imageDirectory=dbMode?resolve(workDir('spareto'),'images'):resolve(checkpoint,'..','images');
 type Entry={supplierItemId:string;outcome:'collected'|'not_found'|'error'|'imported'|'skipped';at:string;url?:string;error?:string;
  counts?:{image:boolean;categories?:number;oems:number;crossReferences:number;specifications:number;basis:string;models?:number;modelsFetched?:number;vehicles?:number;resolved?:number;matched?:number;invalid?:number};package?:unknown};
 const record=async(entry:Omit<Entry,'at'>,queue:string=status)=>{
- if(!dbMode){await mkdir(resolve(checkpoint,'..'),{recursive:true});await appendFile(checkpoint,JSON.stringify({...entry,at:new Date().toISOString()})+'\n');}
+ await appendCheckpoint(mode,checkpoint,entry);
  // The admin page reads searches from the database; a dry run leaves no trace there.
  if(!args.includes('--dry-run')&&(entry.outcome==='collected'||entry.outcome==='not_found'||entry.outcome==='error'))
   await recordAttempt(pool,'spareto',queue,entry.supplierItemId,entry.outcome==='collected'?'found':entry.outcome);};
@@ -102,7 +103,7 @@ const connectionError=(error:unknown)=>{const e=error as {code?:string;message?:
 const matcher=createMatcherCache();
 // A product photo on the site's CDN (the test fixture's page); a 404 still proves the CDN answers.
 const PROBE_IMAGE='https://cdn.spareto.com/variants/images/000/292/567/original/converted.jpg?1676782835';
-/** Writes one collected package; it is already in the checkpoint, so a database outage loses nothing. */
+/** Writes one collected package; in file mode it is already in the checkpoint, so a database outage loses nothing. */
 async function write(entry:{supplierItemId:string;package?:unknown}){
  for(const [attempt,delay] of [0,5000,30000,120000].entries()){
   if(delay){console.error(`Veritabanına yazılamadı, ${delay/1000} sn sonra tekrar (${attempt}/3)`);await sleep(delay);}
@@ -122,7 +123,8 @@ async function write(entry:{supplierItemId:string;package?:unknown}){
    await record({supplierItemId:entry.supplierItemId,outcome:'skipped',error:String(error)});console.error(entry.supplierItemId,String(error));return 'skipped';
   }
  }
- throw new DatabaseUnavailable('Database unavailable; collected packages stay in the checkpoint and are written on the next run');
+ throw new DatabaseUnavailable(dbMode?'Database unavailable; the package is not kept, so this product is asked again on a later run'
+  :'Database unavailable; collected packages stay in the checkpoint and are written on the next run');
 }
 async function flush(){
  if(dbMode)return {imported:0,skipped:0};
@@ -135,8 +137,7 @@ async function downloadImage(client:SparetoClient,url:string|null,id:string){
  const bytes=await client.image(url),size=bytes&&imageSize(bytes);
  // A listed source placeholder (#1098) is no photo: the product is saved without one.
  if(!bytes||!size||isPlaceholderImage(bytes))return null;
- await mkdir(imageDirectory,{recursive:true});
- const file=resolve(imageDirectory,`${id}.bin`);await writeFile(file,bytes);
+ const file=await stageImage(imageDirectory,id,bytes);
  return {file,source:url,...size};
 }
 
@@ -222,7 +223,7 @@ async function collect(){
    await record({supplierItemId:supplier.id,outcome:'error',error:String(error)},queue);console.log(`${index} ${supplier.code} → hata: ${error}`);
   }finally{
    // Database mode keeps no package to re-write later, so the image is no longer needed whatever the outcome.
-   if(!keepImages&&dbMode&&imageFile)await rm(imageFile,{force:true});
+   await discardImage(mode,keepImages,imageFile);
   }
   return false;
  };
@@ -252,7 +253,7 @@ async function probe(){
   searchBytes=(await client.page(searchPath('oil filter')))?.length??0;
   imageBytes=(await client.image(PROBE_IMAGE))?.length??0;
  }catch(error){failure=error;}
- const outcome=probeOutcome(failure);
+ const outcome=probeOutcome(failure,error=>error instanceof SourceBlocked);
  console.log(JSON.stringify({ok:outcome.ok,ms:Date.now()-startedAt,searchBytes,imageBytes,...failure?{error:String(failure).slice(0,200)}:{}}));
  process.exitCode=outcome.exit;
 }
