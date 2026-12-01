@@ -5,7 +5,7 @@ import { lockFitmentSync, rebuildProductFitments } from "../src/modules/store/fi
 import { parseRebuildArgs, parseRebuildItems } from "./fitment-rebuild-args";
 
 // Derives product_vehicle_fitments from the stored enrichment payloads.
-// No arguments: bounded rebuild of every enrichment (npm run fitment:rebuild, production-task.sh rebuild-fitments, #1523).
+// No arguments: bounded rebuild of every enrichment (npm run fitment:rebuild, or the AWS operations task, #1523).
 //   Keyset batches capped by payload bytes, one short transaction and advisory-lock hold per batch, and a write only for
 //   products whose matches change. A product with an invalid payload is skipped (listed, exit code 1).
 //   --dry-run   read-only, no lock (also works with the read-only role): reports what would change.

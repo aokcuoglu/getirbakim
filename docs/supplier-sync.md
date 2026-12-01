@@ -71,15 +71,7 @@ npm run supplier:sync
 
 Çekim hatasında (ağ, HTTP, zaman aşımı, sözleşme) yeniden deneme 15, 30, 60, 120, 240 ve en fazla 360 dakika aralığına uzar. Günlük (1440 dk) kapsamda kalite reddi (`rejected`) ise bir sonraki günlük çekim saatine (`daily_at`, başarıdaki hesapla aynı) ertelenir (#910): ret tedarikçinin verisinden gelir, saatler içinde değişmez. Hata sayısı yine artar; kapsam `supplierHealth`, `/api/health/suppliers` (503) ve yönetim ekranlarında başarısız görünmeye devam eder. Zamanlayıcı reddin olduğu turda exit 1 ile biter, sonraki turlarda ertelenmiş ret için tekrar alarm vermez; günlük çekim yine reddedilirse, sıradaki çekim saati geçerse veya veri bayatlarsa (`stale_minutes`) alarm yeniden gelir. Varsayılanlarla (`stale_minutes` 2160 = 36 sa) dün başarılı olmuş verinin reddinden ~12 saat sonra bayatlık alarmı döner ve `--accept-anomaly` ya da başarılı bir çekime kadar her turda tekrarlar; bayat fiyat/stok gerçek bir sorundur, bilinçli olarak susturulmaz. Zamanlayıcı dışında gerçekleşen ret (yönetimden yenileme, elle `import`) tek turluk alarmı üretmez: yönetim ekranında ve `/api/health/suppliers`'ta (503) görünür, alarm sıradaki günlük çekimde veya veri bayatlayınca gelir. Günlük olmayan aralıklar ve fiyat/stok (commerce) çekimleri retlerde de geri çekilmeyi kullanır. `--accept-anomaly` değişmez. Zamanlayıcı her 15 dakikada çalıştırılır; her çağrıda tüm grupları çekmez. Kendi ayrı advisory lock'u çakışan zamanlayıcı süreçlerini önler. Beklenmeyen kesintide işletim sistemi bağlantıyı kapatınca kilit serbest kalır. Worker son hatayı `stderr`'e, sonucu ve temizleme sayaçlarını `stdout`'a yazar. Hata veya etkin kapsamda bayat veri varsa exit code 1 döner; bu sonucun izleme sisteminde alarm üretmesi gerekir. Görev zamanlayıcı hiç çalışmazsa CLI kendi kendini uyaramaz: dışarıdan timer/cron heartbeat izlenmelidir.
 
-Linux sunucusu için [service](../deploy/getirbakim-supplier-sync.service) ve [timer](../deploy/getirbakim-supplier-sync.timer) hazır. Dosyalardaki `/srv/getirbakim`, `/usr/bin/node` ve `User=getirbakim` sunucuya göre uyarlanmalı; Node/tsx runtime ve `.env.local` sunucuda mevcut olmalı. Gizli dosya izinlerini 0600 tutun.
-
-```sh
-sudo cp deploy/getirbakim-supplier-sync.{service,timer} /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now getirbakim-supplier-sync.timer
-systemctl list-timers getirbakim-supplier-sync.timer
-journalctl -u getirbakim-supplier-sync.service
-```
+Canlıda (AWS) zamanlayıcı altyapı reposundaki EventBridge Scheduler kuralıyla (`supplier-sync`) ECS `operations` görevi olarak koşar; komut `node --import tsx scripts/sync-suppliers.ts`. Eski Contabo systemd birimleri kaldırıldı (#1561).
 
 Alternatif cron (mutlak Node yolu ve proje yolunu sunucuya göre değiştirin):
 
@@ -87,7 +79,7 @@ Alternatif cron (mutlak Node yolu ve proje yolunu sunucuya göre değiştirin):
 */15 * * * * cd /srv/getirbakim && /usr/bin/node --env-file=.env.local --import tsx scripts/sync-suppliers.ts >> /var/log/getirbakim-supplier-sync.log 2>&1
 ```
 
-Cron logu döndürülmeli ve exit/heartbeat dışarıdan izlenmeli. Sistem saat diliminden bağımsız gece hesaplaması DB'de `Europe/Istanbul` kullanır. Bu değişiklik geliştirme bilgisayarına gizli bir arka plan görevi kurmaz; üretim sunucusundaki timer/cron kurulumu dağıtım adımıdır.
+Cron logu döndürülmeli ve exit/heartbeat dışarıdan izlenmeli. Sistem saat diliminden bağımsız gece hesaplaması DB'de `Europe/Istanbul` kullanır. Bu değişiklik geliştirme bilgisayarına gizli bir arka plan görevi kurmaz.
 
 ## Yönetim ekranı
 
@@ -204,18 +196,17 @@ npm run supplier:sync -- --force --mode=commerce      # tüm gruplar, fiyat/stok
 npm run supplier:sync -- --force --group=FIAT,AV      # seçili gruplar
 npm run supplier:health
 
-# Production (/opt/getirbakim-v2-production):
-bash scripts/production-task.sh supplier-sync --force
-bash scripts/production-task.sh supplier-health
-bash scripts/production-task.sh supplier-configure --group=ALL --daily-at=03:00 \
-  --commerce-enabled=true --commerce-interval-minutes=30 --commerce-stale-minutes=90
-sudo systemctl unmask getirbakim-production-sync.service
-sudo systemctl enable --now getirbakim-production-sync.timer
+# Production (AWS): aynı komutlar ECS operations görevi olarak, `.env.local` olmadan.
+# `aws ecs run-task` biçimi (küme, görev ailesi, konteyner, ağ) .claude/skills/release-check/SKILL.md'de;
+# override komutu örnekleri:
+#   ["node","--import","tsx","scripts/sync-suppliers.ts","--force"]
+#   ["node","--import","tsx","scripts/configure-supplier-sync.ts","--group=ALL","--daily-at=03:00","--commerce-enabled=true","--commerce-interval-minutes=30","--commerce-stale-minutes=90"]
+#   ["node","--import","tsx","scripts/supplier-health.ts"]
 ```
 
 `--group=ALL` aynı planı tedarikçinin bilinen tüm kapsamlarına uygular. Production planı: ürün listesi her gece İstanbul 03:00, fiyat/stok/kur **30 dakikada bir**, ticari bayatlık 90 dakika. Sipariş anındaki canlı doğrulama bunun üzerine ayrıca çalışır: SETA, Başbuğ ve Dinamik yan yana yenilenir (#711); Başbuğ ve Dinamik yalnız sepetteki kodları kilitsiz sorar (#763). Zamanlayıcı aynı anda SETA kilidini tutuyorsa SETA kalemleri `busy` nedeniyle kayıtlı veriyle satılır ve işaretlenir; sipariş reddedilmez.
 
-Acil durdurma: `supplier-configure --group=ALL --enabled=false --commerce-enabled=false` (veriler korunur, satış bayatlık kuralına göre kapanır). Servisi maskelemek yerine bunu tercih edin; maskelenmiş servis sağlık ucunda `stopped` görünür.
+Acil durdurma: `configure-supplier-sync.ts --group=ALL --enabled=false --commerce-enabled=false` (veriler korunur, satış bayatlık kuralına göre kapanır). Zamanlamayı altyapıda kapatmak yerine bunu tercih edin; çalışmayan zamanlayıcı sağlık ucunda `stopped` görünür.
 
 **Dış izleme:** `GET /api/health/suppliers` zamanlayıcı durmuşsa ya da etkin bir grup bayat/başarısızsa **503** döner; gövdede yalnız toplu durum (`status`, `scheduler`, `groups`, `issues`, `oldest_commerce_success`) ve bilgi amaçlı `open_price_anomalies` (açık fiyat anomalisi sayısı; 503 üretmez, sayım okunamazsa ya da 2 sn içinde dönmezse `null`, #1049; tüm tedarikçilerin açık satırlarını sayar, bu yüzden Başbuğ kartındaki rakamdan büyük olabilir) vardır. Bir uptime izleyicisine (ör. 5 dakikada bir, 2 ardışık 503'te alarm) bağlanmalı; macOS bildirimi yalnız yerel kurulum içindir.
 
@@ -237,10 +228,11 @@ npm run supplier:dinamik:import -- --discover            # marka listesi → kap
 npm run supplier:dinamik:import -- --brand="FEBI"        # tek marka
 npm run supplier:sync -- --force --supplier=dinamik --group="FEBI,BOSCH"
 
-# Production (/opt/getirbakim-v2-production):
-bash scripts/production-task.sh supplier-sync --force --supplier=dinamik --group=FEBI
-bash scripts/production-task.sh supplier-configure --supplier=dinamik --group=ALL --enabled=false   # acil durdurma
-bash scripts/production-task.sh supplier-configure --supplier=dinamik --group=ALL --daily-at=04:00   # yeniden açma
+# Production (AWS): aynı komutlar ECS operations görevi olarak, `.env.local` olmadan.
+# `aws ecs run-task` biçimi (küme, görev ailesi, konteyner, ağ) .claude/skills/release-check/SKILL.md'de;
+# override komutu örnekleri:
+#   ["node","--import","tsx","scripts/sync-suppliers.ts","--force","--supplier=dinamik","--group=FEBI"]
+#   ["node","--import","tsx","scripts/configure-supplier-sync.ts","--supplier=dinamik","--group=ALL","--enabled=false"]
 ```
 
 `--force --supplier=dinamik` grup verilmeden tüm markaları bütçesiz çeker ve ~16 dk+ boyunca zamanlayıcı kilidini tutar; bu sürede Başbuğ fiyat/stok turları bekler. Production'da tüm markalar için zorlama yerine normal zamanlayıcıyı bekleyin veya `--group` ile sınırlayın.
@@ -273,10 +265,11 @@ Mağaza, arama ve zenginleştirme Başbuğ alan adlarını okuduğundan SETA sat
 npm run supplier:sync -- --force --supplier=seta
 npm run supplier:sync:configure -- --supplier=seta --group=ALL --daily-at=03:00 \
   --commerce-enabled=true --commerce-interval-minutes=30 --commerce-stale-minutes=90
-# Production:
-bash scripts/production-task.sh supplier-sync --force --supplier=seta
-bash scripts/production-task.sh supplier-configure --supplier=seta --group=ALL --daily-at=03:00 \
-  --commerce-enabled=true --commerce-interval-minutes=30 --commerce-stale-minutes=90
+# Production (AWS): aynı komutlar ECS operations görevi olarak, `.env.local` olmadan.
+# `aws ecs run-task` biçimi (küme, görev ailesi, konteyner, ağ) .claude/skills/release-check/SKILL.md'de;
+# override komutu örnekleri:
+#   ["node","--import","tsx","scripts/sync-suppliers.ts","--force","--supplier=seta"]
+#   ["node","--import","tsx","scripts/configure-supplier-sync.ts","--supplier=seta","--group=ALL","--daily-at=03:00","--commerce-enabled=true","--commerce-interval-minutes=30","--commerce-stale-minutes=90"]
 ```
 
 Ortam: `SETA_API_KEY` (zorunlu), `SETA_BASE_URL` (isteğe bağlı; yalnız `https://b2b-api.ismyazilim.com`). Yönetim: `/yonetim/tedarikciler/seta`. Test: `npm run test:seta`.

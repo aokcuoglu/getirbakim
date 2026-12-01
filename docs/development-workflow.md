@@ -86,11 +86,11 @@ Karar tarihi: 14 Kasım 2026 (11 Ekim 2026 Contabo kararının yerine geçer).
 - CI varsayılan olarak GitHub-hosted koşar; depo private olunca `CI_RUNS_ON` değişkeniyle sahibin Mac'indeki self-hosted runner'a alınır ([CI için Mac runner](ci-mac-runner.md)). Depo public iken runner kaydedilmez, değişken tanımlanmaz.
 - Akış: `dev`'de geliştirme → kullanıcı onayıyla sürümlü `dev → main` merge → kullanıcının ayrı ve açık yayın onayıyla `release-aws` tetikleme. İki onay birbirinin yerine geçmez.
 - `dev` merge'i hiçbir ortama deploy etmez. Staging yoktur; kurulması kullanıcının ayrı talebiyle tasarlanır.
-- Contabo'ya otomatik deploy yapılmaz. Eski `deploy-production.yml` / `deploy-staging.yml` workflow'ları GitHub'da devre dışıdır ve açık talep olmadan etkinleştirilmez.
+- Contabo'ya deploy yapılmaz. Eski `deploy-production.yml` / `deploy-staging.yml` workflow'ları ve VPS deploy dosyaları 1 Aralık 2026'da repodan kaldırıldı (#1561); VPS'te yalnız parts2world taraması koşar.
 - CI kontrolleri zorunludur; geçmeyen kontrollerle `dev`'e de `main`'e de merge yapılmaz. Deploy workflow'larını açık talep olmadan değiştirme veya tetikleme.
 - Mevcut canlı servisler, zamanlayıcılar, yedekler ve veriler bu karar nedeniyle durdurulmaz veya silinmez.
 
-Operasyon dosyaları tarihsel bilgi olarak [geçiş rehberinde](deployment-migration.md) korunur; buradaki güncel yayın politikası önceliklidir.
+Contabo döneminin kısa tarihçesi [geçiş rehberindedir](deployment-migration.md); buradaki güncel yayın politikası önceliklidir.
 
 ## Bellek günlüğü ve ölçümü (#1262, #1461)
 

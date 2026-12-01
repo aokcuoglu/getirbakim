@@ -1,6 +1,6 @@
 -- parts2world catalog clone (#1507): a light local copy of the site's TecDoc catalog (vehicle -> leaf spare group ->
--- article list), kept in its own schema. Local data only: AWS gets the empty tables (or no schema, when the database
--- role may not create one: the block then skips with a notice). No foreign keys to public tables, so the isolated test
+-- article list), kept in its own schema. Owned by AWS from #1569 (the crawl clone is imported there; until then the tables are empty, or there is no schema when the
+-- database role may not create one: the block then skips with a notice). No foreign keys to public tables, so the isolated test
 -- schemas (search_path) can apply this file too. One DO block, one advisory lock: parallel test runs race on pg_type.
 -- Not stored: applicability, compabilityParts, partInfo, documents, image binaries.
 DO $$

@@ -2,6 +2,31 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.47.0 — 2026-12-01
+
+Release of `dev` since v0.46.0 (3 pull requests). This release:
+- lets the parts2world detail collection run headless as an AWS operations task (DB checkpoint, run budget, block cooldown, egress probe);
+- removes the dead VPS deploy, edge and squid pieces from the repo;
+- brings the Merchant Center docs up to date.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`. It includes v0.46.0, so the production release runs in a quiet hour (v0.46.0's `commerce_orders` ADD COLUMN).
+
+### Added
+- **Headless parts2world detail collection for AWS** (`scripts/parts2world-enrichment.ts`, [#1570](https://github.com/aokcuoglu/getirbakim/pull/1570), [#1567](https://github.com/aokcuoglu/getirbakim/issues/1567)):
+  - `PARTS2WORLD_CHECKPOINT=db` keeps the per-item checkpoint in the new `parts2world_collect_state` table (key `supplier_item_id, lane`) instead of a local file. In db mode a failed import leaves the item open. The default stays `file`.
+  - `PARTS2WORLD_WORK_DIR` sets the work directory. `PARTS2WORLD_KEEP_IMAGES=0` deletes downloaded images after upload.
+  - `--max-minutes N` and SIGTERM end the run as `stopped` (exit 0). `PARTS2WORLD_BLOCK_COOLDOWN_HOURS` skips a run after a recent block.
+  - New `probe` command: one request, no DB; exit 0 ok, 3 blocked, 2 other.
+- **`match-catalog --enqueue`** enqueues the matched products' sources, and `--enqueue --dry-run` previews the counts (`wouldEnqueue`) without writing ([#1570](https://github.com/aokcuoglu/getirbakim/pull/1570)).
+
+### Maintenance
+- **Removed dead VPS pieces:** deploy workflows, `deploy/` systemd and compose files, `production-task.sh`, `infra/squid`, `infra/edge` ([#1563](https://github.com/aokcuoglu/getirbakim/pull/1563), [#1561](https://github.com/aokcuoglu/getirbakim/issues/1561)).
+- **Docs:** Merchant Center docs match the live shipping and return settings ([#1564](https://github.com/aokcuoglu/getirbakim/pull/1564), [#1562](https://github.com/aokcuoglu/getirbakim/issues/1562)). The AWS run guide for the parts2world collection is in `docs/product-enrichment.md` ("AWS'te çalıştırma (#1567)").
+
+### Deploy and operations
+- `release-aws` applies the new `parts2world_collect_state` table (`CREATE TABLE IF NOT EXISTS`, no lock on existing tables).
+- The production detail collection is not scheduled by this release. Seeding, `match-catalog --enqueue` and the schedules (getirbakim-infra#48) are separate operations steps; follow `docs/product-enrichment.md`. The 2026-12-01 egress probe from the production NAT returned 200.
+
 ## v0.46.0 — 2026-12-01
 
 Release of `dev` since v0.45.1 (12 pull requests). This release:

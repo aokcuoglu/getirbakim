@@ -101,12 +101,12 @@ Yerel ölçüm (17 Kasım, yerel veritabanı, snapshot modu): 538.186 dizine aç
 3. **Ürün kaynağı:** "Ürünler → Ürün kaynakları → Dosya ekle → Bir dosya bağlantısı ekleyin (zamanlanmış getirme)".
    - Adres: `https://getirbakim.com/feeds/google.xml.gz`
    - Ülke Türkiye, dil Türkçe, para birimi TRY.
-   - Getirme sıklığı günlük; saat, besleme koşularından birinin hemen sonrası.
+   - Getirme sıklığı günlük, 07:00 (Europe/Istanbul): 06:45 besleme koşusunun hemen sonrası.
 4. **Otomatik öğe güncellemeleri** (fiyat ve stok) açık bırakılır. Merchant Center iki getirme arasındaki fiyat farkını ürün sayfasındaki yapılandırılmış veriden (Offer) düzeltir.
 5. **Kargo ayarı** (hesap düzeyi; beslemede `shipping` yok). Girilecek değerler:
    - Teslimat bölgesi: Türkiye.
-   - Kargo ücreti ve ücretsiz kargo eşiği: `/yonetim`'deki değerlerle aynı. Yerel değerler 150 TL ve 1.500 TL eşik; canlı panelden teyit edilmeli.
-   - Hazırlık süresi (iş günü), taşıma süresi (gün) ve sipariş kesim saati: kullanıcı belirler. Hukuki metin bunları sipariş anında bildirir.
+   - Kargo ücreti: canlıda **her sipariş ücretsiz**; Merchant Center'da "Ücretsiz kargo" seçili (1 Ara 2026, hesap 5921325036). `/yonetim`'deki kargo ücreti veya ücretsiz kargo eşiği değişirse Merchant Center'daki kargo ayarı da aynı gün güncellenir. Yerel veritabanındaki 150 TL / 1.500 TL eşik canlıyı yansıtmaz.
+   - Sipariş kesim saati 14:00 (Europe/Istanbul), hazırlık süresi 1–2 iş günü (Pzt–Cmt), taşıma süresi 1–3 gün. Değerleri kullanıcı belirler; hukuki metin bunları sipariş anında bildirir.
    - Kargo firması: Yurtiçi Kargo.
 6. **İade politikası** (hesap düzeyi), teslimat ve iade metniyle (`returnPolicy`) aynı: 14 gün, sebepsiz, iade kargo ücreti yok, kargo ile.
 7. İlk getirmeden sonra "Ürünler → Tanılama" sekmesinde ret ve uyarılara bakılır. Beklenen uyarılar:
@@ -115,11 +115,14 @@ Yerel ölçüm (17 Kasım, yerel veritabanı, snapshot modu): 538.186 dizine aç
 
 ## Meta kataloğu (kullanıcı)
 
-Commerce Manager'da "Katalog → Veri kaynakları → Veri akışı → Zamanlanmış akış" seçilir ve aynı adres verilir. Meta, Google biçimindeki RSS XML beslemesini kabul eder. Aşağıdakiler doğrulanmadı (takip işi):
+Commerce Manager'da "Katalog → Veri kaynakları → Veri dosyası → URL" seçilir, biçim olarak "Google Merchant Center" işaretlenir ve aynı adres verilir. Meta, Google biçimindeki RSS XML beslemesini kabul eder.
 
-- `in_stock` yazımı.
-- WebP görseller.
-- 500 px altı görseller: Meta en az 500×500 önerir, yerelde ~53.000 satır bu sınırın altında.
+Kurulum (1 Ara 2026, işletme portfolyosu `bakimxcom`):
+
+- Katalog "getirbakim.com ürünleri" (`1429492452283706`), tür "Çevrimiçi ürünler". Bağlı veri seti yalnız `getirbakim.com` Pixel'i (`29119124694363087`).
+- Veri akışı "getirbakim.com Google beslemesi" (`1467644511521445`): varsayılan para birimi TRY, her gün 07:00 (GMT+3), değiştirme planı (dosyada olmayan ürün katalogdan silinir).
+- İlk yükleme (1 Ara 11:04): 121,5 bin ürün eklendi, başarısız 0, sorun 0. `in_stock` yazımı ve WebP görseller sorun çıkarmadı; 500 px altı görseller için uyarı gelmedi.
+- "Ürünler reklam olaylarıyla eşleşmiyor" (eşleşme oranı %90 altı) hatası Pixel olay göndermeye başlayana kadar beklenir. Pixel `content_ids` olarak ürün kimliğini (`item_id` = `products.id`) gönderir; beslemedeki `g:id` ile aynıdır.
 
 ## AWS gereksinimleri (altyapı ortağı)
 
@@ -131,7 +134,7 @@ Commerce Manager'da "Katalog → Veri kaynakları → Veri akışı → Zamanlan
 | CloudFront `/feeds/*` | Kaynağın `Cache-Control` değerine uyulur (`max-age=3600`). Sorgu dizesi, çerez ve `Authorization` önbellek anahtarında olmaz. Ek sıkıştırma yapılmaz (dosya zaten gzip). |
 | WAF | `/feeds/*` ve ürün sayfalarında engellenmeyecekler: Merchant Center'ın zamanlanmış getirme istekleri (kullanıcı aracısı doğrulanmadı), `Googlebot`, `Storebot-Google` ve `facebookexternalhit`. |
 
-İlk yayın sırası (adım 1–3 30 Kas 2026'da yapıldı: 118.483 öğe, ~17 MB gzip; adım 4 kullanıcıda):
+İlk yayın sırası (adım 1–3 30 Kas 2026'da yapıldı: 118.483 öğe, ~17 MB gzip; adım 4 1 Ara 2026'da yapıldı, hesap 5921325036):
 
 1. `operations` görevinde `npm run seo:feed -- --dry-run` (ya da yukarıdaki node komutu `--dry-run` ile) koşulur ve sayaçlara bakılır.
 2. Sonra gerçek koşu yapılır.
@@ -140,7 +143,6 @@ Commerce Manager'da "Katalog → Veri kaynakları → Veri akışı → Zamanlan
 
 ## Takip işleri
 
-- Meta kataloğu doğrulaması (`in_stock` yazımı, WebP ve 500 px altı görseller), gerekirse ayrı dosya.
 - Başlık ve açıklamada uyumlu araç adları.
 - GTIN kaynaklarını genişletme (zenginleştirme `EAN` özelliği, manuel liste barkodu) ve ürün sayfasında gösterme.
 - `/yonetim`'de besleme durumu kartı: manifestten son koşu, öğe sayısı ve elenme nedenleri; manifest N saatten eskiyse (zamanlanmış koşu durmuşsa) uyarı.

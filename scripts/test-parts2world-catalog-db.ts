@@ -7,6 +7,7 @@ import { articleRow, claimVehicle, consumablesFirst, finishPass, passEnd, planCr
 import { LaneOutage, retryConsumables, walkGroups, type CrawlContext } from "../src/modules/enrichment/parts2world-crawl";
 import { LaneGuard } from "../src/modules/enrichment/parts2world-catalog";
 import { gtinValid, matchCatalog } from "../src/modules/enrichment/parts2world-catalog-match";
+import { dbCheckpoint } from "../src/modules/enrichment/parts2world-checkpoint";
 
 // Do not run this while a local crawl is active: the claim test selects from the shared vehicle_crawl queue. Its rows are
 // synthetic (ids from 2,000,000,001 with negative ranks), so a live claim could pick them up in the window between the
@@ -494,4 +495,32 @@ test("retryConsumables: no outcome refunds the attempt; ten failures switch the 
     assert.equal(ctx.guard.failure().stop, false, "the main guard is untouched by sweep failures");
     assert.equal((await crawlRowOf(stopped)).consumable_retries, 1, "an attempt that asked is kept");
   } finally { await clearSynthetic(); }
+});
+
+test("parts2world_collect_state: the schema applies twice and the db checkpoint keeps the latest outcome per item and lane (#1567)", async () => {
+  const ns = "p2w_collect_state_" + randomBytes(6).toString("hex");
+  await pool.query(`CREATE SCHEMA ${ns}`);
+  const isolated = new Pool({ connectionString: process.env.DATABASE_URL, max: 2, options: `-c search_path=${ns},public` });
+  try {
+    for (const file of ["schema", "vehicle-schema", "commerce", "product-enrichment", "enrichment-worker", "enrichment-worker"]) await isolated.query(await readFile(`db/${file}.sql`, "utf8"));
+    const first = "00000000-0000-4000-8000-000000000001", second = "00000000-0000-4000-8000-000000000002";
+    const direct = dbCheckpoint(isolated, "direct"), proxy = dbCheckpoint(isolated, "proxy");
+    await direct.record({ supplierItemId: first, outcome: "error", error: "Error: HTTP 529 for /x" });
+    await direct.record({ supplierItemId: first, outcome: "not_found", error: "second HTTP 529" });
+    await direct.record({ supplierItemId: second, outcome: "collected", url: "https://www.parts2world.com/tecdoc/#/product?mod=3&link=2&id=1", package: { big: true } });
+    let latest = await direct.latest();
+    assert.equal(latest.size, 1, "a collected package is not stored: its write follows, a failed write leaves the item open");
+    assert.equal(latest.get(first)?.outcome, "not_found");
+    await direct.record({ supplierItemId: second, outcome: "imported" });
+    latest = await direct.latest();
+    assert.equal(latest.get(second)?.outcome, "imported");
+    assert.equal(latest.get(second)?.url, "https://www.parts2world.com/tecdoc/#/product?mod=3&link=2&id=1", "the collected url is kept for the canary");
+    assert.deepEqual(await direct.unwritten(), []);
+    assert.equal((await proxy.latest()).size, 0, "lanes keep their own entries");
+    await dbCheckpoint(isolated, "direct", true).record({ supplierItemId: "00000000-0000-4000-8000-000000000003", outcome: "error", error: "x" });
+    assert.equal((await direct.latest()).size, 2, "a read-only (dry run) checkpoint writes nothing");
+  } finally {
+    await isolated.end();
+    await pool.query(`DROP SCHEMA ${ns} CASCADE`);
+  }
 });
