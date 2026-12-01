@@ -20,7 +20,7 @@ export const metadata = pageMetadata({
 const steps: { icon: ComponentProps<typeof StoreIcon>["name"]; title: string; text: string }[] = [
   { icon: "car-front", title: "Aracını seç", text: "Motor tipine uyan ürünler listelenir." },
   { icon: "layers", title: "Paketini kur", text: "3'lü, 4'lü veya 5'li paketten başla." },
-  { icon: "images", title: "Markaları seç", text: "Set görselin anında yeniden oluşur." },
+  { icon: "images", title: "Ürünleri seç", text: "Her parçada öneriden ya da markadan seç." },
   { icon: "shopping-cart", title: "Sepete ekle", text: "Tüm parçalar araç bilginle sepete girer." },
 ];
 const perks = ["Yalnız aracına uyan filtre ve yağlar", "Her parçada markayı sen seçersin", "Set görseli ve toplam fiyat anında"];
@@ -47,7 +47,7 @@ export default async function MaintenanceRobot() {
             {perks.map(perk => <li key={perk} className="flex items-center gap-2.5"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-[#7cd992]/20"><StoreIcon name="check" size={13} strokeWidth={2.5} className="text-[#7cd992]"/></span>{perk}</li>)}
           </ul>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-3 [&>button]:h-14 [&>button]:min-h-14 [&>button]:w-[360px] max-[600px]:[&>button]:w-full">
-            <GarageButton vehicle={shownVehicle(vehicle)} variant="catalog"/>
+            <GarageButton vehicle={shownVehicle(vehicle)} variant="catalog" edit/>
             <span className="text-[13px] leading-5 text-white/70">{options && vehicleName ? "Setin aşağıda hazır; aracını buradan değiştirebilirsin." : "Başlamak için aracını seç."}</span>
           </div>
         </div>
