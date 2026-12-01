@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import footerBg from "../../public/media/site/images/home-footer-bg.webp";
+import footerBgMobile from "../../public/media/site/images/home-footer-bg-mobile.webp";
 import {useActionState} from "react";
 import {Button} from "@/components/ui/button";
 import {Checkbox} from "@/components/ui/checkbox";
@@ -18,8 +19,11 @@ export function NewsletterSignup() {
   const [state,action,pending]=useActionState(subscribeNewsletter,initialState);
   return <section className="relative min-h-[346px] overflow-hidden bg-foreground pt-[65px] pb-20 text-white max-md:min-h-0 max-md:pt-12 max-md:pb-14" aria-labelledby="home-newsletter-title">
     {/* A real lazy <img> instead of a CSS background (#1226): the browser skips it until the footer nears the viewport. */}
-    {/* eslint-disable-next-line @next/next/no-img-element -- static import, lazy decorative backdrop, no optimizer needed */}
-    <img src={footerBg.src} width={footerBg.width} height={footerBg.height} alt="" aria-hidden="true" loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover object-center"/>
+    {/* Phones get a centred 640 px crop (#1612): object-cover only ever shows that slice of the 1366 px source there. */}
+    <picture className="absolute inset-0">
+      <source media="(max-width: 767.98px)" srcSet={footerBgMobile.src} width={footerBgMobile.width} height={footerBgMobile.height}/>
+      <img src={footerBg.src} width={footerBg.width} height={footerBg.height} alt="" aria-hidden="true" loading="lazy" decoding="async" className="size-full object-cover object-center"/>
+    </picture>
     <div aria-hidden="true" className="absolute inset-0 bg-foreground/70"/>
     <div className="relative mx-auto w-full max-w-[1350px] px-[15px]">
     <h2 id="home-newsletter-title" className="mb-3.5 text-center text-xl leading-[26px] font-semibold tracking-[-.3px]">Kampanyalardan haberdar ol</h2>
