@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
-## v0.51.0 — 2026-12-01
+## v0.51.0 — 2026-12-02
 
 Release of `dev` since v0.50.0 (4 pull requests). This release:
 - gives the Bakım Robotu tiered product suggestions per slot and a sticky package bar;
