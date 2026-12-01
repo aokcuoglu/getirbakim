@@ -37,4 +37,4 @@ aws ecs run-task --cluster <App.ClusterName> --task-definition <App.OperationsTa
   --overrides '{"containerOverrides":[{"name":"<App.OperationsContainerName>","command":["node","--import","tsx","scripts/import-vehicle-oils.ts"]}]}'
 ```
 
-(`npm run db:vehicle-oils` writes to the local `.env.local` DB; not for AWS.) There is no `production-task.sh` subcommand for this (that script is the old Contabo/compose path) and no automatic step in the release process: a built-in AWS run path remains open work (#565).
+(`npm run db:vehicle-oils` writes to the local `.env.local` DB; not for AWS.) There is no automatic step in the release process: a built-in AWS run path remains open work (#565).

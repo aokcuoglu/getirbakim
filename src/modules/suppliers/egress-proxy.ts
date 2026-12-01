@@ -5,9 +5,9 @@ import { connect as tlsConnect, type ConnectionOptions } from "node:tls";
 import { Agent, fetch as undiciFetch, ProxyAgent } from "undici";
 
 /**
- * Supplier APIs that allow-list the Contabo VPS address are reached through a forward proxy on that
- * VPS while the application runs elsewhere (AWS, #411). HTTPS is tunnelled with HTTP CONNECT, so the
- * proxy sees only the target host; certificate verification, SNI and Host stay end to end.
+ * Optional forward proxy for supplier APIs that allow-list a fixed egress address (#411). Production on
+ * AWS calls suppliers directly; the former Contabo VPS squid was removed in #1561. HTTPS is tunnelled
+ * with HTTP CONNECT, so the proxy sees only the target host; certificate verification, SNI and Host stay end to end.
  *
  * SUPPLIER_EGRESS_PROXY=http://user:password@host:port   (unset: direct connections, as before)
  * SUPPLIER_EGRESS_PROXY_FOR=dinamik,basbug,seta           (default: dinamik)
