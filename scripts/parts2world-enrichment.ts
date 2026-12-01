@@ -41,14 +41,16 @@
 //                    properties or cross references of the other article (#422)
 //                    (#401; collect filters new ones the same way)
 //   report           summarises the checkpoint
-import {appendFile,mkdir,readFile,writeFile} from 'node:fs/promises';
+import {mkdir,readFile,rm,writeFile} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
 import {createInterface} from 'node:readline';
-import {resolve} from 'node:path';
+import {join,resolve} from 'node:path';
 import {Pool} from 'pg';
 import {PARTS2WORLD,articleInfoPath,articleType,articleTypeAnswer,buildData,buildVehicles,identifyBasis,imageUrl,madeBy,makerApplicability,oemBrandMakers,oemList,oemMatchedData,partCodeMakers,parseArticleInfo,parts2worldComplete,productUrl,type CatalogType,type Supplier} from '../src/modules/enrichment/parts2world-adapter';
 import {ArticleUnavailable,Parts2WorldClient,SourceBlocked} from '../src/modules/enrichment/parts2world-client';
-import {OutageGuard,canaryPaths,openRow,runCanary,rowStillOpenSql,seen529,unavailableEntry,type Held} from '../src/modules/enrichment/parts2world-retry';
+import {checkpointFile,checkpointFromEnv,workDir,type CheckpointEntry as Entry,type CheckpointLane} from '../src/modules/enrichment/parts2world-checkpoint';
+import {blockCooldownActive,probeOutcome,runBudget,stopSignal} from '../src/modules/enrichment/parts2world-run-budget';
+import {CANARY_PATH,OutageGuard,canaryPaths,openRow,runCanary,rowStillOpenSql,seen529,unavailableEntry,type Held} from '../src/modules/enrichment/parts2world-retry';
 import {oemKey,rebuildJobArticles,supplierColumns} from '../src/modules/enrichment/parts2world-match';
 import {parts2worldLockNames} from '../src/modules/enrichment/parts2world-locks';
 import {parseEgressProxy} from '../src/modules/suppliers/egress-proxy';
@@ -80,24 +82,16 @@ if(viaProxy&&!egressProxy)throw Error('--via-proxy needs SUPPLIER_EGRESS_PROXY=h
 const egress=viaProxy?'proxy' as const:'direct' as const;
 const locks=parts2worldLockNames(egress);
 const newClient=()=>new Parts2WorldClient(Number(process.env.PARTS2WORLD_INTERVAL_MS||2500),1000,egressProxy);
-const checkpoints={direct:resolve('artifacts/parts2world/results.jsonl'),proxy:resolve('artifacts/parts2world/results.proxy.jsonl')};
-const checkpoint=resolve(option('out')||(viaProxy&&command==='collect'?checkpoints.proxy:checkpoints.direct));
-type Entry={supplierItemId:string;outcome:'collected'|'not_found'|'error'|'imported'|'skipped';at:string;url?:string;error?:string;
- counts?:{image:boolean;categories?:number;oems:number;crossReferences:number;specifications:number;vehicles:number;known:number;total:number;invalid:number};package?:unknown};
-const record=async(entry:Omit<Entry,'at'>,queue:string=status)=>{await mkdir(resolve(checkpoint,'..'),{recursive:true});await appendFile(checkpoint,JSON.stringify({...entry,at:new Date().toISOString()})+'\n');
+const lane:CheckpointLane=viaProxy&&command==='collect'?'proxy':'direct';
+const checkpoint=resolve(option('out')||checkpointFile(lane));
+const storeFor=(which:CheckpointLane)=>checkpointFromEnv(pool,which,{file:which===lane&&option('out')?checkpoint:undefined,readOnly:args.includes('--dry-run')});
+const store=storeFor(lane);
+const record=async(entry:Omit<Entry,'at'>,queue:string=status)=>{await store.record(entry);
  if(!args.includes('--dry-run')&&(entry.outcome==='collected'||entry.outcome==='not_found'||entry.outcome==='error'))
   await recordAttempt(pool,'parts2world',queue,entry.supplierItemId,entry.outcome==='collected'?'found':entry.outcome);};
-// The checkpoint outgrows a single string (hundreds of MB), so it is read line by line; a package already imported or
-// skipped is dropped, only collected-but-unwritten ones are kept for flush.
-async function entries(file=checkpoint){
- const latest=new Map<string,Entry>();
- try{
-  for await(const line of createInterface({input:createReadStream(file,'utf8'),crlfDelay:Infinity}))if(line.trim()){const e=JSON.parse(line) as Entry;
-   if(e.outcome==='imported'||e.outcome==='skipped'){const merged:Entry={...latest.get(e.supplierItemId),...e};delete merged.package;latest.set(e.supplierItemId,merged);}
-   else latest.set(e.supplierItemId,e);}
- }catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}
- return latest;
-}
+const entries=()=>store.latest();
+const keepImages=process.env.PARTS2WORLD_KEEP_IMAGES!=='0';
+const dropImage=async(pkg:unknown)=>{const file=(pkg as {imageFile?:string}|undefined)?.imageFile;if(!keepImages&&file)await rm(file,{force:true});};
 /** CSV line with optional double-quoted fields (PostgreSQL's csv format). */
 function csvFields(line:string){
  const fields:string[]=[];let field='',quoted=false;
@@ -197,11 +191,11 @@ async function write(entry:{supplierItemId:string;package?:unknown}){
    const job=(await pool.query<{status:string;vehicles:number|null}>(`SELECT j.status,jsonb_array_length(COALESCE(e.payload->'vehicles','[]'))::int AS vehicles
     FROM product_enrichment_jobs j LEFT JOIN product_enrichments e USING(supplier_item_id) WHERE j.supplier_item_id=$1`,[entry.supplierItemId])).rows[0];
    const pkg=entry.package as {completeness:'complete'|'partial';data:{vehicles:unknown[]}};
-   if(!job||job.status==='complete'){await record({supplierItemId:entry.supplierItemId,outcome:'skipped',error:'job is no longer open'});return 'skipped';}
+   if(!job||job.status==='complete'){await record({supplierItemId:entry.supplierItemId,outcome:'skipped',error:'job is no longer open'});await dropImage(entry.package);return 'skipped';}
    if(job.status==='partial'&&pkg.completeness==='partial'&&pkg.data.vehicles.length<=(job.vehicles??0)){
-    await record({supplierItemId:entry.supplierItemId,outcome:'skipped',error:'no more vehicles than the stored partial'});return 'skipped';}
+    await record({supplierItemId:entry.supplierItemId,outcome:'skipped',error:'no more vehicles than the stored partial'});await dropImage(entry.package);return 'skipped';}
    await importEnrichments(pool,[entry.package],matcher);
-   await record({supplierItemId:entry.supplierItemId,outcome:'imported'});return 'imported';
+   await record({supplierItemId:entry.supplierItemId,outcome:'imported'});await dropImage(entry.package);return 'imported';
   }catch(error){
    if(connectionError(error))continue;
    await record({supplierItemId:entry.supplierItemId,outcome:'skipped',error:String(error)});console.error(entry.supplierItemId,String(error));return 'skipped';
@@ -210,7 +204,7 @@ async function write(entry:{supplierItemId:string;package?:unknown}){
  throw new DatabaseUnavailable('Database unavailable; collected packages stay in the checkpoint and are written on the next run');
 }
 async function flush(){
- const pending=[...(await entries()).values()].filter(e=>e.outcome==='collected'&&e.package);
+ const pending=await store.unwritten();
  const counts={imported:0,skipped:0};for(const entry of pending)counts[await write(entry)]++;
  return counts;
 }
@@ -219,7 +213,7 @@ async function downloadImage(client:Parts2WorldClient,url:string|null,id:string)
  const bytes=await client.image(url),size=bytes&&imageSize(bytes);
  // A listed source placeholder (#1098) is no photo: the product is saved without one.
  if(!bytes||!size||isPlaceholderImage(bytes))return null;
- const directory=resolve(checkpoint,'..','images');await mkdir(directory,{recursive:true});
+ const directory=join(workDir(),'images');await mkdir(directory,{recursive:true});
  const file=resolve(directory,`${id}.bin`);await writeFile(file,bytes);
  return {file,source:url,...size};
 }
@@ -231,6 +225,12 @@ async function collect(){
  const lock=await acquireSourceLock(pool,locks.source).catch(async error=>{await alone.release();throw error;});
  const client=newClient();
  try{
+  const cooldownHours=Number(process.env.PARTS2WORLD_BLOCK_COOLDOWN_HOURS||0);
+  if(cooldownHours>0){
+   // The runs table has no lane column: the latest parts2world run of any lane decides.
+   const last=(await pool.query<{outcome:string|null;at:Date}>("SELECT outcome,COALESCE(finished_at,started_at) AS at FROM enrichment_source_runs WHERE source='parts2world' ORDER BY started_at DESC LIMIT 1")).rows[0];
+   if(last?.outcome==='blocked'&&blockCooldownActive(last.at,cooldownHours)){console.log(JSON.stringify({skipped:'block-cooldown'}));return;}
+  }
   await client.preflight();
   if(!dryRun){const flushed=await flush();if(flushed.imported||flushed.skipped)console.log(JSON.stringify({pendingWritten:flushed}));}
   const done=await entries(),limit=Number(option('limit')||50),retry=args.includes('--retry');
@@ -240,7 +240,7 @@ async function collect(){
   // Taken before `other` is read, and record() appends the checkpoint line before inserting the attempt, so the in-run skip has no gap (#1469).
   // Exception (#1484): a held second-529 row has no attempt row for up to ~25 requests, so the other egress's worker may ask it again; accepted, the verdicts agree.
   const startedAt=(await pool.query<{at:Date}>('SELECT now() AS at')).rows[0].at;
-  const other=retry||ids?new Map<string,Entry>():await entries(viaProxy?checkpoints.direct:checkpoints.proxy);
+  const other=retry||ids?new Map<string,Entry>():await storeFor(viaProxy?'direct':'proxy').latest();
   const open=(row:Row)=>openRow(done.get(row.id),other.get(row.id),retry);
   const queued=(await pool.query<Row>(queueSql(Boolean(ids)),ids?[status,ids]:[status])).rows.filter(open);
   // Matched Dinamik price-list-only codes take their share of a pending pass (#1075).
@@ -274,8 +274,13 @@ async function collect(){
    }else console.error(`ardışık HTTP 529 ve canary de başarısız (${String(result.error)}): parts2world genelinde arıza, koşu durduruldu (satırlar sonraki geçişte yeniden sorulur)`);
    process.exitCode=2;outcome='blocked';return false;
   };
+  const maxMinutes=option('max-minutes')?Number(option('max-minutes')):undefined;
+  if(maxMinutes!==undefined&&!(maxMinutes>0))throw Error('--max-minutes must be a positive number');
+  const budget=runBudget({maxMinutes}),stop=maxMinutes!==undefined?stopSignal():{stopped:()=>false};
   try{
   for(const row of rows){
+   // The current row is finished; the run then closes as stopped (never as failed) and exits 0.
+   if(budget.expired()||stop.stopped()){outcome='stopped';console.log(JSON.stringify({stopped:budget.expired()?'max-minutes':'signal',index}));break;}
    index++;
    const queue=row.priceOnly?'price_only':status;
    // The row list is fixed at the start; a job another worker or source has written since costs no request (#1094),
@@ -334,7 +339,7 @@ async function collect(){
     if(guard.otherFailure().askCanary&&!await askCanary(row.id,queue))break;
    }
   }
-  if(!process.exitCode){
+  if(!process.exitCode&&outcome!=='stopped'){
    const last=guard.heldRows.at(-1);
    if(!last||await askCanary(last.id,last.queue))outcome='complete';
   }
@@ -433,6 +438,17 @@ async function fetchTypes(){
  for(const [type,rows] of [...unmapped].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,50))console.log(String(rows).padStart(6)+'  '+type);
 }
 
+/** One article-info request, no preflight, no database, no writes: is the site (from this IP) answering? */
+async function probe(){
+ const client=new Parts2WorldClient(0,0,egressProxy),startedAt=Date.now();
+ let status:number|null=null,bytes=0,failure:unknown;
+ try{const answer=await client.articleInfo(CANARY_PATH);status=answer===null?404:200;bytes=answer===null?0:JSON.stringify(answer).length;}
+ catch(error){failure=error;status=Number(/HTTP (\d{3})/.exec(String(error))?.[1])||null;}
+ const outcome=probeOutcome(failure);
+ console.log(JSON.stringify({ok:outcome.ok,status,ms:Date.now()-startedAt,bytes,...failure?{error:String(failure).slice(0,200)}:{}}));
+ process.exitCode=outcome.exit;
+}
+
 async function report(){
  const all=[...(await entries()).values()],by=(outcome:string)=>all.filter(e=>e.outcome===outcome).length;
  const counts=all.flatMap(e=>e.counts?[e.counts]:[]),sum=(key:'vehicles'|'known'|'total'|'invalid')=>counts.reduce((total,c)=>total+c[key],0);
@@ -446,6 +462,6 @@ async function report(){
 try{
  if(command==='index')await index();else if(command==='match')await match();else if(command==='index-oems')await indexOems();
  else if(command==='collect')await collect();else if(command==='trim-oem-vehicles')await trimOemVehicles();
- else if(command==='fetch-types')await fetchTypes();else if(command==='report')await report();
- else throw Error('Usage: parts2world-enrichment.ts index --file F|match|index-oems --file F|collect --status partial|pending|not_found|fetch-types [--limit N] [--retry]|trim-oem-vehicles|report');
+ else if(command==='probe')await probe();else if(command==='fetch-types')await fetchTypes();else if(command==='report')await report();
+ else throw Error('Usage: parts2world-enrichment.ts index --file F|match|index-oems --file F|collect --status partial|pending|not_found [--max-minutes N]|probe|fetch-types [--limit N] [--retry]|trim-oem-vehicles|report');
 }finally{await pool.end();}

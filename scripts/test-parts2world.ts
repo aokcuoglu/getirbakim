@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileCheckpoint} from '../src/modules/enrichment/parts2world-checkpoint';
+import {blockCooldownActive,probeOutcome,runBudget} from '../src/modules/enrichment/parts2world-run-budget';
 import {articleIdsFromUrl,articleInfoPath,articleInfoPattern,articleType,articleTypeAnswer,buildData,buildVehicles,identify,identifyBasis,imageUrl,madeBy,makerApplicability,oemBrandMakers,oemList,oemMatchedData,partCodeMakers,type SourceVehicle,parseArticleInfo,parts2worldComplete,productUrl,type CatalogType} from '../src/modules/enrichment/parts2world-adapter';
 import {CANARY_PATH,OUTAGE_STREAK,OutageGuard,canaryPaths,canaryPathFromUrl,names529,openRow,runCanary,seen529,unavailableEntry} from '../src/modules/enrichment/parts2world-retry';
 import {ArticleUnavailable,SourceBlocked} from '../src/modules/enrichment/parts2world-client';
@@ -276,4 +280,48 @@ test('the canary falls back to the fixed article before declaring an outage (#14
  assert.equal(second.status,'healthy','a null (404) answer is healthy');
  const blocked=await runCanary(async()=>{throw new SourceBlocked('429');},['/a/',CANARY_PATH]);
  assert.equal(blocked.status,'blocked');
+});
+
+test('file checkpoint: latest entry per item, imported drops the package, unwritten keeps collected ones (#1567)',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'p2w-checkpoint-'));
+ try{
+  const store=fileCheckpoint(join(dir,'nested','results.jsonl'));
+  assert.equal((await store.latest()).size,0);
+  await store.record({supplierItemId:'a',outcome:'error',error:'Error: HTTP 529 for /x'});
+  await store.record({supplierItemId:'b',outcome:'collected',url:'https://www.parts2world.com/tecdoc/#/product?mod=3&link=2&id=1',package:{x:1}});
+  await store.record({supplierItemId:'c',outcome:'collected',package:{x:2}});
+  await store.record({supplierItemId:'c',outcome:'imported'});
+  const latest=await store.latest();
+  assert.equal(latest.get('a')?.outcome,'error');
+  assert.equal(latest.get('c')?.outcome,'imported');assert.equal(latest.get('c')?.package,undefined);
+  assert.deepEqual((await store.unwritten()).map(e=>e.supplierItemId),['b']);
+  // openRow fed from the store's maps: a first 529 is open again, a collected/imported row is not, retry reopens all but imported.
+  assert.equal(openRow(latest.get('a'),undefined,false),true);
+  assert.equal(openRow(latest.get('b'),undefined,false),false);
+  assert.equal(openRow(latest.get('c'),undefined,true),false);
+  assert.equal(openRow(latest.get('b'),undefined,true),true);
+  assert.equal(openRow(undefined,latest.get('b'),false),false,'a row the other lane has is not asked');
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('run budget expires at the minute limit; no limit never expires',()=>{
+ let at=1000;const now=()=>at;
+ const budget=runBudget({maxMinutes:2,now});
+ assert.equal(budget.expired(),false);at+=2*60000-1;assert.equal(budget.expired(),false);at+=1;assert.equal(budget.expired(),true);
+ assert.equal(runBudget({now}).expired(),false);assert.equal(runBudget({maxMinutes:0,now}).expired(),false);
+});
+
+test('block cooldown: off at 0 hours, active only inside the window',()=>{
+ const now=new Date('2026-12-01T12:00:00Z'),hoursAgo=(h:number)=>new Date(now.getTime()-h*3600000);
+ assert.equal(blockCooldownActive(hoursAgo(1),0,now),false);
+ assert.equal(blockCooldownActive(null,6,now),false);
+ assert.equal(blockCooldownActive(hoursAgo(5.99),6,now),true);
+ assert.equal(blockCooldownActive(hoursAgo(6),6,now),false);
+});
+
+test('probe outcome: healthy 0, blocked 3, any other failure 2',()=>{
+ assert.deepEqual(probeOutcome(),{ok:true,exit:0});
+ assert.deepEqual(probeOutcome(new SourceBlocked('HTTP 429')),{ok:false,exit:3});
+ assert.deepEqual(probeOutcome(new ArticleUnavailable('HTTP 529')),{ok:false,exit:2});
+ assert.deepEqual(probeOutcome(new Error('timeout')),{ok:false,exit:2});
 });

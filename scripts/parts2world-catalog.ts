@@ -25,12 +25,13 @@
 //                    runs there too, bound to the host's second IPv4 (P2W_LOCAL_ADDRESS), with its own locks and label (#1547). HTTP 403/429/503 stops the lane at once (exit code 3; outage/failure exit 2); 10 failed requests in a row stop it as an
 //                    outage; Ctrl-C finishes the current request. Beside a running collect worker on the same IP it
 //                    waits one extra interval per request. --limit is in vehicles, --retry-failed re-walks failed groups only (and never sweeps).
-//   match-catalog [--dry-run]
+//   match-catalog [--dry-run] [--enqueue]
 //                    matches the clone to open products (job status pending, not_found, partial; never complete or review) by
 //                    part number (brand + part rule), OE number, then EAN; rewrites parts2world.article_matches, feeds the
 //                    part number and OE matches into parts2world_articles / parts2world_article_oems and rebuilds
 //                    parts2world_job_articles, so `enrichment:parts2world collect` fetches them. EAN matches are stored, not
-//                    queued. --dry-run counts only. Run it again after `enrichment:parts2world index|index-oems` (they truncate fed rows).
+//                    queued. --dry-run counts only. --enqueue first creates the enrichment jobs of products that have none
+//                    (enqueueProductSources, ~1M rows on an empty queue: a one-off in a calm hour, #1567); skipped by --dry-run. Run it again after `enrichment:parts2world index|index-oems` (they truncate fed rows).
 //   catalog-report   queue, storage per article, projections and match counts as JSON.
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
@@ -42,6 +43,7 @@ import {parseEgressProxy} from '../src/modules/suppliers/egress-proxy';
 import {requireEnrichmentSchema} from '../src/modules/enrichment/schema';
 import {logClientErrors,tryExclusiveRun} from '../src/modules/enrichment/source-lock';
 import {LaneOutage,lastError,retryConsumables,walkGroups,type CrawlContext} from '../src/modules/enrichment/parts2world-crawl';
+import {enqueueProductSources} from '../src/modules/enrichment/product-queue';
 import {matchCatalog} from '../src/modules/enrichment/parts2world-catalog-match';
 import {LaneGuard,SPARE_GROUP_ATTEMPTS,claimVehicle,collectActive,consumablesFirst,crawlProgressSql,finishPass,leafGroupIds,passEnd,parseSpareGroups,planCrawl,storeVehicleCategories,upsertCategories,type CrawlVehicle} from '../src/modules/enrichment/parts2world-catalog';
 
@@ -194,8 +196,10 @@ async function plan(){
 }
 
 async function matchCommand(){
- await requireEnrichmentSchema(pool,[...catalogTables,'parts2world_articles','parts2world_article_oems','parts2world_job_articles','product_enrichment_jobs']);
- console.log(JSON.stringify(await matchCatalog(pool,{dryRun:args.includes('--dry-run')}),null,1));
+ await requireEnrichmentSchema(pool,[...catalogTables,'parts2world_articles','parts2world_article_oems','parts2world_job_articles','product_enrichment_jobs',...args.includes('--enqueue')?['enrichment_product_states']:[]]);
+ const dryRun=args.includes('--dry-run');
+ if(args.includes('--enqueue')&&!dryRun)console.log(JSON.stringify({enqueued:await enqueueProductSources(pool)}));
+ console.log(JSON.stringify(await matchCatalog(pool,{dryRun}),null,1));
 }
 
 async function catalogReport(){
@@ -231,5 +235,5 @@ try{
  else if(command==='crawl')await crawl();
  else if(command==='match-catalog')await matchCommand();
  else if(command==='catalog-report')await catalogReport();
- else throw Error('Usage: parts2world-catalog.ts seed-categories [--file F]|plan|crawl --lane direct|proxy|vps|vps2 [--phase A|B|all] [--limit N] [--max-requests N] [--retry-failed] [--replan]|match-catalog [--dry-run]|catalog-report');
+ else throw Error('Usage: parts2world-catalog.ts seed-categories [--file F]|plan|crawl --lane direct|proxy|vps|vps2 [--phase A|B|all] [--limit N] [--max-requests N] [--retry-failed] [--replan]|match-catalog [--dry-run] [--enqueue]|catalog-report');
 }finally{await pool.end();}
