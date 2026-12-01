@@ -105,8 +105,8 @@ Yerel ölçüm (17 Kasım, yerel veritabanı, snapshot modu): 538.186 dizine aç
 4. **Otomatik öğe güncellemeleri** (fiyat ve stok) açık bırakılır. Merchant Center iki getirme arasındaki fiyat farkını ürün sayfasındaki yapılandırılmış veriden (Offer) düzeltir.
 5. **Kargo ayarı** (hesap düzeyi; beslemede `shipping` yok). Girilecek değerler:
    - Teslimat bölgesi: Türkiye.
-   - Kargo ücreti ve ücretsiz kargo eşiği: `/yonetim`'deki değerlerle aynı. Yerel değerler 150 TL ve 1.500 TL eşik; canlı panelden teyit edilmeli.
-   - Hazırlık süresi (iş günü), taşıma süresi (gün) ve sipariş kesim saati: kullanıcı belirler. Hukuki metin bunları sipariş anında bildirir.
+   - Kargo ücreti: canlıda **her sipariş ücretsiz**; Merchant Center'da "Ücretsiz kargo" seçili (1 Ara 2026, hesap 5921325036). `/yonetim`'deki kargo ücreti veya ücretsiz kargo eşiği değişirse Merchant Center'daki kargo ayarı da aynı gün güncellenir. Yerel veritabanındaki 150 TL / 1.500 TL eşik canlıyı yansıtmaz.
+   - Sipariş kesim saati 14:00 (Europe/Istanbul), hazırlık süresi 1–2 iş günü (Pzt–Cmt), taşıma süresi 1–3 gün. Değerleri kullanıcı belirler; hukuki metin bunları sipariş anında bildirir.
    - Kargo firması: Yurtiçi Kargo.
 6. **İade politikası** (hesap düzeyi), teslimat ve iade metniyle (`returnPolicy`) aynı: 14 gün, sebepsiz, iade kargo ücreti yok, kargo ile.
 7. İlk getirmeden sonra "Ürünler → Tanılama" sekmesinde ret ve uyarılara bakılır. Beklenen uyarılar:
