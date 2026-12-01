@@ -107,38 +107,38 @@ export const kitTiers: readonly { key: KitTier; label: string; brandClass: strin
   { key: "choice", label: "Ustaların Tercihi", brandClass: "Price/Performance" },
   { key: "premium", label: "Premium", brandClass: "Premium" },
 ];
-type TierCandidate = { id: string; brand: string; priceKurus: number; suggestedQuantity: number; brandClass: string | null };
+type TierCandidate = { id: string; brand: string; priceKurus: number; packsNeeded: number; maxQuantity: number; brandClass: string | null };
 
 /**
- * One product per tier, in tier order. A tier takes the cheapest set cost (price × packs) among products of its brand
- * class; tiers no class fills fall back to price: one product per brand, economy the cheapest, premium the dearest,
- * choice the lower median in between the tiers already picked. No product or brand appears twice.
+ * One product per tier, in tier order, always price-consistent (economy ≤ choice ≤ premium by set cost: price × the packs
+ * the vehicle needs). The cheapest product of each brand competes; the brand class only guards the labels: a Budget brand
+ * is never "Premium", and "Price/Performance" and "Premium" brands are preferred for their tiers.
  */
 export function kitTierPicks<T extends TierCandidate>(candidates: readonly T[]): { tier: KitTier; candidate: T }[] {
-  const cost = (candidate: T) => candidate.priceKurus * candidate.suggestedQuantity;
-  const sorted = [...candidates].sort((a, b) => cost(a) - cost(b));
-  const picked = new Map<KitTier, T>();
-  const usedBrands = new Set<string>();
-  const take = (tier: KitTier, candidate: T) => { picked.set(tier, candidate); usedBrands.add(candidate.brand); };
-  for (const tier of kitTiers) {
-    const found = sorted.find(candidate => candidate.brandClass === tier.brandClass && !usedBrands.has(candidate.brand));
-    if (found) take(tier.key, found);
-  }
-  const reps = sorted.filter((candidate, index) => sorted.findIndex(other => other.brand === candidate.brand) === index && !usedBrands.has(candidate.brand));
-  const order = kitTiers.map(tier => tier.key);
-  const unused = new Set(reps);
-  for (const tier of ["economy", "premium", "choice"] as const) {
-    if (picked.has(tier)) continue;
-    const index = order.indexOf(tier);
-    const lower = order.slice(0, index).reverse().map(key => picked.get(key)).find(Boolean);
-    const higher = order.slice(index + 1).map(key => picked.get(key)).find(Boolean);
-    const pool = [...unused].filter(candidate => (!lower || cost(candidate) >= cost(lower)) && (!higher || cost(candidate) <= cost(higher)));
-    if (!pool.length) continue;
-    const chosen = tier === "economy" ? pool[0] : tier === "premium" ? pool[pool.length - 1] : pool[Math.floor((pool.length - 1) / 2)];
-    unused.delete(chosen);
-    take(tier, chosen);
-  }
-  return kitTiers.flatMap(tier => { const candidate = picked.get(tier.key); return candidate ? [{ tier: tier.key, candidate }] : []; });
+  const cost = (candidate: T) => candidate.priceKurus * candidate.packsNeeded;
+  // Products that cannot cover the vehicle's capacity from stock are left out while any product can.
+  const covering = candidates.filter(candidate => candidate.maxQuantity >= candidate.packsNeeded);
+  const sorted = [...covering.length ? covering : candidates].sort((a, b) => cost(a) - cost(b));
+  const reps = sorted.filter((candidate, index) => sorted.findIndex(other => other.brand === candidate.brand) === index);
+  const n = reps.length;
+  const is = (candidate: T, brandClass: string) => candidate.brandClass === brandClass;
+  const result: { tier: KitTier; candidate: T }[] = [];
+  if (!n) return result;
+  result.push({ tier: "economy", candidate: reps[0] });
+  if (n === 1) return result;
+  if (n === 2) return [...result, { tier: is(reps[1], "Budget") ? "choice" : "premium", candidate: reps[1] }];
+  // Premium sits at index 2 or later when it can, so a choice product fits between it and the cheapest one.
+  const dearest = (from: number, accept: (candidate: T) => boolean) => { for (let index = n - 1; index >= from; index--) if (accept(reps[index])) return index; return -1; };
+  const notBudget = (candidate: T) => !is(candidate, "Budget");
+  let premiumIndex = dearest(Math.max(2, Math.floor(n / 2)), candidate => is(candidate, "Premium"));
+  if (premiumIndex < 0) premiumIndex = dearest(2, notBudget);
+  if (premiumIndex < 0) premiumIndex = dearest(1, notBudget);
+  const between = reps.slice(1, premiumIndex < 0 ? n : premiumIndex);
+  const preferred = [between.filter(candidate => is(candidate, "Price/Performance")), between.filter(candidate => !is(candidate, "Budget")), between].find(set => set.length) ?? [];
+  const choice = preferred.length ? (preferred === between || !is(preferred[0], "Price/Performance") ? preferred[Math.floor((preferred.length - 1) / 2)] : preferred[0]) : null;
+  if (choice) result.push({ tier: "choice", candidate: choice });
+  if (premiumIndex >= 0) result.push({ tier: "premium", candidate: reps[premiumIndex] });
+  return result;
 }
 /** What a slot starts with: the "Ustaların Tercihi" pick, else the first tier present. */
 export function kitDefaultCandidateId(picks: readonly { tier: KitTier; candidate: { id: string } }[]): string | null {

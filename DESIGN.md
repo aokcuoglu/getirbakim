@@ -13,7 +13,7 @@ References: [Airbnb analysis](https://github.com/VoltAgent/awesome-design-md/blo
 - Reserve red for errors and warnings, not ordinary product prices. Distinguish stock/status with text as well as color.
 - Error box: surface `--destructive-subtle` `#fff0ec` with text `--destructive-strong` `#a74130` (5.5:1, fine for 12–14px copy), applied through `storeErrorBox` or `bg-destructive-subtle text-destructive-strong`. Never use `bg-destructive/10` + `text-destructive` for body text (about 3.9–4.1:1). The hex pair is rejected by `test-store-button`; both tokens are storefront-only.
 - Use a 4px spacing base, commonly 8/12/16/24/32/48/56px. Content caps at 1280px including 32px desktop or 20px mobile gutters.
-- Storefront controls: 8px corners. Cards: 12–20px. Segmented search: pill on desktop, rounded stacked fields on mobile. Popovers, purchase summaries and the pinned phone header get restrained shadows; product cards primarily use borders.
+- Storefront controls: 8px corners. Cards: 12–20px. Segmented search: pill on desktop, rounded stacked fields on mobile. Popovers, purchase summaries, the pinned phone header and the kit's sticky bar get restrained shadows; product cards primarily use borders.
 - Administration: 0–4px corners, thin borders, flat surfaces, aligned tabular numbers. Scope its styles to `.admin-workspace` / supplier classes.
 
 ### Buttons and controls

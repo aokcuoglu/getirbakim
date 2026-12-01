@@ -25,6 +25,8 @@ export type KitCandidate = {
   image: CatalogProductImage | null; logo: ManufacturerLogo | null;
   /** Engine oil only: litres per pack read from the name, and the packs the vehicle's capacity needs. */
   packLitres: number | null; suggestedQuantity: number;
+  /** Packs the vehicle's capacity needs, not capped by stock: what tiers rank by (filters: 1). */
+  packsNeeded: number;
   /** The "Brand class" specification (Budget, Price/Performance, Premium) with the admin's override, if any. */
   brandClass: string | null;
 };
@@ -117,11 +119,12 @@ export async function kitBrandClasses(ids: string[]): Promise<Map<string, string
 
 function toCandidate(product: CatalogProduct, oilSpec: VehicleOilSpec | null): KitCandidate {
   const packLitres = oilSpec ? oilPackLitres(product.name) : null;
+  const packsNeeded = oilSpec?.capacityMax ? oilPackQuantity(oilSpec.capacityMax, packLitres) : 1;
   return {
     id: product.id, offerId: product.offer_id ?? product.id, href: productPath(product), name: shownProductName(product), brand: product.display_brand, code: product.display_code,
     priceKurus: product.price_kurus!, maxQuantity: Math.min(99, product.max_quantity), stockLabel: product.stock_label,
     image: null, logo: null, packLitres, brandClass: null,
-    suggestedQuantity: oilSpec?.capacityMax ? Math.min(Math.max(1, product.max_quantity), oilPackQuantity(oilSpec.capacityMax, packLitres)) : 1,
+    suggestedQuantity: oilSpec?.capacityMax ? Math.min(Math.max(1, product.max_quantity), packsNeeded) : 1, packsNeeded,
   };
 }
 

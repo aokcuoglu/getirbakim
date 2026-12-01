@@ -86,44 +86,60 @@ test("image layout is deterministic, inside the canvas and never overlapping", (
   assert.deepEqual(kitImageLayout(99).cells.length, maxKitImageItems);
 });
 
-type Offer = { id: string; brand: string; priceKurus: number; suggestedQuantity: number; brandClass: string | null };
-const offer = (id: string, brand: string, priceKurus: number, brandClass: string | null = null, suggestedQuantity = 1): Offer => ({ id, brand, priceKurus, suggestedQuantity, brandClass });
+type Offer = { id: string; brand: string; priceKurus: number; packsNeeded: number; maxQuantity: number; brandClass: string | null };
+const offer = (id: string, priceKurus: number, brandClass: string | null = null, packsNeeded = 1, maxQuantity = 99): Offer => ({ id, brand: id.toUpperCase(), priceKurus, packsNeeded, maxQuantity, brandClass });
 const picked = (offers: Offer[]) => kitTierPicks(offers).map(pick => `${pick.tier}:${pick.candidate.id}`);
 
-test("tiers take the cheapest product of each brand class", () => {
-  const picks = picked([offer("a", "A", 900, "Premium"), offer("b", "B", 300, "Budget"), offer("c", "C", 500, "Price/Performance"), offer("d", "D", 700, "Premium"), offer("e", "E", 400, "Budget"), offer("f", "F", 600, "Price/Performance")]);
-  assert.deepEqual(picks, ["economy:b", "choice:c", "premium:d"]);
+test("tiers are ranked by price even when every brand is Premium", () => {
+  assert.deepEqual(picked([offer("c", 300, "Premium"), offer("a", 100, "Premium"), offer("b", 200, "Premium")]), ["economy:a", "choice:b", "premium:c"]);
+  assert.deepEqual(picked([offer("a", 100, "Premium"), offer("b", 200), offer("c", 300)]), ["economy:a", "choice:b", "premium:c"]);
 });
 
-test("tiers without a brand class fall back to price between the tiers already picked", () => {
-  // Only Premium is classed: economy is the cheapest brand, choice the lower median of what lies between.
-  assert.deepEqual(picked([offer("a", "A", 100), offer("b", "B", 200), offer("c", "C", 300), offer("d", "D", 400), offer("p", "P", 500, "Premium"), offer("x", "X", 900)]), ["economy:a", "choice:c", "premium:p"]);
-  // Economy is classed: premium takes the dearest brand, choice sits between.
-  assert.deepEqual(picked([offer("e", "E", 200, "Budget"), offer("a", "A", 250), offer("b", "B", 300), offer("c", "C", 800)]), ["economy:e", "choice:a", "premium:c"]);
+test("a Budget brand is never Premium", () => {
+  const picks = picked([offer("a", 100, "Budget"), offer("b", 300), offer("c", 900, "Budget")]);
+  assert.deepEqual(picks, ["economy:a", "premium:b"]);
+  assert.ok(!picks.includes("premium:c"));
+  assert.deepEqual(picked([offer("a", 100), offer("b", 200, "Budget")]), ["economy:a", "choice:b"]);
+  assert.deepEqual(picked([offer("a", 100), offer("b", 200)]), ["economy:a", "premium:b"]);
 });
 
-test("unclassed slots fill one, two, then three tiers by brand count", () => {
-  assert.deepEqual(picked([offer("a", "A", 100), offer("a2", "A", 150)]), ["economy:a"]);
-  assert.deepEqual(picked([offer("a", "A", 100), offer("b", "B", 200)]), ["economy:a", "premium:b"]);
-  assert.deepEqual(picked([offer("a", "A", 100), offer("b", "B", 200), offer("c", "C", 300)]), ["economy:a", "choice:b", "premium:c"]);
-  assert.deepEqual(picked([1, 2, 3, 4, 5].map(n => offer(`o${n}`, `B${n}`, n * 100))), ["economy:o1", "choice:o3", "premium:o5"]);
+test("Price/Performance is preferred for the choice tier", () => {
+  assert.deepEqual(picked([offer("a", 100, "Budget"), offer("b", 200), offer("c", 300, "Price/Performance"), offer("d", 400), offer("e", 500, "Premium")]), ["economy:a", "choice:c", "premium:e"]);
+});
+
+test("one brand gives Ekonomik only; one product per brand", () => {
+  assert.deepEqual(picked([offer("a", 100)]), ["economy:a"]);
+  assert.deepEqual(picked([{ ...offer("a", 100), id: "a1" }, { ...offer("a", 50), id: "a2" }]), ["economy:a2"]);
   assert.deepEqual(picked([]), []);
 });
 
-test("a product or brand is never picked twice and an unknown class counts as none", () => {
-  const picks = kitTierPicks([offer("a", "A", 100, "Budget"), offer("a2", "A", 200, "Premium"), offer("b", "B", 300, "Gold")]);
-  assert.deepEqual(picks.map(pick => pick.candidate.id), ["a", "b"]);
-  assert.equal(new Set(picks.map(pick => pick.candidate.brand)).size, picks.length);
+test("engine oil ranks by uncapped packs and leaves out stock-short products", () => {
+  // Five 1 L packs cost more than one 5 L pack.
+  assert.deepEqual(picked([offer("small", 400, null, 5), offer("big", 1500, null, 1)]), ["economy:big", "premium:small"]);
+  // "short" is cheapest but cannot cover 5 packs from stock.
+  assert.deepEqual(picked([offer("short", 100, null, 5, 2), offer("a", 300, null, 5), offer("b", 400, null, 5)]), ["economy:a", "premium:b"]);
+  // Nothing covers the capacity: everything stays.
+  assert.deepEqual(picked([offer("a", 100, null, 5, 1), offer("b", 200, null, 5, 1)]), ["economy:a", "premium:b"]);
 });
 
-test("engine oil tiers rank by the set cost, not the pack price", () => {
-  // Five 1 L packs cost more than one 5 L pack.
-  const picks = kitTierPicks([offer("small", "A", 400, null, 5), offer("big", "B", 1500, null, 1)]);
-  assert.deepEqual(picks.map(pick => `${pick.tier}:${pick.candidate.id}`), ["economy:big", "premium:small"]);
+test("tier costs never decrease from economy to premium", () => {
+  let seed = 12345;
+  const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const classes = [null, "Budget", "Price/Performance", "Premium", "Gold"];
+  for (let round = 0; round < 500; round++) {
+    const offers = Array.from({ length: Math.floor(next() * 8) }, (_, index) => offer(`b${index}`, 1 + Math.floor(next() * 50) * 100, classes[Math.floor(next() * classes.length)], 1 + Math.floor(next() * 5), 1 + Math.floor(next() * 6)));
+    const picks = kitTierPicks(offers);
+    const costs = picks.map(pick => pick.candidate.priceKurus * pick.candidate.packsNeeded);
+    assert.deepEqual(costs, [...costs].sort((a, b) => a - b));
+    assert.equal(new Set(picks.map(pick => pick.candidate.id)).size, picks.length);
+    assert.equal(new Set(picks.map(pick => pick.candidate.brand)).size, picks.length);
+    const usable = offers.filter(item => item.maxQuantity >= item.packsNeeded), pool = usable.length ? usable : offers;
+    if (new Set(pool.map(item => item.brand)).size >= 3 && picks.length < 3) assert.ok(pool.some(item => item.brandClass === "Budget"), "fewer than three tiers only with Budget brands");
+  }
 });
 
 test("the default is the choice pick, else the first tier, else nothing", () => {
-  assert.equal(kitDefaultCandidateId(kitTierPicks([offer("a", "A", 100), offer("b", "B", 200), offer("c", "C", 300)])), "b");
-  assert.equal(kitDefaultCandidateId(kitTierPicks([offer("a", "A", 100)])), "a");
+  assert.equal(kitDefaultCandidateId(kitTierPicks([offer("a", 100), offer("b", 200), offer("c", 300)])), "b");
+  assert.equal(kitDefaultCandidateId(kitTierPicks([offer("a", 100)])), "a");
   assert.equal(kitDefaultCandidateId([]), null);
 });

@@ -23,7 +23,7 @@ const steps: { icon: ComponentProps<typeof StoreIcon>["name"]; title: string; te
   { icon: "images", title: "Ürünleri seç", text: "Her parçada öneriden ya da markadan seç." },
   { icon: "shopping-cart", title: "Sepete ekle", text: "Tüm parçalar araç bilginle sepete girer." },
 ];
-const perks = ["Yalnız aracına uyan filtre ve yağlar", "Her parçada markayı sen seçersin", "Set görseli ve toplam fiyat anında"];
+const perks = ["Yalnız aracına uyan filtre ve yağlar", "Her parçada Ekonomik, Ustaların Tercihi veya Premium öneri", "Set görseli ve toplam fiyat anında"];
 
 export default async function MaintenanceRobot() {
   const vehicle = await currentVehicle();
@@ -42,7 +42,7 @@ export default async function MaintenanceRobot() {
             <span className="inline-flex items-center gap-1.5 text-[13px] leading-5 font-semibold tracking-[.8px] text-[#9fd3ff]"><StoreIcon name="wrench" size={15}/>BAKIM ROBOTU</span>
           </p>
           <h1 className="mb-3 max-w-[620px] text-balance text-[40px] leading-[48px] font-semibold tracking-[-1px] max-[1000px]:text-[34px] max-[1000px]:leading-[42px] max-[600px]:text-[28px] max-[600px]:leading-9">Aracının bakım setini dakikalar içinde kur</h1>
-          <p className="mb-5 max-w-[560px] text-[15px] leading-6 text-white/85">Paketini seç, her yuvada markayı belirle; set görselin ve toplam fiyatın anında hazırlanır.</p>
+          <p className="mb-5 max-w-[560px] text-[15px] leading-6 text-white/85">Paketini seç, her parçada öneriden ya da markadan seç; set görselin ve toplam fiyatın anında hazırlanır.</p>
           <ul className="mb-7 grid gap-2 text-sm leading-5 text-white/90 max-[600px]:mb-6">
             {perks.map(perk => <li key={perk} className="flex items-center gap-2.5"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-[#7cd992]/20"><StoreIcon name="check" size={13} strokeWidth={2.5} className="text-[#7cd992]"/></span>{perk}</li>)}
           </ul>

@@ -102,16 +102,17 @@ export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscositie
         </div>
       </section>
       <div className="sticky top-0 z-20 h-0 motion-safe:transition-[top] motion-safe:duration-200 max-[599.98px]:in-data-[header-pin=shown]:top-(--header-pin-h)">
-        {stuck && <div role="group" aria-label="Paket ve yuvalar" className="absolute inset-x-0 top-0 flex flex-wrap items-center gap-2 border-b border-border bg-white py-2 shadow-[0_4px_16px_rgb(33_43_54/0.08)] max-[1000px]:-mx-[15px] max-[1000px]:px-[15px] max-[600px]:flex-nowrap max-[600px]:overflow-x-auto">
+        <div role="group" aria-label="Paket ve yuvalar (kısayol)" hidden={!stuck} inert={!stuck} className="absolute inset-x-0 top-0 flex flex-nowrap items-center gap-2 overflow-x-auto scroll-px-[15px] border-b border-border bg-white py-2 shadow-[0_4px_16px_rgb(33_43_54/0.08)] max-[1000px]:-mx-[15px] max-[1000px]:px-[15px]">
           {kitPackages.map(option => { const active = pack?.size === option.size; return <Button key={option.size} type="button" variant="outline" aria-pressed={active} aria-label={`${kitCountLabel(option.size)} ${kitKindLabel(option.slots)}`} onClick={() => choosePackage(option.slots)}
-            className={cn(storeButton({ intent: "outline", size: "compact" }), "shrink-0", pressed)}>{kitCountLabel(option.size)}<span className="max-[600px]:hidden">{kitKindLabel(option.slots)}</span></Button>; })}
+            className={cn(storeButton({ intent: "outline", size: "compact" }), "shrink-0", pressed)}>{kitCountLabel(option.size)}</Button>; })}
           <span aria-hidden="true" className="h-6 w-px shrink-0 bg-border"/>
           <SlotChips compact enabled={enabled} byKey={byKey} onToggle={toggle}/>
-        </div>}
+          <span aria-hidden="true" className="pointer-events-none sticky right-0 ml-auto h-10 w-6 shrink-0 bg-linear-to-l from-white"/>
+        </div>
       </div>
       <h2 className="mb-3 flex items-center gap-2.5 text-[23px] leading-[29px] font-semibold tracking-[-.5px] max-[768px]:text-xl"><span className="grid size-7 place-items-center rounded-full bg-brand text-sm font-semibold text-white">2</span>Ürünleri seç</h2>
-      <div className="grid gap-4">
-        {activeKeys.map(key => { const slot = byKey.get(key)!, choice = choices[key], meta = kitSlot(key), tiers = tierCandidates(slot), brands = brandOrder(slot.candidates);
+      <div className="grid gap-4 [&_a]:scroll-mt-32 [&_button]:scroll-mt-32 [&_select]:scroll-mt-32">
+        {activeKeys.map(key => { const slot = byKey.get(key)!, choice = choices[key], meta = kitSlot(key), tiers = tierCandidates(slot), tierBrands = new Set(tiers.map(tier => tier.candidate.brand)), brands = brandOrder(slot.candidates).filter(brand => !tierBrands.has(brand));
           const selected = slot.candidates.find(candidate => candidate.id === choice?.productId) ?? null;
           const inBrand = slot.candidates.filter(candidate => candidate.brand === choice?.brand);
           return <section key={key} aria-labelledby={`slot-${key}`} className="scroll-mt-28 rounded-xl border border-border bg-white p-5 max-[600px]:p-4">
@@ -123,25 +124,25 @@ export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscositie
                 : "Bu araca bağlı " + meta.name.toLocaleLowerCase("tr") + " bulunamadı. Katalogda OEM numarasıyla arayabilirsin."}</p>
               : <>
               {key === "engineOil" && slot.oilMatch === "viscosity" && <p className="mb-3 flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-subtle px-3.5 py-2.5 text-[13px] leading-5"><CircleAlert size={18} className="mt-px shrink-0 fill-warning text-white" aria-hidden="true"/>Bu yağlar aracının viskozitesine uyar; üretici onayını ürün sayfasından kontrol et.</p>}
-              {tiers.length > 0 && <div role="group" aria-label={`${meta.name} önerileri`} className="mb-4 grid grid-cols-3 gap-2.5 max-[600px]:grid-cols-1">
+              {tiers.length > 0 && <div role="group" aria-label={`${meta.name} önerileri`} className="mb-4 grid grid-cols-1 gap-2.5 min-[601px]:max-[1000px]:grid-cols-3 min-[1180px]:grid-cols-3">
                 {tiers.map(({ tier, candidate }) => { const Icon = tierIcons[tier];
                   return <Button key={tier} type="button" variant="outline" aria-pressed={choice?.productId === candidate.id} onClick={() => choose(key, { brand: candidate.brand, productId: candidate.id, quantity: candidate.suggestedQuantity })}
-                    className={cn(storeButton({ intent: "outline", size: "lg" }), "w-full flex-col items-start gap-1 text-left whitespace-normal max-[600px]:flex-row max-[600px]:items-center max-[600px]:justify-between", pressed)}>
+                    className={cn(storeButton({ intent: "outline", size: "lg" }), "group w-full flex-row items-center justify-between gap-1 text-left whitespace-normal min-[601px]:max-[1000px]:flex-col min-[601px]:max-[1000px]:items-start min-[1180px]:flex-col min-[1180px]:items-start", pressed)}>
                     <span className="flex flex-col items-start gap-1">
-                      <span className={cn("inline-flex items-center gap-1.5 text-xs leading-[18px] font-semibold tracking-[.6px] uppercase", tier === "choice" ? "text-primary" : "text-muted-foreground")}><Icon size={14} aria-hidden="true"/>{tierLabels[tier]}</span>
+                      <span className={cn("inline-flex items-center gap-1.5 text-xs leading-[18px] font-semibold tracking-[.6px] uppercase", tier === "choice" ? "text-primary" : "text-muted-foreground", "group-aria-pressed:text-accent-foreground")}><Icon size={14} aria-hidden="true"/>{tierLabels[tier]}</span>
                       {candidate.logo ? <Image src={candidate.logo.src} width={candidate.logo.width} height={candidate.logo.height} alt={candidate.brand} style={{ width: 72, height: 24, objectFit: "contain" }} unoptimized/> : <span>{candidate.brand}</span>}
                     </span>
-                    <span className="flex flex-col items-start gap-0.5 max-[600px]:items-end"><span className="text-base leading-6 font-semibold tabular-nums">{money(candidate.priceKurus * candidate.suggestedQuantity)}</span>
-                      {key === "engineOil" && candidate.packLitres && <span className="text-xs font-normal text-muted-foreground">{candidate.suggestedQuantity} × {candidate.packLitres.toLocaleString("tr-TR")} L</span>}</span></Button>; })}
+                    <span className="flex flex-col items-start gap-0.5 max-[600px]:items-end min-[601px]:max-[1000px]:items-start"><span className="text-base leading-6 font-semibold tabular-nums">{money(candidate.priceKurus * candidate.suggestedQuantity)}</span>
+                      {key === "engineOil" && candidate.packLitres && <span className="text-xs font-normal text-muted-foreground group-aria-pressed:text-accent-foreground">{candidate.suggestedQuantity} × {candidate.packLitres.toLocaleString("tr-TR")} L</span>}</span></Button>; })}
               </div>}
-              {brands.length > tiers.length && <>
-              <p className="mb-2 text-xs leading-[18px] font-semibold tracking-[.6px] text-muted-foreground uppercase">Tüm markalar</p>
-              <div className="flex flex-wrap gap-2" role="group" aria-label={`${meta.name} markası`}>
+              {brands.length > 0 && <>
+              <p id={`brands-${key}`} className="mb-2 text-xs leading-[18px] font-semibold tracking-[.6px] text-muted-foreground uppercase">Diğer markalar</p>
+              <div className="flex flex-wrap gap-2" role="group" aria-labelledby={`brands-${key}`}>
                 {brands.map(brand => { const active = choice?.brand === brand, logo = slot.candidates.find(candidate => candidate.brand === brand)?.logo, cheapest = slot.candidates.find(candidate => candidate.brand === brand)!;
                   return <Button key={brand} type="button" variant="outline" aria-pressed={active} onClick={() => chooseBrand(slot, brand)} title={brand}
                     className={cn(storeButton({ intent: "outline", size: "lg" }), "max-w-full whitespace-normal", pressed)}>
                     {active && <Check size={15} aria-hidden="true"/>}{logo ? <Image src={logo.src} width={logo.width} height={logo.height} alt={brand} style={{ width: 72, height: 24, objectFit: "contain" }} unoptimized/> : <span>{brand}</span>}
-                    <span className="text-sm font-normal text-muted-foreground">{money(cheapest.priceKurus)}{inBrand.length > 1 && active ? "+" : ""}</span></Button>; })}
+                    <span className="text-sm font-normal text-muted-foreground">{money(cheapest.priceKurus * cheapest.suggestedQuantity)}{inBrand.length > 1 && active ? "+" : ""}</span></Button>; })}
               </div></>}
               {selected && <div className="mt-4 grid grid-cols-[72px_minmax(0,1fr)] items-center gap-4 max-[600px]:grid-cols-[56px_minmax(0,1fr)]">
                 <Link href={selected.href} className="grid size-[72px] place-items-center rounded-lg border border-border bg-white max-[600px]:size-14" aria-label={`${selected.brand} ${selected.code} ürün sayfası`}>
