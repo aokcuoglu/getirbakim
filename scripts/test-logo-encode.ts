@@ -101,6 +101,20 @@ test("an over-budget logo shrinks, keeps its size and alpha, and a second pass i
   assert(again.bytes.equals(out.bytes));
 });
 
+test("an over-budget non-WebP logo is returned untouched", async () => {
+  const noise = Buffer.alloc(184 * 84 * 3);
+  let seed = 1;
+  for (let i = 0; i < noise.length; i++) {
+    seed = (seed * 1103515245 + 12345) >>> 0;
+    noise[i] = seed >>> 24;
+  }
+  const input = await sharp(noise, { raw: { width: 184, height: 84, channels: 3 } }).png().toBuffer();
+  assert(input.length > logoByteBudget);
+  const out = await compactLogo(input);
+  assert.equal(out.changed, false);
+  assert(out.bytes.equals(input));
+});
+
 test("brand-logos registry files exist, match their entries and fit the 2x boxes", async () => {
   const registry = JSON.parse(readFileSync("data/brand-logos.json", "utf8")) as Record<"vehicles" | "manufacturers", Record<string, { src: string; width: number; height: number; sha256: string }>>;
   for (const [set, limit] of [["vehicles", logoBoxes.vehicle], ["manufacturers", logoBoxes.manufacturer]] as const) {
