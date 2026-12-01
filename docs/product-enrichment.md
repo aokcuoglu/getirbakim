@@ -98,7 +98,7 @@ npm run media:gc -- --min-age-days=14 --limit=500 --batch=200 --max-share=0.2
 - **Güvenlik sınırları:** adaylar toplamın `--max-share` oranını (varsayılan 0,2) aşarsa `--apply` reddedilir. Aynı anda tek koşu (advisory lock `20261001, 10`). Her parti önce satırları siler (FK ve koşullar yeniden denetlenir), sonra nesneleri siler, kova onaylayınca commit eder; kova silemediği nesnelerin satırlarını bırakır ve komut hata ile durur. Seçimden sonra başvuru alan satır kalır (`becameReferenced`); başka bir işlemin 5 sn'den uzun tuttuğu satır da kalır (`locked`).
 - **Kova tek veritabanına aittir:** komut, kovadaki nesnelere yalnız bu veritabanının satırları başvurur varsayımıyla siler. Çıktıdaki `database` ve `bucket` alanlarının doğru çifti gösterdiğini kontrol edin; iki veritabanının paylaştığı kovada koşmayın.
 - **Merge sonrası:** her ortamda önce `npm run db:setup` (AWS'de `release-aws` ile gelen kurulum) koşmalıdır; `stored_at` kolonu olmadan görsel yazımı `42703` (kolon yok) hatası verir.
-- **Her ortamda ayrı koşu:** medya id'leri ortamlar arasında farklıdır; yerelde, VPS'te ve AWS'de ayrı koşulur. AWS'de operations görevi olarak: `node --conditions=react-server --import tsx scripts/media-gc.ts [--apply]` (`.env.local` yok, ortam değişkenleri görevden gelir).
+- **Her ortamda ayrı koşu:** medya id'leri ortamlar arasında farklıdır; yerelde ve AWS'de ayrı koşulur. AWS'de operations görevi olarak: `node --conditions=react-server --import tsx scripts/media-gc.ts [--apply]` (`.env.local` yok, ortam değişkenleri görevden gelir).
 - **Ne zaman koşulmaz:** zenginleştirme işçileri, kategori görseli içe aktarımları veya storefront sync çalışırken `--apply` koşmayın. Sync kilidi `.local/storefront-sync/sync.lock` varsa komut reddeder, ama bu kilit yalnız aynı checkout'taki sync'i korur: AWS'de veya VPS'te çalışan bir storefront import görevi olmadığını operatör kontrol eder.
 - **Yetki:** yerel MinIO medya kullanıcısının politikasında `s3:DeleteObject` gerekir (`deploy/storage.compose.yml`; mevcut kurulumda politikayı güncellemek için `npm run storage:setup`). AWS'de operations görev rolüne kovada `s3:DeleteObject` verilmelidir (infra reposu). Kova sürümlemesi açıksa silme yalnız delete marker bırakır; eski sürümler yaşam döngüsü kuralıyla temizlenmelidir.
 
@@ -524,8 +524,8 @@ Doğrudan ve proxy işçisi aynı sırayı zıt uçlardan yürüdüğü için, b
 **Kilit ve sıra.** `fetch-types`, `collect` ile aynı iki kilidi alır (`parts2world-collect` denemeli,
 `parts2world-source` bekleyerek); aynı IP'den iki istemci açılamaz. Bekleyen işçi o an koşuyorsa
 `{"skipped":"another parts2world run is going"}` ile çıkar. Çözüm `fetch-types --via-proxy` (#946): istekler
-`SUPPLIER_EGRESS_PROXY` ile VPS'teki egress squid'den çıkar (kendi IP'si; `www.parts2world.com`
-`infra/squid/allowed-hosts.txt` içinde olmalı) ve `parts2world-collect:proxy` / `parts2world-source:proxy` kilitlerini alır;
+`SUPPLIER_EGRESS_PROXY` ile bir HTTPS proxy'sinden çıkar (kendi IP'si; proxy `www.parts2world.com`'a izin vermelidir. VPS squid'i 1 Aralık 2026'da
+kaldırıldı (#1561), şu an tanımlı proxy yoktur) ve `parts2world-collect:proxy` / `parts2world-source:proxy` kilitlerini alır;
 bekleyen işçiyle (doğrudan, kilit adları değişmez) aynı anda koşar, iki proxy'li koşu birbirini dışlar. Proxy değişkeni
 yoksa ya da tünel açılamıyorsa koşu hemen hata verir, doğrudan bağlantıya dönmez. `--via-proxy` yalnız `fetch-types`
 içindir; `collect` checkpoint ve kaynak koşusunu doğrudan işçiyle paylaştığı için desteklemez.
@@ -621,7 +621,7 @@ bildirimle atlanır).
 
 ### VPS'te tarama (#1521)
 
-Tarama, Mac'in uyumasına ve IP paylaşımına bağlı kalmasın diye egress VPS'inde kendi Postgres'iyle koşar
+Tarama, Mac'in uyumasına ve IP paylaşımına bağlı kalmasın diye VPS'te kendi Postgres'iyle koşar (1 Aralık 2026'dan beri VPS'teki tek iş budur)
 (`infra/p2w-crawl/`: `compose.yml`, `run.sh`, `sync.sh`). `--lane vps` taramanın egress ana makinesinde koştuğunu söyler:
 aradaki vekil yoktur, IP `proxy` hattıyla aynıdır, bu yüzden kilit adları ve `crawl_runs.lane` etiketi `proxy` ile aynıdır.
 Tarama durumunun kaynağı VPS veritabanıdır; yerel veritabanı aynadır ve eşleştirme (`match-catalog`) yerelde kalır. VPS
@@ -679,7 +679,8 @@ $C up -d crawler && $C logs -f --tail 50 crawler
   olarak yazar ve en yeni 7 dosyayı tutar (yaşa değil sayıya göre; art arda başarısız geceler son iyi yedekleri silmez).
   Cron satırı (`crontab -e`, root):
   `30 3 * * * /opt/p2w-crawl/repo/infra/p2w-crawl/backup.sh >> /var/log/p2w-backup.log 2>&1`.
-  Sunucu dışı kopya: Mac'te `npm run enrichment:parts2world-vps -- backup-pull` en yeni yedeği `.local/p2w-backups/`'a
+  Sunucu dışı kopya (1 Aralık 2026'dan beri Mac'te kapalı: sahip kararıyla Mac'te yedek tutulmaz; kaybolan VPS veritabanı
+  yerel `parts2world` şemasından `seed` ile yeniden kurulur): Mac'te `npm run enrichment:parts2world-vps -- backup-pull` en yeni yedeği `.local/p2w-backups/`'a
   (gitignored) çeker, yerel `pg_restore --list` ile denetler, en yeni 14'ü tutar; VPS'teki en yeni yedek 2 günden eskiyse
   kopyaladıktan sonra çıkış 1 verir (cron durmuş demektir). Uyanışta ağ henüz gelmemişse VPS'e ulaşana kadar bekler
   (`P2W_BACKUP_SSH_TRIES` deneme, varsayılan 10; aralarında `P2W_BACKUP_SSH_WAIT` saniye, varsayılan 60), sonra çıkış 1 (#1556). Günlük çalıştırma launchd ile (Mac uykudaysa uyanınca koşar):
@@ -695,7 +696,7 @@ $C up -d crawler && $C logs -f --tail 50 crawler
   adresinden çıkar (undici `Agent({localAddress})`), kendi kilidi (`parts2world-crawl:vps2`) ve etiketi
   (`vehicle_crawl.lane` / `crawl_runs.lane` = `vps2`) vardır; iki hat aynı aracı almaz (`FOR UPDATE SKIP LOCKED`). Docker
   NAT'ı kaynak adresi seçtirmediği için servis host ağında koşar ve Postgres'e `127.0.0.1:${P2W_DB_PORT}` üzerinden
-  bağlanır. Varsayılan rota, netplan ve squid değişmez: ana IP çıkışı (tedarikçi izin listeleri) aynı kalır; adres
+  bağlanır. Varsayılan rota ve netplan değişmez: ana IP çıkışı (tedarikçi izin listeleri) aynı kalır; adres
   netplan'a değil ayrı bir systemd birimine yazılır (cloud-init dosyasına dokunulmaz, ana adresten sonra eklenir).
   Kurulum (VPS, root; `<ip2>` = ikinci IPv4):
   ```

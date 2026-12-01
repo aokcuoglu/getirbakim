@@ -30,8 +30,8 @@
 //                    enrichment:categories -- backfill-types --source parts2world writes the categories. Holds the same
 //                    locks as collect; --retry re-asks articles answered without a name. A 404, an empty or an invalid
 //                    answer is stored without a name; 10 transient errors in a row stop the run.
-//   --via-proxy      (fetch-types and collect) sends every request through SUPPLIER_EGRESS_PROXY (the VPS squid, which must list
-//                    www.parts2world.com in allowed-hosts.txt) and takes the locks parts2world-collect:proxy / parts2world-source:proxy,
+//   --via-proxy      (fetch-types and collect) sends every request through SUPPLIER_EGRESS_PROXY (a forward proxy that allows
+//                    www.parts2world.com; the VPS squid was removed in #1561) and takes the locks parts2world-collect:proxy / parts2world-source:proxy,
 //                    so it runs beside a direct run (the site limits per IP); without the proxy variable it refuses to start.
 //                    A proxy collect keeps its own checkpoint (results.proxy.jsonl) and walks the queue from the other
 //                    end (md5 descending within each tier), so the two workers meet only at the end (#1082).

@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdir,writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
-if (process.platform!=="darwin") throw new Error("This installer requires macOS; use deploy/*.timer on Linux.");
+if (process.platform!=="darwin") throw new Error("This installer requires macOS; production runs the scheduler as an AWS ECS operations task.");
 const root=resolve(import.meta.dirname,"..");
 const directory=resolve(homedir(),"Library/LaunchAgents");
 await mkdir(directory,{recursive:true});

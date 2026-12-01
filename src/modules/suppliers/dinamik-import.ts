@@ -87,10 +87,10 @@ export class DinamikImportError extends Error {
 export type DinamikFetch = (path: string, body?: unknown, timeoutMs?: number) => Promise<unknown>;
 
 /**
- * Production egress is the VPS address Dinamik allow-lists. Local development can reach the API
- * through `ssh -N -L 18443:dinamikapp-api.dinamik.online:443 root@<vps>` with
+ * Dinamik allow-lists the AWS NAT address (production calls it directly) and the VPS address. Local
+ * development reaches the API through `ssh -N -L 18443:dinamikapp-api.dinamik.online:443 root@<vps>` with
  * DINAMIK_DIRECT_TUNNEL=127.0.0.1:18443; SNI, certificate check and Host header keep the real name.
- * Away from the VPS (AWS, #411) SUPPLIER_EGRESS_PROXY tunnels the same TLS session through the VPS proxy.
+ * SUPPLIER_EGRESS_PROXY (#411) can tunnel the same TLS session through a forward proxy instead.
  */
 export function dinamikClient(): DinamikFetch {
   const required = (key: string) => {
