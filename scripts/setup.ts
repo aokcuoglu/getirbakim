@@ -76,7 +76,7 @@ try {
    await apply("enrichment-worker");
    await apply("product-fitments");
    await apply("source-categories");
-   // parts2world catalog clone (#1507): local data only; empty on AWS.
+   // parts2world catalog clone (#1507): imported on AWS from the VPS crawl (#1569).
    await apply("parts2world-catalog");
    await apply("product-matching");
    // Admin edits of the store card (#575): reads products/product_sources, writes the copy commerce views read.
