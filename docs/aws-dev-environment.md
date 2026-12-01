@@ -87,6 +87,7 @@ FROM unnest(ARRAY[
   'partner_return_requests','partner_webhook_events','restock_request_attempts','restock_requests',
   'search_query_stats','service_application_attempts','service_upgrade_requests','sessions'
 ]) AS t
+WHERE to_regclass(t) IS NOT NULL  -- dev'e girmiş ama henüz canlıda olmayan tablolar atlanır
 ORDER BY satir DESC, tablo;
 
 -- Maskelenmemiş hesap kaldı mı? (dev yöneticisi hariç)
