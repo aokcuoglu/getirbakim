@@ -9,7 +9,7 @@ import { createElement as stubElement } from "react";
 const nodeRequire = createRequire(import.meta.url);
 const imageId = realpathSync(nodeRequire.resolve("next/image"));
 const StubImage = ({ src, alt, className }: { src: string; alt: string; className?: string }) => stubElement("img", { src, alt, className });
-nodeRequire.cache[imageId] = { id: imageId, filename: imageId, loaded: true, exports: Object.assign(StubImage, { __esModule: true, default: StubImage }) } as unknown as NodeJS.Module;
+nodeRequire.cache[imageId] = { id: imageId, filename: imageId, loaded: true, exports: Object.assign(StubImage, { __esModule: true, default: StubImage, getImageProps: ({ src }: { src: string }) => ({ props: { src } }) }) } as unknown as NodeJS.Module;
 
 import test from "node:test";
 import { childCategories, homeCategoryTabs, homeCollectionSize, homeRailSize, spreadByBrand } from "@/modules/store/home-rail";

@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import Image from "next/image";
+import Image, { getImageProps } from "next/image";
 import Link from "next/link";
 import { StoreIcon } from "@/components/site/store-icon";
 import { IntentLink } from "@/components/intent-link";
@@ -33,9 +33,10 @@ export function HomeFeaturedCards({ categories }: { categories: Category[] }) {
     <div className="col-span-2 min-w-0 xl:col-span-1"><MaintenanceRobotBanner/></div>
     {homeFeatured.map(card => {
       const category = categories.find(({ id }) => id === card.category);
+      const { props: mobile } = getImageProps({ src: "/media/site/images/" + card.mobileImage, width: 360, height: 292, alt: "", unoptimized: true });
       return <IntentLink key={card.image} href={category ? categoryPath(category.slug) : catalogPath} className="relative block h-[292px] min-w-0 overflow-hidden rounded-md bg-foreground text-white after:absolute after:inset-[65%_0_0] after:bg-[linear-gradient(transparent,#0008_30%,#000_90%)] max-md:h-40">
         <picture className="absolute inset-0">
-          <source media="(max-width: 767.98px)" srcSet={"/media/site/images/" + card.mobileImage} width={360} height={292}/>
+          <source media="(max-width: 767.98px)" srcSet={mobile.srcSet ?? mobile.src} width={360} height={292}/>
           <Image src={"/media/site/images/" + card.image} fill sizes="(max-width:768px) 50vw, (max-width:1279px) 50vw, 322px" alt={card.alt} unoptimized className="object-cover"/>
         </picture>
         <span className="absolute top-5 left-5 z-[1] rounded-[2px] bg-brand-strong px-2.5 py-1.5 text-sm leading-5 font-semibold text-white max-md:top-3 max-md:left-3 max-md:text-xs">{card.label}</span>
