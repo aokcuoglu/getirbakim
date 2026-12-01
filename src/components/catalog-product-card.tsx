@@ -18,8 +18,8 @@ export function CatalogProductCard({model:m}:{model:ListingCardModel}){
    {m.brandClass&&<span className={cn("product-card-class",m.brandClass==="Premium"?"bg-[#d72b2b]":m.brandClass==="Budget"?"bg-[#f59e0b]":"bg-[#2e7d32]")} title={m.brandClassLabel} aria-label={"Marka sınıfı: "+m.brandClassLabel}>{m.brandClass==="Premium"||m.brandClass==="Budget"?<Image src={"/media/site/icons/"+m.brandClass.toLowerCase()+".svg"} width={16} height={16} alt="" unoptimized/>:<Gauge size={18}/>}</span>}
    <ManufacturerBadge brand={m.brand} logo={m.logo} className="product-card-maker"/>
   </div>
-  {/* The title link is the card's one link for assistive technology and the keyboard; the picture repeats it for the pointer. */}
-  <Link className="product-card-picture" href={m.href} aria-hidden="true" tabIndex={-1}>{m.image?<Image className="product-card-image" src={m.image} width={240} height={240} alt="" loading="lazy"/>:<PartArtImage kind={m.art} className="product-card-art"/>}</Link>
+  {/* The title link is the card's one link for assistive technology and the keyboard; the picture repeats it for the pointer. The alt is for image search (#1596); the hidden link keeps it from assistive technology. */}
+  <Link className="product-card-picture" href={m.href} aria-hidden="true" tabIndex={-1}>{m.image?<Image className="product-card-image" src={m.image} width={240} height={240} alt={m.title} loading="lazy"/>:<PartArtImage kind={m.art} className="product-card-art"/>}</Link>
   {m.demo&&<small className="block text-center text-[11px] text-muted-foreground">Örnek ürün</small>}
  </div>
  <div className="product-card-body">

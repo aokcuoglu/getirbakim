@@ -15,16 +15,18 @@ const now = Date.UTC(2026, 10, 15);
 
 test("consent cookie: round trip, old versions, expiry and future records", () => {
   const raw = serializeConsent({ analytics: true, marketing: false, savedAt: now });
-  assert.equal(raw, `3.1.0.${now / 1000}`);
-  assert.deepEqual(parseConsent(raw, now), { version: 3, necessary: true, analytics: true, marketing: false, savedAt: now });
+  assert.equal(raw, `4.1.0.${now / 1000}`);
+  assert.deepEqual(parseConsent(raw, now), { version: 4, necessary: true, analytics: true, marketing: false, savedAt: now });
   assert.equal(parseConsent(`1.1.1.${now / 1000}`, now), null);
   // Version 3 (#676): a version 2 choice predates the advertising tags and is asked again.
   assert.equal(parseConsent(`2.1.1.${now / 1000}`, now), null);
+  // Version 4 (#1598): a version 3 choice was made while GA4, Ads and Meta were off, so it is asked again.
+  assert.equal(parseConsent(`3.1.1.${now / 1000}`, now), null);
   assert.equal(parseConsent(JSON.stringify({ version: 1, necessary: true, analytics: true, marketing: true, savedAt: now }), now), null);
   assert.equal(parseConsent(raw, now + CONSENT_MAX_AGE), null);
   assert.equal(parseConsent(serializeConsent({ analytics: true, marketing: true, savedAt: now + 600_000 }), now), null);
   assert.equal(parseConsent(null, now), null);
-  assert.equal(parseConsent("3.2.0.1", now), null);
+  assert.equal(parseConsent("4.2.0.1", now), null);
 });
 
 test("consent banner: open until a valid choice, and whenever the preferences are open", () => {
@@ -33,6 +35,7 @@ test("consent banner: open until a valid choice, and whenever the preferences ar
   assert.equal(consentBannerOpen(valid, false, now), false);
   assert.equal(consentBannerOpen(`1.1.1.${now / 1000}`, false, now), true);
   assert.equal(consentBannerOpen(`2.1.1.${now / 1000}`, false, now), true);
+  assert.equal(consentBannerOpen(`3.1.1.${now / 1000}`, false, now), true);
   assert.equal(consentBannerOpen(valid, false, now + CONSENT_MAX_AGE), true);
   assert.equal(consentBannerOpen("garbage", false, now), true);
   assert.equal(consentBannerOpen(valid, true, now), true);

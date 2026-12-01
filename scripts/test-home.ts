@@ -38,6 +38,7 @@ test("home first-screen copy is policy-backed and makes no unsupported claims", 
   assert.equal(homeTrust.length, 3);
   assert.equal(homeFeatured.length, 2);
   const copy = JSON.stringify({ homeHero, homeTrust, homeFeatured });
+  for (const { alt, label, title } of homeFeatured) assert.ok(alt.trim() && alt !== label && alt !== title, alt);
   assert.doesNotMatch(copy, /ücretsiz|bedava/i);
   assert.doesNotMatch(copy, /uyumlu|uyar|garanti/i);
   const policy = JSON.stringify((JSON.parse(readFileSync("src/content/legal-pages.json", "utf8")) as Record<string, unknown>)["teslimat-ve-iade"]);
@@ -50,6 +51,20 @@ test("home first-screen copy is policy-backed and makes no unsupported claims", 
   for (const { image } of homeFeatured) assert.ok(existsSync(`public/media/site/images/${image}`), image);
   assert.doesNotMatch(readFileSync("src/app/(store)/page.tsx", "utf8"), /promotions/);
   assert.doesNotMatch(readFileSync("src/components/home-controls.tsx", "utf8"), /promotions/);
+});
+
+test("home and card images carry the alt text the SEO audit asked for (#1596)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { MaintenanceRobotBanner } = await import("@/components/maintenance-robot-banner");
+  const banner = renderToStaticMarkup(MaintenanceRobotBanner());
+  assert.match(banner, /<img [^>]*alt="[^"]+"/);
+  assert.doesNotMatch(banner, /alt=""/);
+  assert.ok(banner.includes("Bakım setini aracına göre kur"));
+  assert.match(readFileSync("src/components/catalog-product-card.tsx", "utf8"), /aria-hidden="true" tabIndex=\{-1\}>\{m\.image\?<Image [^>]*alt=\{m\.title\}/);
+  for (const path of ["src/components/category-cards.tsx", "src/components/home-controls.tsx"]) {
+    assert.match(readFileSync(path, "utf8"), /<Image [^>]*category\.imagePath[^>]*alt=""/, path);
+  }
 });
 
 test("hero images are content-hashed static imports (#1217)", async () => {

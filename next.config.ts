@@ -40,6 +40,8 @@ const nextConfig: NextConfig = {
   // On AWS nothing in front compresses pages: CloudFront's caching-disabled policy cannot, so 600-800 KB of HTML
   // went out raw (#453). The VPS edge nginx and Cloudflare leave an already compressed response as it is.
   compress: true,
+  // No framework fingerprint in every response (#1596).
+  poweredByHeader: false,
   // Security headers go on every response. public/ files default to max-age=0, so the CDN would revalidate every
   // logo with the origin: /media and /brand get a 1-day browser / 1-hour CDN cache (s-maxage + swr must stay below
   // max-age because CloudFront forwards Age, so the browser copy never outlives the 1-day budget). Only the build's own
