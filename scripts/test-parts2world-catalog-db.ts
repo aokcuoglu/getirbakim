@@ -37,7 +37,7 @@ async function inTransaction(work: (client: PoolClient) => Promise<void>, source
 test("the schema file runs twice without error", async () => {
   await pool.query(await readFile("db/parts2world-catalog.sql", "utf8"));
   const { rows } = await pool.query("SELECT count(*)::int AS n FROM pg_tables WHERE schemaname='parts2world'");
-  assert.equal(rows[0].n, 7);
+  assert.equal(rows[0].n, 8);
 });
 
 test("upsertArticles keeps the first-seen link, car and group and counts an insert once", async () => {

@@ -28,6 +28,8 @@ remote(){
 }
 remote_psql(){ remote psql -q -U p2w -d p2w -v ON_ERROR_STOP=1 "$@"; }
 local_psql(){ psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 "$@"; }
+# The same lists are VEHICLE_CRAWL_COLUMNS/CRAWL_RUNS_COLUMNS in src/modules/enrichment/parts2world-crawl-transfer.ts (the AWS importer, #1569);
+# scripts/test-parts2world-crawl-transfer.ts fails when the two drift apart.
 # Column lists of the two mirrored tables, in the order the COPY streams them; both sides name them, so the VPS and the local
 # column order may differ. Keep in sync with db/parts2world-catalog.sql (a column missing here is reset to its default on each pull, or fails the copy if NOT NULL).
 vehicle_crawl_cols='vehicle_type_id,phase,rank,fitments,status,lane,leaf_group_ids,cursor,failed_group_ids,requests,articles_seen,articles_new,last_error,started_at,finished_at,updated_at,group_attempts,consumable_count,consumables_done_at,consumable_retries,consumables_retried_at'
