@@ -1130,3 +1130,52 @@ test("fallbackOnError: a failed refresh keeps the value the entry holds; other e
   const other = staleCache<string[]>(10_000, 10, fallbackOptions);
   await assert.rejects(other("x", async () => { throw new Error("boom"); }, { persist: false }), /boom/);
 });
+
+test("fallbackOnError: an absorbed epoch reload restores the old entry under its old epoch and the next call retries", async () => {
+  let epoch = 1, loads = 0, failing = false;
+  const read = staleCache<string[]>(10_000, 10, { ...fallbackOptions, epoch: async () => epoch });
+  const load = async () => { loads++; if (failing) throw timeout; return [`v${epoch}`]; };
+  assert.deepEqual(await read("k", load, { persist: false }), ["v1"]);
+  epoch = 2; failing = true;
+  assert.deepEqual(await read("k", load, { persist: false }), ["v1"]);
+  failing = false;
+  assert.deepEqual(await read("k", load, { persist: false }), ["v2"], "no fallback window: the next call reloaded");
+  assert.equal(loads, 3);
+});
+
+test("fallbackOnError: the fallback is never written to the store, a success is written once", async () => {
+  const writes: string[][] = [];
+  const store: StaleCacheStore<string[]> = { read: async () => null, write: async (_key, value) => { writes.push(value); } };
+  const read = staleCache<string[]>(30, 10, { ...fallbackOptions, store });
+  let step = 0;
+  const load = async () => { step++; if (step === 1 || step === 3) throw timeout; return ["ok"]; };
+  assert.deepEqual(await read("k", load), []);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(writes.length, 0, "a failed first load writes nothing");
+  await new Promise(resolve => setTimeout(resolve, 60));
+  await read("k", load); // stale fallback served, reload (step 2) succeeds in the background
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(writes, [["ok"]]);
+  await new Promise(resolve => setTimeout(resolve, 40));
+  await read("k", load); // refresh (step 3) times out
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(writes, [["ok"]], "a failed refresh writes nothing");
+});
+
+test("fallbackOnError: a failed refresh retries after the short window, not after the long ttl", async () => {
+  const read = staleCache<string[]>(200, 10, fallbackOptions);
+  let loads = 0;
+  const load = async () => { loads++; if (loads === 2) throw timeout; return [`v${loads}`]; };
+  assert.deepEqual(await read("k", load, { persist: false }), ["v1"]);
+  await new Promise(resolve => setTimeout(resolve, 220));
+  assert.deepEqual(await read("k", load, { persist: false }), ["v1"]); // stale: refresh (load 2) times out
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(loads, 2);
+  assert.deepEqual(await read("k", load, { persist: false }), ["v1"]);
+  assert.equal(loads, 2, "inside the short window no load runs");
+  await new Promise(resolve => setTimeout(resolve, 60));
+  await read("k", load, { persist: false });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(loads, 3, "after the short window, well before the ttl, one reload ran");
+  assert.deepEqual(await read("k", load, { persist: false }), ["v3"]);
+});
