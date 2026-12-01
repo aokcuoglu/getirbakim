@@ -23,3 +23,10 @@ export async function withSourceLock<T>(pool:Pool,name:string,work:()=>Promise<T
  const lock=await acquireSourceLock(pool,name);
  try{return await work();}finally{await lock.release();}
 }
+/** Logs instead of crashing when a connection drops (#1556). The pool only listens on idle clients: a checked-out one
+ *  (a held lock, a running query) emits an unhandled 'error' event and kills the process. With a listener the failure
+ *  surfaces as a rejected query, which the caller records (outcome, exit code). */
+export function logClientErrors(pool:Pool,log:(error:Error)=>void){
+ pool.on('error',log);
+ pool.on('connect',client=>{client.on('error',log);});
+}

@@ -40,13 +40,13 @@ import {crawlLaneEgress,parts2worldCrawlLockNames,type Parts2WorldCrawlLane} fro
 import {isIP} from 'node:net';
 import {parseEgressProxy} from '../src/modules/suppliers/egress-proxy';
 import {requireEnrichmentSchema} from '../src/modules/enrichment/schema';
-import {tryExclusiveRun} from '../src/modules/enrichment/source-lock';
+import {logClientErrors,tryExclusiveRun} from '../src/modules/enrichment/source-lock';
 import {LaneOutage,lastError,retryConsumables,walkGroups,type CrawlContext} from '../src/modules/enrichment/parts2world-crawl';
 import {matchCatalog} from '../src/modules/enrichment/parts2world-catalog-match';
 import {LaneGuard,SPARE_GROUP_ATTEMPTS,claimVehicle,collectActive,consumablesFirst,crawlProgressSql,finishPass,leafGroupIds,passEnd,parseSpareGroups,planCrawl,storeVehicleCategories,upsertCategories,type CrawlVehicle} from '../src/modules/enrichment/parts2world-catalog';
 
 const pool=new Pool({connectionString:process.env.DATABASE_URL,max:3});
-pool.on('error',error=>console.error('Veritabanı bağlantısı koptu:',String(error)));
+logClientErrors(pool,error=>console.error('Veritabanı bağlantısı koptu:',String(error)));
 const [command='catalog-report',...args]=process.argv.slice(2);
 const option=(name:string)=>{const at=args.indexOf('--'+name);return at>=0?args[at+1]:undefined;};
 const connectionError=(error:unknown)=>{const e=error as {code?:string;message?:string};
