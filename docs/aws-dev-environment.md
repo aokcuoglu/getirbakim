@@ -125,6 +125,11 @@ SELECT count(*) FROM accounts WHERE phone NOT IN ('', '05000000000');
 
 Yaklaşık 25–30 $/ay: RDS t4g.small yalnızca açık kaldığı saatler için (~0,04 $/saat; ayda ~250 saatle ~10 $), 100 GB disk ~14 $ (durdurulmuşken de ödenir), geri kalan tünel görevi (Fargate), S3, sırlar ve loglar. Gece durdurma olmasaydı aynı sunucu 7/24 açık kalırdı. Ayrıntı infra README'de.
 
-## Eski yerel düzen
+## Mac'te veri yok (#1568)
 
-Homebrew PostgreSQL 18, yerel `getirbakim` veritabanı ve OrbStack/MinIO düzeni (`S3_ENDPOINT=http://localhost:9000`) geçiş tamamlanana kadar `.env.local`'de durur. `npm run dev`'i yerel düzene döndürmek için `.env.development.local`'i sil (ya da adını değiştir) ve sunucuyu yeniden başlat. Yerel veritabanı ve MinIO'nun kaldırılması #1568'dedir. Zenginleştirme işlerinin AWS'e taşınması #1567'dedir.
+Mac artık veri taşımaz: yerel Homebrew PostgreSQL veritabanı, OrbStack/MinIO ve `artifacts/` kaldırıldı; `deploy/storage.compose.yml`, `storage:setup` ve tek seferlik `enrichment:attempts:backfill` betiği repodan silindi. Zenginleştirme işçileri AWS ECS'te çalışır (#1567). Eski veri `s3://getirbakim-production-archive-221484883374/mac-2026-12-01/` altında arşivlidir:
+
+- `artifacts.tar.zst`, `minio-product-media.tar.zst` ve yerel veritabanının `pg_dump -Fc` dökümü: Deep Archive. Önce `aws s3api restore-object --bucket getirbakim-production-archive-221484883374 --key mac-2026-12-01/<dosya> --restore-request Days=7` ile geri yükleme iste (saatler sürer), hazır olunca indir; `tar --zstd -xf` ile aç, dökümü boş bir veritabanına `pg_restore` ile yükle.
+- `minio-unsynced/`: canlıya hiç eşitlenmemiş 521 medya nesnesi (STANDARD_IA, doğrudan indirilebilir).
+
+Testler için yerel veritabanı gerekiyorsa bkz. [geliştirme politikası, Yerel test veritabanı](development-workflow.md#yerel-test-veritabanı). Dev veritabanına karşı test koşma.

@@ -19,6 +19,20 @@ Karar tarihi: 11 Ekim 2026. Bu rehber sonraki geliştirme ve düzeltmelerin vars
 
 Yerel sunucu başlatırken port çakışmasını kontrol et. `.env.local`, API yanıtları, veri snapshot'ları, tokenlar ve erişim bilgileri Git'e girmez. Next.js kodu değişecekse `AGENTS.md` içindeki kurala göre kurulu sürümün ilgili rehberini önce oku.
 
+## Yerel test veritabanı
+
+Çoğu test veritabanı istemez. Veritabanı isteyenler (`DATABASE_URL` okuyan `scripts/test-*`; CI'daki liste `.github/workflows/ci.yml`) her biri kendi izole şemasını kurar (`scripts/isolated-schema.ts`: `db/*.sql` dosyalarını `setup.ts` sırasıyla geçici şemaya uygular, bitince siler), bu yüzden boş bir veritabanı yeter; ayrıca bir kurulum betiği yoktur. CI aynısını `postgres:16` konteynerinde `pricing_test` adlı boş veritabanıyla yapar. `pg_trgm` uzantısı gerekir (`CREATE EXTENSION`), bu yüzden bağlanan rol süper kullanıcı olmalıdır; yerel Homebrew kurulumunda varsayılan rol uygundur.
+
+```sh
+brew services run postgresql@18        # yalnız gerektiğinde başlat (açılışta başlatmaz)
+createdb getirbakim_test               # bir kez; boş veritabanı
+DATABASE_URL=postgresql://localhost:5432/getirbakim_test npm run test:media-gc
+# birden çok betik: DATABASE_URL=... node --conditions=react-server --import tsx --test scripts/test-product-pricing.ts
+brew services stop postgresql@18       # işin bitince durdur
+```
+
+Testleri asla AWS dev veritabanına (`localhost:15433` tüneli, `.env.local`'deki `DATABASE_URL`) yöneltme: `DATABASE_URL`'yi komutta açıkça ver. `--env-file=.env.local` kullanan `test:*` betiklerinde bu dosyadaki değer komuttaki değişkeni ezmez (Node `--env-file` ortamda var olan değişkeni korur), ama `.env.local` tünele işaret ediyorsa `DATABASE_URL` vermeden koşmak dev veritabanına yazar. Şema kurulum testi: `npm run test:setup-locks`.
+
 ## Commit ve branch adları
 
 Commit ve PR başlıklarında [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) kullanılır: `<tür>(<alan>): <somut değişiklik>`.

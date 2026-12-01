@@ -1,18 +1,14 @@
-# Ürün zenginleştirme ve yerel S3 deposu
+# Ürün zenginleştirme ve S3 görsel deposu
 
-OrbStack projesi: `getirbakim`. `deploy/storage.compose.yml`, MinIO ve bucket kurulum servisini içerir. Çalışan uygulamanın mevcut PostgreSQL bağlantısı korunur; bu dosya ikinci bir PostgreSQL başlatmaz. `product-media` Docker volume’u dosyaları yeniden başlatmalar arasında korur.
+Görseller özel bir S3 kovasında durur: yerelde dev kovası (`AWS_PROFILE=getirbakim-dev`, [AWS geliştirme ortamı](aws-dev-environment.md)), AWS'te production kovası. `S3_ENDPOINT` boştur; yalnız başka bir S3 uyumlu depo için doldurulur. Mac'te MinIO/OrbStack yoktur; eski yerel depo arşivlidir (#1568, `aws-dev-environment.md`). Zenginleştirme işçileri AWS ECS'te koşar (#1567).
 
-- S3 API: http://localhost:9002
-- MinIO konsolu: http://localhost:9003
-- Bucket: `product-media`, özel erişim
-- Konsol hesabı: `.local/storage.env` içindeki `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD`
-- Uygulama hesabı: yalnızca bu bucket için listeleme, okuma ve yazma yetkisi. Kök hesap uygulamada kullanılmaz.
-- Dosya adresi: `/api/product-media/<uuid>`. Sunucu MinIO’dan okur; tarayıcıya S3 kimlik bilgileri gitmez.
+- Bucket: `S3_BUCKET`, özel erişim
+- Uygulama hesabı: yalnızca bu kova için listeleme, okuma, yazma (ve silme) yetkisi; görev rolü ya da profil üzerinden, statik anahtar yok.
+- Dosya adresi: `/api/product-media/<uuid>`. Sunucu S3'ten okur; tarayıcıya kimlik bilgisi gitmez.
 
-## Kurulum ve kullanım
+## Kullanım
 
 ```sh
-npm run storage:setup
 npm run enrichment:prepare
 npm run enrichment:import -- artifacts/trodo-sample/enrichment-import.json
 npm run enrichment:import -- artifacts/trodo-sample/partial-enrichment-import.json
@@ -21,7 +17,7 @@ npm run enrichment:probe
 node --import tsx --test scripts/test-product-enrichment.ts
 ```
 
-`storage:setup` yerel gizli değişkenleri üretir ve `.env.local` dosyasına S3 bağlantısını ekler. Tekrar çalıştırıldığında aynı kimlik bilgilerini ve volume’u kullanır. Mevcut OrbStack konteynerlerini kaldırmaz. `createbuckets` tek seferlik kurulum işidir; MinIO sürekli çalışır.
+(Örnek JSON dosyaları `artifacts/` arşivindedir; yerelde yoktur.)
 
 `enrichment:prepare` şemayı oluşturur ve `supplier_items` kayıtlarını takip tablosuna ekler. Tekrar çalıştırılması tamamlanan kayıtları sıfırlamaz. Şema dosyalarını 5 sn'lik `lock_timeout` ile uygular: her tablo kilidi için en fazla 5 sn bekler, alamazsa "schema is busy" hatasıyla çıkar; sonra yeniden deneyin. Alınan şema kilitleri yalnız şema dosyalarının transaction'ı boyunca tutulur; kuyruğu dolduran ve `enrichment_product_states`'i okuyan (#923) adım ayrı transaction'da, yalnız satır kilitleriyle koşar. İki `prepare` aynı anda koşmaz (oturum düzeyinde advisory lock). İşçiler (`enrichment:continue`, spareto, parts2world, `vehicles:oil-trodo`) açılışta şema uygulamaz, yalnız tabloların var olduğunu kilitsiz denetler; eksikse `npm run db:setup` ister (#921). Önceden her açılıştaki `ALTER TABLE`, uzun bir okumanın arkasında beklerken `/yonetim/urun-verileri` okumalarını da sıraya sokuyordu. Bu **kuyruk hazırlığıdır**; bekleyen ürünlerin kaynaktan çekildiği anlamına gelmez. Yeni tedarikçi kayıtları geldikten sonra yeniden çalıştırılabilir.
 
@@ -82,7 +78,7 @@ Başarılı kaynak yanıtları `product_enrichment_vehicle_cache` tablosunda kay
 
 ## Yedekleme
 
-PostgreSQL yedeğiyle birlikte `getirbakim_product-media` volume’unu ve `.local/storage.env` dosyasını yedekleyin. Veritabanı yedeği tek başına görselleri içermez. `docker compose down` dosyaları korur; `down -v` volume’u siler. Konsol ve API portları yalnızca yerel makineye bağlanır.
+Görseller S3 kovasındadır; yedekleme/sürümleme kova düzeyindedir (infra reposu). Veritabanı yedeği tek başına görselleri içermez.
 
 ## Medya temizliği
 
@@ -100,7 +96,7 @@ npm run media:gc -- --min-age-days=14 --limit=500 --batch=200 --max-share=0.2
 - **Merge sonrası:** her ortamda önce `npm run db:setup` (AWS'de `release-aws` ile gelen kurulum) koşmalıdır; `stored_at` kolonu olmadan görsel yazımı `42703` (kolon yok) hatası verir.
 - **Her ortamda ayrı koşu:** medya id'leri ortamlar arasında farklıdır; yerelde ve AWS'de ayrı koşulur. AWS'de operations görevi olarak: `node --conditions=react-server --import tsx scripts/media-gc.ts [--apply]` (`.env.local` yok, ortam değişkenleri görevden gelir).
 - **Ne zaman koşulmaz:** zenginleştirme işçileri, kategori görseli içe aktarımları veya storefront sync çalışırken `--apply` koşmayın. Sync kilidi `.local/storefront-sync/sync.lock` varsa komut reddeder, ama bu kilit yalnız aynı checkout'taki sync'i korur: AWS'de veya VPS'te çalışan bir storefront import görevi olmadığını operatör kontrol eder.
-- **Yetki:** yerel MinIO medya kullanıcısının politikasında `s3:DeleteObject` gerekir (`deploy/storage.compose.yml`; mevcut kurulumda politikayı güncellemek için `npm run storage:setup`). AWS'de operations görev rolüne kovada `s3:DeleteObject` verilmelidir (infra reposu). Kova sürümlemesi açıksa silme yalnız delete marker bırakır; eski sürümler yaşam döngüsü kuralıyla temizlenmelidir.
+- **Yetki:** operations görev rolüne kovada `s3:DeleteObject` verilmelidir (infra reposu). Kova sürümlemesi açıksa silme yalnız delete marker bırakır; eski sürümler yaşam döngüsü kuralıyla temizlenmelidir.
 
 ## Ürün–araç kataloğu bağlantıları
 
@@ -866,7 +862,7 @@ Kaynak erişimi 401/403/429 döndürürse durur. Tarayıcı sekmesini işlem bit
 yenilemeyin/kapatmayın. Yeniden başlatmada yeni konsol dosyası gerekir; tamamlanmış
 görseller tekrar indirilmez, süresi dolmuş işler yeniden alınır.
 
-Görseller WebP olarak MinIO'ya kaydedilir; SHA-256 ve boyut depolama üzerinde doğrulanır.
+Görseller WebP olarak S3'e kaydedilir; SHA-256 ve boyut depolama üzerinde doğrulanır.
 source_category_images kategori ile medya kaydını bağlar, site görselleri
 /api/category-media/[id] üzerinden sunar. Kaynakta görsel adı olmayan kategoride
 genel parça simgesi gösterilir. Ürün görsellerinin erişim kuralları ayrı kalır.
