@@ -2,6 +2,39 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.50.0 — 2026-12-01
+
+Release of `dev` since v0.49.1 (3 pull requests). This release:
+- asks every visitor for cookie consent again (version 4), so GA4, Google Ads conversion and the Meta Pixel can be turned on for the ad campaigns;
+- acts on the SEO and PageSpeed findings for the storefront home;
+- keeps spareto-own partial products out of the image-fill limit.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`. There are no `db/*.sql` changes.
+
+### Added
+- **Consent version 4** ([#1599](https://github.com/aokcuoglu/getirbakim/pull/1599), [#1598](https://github.com/aokcuoglu/getirbakim/issues/1598)):
+  - `CONSENT_VERSION` 3 → 4. A version 3 cookie is refused and the banner opens again; new choices are saved as `4.<analytics>.<marketing>.<seconds>`.
+  - Version 3 choices were made while no analytics or advertising service was configured: analytics was idle and marketing was saved as refused.
+  - The docs record the new GA4 property (`G-YQPQX354ZJ`). On the property, enhanced measurement, Google signals and user-provided data are off, and event retention is 14 months. The Google Ads link has personalised ads off.
+
+### Changed
+- **Storefront home SEO and PageSpeed** ([#1600](https://github.com/aokcuoglu/getirbakim/pull/1600), [#1596](https://github.com/aokcuoglu/getirbakim/issues/1596)):
+  - Product card images carry the product title as alt text. The picture link stays hidden from screen readers.
+  - The home featured cards and the maintenance-robot banner get descriptive alts.
+  - `X-Powered-By` is no longer sent.
+  - The maintenance-robot banner and the About artboard go through `/_next/image` with matching `sizes`. The artboard drops from 101 KB raw to 12–74 KB.
+
+### Fixed
+- **Image fill skips spareto-own partials** ([#1594](https://github.com/aokcuoglu/getirbakim/pull/1594), [#1583](https://github.com/aokcuoglu/getirbakim/issues/1583)):
+  - `enrichment-image-fill collect` excludes products whose own source is a spareto page before `--limit`. Before, they filled the limit and were then skipped.
+  - `own-spareto` works with the database checkpoint: shared lock, cooldown, time limit, recorded attempts.
+  - `enrichment-fallback` runs `own-spareto` before `collect`.
+
+### Deploy and operations
+- **GA4, Google Ads and Meta Pixel ids** (#1598): write `GA4_MEASUREMENT_ID`, `GOOGLE_ADS_ID`, `GOOGLE_ADS_PURCHASE_LABEL` and `META_PIXEL_ID` to the production app secret right before this release's `release-aws` run. Use getirbakim-infra `./scripts/set-app-secret.sh production <file> --dry-run` first. Writing the secret needs separate owner approval.
+  - Do not write them earlier: a deploy of an older release would load GA4 for version 3 consents.
+- After the release: check GA4 Realtime and the Google Ads conversion status. The Google Ads campaign stays paused until the owner turns it on.
+
 ## v0.49.1 — 2026-12-01
 
 Patch release of `dev` since v0.49.0 (2 pull requests). It fixes how the spareto collector reads a missing photo, the last code fix before the AWS spareto schedules are enabled ([#1567](https://github.com/aokcuoglu/getirbakim/issues/1567)), and removes the Mac storage tooling.
