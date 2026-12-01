@@ -4,7 +4,7 @@ All notable changes to this project are documented here. Versions follow [SemVer
 
 ## v0.46.0 — 2026-12-01
 
-Release of `dev` since v0.45.1 (11 pull requests). This release:
+Release of `dev` since v0.45.1 (12 pull requests). This release:
 - prices partner API traffic per partner customer (`X-Partner-Customer-Id`), exposes the reference in order contract 2.5 and the monthly statement, and adds an admin screen to manage customer rates;
 - makes the parts2world catalog crawl consumables-first, with a retry sweep for failed consumable groups and a second VPS crawl lane;
 - adds a nightly backup of the VPS crawl database.
@@ -33,6 +33,7 @@ It does not deploy; AWS production is released separately through `release-aws.y
 
 ### Fixed
 - **Test isolation:** the `priceOnlyShare` test no longer depends on `ENRICHMENT_PRICE_ONLY_SHARE` from `.env.local` ([#1549](https://github.com/aokcuoglu/getirbakim/pull/1549), [#1544](https://github.com/aokcuoglu/getirbakim/issues/1544)).
+- **parts2world crawl:** a dropped crawl DB connection (Mac asleep, SSH tunnel gone) no longer crashes the lane with an unhandled `error` event; the run records its outcome and exits 2. `backup-pull` retries ssh reachability after a wake before giving up ([#1558](https://github.com/aokcuoglu/getirbakim/pull/1558), [#1556](https://github.com/aokcuoglu/getirbakim/issues/1556)).
 
 ### Maintenance
 - **Nightly backup of the VPS crawl database** (`infra/p2w-crawl/backup.sh`, 7 dumps kept) and `enrichment:parts2world-vps -- backup-pull` on the Mac ([#1546](https://github.com/aokcuoglu/getirbakim/pull/1546), [#1545](https://github.com/aokcuoglu/getirbakim/issues/1545)).
