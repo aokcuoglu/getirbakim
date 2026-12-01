@@ -76,13 +76,21 @@ BEGIN
   requests integer NOT NULL DEFAULT 0, vehicles_done integer NOT NULL DEFAULT 0, articles_new integer NOT NULL DEFAULT 0, detail text
  );
 
+ -- One row per export the AWS importer merged (#1569, src/modules/enrichment/parts2world-crawl-transfer.ts): gap detection
+ -- and idempotency. Never exported; the VPS database has the table but no rows.
+ CREATE TABLE IF NOT EXISTS parts2world.crawl_imports (
+  export_id text PRIMARY KEY, kind text NOT NULL CHECK (kind IN ('full','incremental')), since timestamptz,
+  snapshot_at timestamptz NOT NULL, imported_at timestamptz NOT NULL DEFAULT now(), counts jsonb NOT NULL
+ );
+
  -- Failed spare-groups requests of a vehicle (parked as partial after 3).
  IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='parts2world.vehicle_crawl'::regclass AND attname='group_attempts' AND NOT attisdropped) THEN
   ALTER TABLE parts2world.vehicle_crawl ADD COLUMN group_attempts integer NOT NULL DEFAULT 0;
  END IF;
  -- Consumables-first crawl (#1539): consumable_count is the length of the consumable prefix of leaf_group_ids (NULL: a
  -- list stored before, in plain ascending order); consumables_done_at marks a vehicle whose consumable pass is over.
- -- infra/p2w-crawl/sync.sh pull names the vehicle_crawl/crawl_runs columns (vehicle_crawl_cols/crawl_runs_cols): add new ones there too.
+ -- infra/p2w-crawl/sync.sh pull names the vehicle_crawl/crawl_runs columns (vehicle_crawl_cols/crawl_runs_cols): add new ones there too,
+ -- and to VEHICLE_CRAWL_COLUMNS/CRAWL_RUNS_COLUMNS in src/modules/enrichment/parts2world-crawl-transfer.ts (the AWS importer).
  IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='parts2world.vehicle_crawl'::regclass AND attname='consumables_done_at' AND NOT attisdropped) THEN
   ALTER TABLE parts2world.vehicle_crawl ADD COLUMN consumable_count integer, ADD COLUMN consumables_done_at timestamptz;
  END IF;

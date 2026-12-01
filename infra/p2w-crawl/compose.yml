@@ -80,5 +80,25 @@ services:
     mem_limit: 1g
     logging: *logging
 
+  # Export of the crawl database to S3 for the AWS import (#1569, docs/product-enrichment.md, "VPS -> AWS aktarımı"). Not
+  # part of `up`: a one-shot job started by cron every six hours (incremental, last 72 h; add `export --full` args for a full one):
+  #   0 */6 * * * flock -n /opt/p2w-crawl/export.lock timeout 2h docker compose -p p2w-crawl --env-file /opt/p2w-crawl/.env -f /opt/p2w-crawl/repo/infra/p2w-crawl/compose.yml --profile export run --rm -T --no-deps exporter >> /opt/p2w-crawl/export.log 2>&1
+  # Runs the crawler's image (`$C build crawler` keeps it current). The S3 identity is a write-only IAM user (infra #48).
+  exporter:
+    image: p2w-crawl-crawler
+    pull_policy: never
+    profiles: ["export"]
+    restart: "no"
+    init: true
+    environment:
+      DATABASE_URL: postgresql://p2w:${P2W_DB_PASSWORD}@postgres:5432/p2w
+      S3_REGION: ${P2W_EXPORT_REGION:-eu-central-1}
+      P2W_TRANSFER_BUCKET: ${P2W_EXPORT_BUCKET:-}
+      AWS_ACCESS_KEY_ID: ${P2W_EXPORT_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${P2W_EXPORT_SECRET_ACCESS_KEY:-}
+    command: ["node", "--conditions=react-server", "--import", "tsx", "scripts/parts2world-crawl-transfer.ts", "export"]
+    mem_limit: 1g
+    logging: *logging
+
 volumes:
   pgdata:

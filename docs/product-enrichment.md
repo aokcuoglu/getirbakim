@@ -566,14 +566,14 @@ Kapsayıcıda (imajda `.env.local` yok) npm betiği değil doğrudan çağrılı
 
 **Önkoşul kontrolleri (canlıda):** parts2world şeması var; `product_enrichment_jobs` durum sayıları; `parts2world_articles`, `parts2world_article_oems`, `parts2world_article_types`, `product_type_categories` dolu; `match-catalog --enqueue --dry-run` önizlemesi (eklenecek ve sıfırlanacak iş sayısı) incelenmiş. `product_type_categories` tohumlanmadan `collect` zamanlanmaz (kategorisiz yazar). Tohumlar tek seferliktir (`seed-categories`, tip sözlüğü).
 
-**Geçiş sırası:** son Mac pull + match → `collect` boşta → `npm run enrichment:parts2world:uninstall` → son `storefront:sync` → tohumlar → (#1569) ilk `export --full` + içe aktarma → `match-catalog --enqueue` (tek seferlik, sakin saat, ≈1 M bekleyen satır) → sınırlı tek seferlik `collect` → zamanlama anahtarları (getirbakim-infra#48).
+**Geçiş sırası:** son Mac pull + match → `collect` boşta → `npm run enrichment:parts2world:uninstall` → son `storefront:sync` → tohumlar → ilk `export --full` (VPS) + `import` (ECS görevi; ayrıntı: "VPS → AWS aktarımı (#1569)", sahibinin onayı gerekir) → `match-catalog --enqueue` (tek seferlik, sakin saat, ≈1 M bekleyen satır) → sınırlı tek seferlik `collect` → zamanlama anahtarları (getirbakim-infra#48).
 
 ### parts2world katalog klonu (#1507)
 
 parts2world'de parça numarasıyla arama yoktur; `article-info` makale kimliği, makale bağlantı kimliği ve araç tipi ister.
 v1 arşivinden gelen kimlik havuzu tükendi (≈589 bin ürün `pending`, kaynak yok). Çözüm: sitenin TecDoc kataloğunun hafif,
 yerel bir kopyası (araç → yaprak yedek parça grubu → makale listesi), ürünlerimizle eşleştirilip mevcut `collect` kuyruğuna
-beslenir. Veri bugün yalnız yerelde tutulur; AWS'de tablolar boştur, hedef durum AWS'in sahibi olmasıdır (#1569; şema `db/parts2world-catalog.sql`, `CREATE` yetkisi yoksa
+beslenir. Tarama VPS'te koşar, AWS tabloları VPS'ten içe aktarılır ("VPS → AWS aktarımı (#1569)"; hedef durum AWS'in sahibi olmasıdır; şema `db/parts2world-catalog.sql`, `CREATE` yetkisi yoksa
 bildirimle atlanır).
 
 - **Tablolar (`parts2world` şeması):** `categories` (yedek parça grubu ağacı; Türkçe adlar `name_tr`),
@@ -648,7 +648,7 @@ bildirimle atlanır).
 Tarama, Mac'in uyumasına ve IP paylaşımına bağlı kalmasın diye VPS'te kendi Postgres'iyle koşar (1 Aralık 2026'dan beri VPS'teki tek iş budur)
 (`infra/p2w-crawl/`: `compose.yml`, `run.sh`, `sync.sh`). `--lane vps` taramanın egress ana makinesinde koştuğunu söyler:
 aradaki vekil yoktur, IP `proxy` hattıyla aynıdır, bu yüzden kilit adları ve `crawl_runs.lane` etiketi `proxy` ile aynıdır.
-Tarama durumunun kaynağı VPS veritabanıdır; yerel veritabanı aynadır (hedef: AWS'e aktarım, #1569) ve eşleştirme (`match-catalog`) yerelde kalır. VPS
+Tarama durumunun kaynağı VPS veritabanıdır; yerel veritabanı aynadır (AWS'e aktarım: "VPS → AWS aktarımı (#1569)") ve eşleştirme (`match-catalog`) yerelde kalır. VPS
 koşarken yerelde `crawl` koşturulmaz (yerel tarama emekli). VPS veritabanında araç kataloğu yoktur: `plan` / `crawl --replan`
 orada "no vehicle catalog" hatası verir; planı ana veritabanında yapıp `replan` ile itin.
 
@@ -675,7 +675,7 @@ $C up -d crawler && $C logs -f --tail 50 crawler
   (`docker exec -i p2w-crawl-postgres-1 psql -U p2w -d p2w < /opt/p2w-crawl/repo/db/parts2world-catalog.sql`; eski kod yeni
   sütunları yok sayar), sonra `$C build crawler && $C up -d crawler`. Ters sırada yeni kod eski şemada her alımda hata verir
   (çıkış 2, 30 dk bekleme). `crawl_runs.vehicles_done` sarf geçişini bitiren araçları da sayar.
-  Aynı şema dosyası `pull`'dan önce yerelde de uygulanmış olmalıdır (`pull` `vehicle_crawl` ve `crawl_runs`'u açık sütun listesiyle kopyalar, sütun sırası fark etmez; yeni sütun (#1541) `sync.sh` başındaki `*_cols` listesine eklidir: önce VPS şemasına, sonra yerele uygulanır, aksi halde kopya hata verir): `psql "$DATABASE_URL" -f db/parts2world-catalog.sql`.
+  Aynı şema dosyası `pull`'dan önce yerelde de uygulanmış olmalıdır (`pull` `vehicle_crawl` ve `crawl_runs`'u açık sütun listesiyle kopyalar, sütun sırası fark etmez; yeni sütun (#1541) `sync.sh` başındaki `*_cols` listesine ve `parts2world-crawl-transfer.ts` içindeki `VEHICLE_CRAWL_COLUMNS` / `CRAWL_RUNS_COLUMNS` sabitlerine eklidir (`npm run test:parts2world-crawl-transfer` ayrışmayı yakalar): önce VPS şemasına, sonra yerele uygulanır, aksi halde kopya hata verir): `psql "$DATABASE_URL" -f db/parts2world-catalog.sql`.
 - **`seed`** (Mac): yerel `parts2world` şemasını (`article_matches` verisi hariç) `pg_dump | pg_restore --single-transaction`
   ile VPS'e kopyalar ve Mac'in direct hattından kalan `running` satırlarını `queued`'a alır (imleç kalır). Yerel `pg_dump`
   yerel sunucudan eski olmamalı (Homebrew 18). Şema varsa ikinci koşu hata verir (korumadır, tek işlemde olduğu için yarım
@@ -745,6 +745,52 @@ $C up -d crawler && $C logs -f --tail 50 crawler
   Adres yoksa ön kontrol (`preflight`, adresten tek TCP bağlantısı) koşuyu hemen düşürür (çıkış 2, 30 dk bekleme).
   Güncellemede `$C build crawler && $C up -d crawler && $C --profile ip2 up -d crawler-ip2`; durdurma
   `$C --profile ip2 stop crawler-ip2`. Mac'ten bu IP'yle hiçbir şey koşturulmaz.
+
+### VPS → AWS aktarımı (#1569)
+
+VPS veritabanı taramanın kaynağıdır; AWS'teki `parts2world` tabloları bir S3 önekinden içe aktarılır. VPS `exporter` hizmetiyle
+(`infra/p2w-crawl/compose.yml`, profil `export`) dışa aktarır, AWS operasyon görevi içe aktarır
+(`scripts/parts2world-crawl-transfer.ts`, modül `src/modules/enrichment/parts2world-crawl-transfer.ts`). Operasyon imajında
+`psql` ve `pg-copy-streams` yoktur, bu yüzden COPY dosyası yerine gzip NDJSON kullanılır (satır başına `row_to_json(t)::text`;
+satırları Node ayrıştırmaz, Postgres `jsonb_populate_record` ile geri çevirir: bigint, mikrosaniyeli `timestamptz`, `text[]`,
+`integer[]` ve `jsonb` aynen gelir). `p2w-crawl/exports/<exportId>/` altında tablo başına `<tablo>-0001.ndjson.gz` (200 bin satırda
+bölünür) ve en son yazılan `manifest.json` (`formatVersion`, `exportId` = anlık görüntü zamanı `YYYYMMDDTHHMMSSZ`, `kind`
+`full|incremental`, `since`, `snapshotAt`, tablo başına sütunlar, satır sayısı, dosya anahtarı/bayt/sha256) bulunur. Dışa aktarım
+tek `REPEATABLE READ READ ONLY` işlemdedir; `manifest.json` olmayan önek (yarım yükleme) yok sayılır.
+
+| Tablo | Dışa aktarım | AWS'te birleştirme |
+|---|---|---|
+| `articles` | artımlı: `first_seen_at > since`; tam: tümü | `INSERT … ON CONFLICT (article_id) DO NOTHING`; hiç silinmez/ezilmez |
+| `categories` | her zaman tümü | `id` üzerinde upsert; `name_tr` doluysa korunur (`COALESCE(mevcut, gelen)`), diğer sütunlar kaynaktan |
+| `article_categories` | her zaman tümü | AWS'te makalesi olan satırlar eklenir (`ON CONFLICT DO NOTHING`); yetim satırlar atlanır, `counts.article_categories.orphans` ile sayılır |
+| `vehicle_categories` | artımlı: `updated_at` ya da `consumables_done_at` `since`'den yeni araçların satırları; tam: tümü | `ON CONFLICT DO NOTHING` |
+| `vehicle_crawl` | her zaman tümü (açık sütun listesi) | grup başına önce `vehicle_type_id` ile sil, sonra ekle (ayna); dışa aktarımda olmayan satır kalır |
+| `crawl_runs` | her zaman tümü (açık sütun listesi) | `id` ile ayna; ardından dizi `max(id)` üstüne taşınır |
+| `article_matches`, `crawl_imports` | hiçbir zaman | dokunulmaz (`crawl_imports` AWS'in içe aktarma günlüğüdür) |
+
+`sync.sh pull` ile farklar: pencere VPS saatinden (`--since-hours`, varsayılan 72) hesaplanır, Mac'in en son `first_seen_at`
+değerinden değil; `vehicle_categories` ölçütü `queued` satırları dışlamaz (VPS'te yerel `replan` yoktur).
+
+**İçe aktarma kuralları.** Tek işlem, `pg_try_advisory_xact_lock` (tutuluyorsa `{"skipped":"locked"}`); aynı ya da eski dışa aktarım
+atlanır (`already-imported` / `not-newer`, çıkış 0). Tam dışa aktarım her zaman uygulanır. Artımlı dışa aktarımın `since`'i son
+içe aktarılan anlık görüntüden bir saatten fazla geriye gitmiyorsa (ya da hiç içe aktarma yoksa) **boşluk** vardır: çıkış 2,
+stderr "run \"export --full\" on the VPS, then import again". Bilinmeyen sütun (şema/sürüm farkı), eksik dosya ya da sha256/satır
+sayısı uyuşmazlığı hata verir (çıkış 1) ve hiçbir şey yazılmaz. `import --full` yoktur; belirli (tam) bir dışa aktarımı içe aktarmak için `import --export <id>`. `vehicle_crawl`/`crawl_runs` manifestosunda içe aktarıcının bildiği bir sütun eksikse de hata verilir (eski dışa aktarıcı). Çıktı tek satır JSON'dur.
+
+**VPS kurulumu.** `/opt/p2w-crawl/.env` anahtarları: `P2W_EXPORT_BUCKET`, `P2W_EXPORT_REGION` (varsayılan `eu-central-1`),
+`P2W_EXPORT_ACCESS_KEY_ID`, `P2W_EXPORT_SECRET_ACCESS_KEY` (kimlik getirbakim-infra#48'den). `exporter` taramanın imajını (`p2w-crawl-crawler`) kullanır: `$C build crawler` onu da günceller
+(`C` yukarıdaki komut öneki). `flock` üst üste binmeyi, `timeout 2h` takılmayı önler; S3 isteklerinin kendi zaman aşımı da vardır. Elle: `$C --profile export run --rm --no-deps exporter` (artımlı) ya da sonuna `export --full`.
+Cron (6 saatte bir):
+
+```
+0 */6 * * * flock -n /opt/p2w-crawl/export.lock timeout 2h docker compose -p p2w-crawl --env-file /opt/p2w-crawl/.env -f /opt/p2w-crawl/repo/infra/p2w-crawl/compose.yml --profile export run --rm -T --no-deps exporter >> /opt/p2w-crawl/export.log 2>&1
+```
+
+**AWS (ECS operasyon görevi).** `node --conditions=react-server --import tsx scripts/parts2world-crawl-transfer.ts import`
+(kova: `P2W_TRANSFER_BUCKET`, yoksa `INBOUND_BUCKET`; `db:setup` `crawl_imports` tablosunu kurmuş olmalı). Yerel prova:
+`npm run enrichment:parts2world-transfer -- export --dir /tmp/p2w-x` ve `… import --dir /tmp/p2w-x` (yalıtılmış şema için
+yalnız testte kullanılan `P2W_TRANSFER_SCHEMA`). **Canlıdaki ilk `export --full` ve içe aktarma sahibinin onayını gerektirir.**
+`exports/` önekinde yaşam döngüsü süresi ve `PutObject` yetkisini bu önekle sınırlama getirbakim-infra#48 işleridir. `sync.sh pull` geçişe kadar geçerlidir. Test: `npm run test:parts2world-crawl-transfer` (iki yalıtılmış şema, ortak şemaya dokunmaz).
 
 ### Bekletmeli yazım: `--hold` ve `release-categories` (#855)
 
