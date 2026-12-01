@@ -10,6 +10,15 @@ export const logoBoxes = {
   manufacturer: { width: 240, height: 100 },
 } as const;
 
+/**
+ * Lighthouse image-delivery ignores savings of 4096 B or less, so a logo within this budget is never flagged (#1602).
+ * `fitLogo` handles pixels; `compactLogo` handles bytes (WebP only).
+ */
+export const logoByteBudget = 4096;
+
+/** (quality, alphaQuality) steps, gentlest first. */
+const compactRungs = [[80, 100], [80, 80], [75, 80], [70, 70], [60, 60]] as const;
+
 export type LogoBox = { width: number; height: number };
 
 /**
@@ -29,6 +38,26 @@ export async function fitLogo(bytes: Buffer, box: LogoBox, format: "webp" | "png
   ).toBuffer({ resolveWithObject: true });
   if (data.length >= bytes.length) return { bytes, width: meta.width, height: meta.height, sha256: sha256Of(bytes), changed: false };
   return { bytes: data, width: info.width, height: info.height, sha256: sha256Of(data), changed: true };
+}
+
+/**
+ * Shrinks a WebP logo over `logoByteBudget` with stronger lossy compression, at its current pixel size. Stops at the
+ * first rung within the budget (else keeps the last one) and accepts it only when at least 10% smaller. A logo within
+ * the budget is returned untouched, so a second run changes nothing.
+ */
+export async function compactLogo(bytes: Buffer) {
+  const meta = await sharp(bytes).metadata();
+  if (!meta.width || !meta.height) throw new Error("Unreadable logo dimensions");
+  const untouched = { bytes, width: meta.width, height: meta.height, sha256: sha256Of(bytes), changed: false };
+  if (bytes.length <= logoByteBudget) return untouched;
+  let best: { data: Buffer; width: number; height: number } | undefined;
+  for (const [quality, alphaQuality] of compactRungs) {
+    const { data, info } = await sharp(bytes).webp({ quality, alphaQuality, effort: 6 }).toBuffer({ resolveWithObject: true });
+    best = { data, width: info.width, height: info.height };
+    if (data.length <= logoByteBudget) break;
+  }
+  if (!best || best.data.length > bytes.length * 0.9) return untouched;
+  return { bytes: best.data, width: best.width, height: best.height, sha256: sha256Of(best.data), changed: true };
 }
 
 function sha256Of(bytes: Buffer) {

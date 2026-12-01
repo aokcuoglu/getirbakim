@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { Pool, type PoolClient } from "pg";
-import { fitLogo, logoBoxes } from "../src/modules/store/logo-encode";
+import { compactLogo, fitLogo, logoBoxes } from "../src/modules/store/logo-encode";
 
 type Entry = { src: string; width: number; height: number; source: string; sha256: string; registryKey?: string };
 type Registry = { vehicles: Record<string, Entry>; manufacturers: Record<string, Entry> };
@@ -18,15 +18,16 @@ async function reencodeStatic(apply: boolean) {
     for (const [src, entries] of bySrc) {
       const input = await readFile(`public${src}`);
       const fit = await fitLogo(input, box, "webp");
-      // fitLogo keeps a logo that already fits, or whose re-encode would not be smaller, as it is.
+      // fitLogo keeps a logo that already fits, or whose re-encode would not be smaller, as it is; compactLogo then trims bytes (#1602).
+      const out = await compactLogo(fit.bytes);
       before += input.length;
-      after += fit.bytes.length;
-      if (!fit.changed) continue;
+      after += out.bytes.length;
+      if (!fit.changed && !out.changed) continue;
       changedFiles++;
-      console.log(`${src} ${entries[0].width}x${entries[0].height} ${input.length} -> ${fit.width}x${fit.height} ${fit.bytes.length}`);
+      console.log(`${src} ${entries[0].width}x${entries[0].height} ${input.length} -> ${out.width}x${out.height} ${out.bytes.length}`);
       if (apply) {
-        await writeFile(`public${src}`, fit.bytes);
-        for (const entry of entries) Object.assign(entry, { width: fit.width, height: fit.height, sha256: fit.sha256 });
+        await writeFile(`public${src}`, out.bytes);
+        for (const entry of entries) Object.assign(entry, { width: out.width, height: out.height, sha256: out.sha256 });
       }
     }
     console.log(`${set}: ${changedFiles}/${bySrc.size} files change, ${before} -> ${after} bytes`);
