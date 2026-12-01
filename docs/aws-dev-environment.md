@@ -14,17 +14,21 @@ Canlı veritabanına bakmak için ayrı bir araç var: [AWS DB tüneli](aws-db-t
 ## Mac kurulumu (bir kez)
 
 1. Araçlar: `brew install awscli` ve `brew install --cask session-manager-plugin`. `pg_isready` ve `psql` için `brew install libpq` (tünel bekçisi `pg_isready`'yi kullanır; yoksa tünel yine çalışır ama düşen bağlantıyı yalnızca oturum kapandığında fark eder).
-2. AWS profili: altyapı sahibi `getirbakim-dev` IAM kullanıcısına erişim anahtarı üretir. Anahtar yalnızca `~/.aws/credentials` dosyasında tutulur, repoya ve `.env.local`'e girmez:
+2. AWS profili: altyapı sahibi `getirbakim-dev` IAM kullanıcısına erişim anahtarı üretir. Anahtar yalnızca `~/.aws/credentials` dosyasında tutulur, repoya ve env dosyalarına girmez:
    ```sh
    aws configure --profile getirbakim-dev      # region: eu-central-1, output: json
    aws sts get-caller-identity --profile getirbakim-dev
    ```
    Bu kullanıcının yetkisi dar: Dev stack çıktıları, dev uygulama/yönetici sırları, dev görsel kovası ve dev tünel görevi. Canlı veritabanına ve canlı kovaya erişemez.
-3. `.env.local`'i dev ortamına çevir (dosya önce yedeklenir, sırlar ekrana yazılmaz):
+3. Dev ayarlarını `.env.development.local`'e yaz (dosya varsa önce yedeklenir, sırlar ekrana yazılmaz):
    ```sh
    npm run db:tunnel:dev -- --write-env
    ```
+   Açık bir `npm run dev` varsa yeniden başlat. Veritabanı havuzu süreç boyunca ilk okunan `DATABASE_URL` ile kalır.
+
    Yazılan değerler: `DATABASE_URL` (dev uygulama rolü, `localhost:15433`, `sslmode=no-verify`), `S3_BUCKET` / `S3_REGION=eu-central-1`, boş `S3_ENDPOINT` ve `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` (kova erişimi `AWS_PROFILE=getirbakim-dev` profilinden gelir), `ADMIN_EMAIL` / `ADMIN_PASSWORD` (dev `/yonetim` yöneticisi; `db:setup` bunları ister). Diğer değişkenler olduğu gibi kalır.
+
+   **Neden `.env.local` değil (#1579):** `next dev`, `.env.development.local`'i `.env.local`'in üstüne yükler (boş değerler de geçerli sayılır), dolayısıyla yalnız `npm run dev` dev ortamını görür. `.env.local` yerel fabrikanın ayarı olarak kalır. Yerel launchd işleri (`supplier-sync`, `spareto-pending`, `parts2world-pending`, `enrichment-fallback`, 04:30 `storefront-sync`) ve `node --env-file=.env.local` ile çalışan npm betikleri/testler onu okur. Dev ayarları `.env.local`'e yazılırsa zenginleştirme dev veritabanına yazar ve yenilemede kaybolur; `storefront-sync` da dev veritabanını kaynak alıp canlıya gönderir. Bu ayrım zenginleştirme AWS'e taşınana kadar (#1567, #1568) geçerlidir. Betik `.env.local` hedefini yine kabul eder ama uyarı yazar.
 
 `sslmode=no-verify`: RDS sertifikası RDS adına düzenlenmiştir, `localhost`'a değil. Trafik zaten şifreli SSM tünelinin içindedir. node-postgres 8.x `sslmode=require` değerini tam doğrulama olarak yorumlar ve tünelde bağlantıyı reddeder.
 
@@ -40,7 +44,7 @@ npm run dev                # ikinci terminalde
 - **Görev paylaşılır.** Başka bir terminalde açık bir tünel görevi varsa betik onu kullanır ve kapanırken durdurmaz. Kendi başlattığı görevi Ctrl-C ile durdurur.
 - Yerel port doluysa: `npm run db:tunnel:dev -- --port 15434`. Bu durumda `--write-env --port 15434` ile `DATABASE_URL`'i yeniden yaz.
 - Dev yönetici şifresini panoya kopyalamak için: `npm run db:tunnel:dev -- --admin` (`/giris` → dev yönetici e-postası).
-- `psql` ile bağlanmak için: `psql "$(grep ^DATABASE_URL= .env.local | cut -d= -f2- | sed 's/no-verify/require/')"`. psql'de `require` doğrulama yapmaz.
+- `psql` ile bağlanmak için: `psql "$(grep ^DATABASE_URL= .env.development.local | cut -d= -f2- | sed 's/no-verify/require/')"`. psql'de `require` doğrulama yapmaz.
 - Gecikme: her sorgu Türkiye'den yaklaşık 40–50 ms gidiş-dönüş ekler. Çok sayıda ardışık sorgu yapan sayfalar yerelde canlıdan yavaş görünebilir; bu, ortamın kendisinden gelir, tek başına bir performans hatası değildir.
 
 ## Veri ve yenileme
@@ -64,8 +68,10 @@ Dev veritabanı **bütün worktree'ler ve ajanlar için ortaktır**. Bir yenilem
 ```sh
 git switch dev && git pull --ff-only
 npm run db:tunnel:dev            # açık değilse
-npm run db:setup
+node scripts/flow/db-setup-guard.mjs && node --env-file=.env.local --env-file=.env.development.local --import tsx scripts/setup.ts
 ```
+
+`npm run db:setup` yalnız `.env.local`'i okur, yani yerel veritabanına uygular. Dev veritabanına uygulamak için yukarıdaki satır iki dosyayı katmanlar; sonraki `--env-file` öncekini ezer.
 
 `db:setup` dalın `origin/dev`'i içermediğini görürse durur (`scripts/flow/db-setup-guard.mjs`). Bu korumayı geçme. Worktree'deki ajanlar ortak dev veritabanında `db:setup` çalıştırmaz. Yeni bir şemayı denemek için SQL'i önce gözden geçir, sonra `psql` ile tek seferlik uygula.
 
@@ -111,7 +117,8 @@ SELECT count(*) FROM accounts WHERE phone NOT IN ('', '05000000000');
 | `dev database stopped (nightly stop); closing the tunnel` | Gece 02:00 durdurması. Tüneli yeniden aç. |
 | `tunnel task not ready, retrying` | Görev başlıyor (ilk açılış ~30–60 sn) ya da internet yok. Betik bekler. |
 | Uygulama `ECONNREFUSED 127.0.0.1:15433` | Tünel açık değil: `npm run db:tunnel:dev`. |
-| Görseller 403 / `CredentialsProviderError` | `.env.local`'de `AWS_PROFILE=getirbakim-dev` var mı ve `S3_ENDPOINT` boş mu? |
+| Uygulama hâlâ yerel veritabanını gösteriyor | `npm run dev` `--write-env`'den önce açılmıştı. Yeniden başlat. |
+| Görseller 403 / `CredentialsProviderError` | `.env.development.local`'de `AWS_PROFILE=getirbakim-dev` var mı ve `S3_ENDPOINT` boş mu? |
 | `/giris` canlı şifreyle olmuyor | Beklenen davranış. Dev yöneticisini kullan (`--admin`). |
 
 ## Maliyet
@@ -120,4 +127,4 @@ Yaklaşık 25–30 $/ay: RDS t4g.small yalnızca açık kaldığı saatler için
 
 ## Eski yerel düzen
 
-Homebrew PostgreSQL 18, yerel `getirbakim` veritabanı ve OrbStack/MinIO düzeni (`S3_ENDPOINT=http://localhost:9000`) geçiş tamamlanana kadar `.env.local` yedeğinde durur. Geri dönmek için `--write-env`'in aldığı `.env.local.bak-*` yedeğini geri koy. Yerel veritabanı ve MinIO'nun kaldırılması #1568'dedir. Zenginleştirme işlerinin AWS'e taşınması #1567'dedir.
+Homebrew PostgreSQL 18, yerel `getirbakim` veritabanı ve OrbStack/MinIO düzeni (`S3_ENDPOINT=http://localhost:9000`) geçiş tamamlanana kadar `.env.local`'de durur. `npm run dev`'i yerel düzene döndürmek için `.env.development.local`'i sil (ya da adını değiştir) ve sunucuyu yeniden başlat. Yerel veritabanı ve MinIO'nun kaldırılması #1568'dedir. Zenginleştirme işlerinin AWS'e taşınması #1567'dedir.
