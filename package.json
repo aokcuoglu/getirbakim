@@ -1,6 +1,6 @@
 {
   "name": "getirbakim",
-  "version": "0.48.0",
+  "version": "0.49.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -17,6 +17,7 @@
     "harness:css": "node scripts/harness/measure-css.mjs",
     "harness:css-chunks": "node scripts/harness/css-chunks.mjs",
     "harness:test": "node --test scripts/harness/*.test.mjs scripts/flow/*.test.mjs",
+    "db:tunnel:dev": "bash scripts/aws/dev-db-tunnel.sh",
     "db:setup": "node scripts/flow/db-setup-guard.mjs && node --env-file=.env.local --import tsx scripts/setup.ts",
     "db:demo": "node --env-file=.env.local --import tsx scripts/demo.ts",
     "verify": "node --env-file=.env.local --import tsx scripts/verify.ts",
@@ -233,6 +234,7 @@
     "test:type-categories": "node --env-file-if-exists=.env.local --import tsx --test scripts/test-type-categories.ts",
     "test:parts2world-vehicle-sync": "node --import tsx --test scripts/test-parts2world-vehicle-sync.ts",
     "test:parts2world-crawl-transfer": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-parts2world-crawl-transfer.ts",
+    "test:attempt-checkpoint": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-attempt-checkpoint.ts",
     "test:parts2world-catalog-db": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-parts2world-catalog-db.ts",
     "test:parts2world": "node --import tsx --test scripts/test-parts2world.ts scripts/test-parts2world-proxy.ts scripts/test-parts2world-catalog.ts",
     "test:health-route": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test --test-force-exit scripts/test-health-route.ts",

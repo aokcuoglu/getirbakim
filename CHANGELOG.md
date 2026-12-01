@@ -2,6 +2,35 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.49.0 — 2026-12-01
+
+Release of `dev` since v0.48.0 (4 pull requests). This release:
+- lets the spareto collector, the image fill and the fallback pass run headless as AWS operations tasks, the last code step before the Mac enrichment workers retire;
+- caches the slow paths of the home rails and the enrichment pace;
+- moves local development onto the AWS dev environment.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`. There are no `db/*.sql` changes.
+
+### Added
+- **Headless spareto, image fill and fallback for AWS** ([#1584](https://github.com/aokcuoglu/getirbakim/pull/1584), [#1582](https://github.com/aokcuoglu/getirbakim/issues/1582), part of [#1567](https://github.com/aokcuoglu/getirbakim/issues/1567)):
+  - `ENRICHMENT_CHECKPOINT=db` builds the tried set from `enrichment_source_attempts` instead of local files and requires `ENRICHMENT_WORK_DIR`. `ENRICHMENT_KEEP_IMAGES=0` deletes staged images after the write.
+  - `--max-minutes` and SIGTERM/SIGINT stop between products; `SPARETO_BLOCK_COOLDOWN_HOURS` skips a run after a recent block; `spareto-enrichment probe` exits 0 ok, 3 blocked, 2 other.
+  - image-fill takes a run lock; `enrichment-fallback` honours `ENRICHMENT_FALLBACK_MAX_MINUTES` and forwards signals to the running step.
+  - The Mac file mode is unchanged.
+- **Local development against the AWS dev environment** ([#1571](https://github.com/aokcuoglu/getirbakim/pull/1571), [#1566](https://github.com/aokcuoglu/getirbakim/issues/1566)): `npm run db:tunnel:dev` opens a self-healing tunnel to the dev RDS; `--write-env` writes the dev settings. Guide: `docs/aws-dev-environment.md`.
+
+### Changed
+- **Faster slow paths** ([#1585](https://github.com/aokcuoglu/getirbakim/pull/1585), [#1581](https://github.com/aokcuoglu/getirbakim/issues/1581)):
+  - A home rail pick that hits the statement timeout settles to an empty rail for 2 minutes instead of making every visitor wait about 33 s (`staleCache` `fallbackOnError`).
+  - The enrichment pace uses `staleCache(60 s)` with one refresh in flight; the unused `linked_products` subquery (up to 81 s in production) is removed.
+
+### Fixed
+- `db:tunnel:dev -- --write-env` writes to `.env.development.local` by default, so the local factory `.env.local` and its launchd jobs keep the local database ([#1580](https://github.com/aokcuoglu/getirbakim/pull/1580), [#1579](https://github.com/aokcuoglu/getirbakim/issues/1579)).
+
+### Deploy and operations
+- No schema change.
+- After `release-aws`, the spareto, image-fill and fallback ECS schedules are a getirbakim-infra step; follow `docs/product-enrichment.md` ("spareto ve yedek geçiş AWS'te (#1567)"). Recommended ECS `stopTimeout` ≥ 120 s.
+
 ## v0.48.0 — 2026-12-01
 
 Release of `dev` since v0.47.0 (1 pull request). This release moves the VPS parts2world catalog crawl into AWS production through S3 (export on the VPS, import as an ECS operations task).

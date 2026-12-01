@@ -112,6 +112,8 @@ const queueLimit = (limit: number) => setting("STALE_CACHE_BACKGROUND_QUEUE") ??
 export const backgroundLoadStats = () => ({ running: background.running, queued: background.queue.length, dropped: background.dropped, limit: backgroundLimit() });
 /** The rejection of a dropped load; callers never see it (see gated). */
 const droppedLoad = new Error("Stale cache background load dropped");
+/** An epoch reload whose failure the fallback absorbed: handled as a failed reload, without a log line. */
+const absorbedReload = new Error("Stale cache epoch reload absorbed by the fallback");
 /** What a caller that must wait for a queued load calls to start it at once. */
 type Ticket = { promote?: () => void };
 /** `valid`: the entry the load is for is still the one in the map. `canDrop`: nobody needs this load's result. */
@@ -167,7 +169,7 @@ async function gated<T>(run: () => Promise<T>, gate: Gate): Promise<T> {
   }
 }
 /** A value read from a store, or loaded now (`ageMs` undefined: its age is counted from the load). */
-type Loaded<T> = { value: T; ageMs?: number };
+type Loaded<T> = { value: T; ageMs?: number; fallback?: { ttlMs: number } };
 /** A second cache level shared by every process (src/modules/store/listing-cache-store.ts). Values must survive JSON. */
 export type StaleCacheStore<T> = {
   /** The stored value, its age by the store's clock and the epoch it was loaded under; null when there is none. */
@@ -226,6 +228,17 @@ type Options<T> = {
   maxFallbackMs?: number;
   /** Whether maxWaitMs may serve this earlier value (default: any); when not, callers wait for the load. */
   fallbackWhen?: (value: T) => boolean;
+  /**
+   * What a load that fails with an error `when` accepts (e.g. a statement timeout or a shed read) settles to instead of
+   * rejecting: `value` is kept for `ttlMs` (shorter than the cache's ttl), after which the next request serves it once more
+   * and reloads in the background, so a slow database costs one wait per window, not one per request. Not written to the
+   * store. An entry that already holds a value keeps that value instead: a failed TTL refresh retries after `ttlMs`, and a
+   * failed epoch reload puts the old entry back under its old epoch, so the next request reloads again (a change that
+   * moved the epoch is not hidden behind the fallback). Other errors are not caught: they reject as before and are not
+   * cached. With `maxServeMs` a fallback entry counts as `ttlMs - fallback.ttlMs` older than it is (its age is shifted so
+   * it expires after the short ttl), so a `maxServeMs` below that difference reloads it before it is served.
+   */
+  fallbackOnError?: { value: T; ttlMs: number; when: (error: unknown) => boolean };
 };
 
 /**
@@ -234,7 +247,7 @@ type Options<T> = {
  * visitors never wait for the query again once a key has loaded; a failed refresh keeps the old value.
  * With `epoch`, an entry loaded before the counter moved is not served: the caller waits for a new load
  * (concurrent callers share it); if that load fails the old value is put back and returned, and the next
- * request tries again. Each app container keeps its own copy; prices and stock must not go through here.
+ * request tries again (a `fallbackOnError` absorbing that failure counts as one). Each app container keeps its own copy; prices and stock must not go through here.
  * A call may pass its own `epoch` (#1368): one cache then serves keys that follow different counters (the listings that
  * read vehicle fits and those that do not). A key must always be read with the same counter: its entry and stored value
  * carry that counter's value, which another counter's would not compare with. The load gets the value it runs under (`at`).
@@ -259,7 +272,7 @@ type Options<T> = {
  */
 let unnamed = 0;
 export function staleCache<T>(ttlMs: number, maxEntries = 500, options: Options<T> = {}) {
-  const { name = `cache#${++unnamed}`, epoch, store, maxStaleMs = ttlMs, weigh, maxWeight, maxWaitMs, maxFallbackMs = Infinity, fallbackWhen = () => true } = options;
+  const { name = `cache#${++unnamed}`, epoch, store, maxStaleMs = ttlMs, weigh, maxWeight, maxWaitMs, maxFallbackMs = Infinity, fallbackWhen = () => true, fallbackOnError } = options;
   const entries = new Map<string, Entry<T>>();
   let totalWeight = 0;
   const counters = newCounters();
@@ -317,22 +330,32 @@ export function staleCache<T>(ttlMs: number, maxEntries = 500, options: Options<
       if (adopted) return { value: row.value, ageMs: Math.max(0, row.ageMs) };
     }
     const gate = inBackground();
-    const value = await (gate ? gated(() => load(at), gate) : load(at));
+    let value: T;
+    try {
+      value = await (gate ? gated(() => load(at), gate) : load(at));
+    } catch (error) {
+      if (fallbackOnError && error !== droppedLoad && fallbackOnError.when(error)) return { value: fallbackOnError.value, fallback: { ttlMs: fallbackOnError.ttlMs } };
+      throw error;
+    }
     if (persist && store) Promise.resolve().then(() => store.write(key, value, at)).catch(() => {});
     return { value };
   };
+  // How much older a fallback value is made so that it expires after its own short ttl.
+  const shortened = (loaded: Loaded<T>) => loaded.fallback ? Math.max(0, ttlMs - loaded.fallback.ttlMs) : 0;
   const refresh = (key: string, entry: Entry<T>, load: Load<T>, at: number, persist: boolean) => {
     entry.refreshing = true;
     obtain(key, load, at, persist, ttlMs, undefined, undefined, () => ({ valid: () => entries.get(key) === entry, canDrop: () => true, ticket: {} }))
       .then(loaded => {
         entry.value = undefined;
         if (loaded.ageMs !== undefined) counters.adopted++;
-        entry.known = { value: loaded.value };
+        // A failed refresh the fallback absorbed keeps the value the entry holds; it retries after the short window.
+        const kept = loaded.fallback && entry.known ? entry.known.value : loaded.value;
+        entry.known = { value: kept };
         entry.earlier = entry.fallbackAt = undefined;
-        entry.loadedAt = Date.now() - (loaded.ageMs ?? 0);
+        entry.loadedAt = Date.now() - (loaded.ageMs ?? 0) - shortened(loaded);
         // An entry evicted while it refreshed is no longer counted.
         if (entries.get(key) === entry) {
-          const weight = measure(key, loaded.value);
+          const weight = measure(key, kept);
           totalWeight += weight - entry.weight;
           entry.weight = weight;
           trim(key);
@@ -406,8 +429,12 @@ export function staleCache<T>(ttlMs: number, maxEntries = 500, options: Options<
     const value = obtain(key, load, epoch ?? 0, persist, Math.min(previous ? ttlMs : maxStaleMs, maxServe || Infinity), foundStored,
       Math.min(maxFallbackMs, maxServe || Infinity),
       () => Number.isFinite(bound) && canLeave() ? { valid: () => entries.get(key) === fresh, canDrop: canLeave, ticket } : undefined).then(loaded => {
-      fresh.known = { value: loaded.value };
+      // An epoch reload the fallback absorbed is a failed reload: the replaced entry comes back with its old epoch (below).
+      if (loaded.fallback && previous?.known) throw absorbedReload;
+      const kept = loaded.value;
+      fresh.known = { value: kept };
       fresh.value = undefined;
+      if (loaded.fallback) fresh.loadedAt = Date.now() - shortened(loaded);
       if (loaded.ageMs !== undefined) {
         counters.adopted++;
         fresh.loadedAt = Date.now() - loaded.ageMs;
@@ -416,18 +443,18 @@ export function staleCache<T>(ttlMs: number, maxEntries = 500, options: Options<
       }
       if (entries.get(key) === fresh) {
         // A refresh of this pending entry may have set a weight already: count only the difference.
-        const weight = measure(key, loaded.value);
+        const weight = measure(key, kept);
         totalWeight += weight - fresh.weight;
         fresh.weight = weight;
         trim(key);
       }
-      return loaded.value;
+      return kept;
     });
     const fresh: Entry<T> = { value, loadedAt, usedAt: nextTick(), refreshing: false, epoch, weight: 0, ticket, earlier, fallbackAt: earlier ? loadedAt + bound : undefined };
     if (previous) {
       // A failed reload after an epoch change serves the old value; the old entry's epoch makes the next request try again.
       fresh.value = fresh.value!.catch(error => {
-        if (error !== droppedLoad && !isLoadShed(error)) console.error("Stale cache reload failed; serving the previous value", error);
+        if (error !== droppedLoad && error !== absorbedReload && !isLoadShed(error)) console.error("Stale cache reload failed; serving the previous value", error);
         if (entries.get(key) === fresh) {
           drop(key);
           // The previous entry may have settled or refreshed while it was out of the map, which no weight counted: measure it again.

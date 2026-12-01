@@ -15,7 +15,7 @@ export function blockCooldownActive(lastBlockedAt:Date|null|undefined,hours:numb
  return hours>0&&Boolean(lastBlockedAt)&&now.getTime()-lastBlockedAt!.getTime()<hours*3600000;
 }
 /** Exit code of `probe`: 0 healthy (a 404 answer too, the site answered), 3 blocked (HTTP 403/429/503), 2 any other failure. */
-export function probeOutcome(error?:unknown):{ok:boolean;exit:0|2|3}{
+export function probeOutcome(error?:unknown,isBlock:(error:unknown)=>boolean=e=>e instanceof SourceBlocked):{ok:boolean;exit:0|2|3}{
  if(error===undefined)return {ok:true,exit:0};
- return {ok:false,exit:error instanceof SourceBlocked?3:2};
+ return {ok:false,exit:isBlock(error)?3:2};
 }
