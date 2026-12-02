@@ -97,3 +97,14 @@ test("storefront server components do not import lucide-react", () => {
   const stale = [...lucideAllowlist, ...lucideInherited].filter(file => !importing.includes(file));
   assert.deepEqual(stale, [], "these files no longer import lucide-react: remove them from the allowlist");
 });
+
+// useModule() is a hook (useSyncExternalStore): behind &&, || or ?: it changes the hook count between renders and crashes the page (#1604).
+test("lazyModule's useModule() is always called unconditionally", () => {
+  const found = files
+    .filter(file => /\.useModule\(\)/.test(fs.readFileSync(file, "utf8")))
+    .flatMap(file => fs.readFileSync(file, "utf8").split("\n")
+      .map((line, index) => ({ line, at: `${file}:${index + 1}` }))
+      .filter(({ line }) => /(?:&&|\|\||\?\??)\s*!*[\w.]*\.useModule\(\)/.test(line) || /\bif\s*\(.*\.useModule\(\)/.test(line))
+      .map(({ at }) => at));
+  assert.deepEqual(found, [], "assign useModule() to a const at the top of the component, then branch on it");
+});

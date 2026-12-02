@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 export type LazyModule<T> = {
   /** Starts the download (once per page load); a failed one is forgotten, so the next call asks again. */
   preload: () => Promise<T>;
-  /** The module once loaded, `null` before (and always on the server); re-renders the caller when it arrives. */
+  /** The module once loaded, `null` before (and always on the server); re-renders the caller when it arrives. A hook: call it unconditionally. */
   useModule: () => T | null;
 };
 

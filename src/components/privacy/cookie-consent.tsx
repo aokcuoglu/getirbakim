@@ -53,7 +53,8 @@ function closeCookieSettings() {
 /** The footer's "Çerez tercihleri" link-styled button; the banner itself is <CookieBanner/>. */
 export function CookieConsent() {
   const settings = useSyncExternalStore(subscribeSettings, settingsSnapshot, settingsServerSnapshot);
-  const pending = settings && !cookieSettings.useModule();
+  const loaded = cookieSettings.useModule();
+  const pending = settings && !loaded;
   return <button type="button" data-cookie-preferences="" aria-busy={pending || undefined} onPointerEnter={preloadSettings} onFocus={preloadSettings} onClick={event => openCookieSettings(event.currentTarget)}
     className={cn("cookie-preferences", pending && "cursor-wait")}>
     Çerez tercihleri
