@@ -213,7 +213,7 @@ test("PostgreSQL: detection, unpriced catalog row, dismissal, auto-resolve and c
     const holder = await pool.connect();
     try {
       await holder.query("BEGIN");
-      await holder.query("SELECT pg_advisory_xact_lock(20261001,hashtext(current_schema()))");
+      await holder.query("SELECT pg_advisory_xact_lock(20261001,schema_lock_key(11))");
       assert.deepEqual(await refreshPriceAnomalies(pool, "basbug", undefined, { lockTimeoutMs: 100 }), { skipped: true });
     } finally { await holder.query("ROLLBACK"); holder.release(); }
 
@@ -569,7 +569,7 @@ test("PostgreSQL: a price/stock run re-checks only the rows whose value it chang
     const holder = await pool.connect();
     try {
       await holder.query("BEGIN");
-      await holder.query("SELECT pg_advisory_xact_lock(20261001,hashtext(current_schema()))");
+      await holder.query("SELECT pg_advisory_xact_lock(20261001,schema_lock_key(11))");
       assert.deepEqual(await refreshPriceAnomaliesAfterImports(pool, "basbug", [locked], { lockTimeoutMs: 100 }), { changed: 1, skipped: true });
     } finally { await holder.query("ROLLBACK"); holder.release(); }
     row = await anomaly(item);
@@ -658,7 +658,7 @@ test("PostgreSQL: the order-time Başbuğ check re-checks the rows whose value i
     const holder = await pool.connect();
     try {
       await holder.query("BEGIN");
-      await holder.query("SELECT pg_advisory_xact_lock(20261001,hashtext(current_schema()))");
+      await holder.query("SELECT pg_advisory_xact_lock(20261001,schema_lock_key(11))");
       assert.deepEqual(await refreshPriceAnomaliesAfterCheckout(pool, "basbug", [item], { lockTimeoutMs: 100 }), { changed: 1, skipped: true });
     } finally { await holder.query("ROLLBACK"); holder.release(); }
 
@@ -668,7 +668,7 @@ test("PostgreSQL: the order-time Başbuğ check re-checks the rows whose value i
     const blocker = await pool.connect();
     try {
       await blocker.query("BEGIN");
-      await blocker.query("SELECT pg_advisory_xact_lock(20261001,hashtext(current_schema()))");
+      await blocker.query("SELECT pg_advisory_xact_lock(20261001,schema_lock_key(11))");
       result = await refreshBasbugItems(pool, [item], { fetchItem: fetchFor(300) });
     } finally { await blocker.query("ROLLBACK"); blocker.release(); }
     assert.deepEqual(result.repriced, [item]);
@@ -701,7 +701,7 @@ test("PostgreSQL: the refresh lock is per schema, so isolated schemas do not blo
   try {
     const { refreshPriceAnomalies } = await import("../src/modules/suppliers/price-anomalies");
     await holder.query("BEGIN");
-    await holder.query("SELECT pg_advisory_xact_lock(20261001,hashtext(current_schema()))");
+    await holder.query("SELECT pg_advisory_xact_lock(20261001,schema_lock_key(11))");
     const other = await refreshPriceAnomalies(second.pool, "basbug", undefined, { lockTimeoutMs: 200 });
     assert.equal(other.skipped, false, "another schema is not blocked");
     const same = await refreshPriceAnomalies(first.pool, "basbug", undefined, { lockTimeoutMs: 200 });
