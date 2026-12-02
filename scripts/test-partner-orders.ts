@@ -30,6 +30,7 @@ let partnerCancel: typeof import("../src/modules/partner/order-cancel");
 let partnerReturns: typeof import("../src/modules/partner/returns");
 let adminData: typeof import("../src/modules/admin/order-filters");
 let limits: typeof import("../src/modules/partner/limits");
+let customerRequired: typeof import("../src/modules/partner/customer-required");
 let intake: typeof import("../src/modules/partner/intake");
 let discounts: typeof import("../src/modules/partner/discounts");
 let customers: typeof import("../src/modules/partner/customers");
@@ -109,6 +110,7 @@ before(async () => {
     import("../src/modules/partner/order-cancel"), import("../src/modules/admin/order-filters")]);
   limits = await import("../src/modules/partner/limits");
   intake = await import("../src/modules/partner/intake");
+  customerRequired = await import("../src/modules/partner/customer-required");
   discounts = await import("../src/modules/partner/discounts");
   customers = await import("../src/modules/partner/customers");
   partnerReturns = await import("../src/modules/partner/returns");
@@ -505,6 +507,63 @@ test("route handlers (#1207): X-Partner-Customer-Id is checked on quotes and ord
   response = await ordersRoute.POST(post("/orders", body, { ...auth, "idempotency-key": routeKey, "x-partner-customer-id": "ws_route" }));
   const replay = await response.json() as { order: { customerRef?: string }; replayed: boolean };
   assert.deepEqual([response.status, replay.replayed, replay.order.customerRef], [200, true, "ws_route"]);
+});
+
+test("X-Partner-Customer-Id required (#1537): refused without it per partner; replays, other partners and a present header are untouched", async () => {
+  const missing = (error: unknown) => error instanceof quotes.PartnerOrderError && error.code === "VALIDATION_ERROR" && error.status === 400 && error.message === "X-Partner-Customer-Id is required.";
+  const flag = async () => (await schema.pool.query("SELECT customer_ref_required AS on,customer_ref_required_at AS at,customer_ref_required_by AS by FROM partner_settings WHERE partner_code='bakimx'")).rows[0];
+  // Off by default: headerless quote and order pass.
+  const early = await quoteAndBody([{ code: "PART-A", quantity: 1 }]);
+  const key = randomUUID();
+  const earlier = await partnerOrders.createPartnerOrder("bakimx", null, key, early.body, config());
+  assert.equal(await customerRequired.customerRefRequired("bakimx"), false);
+  const { body: pending } = await quoteAndBody([{ code: "PART-B", quantity: 1 }]);
+
+  await customerRequired.setCustomerRefRequired("bakimx", true, null);
+  assert.equal(await customerRequired.customerRefRequired("bakimx"), true);
+  assert.deepEqual([...(await customerRequired.customerRefRequirements(["bakimx", "other"])).keys()], ["bakimx"]);
+  const lines = { lines: [{ selectedOfferId: offers["PART-A"], quantity: 1 }] };
+  await assert.rejects(partnerOrders.quotePartnerOrder("bakimx", null, lines, config()), missing);
+  const count = await orderCount();
+  supplierCalls = 0;
+  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), pending, config()), missing);
+  assert.equal(await orderCount(), count);
+  assert.equal(supplierCalls, 0);
+  // The route turns a blank header into "absent"; a malformed one is still its own error.
+  const { NextRequest } = await import("next/server");
+  const route = await import("../src/app/api/partner/v1/order-quotes/route");
+  const post = (headers: Record<string, string>) => route.POST(new NextRequest("https://getirbakim.com/api/partner/v1/order-quotes", {
+    method: "POST", headers: { authorization: `Bearer ${"k".repeat(24)}`, "content-type": "application/json", ...headers }, body: JSON.stringify({ lines: lines.lines }) }));
+  const savedKeys = process.env.PARTNER_API_KEYS;
+  process.env.PARTNER_API_KEYS = `bakimx:${"k".repeat(24)}`;
+  try {
+    for (const headers of [{} as Record<string, string>, { "x-partner-customer-id": "  " }]) {
+      const response = await post(headers);
+      assert.deepEqual([response.status, await response.json()], [400, { error: { code: "VALIDATION_ERROR", message: "X-Partner-Customer-Id is required." } }]);
+    }
+    const bad = await post({ "x-partner-customer-id": "1234567890" });
+    assert.deepEqual([bad.status, await bad.json()], [400, { error: { code: "VALIDATION_ERROR", message: "Invalid X-Partner-Customer-Id." } }]);
+  } finally {
+    if (savedKeys === undefined) delete process.env.PARTNER_API_KEYS; else process.env.PARTNER_API_KEYS = savedKeys;
+  }
+  // An order placed before the switch still replays.
+  const again = await partnerOrders.createPartnerOrder("bakimx", null, key, early.body, config());
+  assert.deepEqual([again.replayed, again.order.id], [true, earlier.order.id]);
+  // With the header both steps work; another partner is not affected.
+  const withHeader = await quoteAndBody([{ code: "PART-A", quantity: 1 }], "bakimx", config(), "ws_req");
+  assert.equal((await partnerOrders.createPartnerOrder("bakimx", "ws_req", randomUUID(), withHeader.body, config())).replayed, false);
+  assert.ok((await placeOrder("PART-A", "other")).id);
+  // The same value twice keeps the first change's time.
+  const first = await flag();
+  assert.equal(first.on, true);
+  await customerRequired.setCustomerRefRequired("bakimx", true, null);
+  assert.deepEqual((await flag()).at, first.at);
+  // Off again: headerless quotes pass; a partner without a row stays row-less.
+  await customerRequired.setCustomerRefRequired("bakimx", false, null);
+  assert.equal(await customerRequired.customerRefRequired("bakimx"), false);
+  await partnerOrders.quotePartnerOrder("bakimx", null, lines, config());
+  await customerRequired.setCustomerRefRequired("nobody", false, null);
+  assert.equal((await schema.pool.query("SELECT 1 FROM partner_settings WHERE partner_code='nobody'")).rowCount, 0);
 });
 
 test("a paused partner (#1009) gets no quote and no new order; others, reads and replays keep working; resume reopens", async () => {

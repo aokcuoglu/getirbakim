@@ -1,4 +1,4 @@
-# Partner order contract (v2.5)
+# Partner order contract (v2.6)
 
 Partner orders (#426) let a partner (BakımX) order parts found through
 `GET /api/partner/v1/products` for delivery to a workshop. Version 2.0 replaces
@@ -19,6 +19,8 @@ Version 2.5 (#1536) adds the optional `customerRef` to the Order object in
 `GET`, `POST` and `DELETE` answers and in `partner.order.updated`: present only
 for orders placed with `X-Partner-Customer-Id`. The Order object stays
 `contractVersion: "2.0"`; Return objects and request bodies are unchanged.
+Version 2.6 (#1537) lets operations make `X-Partner-Customer-Id` mandatory per
+partner; off by default, so nothing changes until a partner is switched.
 
 All endpoints live under `/api/partner/v1`, take `Authorization: Bearer <key>`
 (`PARTNER_API_KEYS`) and answer JSON with `Cache-Control: no-store`. A
@@ -78,7 +80,10 @@ removed is refused so no tax, identity or phone number (with or without the
 country code) is stored; a malformed value is `400 VALIDATION_ERROR`
 (`Invalid X-Partner-Customer-Id.`), an empty one counts as absent. A new
 reference is registered (up to 5000 per partner) and gets the partner's
-discount until operations set its own.
+discount until operations set its own. Operations may make the header
+mandatory for a partner (2.6, #1537): quotes and new orders without it are then
+`400 VALIDATION_ERROR` (`X-Partner-Customer-Id is required.`). Replaying an
+order created before the switch with its `Idempotency-Key` still answers `200`.
 
 - The discount is the customer's rate, else the partner's, else
   `PARTNER_B2B_DISCOUNT_BPS`, else none (see the products contract's Discount
@@ -469,7 +474,7 @@ after 72 hours).
 
 | Status | Code | When | details |
 | --- | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | Bad body, missing or non-UUID `Idempotency-Key`, malformed `X-Partner-Customer-Id` | `issues: [{ path, message }]` (not for the customer header) |
+| 400 | `VALIDATION_ERROR` | Bad body, missing or non-UUID `Idempotency-Key`, malformed `X-Partner-Customer-Id`, or missing when required for the partner | `issues: [{ path, message }]` (not for the customer header) |
 | 401 | `UNAUTHORIZED` | Missing or wrong key | |
 | 404 | `ORDER_NOT_FOUND` | Not this partner's order | |
 | 409 | `OFFER_UNAVAILABLE` | Unknown offer, not sold now, or the supplier no longer has it | `selectedOfferIds` |

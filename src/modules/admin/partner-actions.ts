@@ -5,6 +5,7 @@ import { after } from "next/server";
 import { requireAdmin } from "@/modules/auth/session";
 import { saveCustomerDiscount, saveCustomerLabel } from "@/modules/partner/customers";
 import { savePartnerDiscount } from "@/modules/partner/discounts";
+import { setCustomerRefRequired } from "@/modules/partner/customer-required";
 import { setPartnerIntakePaused } from "@/modules/partner/intake";
 import { changePartnerInvoice, invoicePartnerOrders, knownPartners, savePartnerOrderLimit, undoPartnerOrderInvoice } from "@/modules/partner/limits";
 import { recordInvoicePayment, savePartnerPaymentTerm as storePaymentTerm, voidInvoicePayment } from "@/modules/partner/collections";
@@ -14,7 +15,7 @@ import { deliverPartnerWebhooksSafely, readPartnerWebhookEvent, requeuePartnerWe
 import { money } from "@/modules/store/money";
 import { orderListReturn } from "./order-list-return";
 import { customerOwnRate } from "./partner-customers";
-import { partnerCustomerInput, partnerCustomersHref, partnerCustomerListKeys, partnerDiscountInput, partnerInvoiceChangeInput, partnerInvoiceInput, partnerIntakeInput, partnerLimitInput, partnerOrderInvoiceUndoInput, partnerPaymentInput,
+import { partnerCustomerInput, partnerCustomerRequiredInput, partnerCustomersHref, partnerCustomerListKeys, partnerDiscountInput, partnerInvoiceChangeInput, partnerInvoiceInput, partnerIntakeInput, partnerLimitInput, partnerOrderInvoiceUndoInput, partnerPaymentInput,
   partnerPaymentVoidInput, partnerPeriodCloseInput, partnerPeriodReopenInput, partnerTermInput, partnerWebhookRequeueAllInput, partnerWebhookRequeueInput,
   periodLabel } from "./partner-input";
 
@@ -62,6 +63,19 @@ export async function setPartnerIntake(form: FormData) {
   await setPartnerIntakePaused(input.data.partner, input.data.paused, admin.id);
   revalidatePath("/yonetim/partnerler");
   redirect(`/yonetim/partnerler?${input.data.paused ? "paused" : "resumed"}=${encodeURIComponent(input.data.partner)}`);
+}
+
+/** Makes X-Partner-Customer-Id mandatory for a partner or optional again (#1537); the products, order-quotes and orders endpoints answer 400 without it. */
+export async function setPartnerCustomerRequired(form: FormData) {
+  const admin = await requireAdmin();
+  const input = partnerCustomerRequiredInput.safeParse(Object.fromEntries(form));
+  const { codes } = await knownPartners();
+  if (!input.success || !codes.includes(input.data.partner)) redirect("/yonetim/partnerler/musteriler?error=required");
+  const { partner, required } = input.data;
+  await setCustomerRefRequired(partner, required, admin.id);
+  revalidatePath("/yonetim/partnerler");
+  revalidatePath("/yonetim/partnerler/musteriler");
+  redirect(partnerCustomersHref({ partner }, { required: required ? "on" : "off" }));
 }
 
 /** Whether the partner has a usable webhook endpoint now; a requeue without one would only wait or be skipped. */
