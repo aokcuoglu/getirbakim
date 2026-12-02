@@ -1,7 +1,7 @@
 import type { CatalogQuery } from "@/modules/store/catalog-query";
 import { Fragment } from "react";
 import Link from "next/link";
-import { minSearchLength } from "@/modules/search/query";
+import { minSearchLength } from "@/modules/search/min-length";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Breadcrumb,BreadcrumbItem,BreadcrumbLink,BreadcrumbList,BreadcrumbPage,BreadcrumbSeparator } from "@/components/ui/breadcrumb";
