@@ -51,7 +51,7 @@ import {PARTS2WORLD,articleInfoPath,articleType,articleTypeAnswer,buildData,buil
 import {ArticleUnavailable,Parts2WorldClient,SourceBlocked} from '../src/modules/enrichment/parts2world-client';
 import {checkpointFile,checkpointFromEnv,checkpointMode,importFailureEntry,workDir,type CheckpointEntry as Entry,type CheckpointLane} from '../src/modules/enrichment/parts2world-checkpoint';
 import {blockCooldownActive,probeOutcome,runBudget,stopSignal} from '../src/modules/enrichment/parts2world-run-budget';
-import {CANARY_PATH,OutageGuard,canaryPaths,openRow,runCanary,rowStillOpenSql,seen529,unavailableEntry,type Held} from '../src/modules/enrichment/parts2world-retry';
+import {CANARY_PATH,OutageGuard,canaryPaths,failureText,openRow,runCanary,rowStillOpenSql,seen529,unavailableEntry,type Held} from '../src/modules/enrichment/parts2world-retry';
 import {oemKey,rebuildJobArticles,supplierColumns} from '../src/modules/enrichment/parts2world-match';
 import {parts2worldLockNames} from '../src/modules/enrichment/parts2world-locks';
 import {parseEgressProxy} from '../src/modules/suppliers/egress-proxy';
@@ -337,7 +337,7 @@ async function collect(){
      if(result.askCanary&&!await askCanary(row.id,queue))break;
      continue;
     }
-    await record({supplierItemId:row.id,outcome:'error',error:String(error)},queue);console.log(`${index} ${row.code} → hata: ${error}`);
+    await record({supplierItemId:row.id,outcome:'error',error:failureText(error)},queue);console.log(`${index} ${row.code} → hata: ${error}`);
     if(guard.otherFailure().askCanary&&!await askCanary(row.id,queue))break;
    }
   }

@@ -4,11 +4,27 @@ import {articleInfoPattern} from './parts2world-adapter';
 import {SourceBlocked} from './parts2world-client';
 type Tried={outcome:string;error?:string};
 export const names529=(entry?:Tried)=>/\bHTTP 529\b/.test(entry?.error||'');
-/** Whether a row still needs a request. Without retry a row is open when no checkpoint (own or the other egress's)
- *  has it, or when every entry it has is a 529 error; with retry anything not yet imported is open. */
+/** A failure that got no HTTP answer at all (#1656): undici's `fetch failed`, a timeout, a socket error or a TLS/certificate
+ *  error. The site said nothing about the article, so the row is asked again. An `HTTP <status>` error or a parse error is not one. */
+export const namesNetworkFailure=(entry?:Tried)=>{
+ const text=entry?.error||'';
+ return !/\bHTTP \d{3}\b/.test(text)&&/fetch failed|TimeoutError|aborted due to timeout|\bE(?:CONNRESET|CONNREFUSED|NOTFOUND|AI_AGAIN|TIMEDOUT|PIPE|HOSTUNREACH|NETUNREACH)\b|UND_ERR_|CERT_|SELF_SIGNED|certificate|UNABLE_TO_VERIFY|ERR_TLS|SSL/i.test(text);
+};
+/** Error text of a failed request for the checkpoint: `String(error)`, plus undici's `error.cause` (the real reason behind
+ *  `TypeError: fetch failed`) when there is one. The prefix stays, so `namesNetworkFailure` matches it. */
+export function failureText(error:unknown):string{
+ const cause=error instanceof Error?error.cause:undefined;
+ if(!cause)return String(error);
+ const code=(cause as {code?:unknown}).code;
+ const detail=[typeof code==='string'?code:'',cause instanceof Error?cause.message:String(cause)].filter(Boolean).join(' ');
+ return `${String(error)} (cause: ${detail})`;
+}
+/** Whether a row still needs a request. Without retry a row is open when every checkpoint entry it has (own or the other
+ *  egress's) is absent or an error that got no usable answer: an HTTP 529 or a network failure; with retry anything not
+ *  yet imported is open. */
 export function openRow(own:Tried|undefined,other:Tried|undefined,retry:boolean){
  if(retry)return own?.outcome!=='imported';
- return [own,other].every(entry=>!entry||(entry.outcome==='error'&&names529(entry)));
+ return [own,other].every(entry=>!entry||(entry.outcome==='error'&&(names529(entry)||namesNetworkFailure(entry))));
 }
 /** A 529 was already recorded for the row in either checkpoint, whatever its outcome. */
 export const seen529=(own?:Tried,other?:Tried)=>names529(own)||names529(other);
