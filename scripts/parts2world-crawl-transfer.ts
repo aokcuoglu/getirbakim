@@ -8,23 +8,28 @@
 //                    on AWS (operations task): merges the newest export (or the named one) in one transaction. Already
 //                    imported or older exports are skipped (exit 0); an incremental export that does not reach back to the
 //                    last imported one exits 2 (run `export --full` on the VPS first). `import --full` does not exist.
+//   status [--dir <path>]
+//                    freshness check (no DB): newest export must be at most P2W_EXPORT_MAX_AGE_HOURS old (default 24) and the
+//                    newest full export at most P2W_FULL_EXPORT_MAX_AGE_DAYS old (default 8). Stale or missing -> exit 1 and a
+//                    `p2w_export_stale` warn line on stderr (an operations task exiting non-zero alarms).
 //   --dir uses a plain directory as the store (local rehearsal) instead of the bucket.
 // Bucket: P2W_TRANSFER_BUCKET, else INBOUND_BUCKET (the operations task's bucket); S3 settings as in src/lib/object-storage.ts.
 // P2W_TRANSFER_SCHEMA overrides the schema name; it exists for the isolated test schemas only.
-// Output: one JSON line. Exit 0 exported/imported/skipped, 2 gap, 1 anything else.
+// Output: one JSON line. Exit 0 exported/imported/skipped/fresh, 2 gap, 1 stale or anything else.
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { Pool } from "pg";
-import { directoryStore, exportCrawl, importCrawl, s3Store, type TransferStore } from "../src/modules/enrichment/parts2world-crawl-transfer";
+import { directoryStore, exportCrawl, exportFreshness, importCrawl, s3Store, type TransferStore } from "../src/modules/enrichment/parts2world-crawl-transfer";
 import { logClientErrors } from "../src/modules/enrichment/source-lock";
 import { objectStorage } from "../src/lib/object-storage";
 
 const { positionals, values } = parseArgs({ allowPositionals: true, options: {
   full: { type: "boolean" }, "since-hours": { type: "string" }, dir: { type: "string" }, export: { type: "string" } } });
 const command = positionals[0];
-if (command !== "export" && command !== "import") throw new Error("Usage: parts2world-crawl-transfer.ts export [--full] [--since-hours N] | import [--export <id>] [--dir <path>]");
+if (command !== "export" && command !== "import" && command !== "status") throw new Error("Usage: parts2world-crawl-transfer.ts export [--full] [--since-hours N] | import [--export <id>] | status [--dir <path>]");
+if (command === "status" && (values.full || values.export)) throw new Error("status takes no --full or --export");
 if (command === "import" && values.full) throw new Error("import has no --full: run `export --full` on the VPS, then import the newest export");
 if (command === "export" && values.export) throw new Error("--export belongs to import");
 
@@ -47,6 +52,15 @@ try {
     const manifest = await exportCrawl(pool, store, { full: values.full ?? false, sinceHours, schema, workDir });
     console.log(JSON.stringify({ exported: manifest.exportId, kind: manifest.kind, since: manifest.since,
       rows: Object.fromEntries(Object.entries(manifest.tables).map(([table, info]) => [table, info.rows])) }));
+  } else if (command === "status") {
+    const limit = (name: string) => process.env[name] ? Number(process.env[name]) : undefined;
+    const result = await exportFreshness(store, workDir, { maxAgeHours: limit("P2W_EXPORT_MAX_AGE_HOURS"), maxFullAgeDays: limit("P2W_FULL_EXPORT_MAX_AGE_DAYS") });
+    console.log(JSON.stringify(result));
+    if (result.status === "stale") {
+      console.error(JSON.stringify({ level: "warn", event: "p2w_export_stale", problems: result.problems, newest: result.newest,
+        newestFull: result.newestFull, thresholds: result.thresholds }));
+      exitCode = 1;
+    }
   } else {
     const result = await importCrawl(pool, store, { schema, exportId: values.export, workDir });
     console.log(JSON.stringify(result));

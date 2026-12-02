@@ -9,7 +9,7 @@ import { Pool } from "pg";
 import type { S3Client } from "@aws-sdk/client-s3";
 import {
   ARTICLE_CATEGORIES_COLUMNS, ARTICLES_COLUMNS, CATEGORIES_COLUMNS, CRAWL_RUNS_COLUMNS, VEHICLE_CATEGORIES_COLUMNS, VEHICLE_CRAWL_COLUMNS,
-  checkManifest, directoryStore, EXPORT_PREFIX, exportCrawl, GAP_MARGIN_MS, importCrawl, newestManifest, s3Store, TRANSFER_TABLES, type TransferTable,
+  assessExportFreshness, checkManifest, directoryStore, EXPORT_PREFIX, exportCrawl, exportFreshness, GAP_MARGIN_MS, importCrawl, newestManifest, s3Store, TRANSFER_TABLES, type TransferTable,
 } from "../src/modules/enrichment/parts2world-crawl-transfer";
 
 // Two throwaway schemas per test (p2w_src_<hex> exports, p2w_dst_<hex> imports) built from db/parts2world-catalog.sql with the
@@ -317,4 +317,78 @@ test("a full export plus later incrementals rebuild an empty schema (restore cha
   }
   for (const table of TRANSFER_TABLES) assert.deepEqual(await dump(dst, table, COLUMNS[table], ORDER[table]), await dump(src, table, COLUMNS[table], ORDER[table]), table);
   assert.equal(await count(dst, "crawl_imports"), 2);
+});
+
+const NOW = new Date("2026-12-02T12:00:00Z");
+const HOUR = 3_600_000, DAY = 24 * HOUR, MINUTE = 60_000;
+const seen = (ageMs: number, kind: "full" | "incremental" = "incremental") => {
+  const at = new Date(NOW.getTime() - ageMs);
+  return { exportId: at.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z"), kind, snapshotAt: at.toISOString() };
+};
+const idAt = (ageMs: number) => seen(ageMs).exportId;
+
+async function fakeExport(dir: string, id: string, kind: "full" | "incremental", ageMs: number, now = NOW) {
+  const snapshotAt = new Date(now.getTime() - ageMs).toISOString();
+  const tables = Object.fromEntries(TRANSFER_TABLES.map(table => [table, { columns: [...COLUMNS[table]], rows: 0, files: [] }]));
+  const target = join(dir, EXPORT_PREFIX, id);
+  await mkdir(target, { recursive: true });
+  await writeFile(join(target, "manifest.json"), JSON.stringify({ formatVersion: 1, exportId: id, kind, since: kind === "full" ? null : snapshotAt, snapshotAt, tables }));
+}
+
+test("assessExportFreshness: the 24 hour and 8 day limits are strict", () => {
+  const ok = assessExportFreshness(seen(24 * HOUR), seen(8 * DAY, "full"), NOW);
+  assert.equal(ok.status, "ok");
+  assert.equal(ok.newest?.ageHours, 24);
+  assert.equal(ok.newestFull?.ageDays, 8);
+  assert.deepEqual(assessExportFreshness(seen(24 * HOUR + MINUTE), seen(DAY, "full"), NOW).problems, ["export-stale"]);
+  assert.deepEqual(assessExportFreshness(seen(HOUR), seen(8 * DAY + MINUTE, "full"), NOW).problems, ["full-export-stale"]);
+  assert.deepEqual(assessExportFreshness(seen(25 * HOUR), seen(9 * DAY, "full"), NOW).problems, ["export-stale", "full-export-stale"]);
+});
+
+test("assessExportFreshness: missing exports, custom limits and invalid limits", () => {
+  assert.deepEqual(assessExportFreshness(null, null, NOW).problems, ["no-export", "no-full-export"]);
+  assert.deepEqual(assessExportFreshness(seen(HOUR), null, NOW).problems, ["no-full-export"]);
+  assert.equal(assessExportFreshness(seen(48 * HOUR), seen(48 * HOUR, "full"), NOW, { maxAgeHours: 72, maxFullAgeDays: 3 }).status, "ok");
+  for (const bad of [0, Number.NaN, -1, Infinity]) {
+    assert.throws(() => assessExportFreshness(null, null, NOW, { maxAgeHours: bad, maxFullAgeDays: 8 }), /greater than 0/);
+    assert.throws(() => assessExportFreshness(null, null, NOW, { maxAgeHours: 24, maxFullAgeDays: bad }), /greater than 0/);
+  }
+});
+
+test("exportFreshness finds a full export behind many incrementals and ignores unfinished or foreign prefixes", async () => {
+  const dir = await makeDir();
+  const work = await makeDir();
+  await fakeExport(dir, idAt(3 * DAY), "full", 3 * DAY);
+  for (let i = 1; i <= 25; i++) await fakeExport(dir, idAt(i * HOUR), "incremental", i * HOUR);
+  await mkdir(join(dir, EXPORT_PREFIX, "29990101T000000Z"), { recursive: true });
+  await mkdir(join(dir, EXPORT_PREFIX, "tmp"), { recursive: true });
+  const result = await exportFreshness(directoryStore(dir), work, { now: NOW });
+  assert.equal(result.status, "ok");
+  assert.equal(result.newest?.exportId, idAt(HOUR));
+  assert.equal(result.newestFull?.exportId, idAt(3 * DAY));
+  assert.equal((await exportFreshness(directoryStore(await makeDir()), work, { now: NOW })).problems[0], "no-export");
+});
+
+test("the status CLI exits 0 when fresh and 1 when stale, honouring the env limits", async () => {
+  const run = (dir: string, env: Record<string, string> = {}, args: string[] = []) =>
+    spawnSync(process.execPath, ["--conditions=react-server", "--import", "tsx", "scripts/parts2world-crawl-transfer.ts", "status", "--dir", dir, ...args],
+      { encoding: "utf8", env: { ...process.env, ...env } });
+  const fresh = await makeDir();
+  const real = new Date();
+  const idFor = (ageMs: number) => new Date(real.getTime() - ageMs).toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+  await fakeExport(fresh, idFor(HOUR), "full", HOUR, real);
+  const ok = run(fresh);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(JSON.parse(ok.stdout).status, "ok");
+  assert.equal(typeof JSON.parse(ok.stdout).newest.ageHours, "number");
+  const stale = await makeDir();
+  const staleId = idFor(2 * DAY);
+  await fakeExport(stale, staleId, "full", 2 * DAY, real);
+  const bad = run(stale);
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /p2w_export_stale/);
+  assert.equal(run(stale, { P2W_EXPORT_MAX_AGE_HOURS: "72" }).status, 0);
+  const usage = run(stale, {}, ["--export", staleId]);
+  assert.notEqual(usage.status, 0);
+  assert.match(usage.stderr, /--export/);
 });
