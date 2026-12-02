@@ -6,6 +6,7 @@ import { isolatedSchema } from "./isolated-schema";
 import { descriptionLimit, feedDisabledReason, feedDropGuard, feedEnabled, feedFileKey, feedItem, feedManifestKey, feedPublishDecision,
   feedSkipReason, merchantCategoryId, minimumImageSide, parseManifest, renderFeedFooter, renderFeedHeader, renderFeedItem, titleLimit, xmlText,
   type FeedSource } from "../src/modules/seo/merchant-feed";
+import { feedImageExcluded, feedImageRules, feedRulesActive, type FeedImageRules } from "../src/modules/seo/feed-image-rules";
 import { offerAvailability, outOfStockLabel, productOffer, unconfirmedStockLabel, type ProductJsonLdInput } from "../src/modules/seo/structured-data";
 import { productPath } from "../src/modules/seo/product-path";
 import { storefrontCompanies } from "../src/modules/suppliers/storefront-sources";
@@ -161,6 +162,35 @@ describe("feed items", () => {
   });
 });
 
+describe("feed image rules (#1670)", () => {
+  const rules: FeedImageRules = {
+    sources: [{ host: "marked.test", note: "host" }, { host: "cdn.other.test", pathPrefix: "/wm/", note: "prefix" }],
+    sha256: [{ sha256: "a".repeat(64), note: "hash" }],
+  };
+  const clean = "b".repeat(64);
+  test("host: exact and subdomain; not a lookalike suffix", () => {
+    assert.equal(feedImageExcluded({ sourceUrl: "https://marked.test/a.jpg", sha256: clean }, rules), true);
+    assert.equal(feedImageExcluded({ sourceUrl: "https://img.marked.test/a.jpg", sha256: clean }, rules), true);
+    assert.equal(feedImageExcluded({ sourceUrl: "https://notmarked.test/a.jpg", sha256: clean }, rules), false);
+    assert.equal(feedImageExcluded({ sourceUrl: "https://example.test/a.jpg", sha256: clean }, rules), false);
+  });
+  test("pathPrefix narrows a host rule", () => {
+    assert.equal(feedImageExcluded({ sourceUrl: "https://cdn.other.test/wm/1.jpg", sha256: clean }, rules), true);
+    assert.equal(feedImageExcluded({ sourceUrl: "https://cdn.other.test/plain/1.jpg", sha256: clean }, rules), false);
+  });
+  test("sha256 excludes regardless of source, also an unparsable or missing source", () => {
+    assert.equal(feedImageExcluded({ sourceUrl: "https://example.test/a.jpg", sha256: "a".repeat(64) }, rules), true);
+    assert.equal(feedImageExcluded({ sourceUrl: null, sha256: "a".repeat(64) }, rules), true);
+    assert.equal(feedImageExcluded({ sourceUrl: "not a url", sha256: clean }, rules), false);
+    assert.equal(feedImageExcluded({ sourceUrl: null, sha256: clean }, rules), false);
+  });
+  test("empty rules (the shipped default) exclude nothing and are inactive", () => {
+    assert.equal(feedRulesActive(feedImageRules), false);
+    assert.equal(feedRulesActive(rules), true);
+    assert.equal(feedImageExcluded({ sourceUrl: "https://marked.test/a.jpg", sha256: "a".repeat(64) }, feedImageRules), false);
+  });
+});
+
 describe("feed queries and run", () => {
   let schema: Awaited<ReturnType<typeof isolatedSchema>>;
   let feed: typeof import("../src/modules/seo/merchant-feed.server");
@@ -187,9 +217,13 @@ describe("feed queries and run", () => {
     await schema.pool.query("INSERT INTO product_sources(supplier_item_id,product_id) VALUES($1,$2)", [ids[key], products[key]]);
   }
   let media = "";
-  async function image(key: string, width = 600, height = 400) {
+  async function image(key: string, width = 600, height = 400, mediaId = media, position = 0) {
     if (!products[key]) await productOf(key);
-    await schema.pool.query("INSERT INTO product_override_images(product_id,media_id,position,width,height) VALUES($1,$2,0,$3,$4)", [products[key], media, width, height]);
+    await schema.pool.query("INSERT INTO product_override_images(product_id,media_id,position,width,height) VALUES($1,$2,$3,$4,$5)", [products[key], mediaId, position, width, height]);
+  }
+  async function mediaObject(name: string, sha: string, sourceUrl: string) {
+    return (await schema.pool.query<{ id: string }>(`INSERT INTO product_media_objects(bucket,object_key,sha256,content_type,size_bytes,source_url)
+      VALUES('product-media',$1,$2,'image/webp',1000,$3) RETURNING id::text`, [`products/${name}.webp`, sha, sourceUrl])).rows[0].id;
   }
   const allSources = async () => {
     const names = await feed.loadCategoryNames();
@@ -301,6 +335,58 @@ describe("feed queries and run", () => {
     const secondary = await catalog.getProduct(ids.groupSecondary);
     assert.equal(byId.get(ids.groupPrimary)!.price_kurus, secondary!.price_kurus);
     assert.ok(secondary!.price_kurus! < (await catalog.getProduct(ids.groupPrimary))!.price_kurus!);
+  });
+
+  test("image rules: a marked source or hash is replaced by the next image or drops the row; no rules change nothing", async () => {
+    const marked = await mediaObject("marked", "1".repeat(64), "https://marked.test/wm.webp");
+    const cleanMedia = await mediaObject("clean", "2".repeat(64), "https://clean.test/ok.webp");
+    const keys = ["wmOnly", "wmFirst", "hashOnly"];
+    for (const [index, key] of keys.entries()) await item(key, { code: `WM ${index}`, brand: "MAHLE", oe: "999" });
+    try {
+      await image("wmOnly", 600, 400, marked);
+      await image("wmFirst", 600, 400, marked, 0);
+      await image("wmFirst", 600, 400, cleanMedia, 1);
+      await image("hashOnly", 600, 400, cleanMedia);
+      const rows = (...keys: string[]) => keys.map(key => ({ id: ids[key], code: key, brand: "MAHLE" }));
+      const byHost: FeedImageRules = { sources: [{ host: "marked.test", note: "test" }], sha256: [] };
+
+      const sole = await feed.getFeedProductImages(rows("wmOnly"), byHost);
+      assert.equal(sole.images.get(ids.wmOnly), undefined);
+      assert.deepEqual({ replaced: sole.replaced, dropped: sole.dropped }, { replaced: 0, dropped: 1 });
+      assert.equal(feedSkipReason({ ...row, image: sole.images.get(ids.wmOnly) ?? null }), "noImage");
+
+      const fallback = await feed.getFeedProductImages(rows("wmFirst"), byHost);
+      assert.equal(fallback.images.get(ids.wmFirst)?.src, `/api/product-media/${cleanMedia}`);
+      assert.deepEqual({ replaced: fallback.replaced, dropped: fallback.dropped }, { replaced: 1, dropped: 0 });
+
+      const unchanged = await feed.getFeedProductImages(rows("wmOnly", "wmFirst"));
+      assert.equal(unchanged.images.get(ids.wmOnly)?.src, `/api/product-media/${marked}`);
+      assert.equal(unchanged.images.get(ids.wmFirst)?.src, `/api/product-media/${marked}`);
+      assert.deepEqual({ replaced: unchanged.replaced, dropped: unchanged.dropped }, { replaced: 0, dropped: 0 });
+
+      const byHash = await feed.getFeedProductImages(rows("hashOnly", "wmFirst"), { sources: [], sha256: [{ sha256: "2".repeat(64), note: "test" }] });
+      assert.equal(byHash.images.get(ids.hashOnly), undefined);
+      assert.equal(byHash.images.get(ids.wmFirst)?.src, `/api/product-media/${marked}`);
+      assert.deepEqual({ replaced: byHash.replaced, dropped: byHash.dropped }, { replaced: 0, dropped: 1 });
+    } finally {
+      // The rows are indexable: remove them so the chunk and run assertions around this test hold.
+      await schema.pool.query("DELETE FROM product_override_images WHERE product_id=ANY($1::uuid[])", [keys.map(key => products[key])]);
+      await schema.pool.query("DELETE FROM supplier_items WHERE id=ANY($1::uuid[])", [keys.map(key => ids[key])]);
+    }
+  });
+
+  test("a run with image rules counts the dropped rows in noImage and the manifest", async () => {
+    const { objects, store } = memoryStore();
+    // Every fixture row shows the shared example.test image: all four feed rows and the small-image row lose it.
+    const run = await feed.runMerchantFeed({ env, store, now, imageRules: { sources: [{ host: "example.test", note: "test" }], sha256: [] } });
+    assert.equal(run.status, "completed", run.error ?? run.reason);
+    assert.equal(run.items, 0);
+    assert.deepEqual(run.imageRule, { replaced: 0, dropped: 5 });
+    assert.equal(run.skipped.noImage, 6);
+    const manifest = parseManifest(objects.get(feedManifestKey)!.toString("utf8"))!;
+    assert.deepEqual(manifest.imageRule, { replaced: 0, dropped: 5 });
+    const plain = await feed.runMerchantFeed({ dryRun: true, env: {}, store, now });
+    assert.deepEqual(plain.imageRule, { replaced: 0, dropped: 0 });
   });
 
   test("a run writes the gzipped feed and its manifest; the drop guard keeps the old file", async () => {

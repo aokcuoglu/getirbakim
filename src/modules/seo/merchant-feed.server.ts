@@ -13,10 +13,12 @@ import { objectStorage } from "@/lib/object-storage";
 import { siteUrl } from "@/lib/site";
 import { storefrontCompanies } from "@/modules/suppliers/storefront-sources";
 import { catalogSql, withBestOffers, type CatalogProduct } from "@/modules/store/catalog";
-import { getCatalogProductImages } from "@/modules/store/product-enrichment";
+import { getAutomaticProductImages, getCatalogProductImages, type CatalogProductImage } from "@/modules/store/product-enrichment";
+import { getOverrideImages } from "@/modules/store/product-images";
 import { supplierCheckoutMode } from "@/modules/store/supplier-checkout-policy";
 import { feedDisabledReason, feedFiles, feedItem, feedManifestKey, feedOfferSkipReason, feedPublishDecision, feedSkipReason, parseManifest,
   renderFeedFooter, renderFeedHeader, renderFeedItem, type FeedCheckoutMode, type FeedSkipCounters, type FeedSource, type MerchantFeedManifest } from "./merchant-feed";
+import { feedImageExcluded, feedImageRules, feedRulesActive, type FeedImageRules } from "./feed-image-rules";
 import { productChunkRange, productChunks } from "./sitemap";
 import { indexableProductsSql, productAddressColumns } from "./sitemap.server";
 
@@ -54,21 +56,55 @@ const categorySql = `SELECT x.id::text AS id,c.path_ids AS path,x.admin FROM (
   WHERE o.category_id IS NOT NULL AND NOT o.hidden AND ps.supplier_item_id=ANY($1::uuid[])) x
  JOIN source_categories c ON c.source='trodo' AND c.category_id=x.category_id`;
 
-export type FeedChunk = { checked: number; sources: FeedSource[]; missing: number };
+const mediaIdOf = (src: string) => /^\/api\/product-media\/([0-9a-f-]{36})$/.exec(src)?.[1] ?? null;
+
+/**
+ * The feed's image per row: the store's choice (getCatalogProductImages) minus the images feedImageRules exclude. With
+ * no rules this is exactly the store's choice and reads nothing more. With rules, every candidate (the uploads in
+ * position order, then the automatic image unless hidden) is checked in one query and the first that is not excluded
+ * wins; `replaced` counts rows that moved to a later candidate, `dropped` rows left without one.
+ */
+export async function getFeedProductImages(products: { id: string; code: string; brand: string }[], rules: FeedImageRules = feedImageRules) {
+  if (!feedRulesActive(rules)) return { images: await getCatalogProductImages(products), replaced: 0, dropped: 0 };
+  const [automatic, uploads] = await Promise.all([getAutomaticProductImages(products), getOverrideImages(products.map(product => product.id))]);
+  const candidates = new Map<string, CatalogProductImage[]>();
+  for (const product of products) {
+    const own = uploads.get(product.id);
+    const list = [...own?.images ?? [], ...!own?.hideAutomatic && automatic.has(product.id) ? [automatic.get(product.id)!] : []];
+    if (list.length) candidates.set(product.id, list);
+  }
+  const mediaIds = [...new Set([...candidates.values()].flat().map(image => mediaIdOf(image.src)).filter((id): id is string => id !== null))];
+  const excluded = new Set<string>();
+  if (mediaIds.length) {
+    const { rows } = await boundedQuery<{ id: string; source_url: string | null; sha256: string }>("merchant-feed.media",
+      "SELECT id::text, source_url, sha256 FROM product_media_objects WHERE id = ANY($1::uuid[])", [mediaIds]);
+    for (const row of rows) if (feedImageExcluded({ sourceUrl: row.source_url, sha256: row.sha256 }, rules)) excluded.add(row.id);
+  }
+  const images = new Map<string, CatalogProductImage>();
+  let replaced = 0, dropped = 0;
+  for (const [id, list] of candidates) {
+    const index = list.findIndex(image => { const media = mediaIdOf(image.src); return media === null || !excluded.has(media); });
+    if (index < 0) dropped++;
+    else { images.set(id, list[index]); if (index > 0) replaced++; }
+  }
+  return { images, replaced, dropped };
+}
+
+export type FeedChunk = { checked: number; sources: FeedSource[]; missing: number; imageReplaced: number; imageDropped: number };
 
 /**
  * The feed rows of sitemap chunk `index`: the indexable product pages (the sitemap's criterion, #641), priced and stocked
  * as the store shows them (commerce_catalog with the best grouped offer), with image, barcode and category for the rows
  * that can enter. `missing` counts indexable ids the saleable catalog does not hold.
  */
-export async function loadFeedChunk(index: number, categoryNames: Map<number, string>): Promise<FeedChunk> {
+export async function loadFeedChunk(index: number, categoryNames: Map<number, string>, rules: FeedImageRules = feedImageRules): Promise<FeedChunk> {
   const { from, to } = productChunkRange(index);
   // Without `priceOnly`: the Dinamik price-list-only cards (#1068) are indexed pages but never orderable, so they are not
   // read here at all (and do not count as `missing`).
   const sql = indexableProductsSql({ supplier: productAddressColumns.supplier, store: productAddressColumns.store });
   const ids = (await boundedQuery<{ id: string }>(`merchant-feed.ids chunk=${index}`, `SELECT id FROM (${sql}) u ORDER BY id`, [storefrontCompanies(), from, to])).rows.map(row => row.id);
   const sources: FeedSource[] = [];
-  let missing = 0;
+  let missing = 0, imageReplaced = 0, imageDropped = 0;
   for (let start = 0; start < ids.length; start += pricingBatch) {
     const batch = ids.slice(start, start + pricingBatch);
     const rows = await withBestOffers((await boundedQuery<CatalogProduct>(`merchant-feed.catalog chunk=${index} offset=${start}`, `SELECT * FROM (${catalogSql}) catalog WHERE id=ANY($2::uuid[]) ORDER BY id`,
@@ -77,11 +113,14 @@ export async function loadFeedChunk(index: number, categoryNames: Map<number, st
     // Image, barcode and category only for the supplier rows price and stock let in (store rows carry no enrichment).
     const candidates = rows.filter(row => row.source === "supplier" && feedOfferSkipReason(row) === null);
     const candidateIds = candidates.map(row => row.id);
-    const [images, gtins, categories] = await Promise.all([
-      getCatalogProductImages(candidates),
+    const [feedImages, gtins, categories] = await Promise.all([
+      getFeedProductImages(candidates, rules),
       candidateIds.length ? boundedQuery<{ id: string; admin_ean: string | null; barcodes: string[] }>(`merchant-feed.gtins chunk=${index} offset=${start}`, gtinSql, [candidateIds]).then(result => result.rows) : [],
       candidateIds.length ? boundedQuery<{ id: string; path: number[]; admin: boolean }>(`merchant-feed.categories chunk=${index} offset=${start}`, categorySql, [candidateIds]).then(result => result.rows) : [],
     ]);
+    const images = feedImages.images;
+    imageReplaced += feedImages.replaced;
+    imageDropped += feedImages.dropped;
     const gtinById = new Map(gtins.map(row => [row.id, row.admin_ean ?? (row.barcodes.length === 1 ? row.barcodes[0] : null)]));
     const pathById = new Map<string, { path: number[]; admin: boolean }>();
     for (const row of categories) {
@@ -94,7 +133,7 @@ export async function loadFeedChunk(index: number, categoryNames: Map<number, st
         productType: path.map(id => categoryNames.get(id)).filter((name): name is string => Boolean(name)) });
     }
   }
-  return { checked: ids.length, sources, missing };
+  return { checked: ids.length, sources, missing, imageReplaced, imageDropped };
 }
 
 /** Where the feed and its manifest are kept; S3_BUCKET by default, a stand-in in tests. */
@@ -133,6 +172,8 @@ export type MerchantFeedRunOptions = {
   /** Chunks to build (default all); tests take fewer. */
   chunks?: number[];
   now?: Date;
+  /** Images the feed leaves out (default feedImageRules); tests pass their own. */
+  imageRules?: FeedImageRules;
 };
 
 export type MerchantFeedRunResult = {
@@ -147,6 +188,8 @@ export type MerchantFeedRunResult = {
   skipped: FeedSkipCounters;
   /** Indexable ids the saleable catalog does not hold (counted in skipped.noPrice as well). */
   missing: number;
+  /** Rows the image rules (feed-image-rules.ts) moved to a later image / left without one (then counted in skipped.noImage). */
+  imageRule: { replaced: number; dropped: number };
   previousItems?: number;
   bytes: number;
   error?: string;
@@ -163,7 +206,7 @@ export async function runMerchantFeed(options: MerchantFeedRunOptions = {}): Pro
   const started = Date.now();
   const { dryRun = false, force = false, env = process.env, now = new Date() } = options;
   const result: MerchantFeedRunResult = { status: "completed", dryRun, chunks: 0, checked: 0, items: 0,
-    skipped: { demo: 0, noPrice: 0, notAvailable: 0, noImage: 0 }, missing: 0, bytes: 0, ms: 0 };
+    skipped: { demo: 0, noPrice: 0, notAvailable: 0, noImage: 0 }, missing: 0, imageRule: { replaced: 0, dropped: 0 }, bytes: 0, ms: 0 };
   const finish = () => ({ ...result, ms: Date.now() - started });
   const disabled = dryRun ? null : feedDisabledReason(env);
   if (disabled) return { ...finish(), status: "disabled", reason: disabled };
@@ -189,10 +232,12 @@ export async function runMerchantFeed(options: MerchantFeedRunOptions = {}): Pro
         await write(renderFeedHeader(base));
         const categoryNames = await loadCategoryNames();
         for (const chunk of options.chunks ?? Array.from({ length: productChunks }, (_, index) => index)) {
-          const loaded = await loadFeedChunk(chunk, categoryNames);
+          const loaded = await loadFeedChunk(chunk, categoryNames, options.imageRules);
           result.chunks++;
           result.checked += loaded.checked;
           result.missing += loaded.missing;
+          result.imageRule.replaced += loaded.imageReplaced;
+          result.imageRule.dropped += loaded.imageDropped;
           result.skipped.noPrice += loaded.missing;
           for (const source of loaded.sources) {
             const reason = feedSkipReason(source);
@@ -222,7 +267,7 @@ export async function runMerchantFeed(options: MerchantFeedRunOptions = {}): Pro
       if (decision.note) result.note = decision.note;
       await store.write(feedFiles["google.xml.gz"].key, { path: file, bytes: result.bytes }, "application/gzip");
       const manifest: MerchantFeedManifest = { generatedAt: now.toISOString(), items: result.items, checked: result.checked, skipped: result.skipped,
-        checkoutMode: result.checkoutMode, bytes: result.bytes, ms: Date.now() - started, ...result.note ? { note: result.note } : {} };
+        imageRule: result.imageRule, checkoutMode: result.checkoutMode, bytes: result.bytes, ms: Date.now() - started, ...result.note ? { note: result.note } : {} };
       await store.write(feedManifestKey, { text: `${JSON.stringify(manifest)}\n` }, "application/json");
       return finish();
     } catch (error) {

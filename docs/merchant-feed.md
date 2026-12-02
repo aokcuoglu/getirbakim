@@ -29,6 +29,7 @@ Bir ürün yalnız şu koşulların hepsini sağlarsa girer:
    - "Stokta · Siparişten sonra teyit edilir" (teyitsiz stok) ve bilinmeyen stok da girmez.
 4. Görseli var ve kısa kenarı en az 100 px.
    - Görsel, mağaza kartıyla aynı kuralla seçilir (`getCatalogProductImages`): yöneticinin ilk yüklemesi, yoksa gizlenmemiş otomatik zenginleştirme görseli.
+   - **Yalnız besleme için görsel kuralı (#1670):** `src/modules/seo/feed-image-rules.ts` içindeki kaynak (host / yol öneki) ve sha256 listesi, filigranlı ya da tanıtım görsellerini beslemeden çıkarır. Mağaza etkilenmez. Seçilen görsel dışlanırsa sıradaki aday kullanılır: yöneticinin yüklemeleri sıra numarasıyla, ardından (gizlenmediyse) otomatik görsel. Hiç aday kalmazsa ürün `noImage` ile dışarıda kalır. Listeler boşken kural hiçbir şey değiştirmez ve ek sorgu çalışmaz.
 
 ### Sipariş modu "Kayıtlı veriler" (snapshot) iken besleme boştur
 
@@ -44,7 +45,7 @@ Snapshot modunda (`commerce_settings.basbug_checkout_mode='snapshot'`) her tedar
 
 | Alan | Değer |
 | --- | --- |
-| `g:id` | Satırın uuid'si (ürün adresinin sonundaki kimlik). |
+| `g:id` | Katalog satırının uuid'si: tedarikçi satırının `supplier_items.id` değeri (ürün adresinin sonundaki kimlik). `products.id` değildir. |
 | `g:title` | `productSeoTitle` (#641), en çok 150 karakter. Marka, ad ve parça no; araç adı yok (takip işi). "Belirtilmemiş" markası yazılmaz. |
 | `g:description` | `productSeoDescription`, en çok 1000 karakter. Marka, parça no ve ad; OEM; ürün açıklaması. |
 | `g:link` | Kanonik ürün adresi (`productPath`), mutlak. |
@@ -63,6 +64,14 @@ Snapshot modunda (`commerce_settings.basbug_checkout_mode='snapshot'`) her tedar
 | `g:shipping` | **Yazılmaz.** Kargo ve iade Merchant Center hesabında tanımlanır (aşağıda). |
 
 B2B (servis) indirimi beslemeye hiçbir yoldan girmez: koşu hesap, oturum ya da indirim okumaz.
+
+Manifest (`feeds/google.json`) ayrıca `imageRule: { replaced, dropped }` taşır: görsel kuralı yüzünden sıradaki görsele geçen ve görselsiz kalıp `noImage` sayılan satır sayısı. Eski manifestlerde alan yoktur.
+
+## Filigranlı görseller (#1670)
+
+Mekanizma hazırdır, listeler **boştur**. Merchant Center'daki görsel uyarıları dışa aktarılıp incelendikten sonra, sorunlu görseller `product_media_objects.source_url` host/önekine ve `sha256` değerine göre sınıflanır ve `feed-image-rules.ts` listelerine (sıralı, nota gerekçeyle) eklenir. Yönetici yüklemelerinin `source_url` değeri yönetim sayfasıdır; host kuralı yüklemeleri yakalamaz, onlar için `sha256` kullanılır.
+
+Listeyi yayınlamadan önce `--dry-run` ile çalıştırıp `imageRule.dropped` değerine bakın: koşu bir önceki beslemenin yarısından fazlasını düşürürse `feedPublishDecision` koşuyu `failed` bitirir. Bilinçli büyük düşüş, sahip onaylı tek seferlik `--force` ile yayınlanır.
 
 ## Korumalar
 
