@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { gunzipSync } from "node:zlib";
 import { after, before, describe, test } from "node:test";
 import { isolatedSchema } from "./isolated-schema";
+import { syncSharedLinks } from "./test-helpers/shared-links";
 import { descriptionLimit, feedDisabledReason, feedDropGuard, feedEnabled, feedFileKey, feedItem, feedManifestKey, feedPublishDecision,
   feedSkipReason, merchantCategoryId, minimumImageSide, parseManifest, renderFeedFooter, renderFeedHeader, renderFeedItem, titleLimit, xmlText,
   type FeedSource } from "../src/modules/seo/merchant-feed";
@@ -207,6 +208,7 @@ describe("feed queries and run", () => {
   let schema: Awaited<ReturnType<typeof isolatedSchema>>;
   let feed: typeof import("../src/modules/seo/merchant-feed.server");
   let catalog: typeof import("../src/modules/store/catalog");
+  let enrichmentModule: typeof import("../src/modules/store/product-enrichment");
   let closeDb: () => Promise<void>;
   const ids: Record<string, string> = {};
   const [basbug, , dinamik] = storefrontCompanies();
@@ -304,8 +306,9 @@ describe("feed queries and run", () => {
       VALUES($1,'TRW DF4185','TRW',$1,'','complete',now())`, [ids.priceOnly]);
     await schema.pool.query("INSERT INTO product_source_categories(supplier_item_id,source,category_id) VALUES($1,'trodo',101)", [ids.priceOnly]);
     await schema.pool.query("SELECT storefront_price_only_refresh()");
-    const [{ db }, feedModule, catalogModule] = await Promise.all([import("../src/lib/db"), import("../src/modules/seo/merchant-feed.server"),
-      import("../src/modules/store/catalog")]);
+    const [{ db }, feedModule, catalogModule, productEnrichmentModule] = await Promise.all([import("../src/lib/db"), import("../src/modules/seo/merchant-feed.server"),
+      import("../src/modules/store/catalog"), import("../src/modules/store/product-enrichment")]);
+    enrichmentModule = productEnrichmentModule;
     feed = feedModule;
     catalog = catalogModule;
     closeDb = () => db.end();
@@ -371,10 +374,16 @@ describe("feed queries and run", () => {
       assert.equal(fallback.images.get(ids.wmFirst)?.src, `/api/product-media/${cleanMedia}`);
       assert.deepEqual({ replaced: fallback.replaced, dropped: fallback.dropped }, { replaced: 1, dropped: 0 });
 
-      const unchanged = await feed.getFeedProductImages(rows("wmOnly", "wmFirst"));
+      // Inactive rules (the store's own choice, no extra query) and the shipped list (active path, no hash matches) both equal getCatalogProductImages.
+      const stores = await enrichmentModule.getCatalogProductImages(rows("wmOnly", "wmFirst"));
+      const unchanged = await feed.getFeedProductImages(rows("wmOnly", "wmFirst"), { sources: [], sha256: [] });
+      assert.deepEqual(unchanged.images, stores);
       assert.equal(unchanged.images.get(ids.wmOnly)?.src, `/api/product-media/${marked}`);
       assert.equal(unchanged.images.get(ids.wmFirst)?.src, `/api/product-media/${marked}`);
       assert.deepEqual({ replaced: unchanged.replaced, dropped: unchanged.dropped }, { replaced: 0, dropped: 0 });
+      const shipped = await feed.getFeedProductImages(rows("wmOnly", "wmFirst"));
+      assert.deepEqual(shipped.images, stores);
+      assert.deepEqual({ replaced: shipped.replaced, dropped: shipped.dropped }, { replaced: 0, dropped: 0 });
 
       const byHash = await feed.getFeedProductImages(rows("hashOnly", "wmFirst"), { sources: [], sha256: [{ sha256: "2".repeat(64), note: "test" }] });
       assert.equal(byHash.images.get(ids.hashOnly), undefined);
@@ -387,17 +396,74 @@ describe("feed queries and run", () => {
     }
   });
 
+  test("image rules on automatic images: dropped without an upload, upload replaced by the automatic image unless hidden", async () => {
+    const autoBad = await mediaObject("auto-bad", "3".repeat(64), "https://auto.test/bad.webp");
+    const autoClean = await mediaObject("auto-clean", "4".repeat(64), "https://auto.test/clean.webp");
+    const marked = await mediaObject("auto-marked", "5".repeat(64), "https://marked.test/up.webp");
+    const small = await mediaObject("auto-small", "6".repeat(64), "https://clean.test/small.webp");
+    const keys = ["autoOnly", "autoUpload", "autoHidden", "autoSmall"];
+    const codes: Record<string, string> = {};
+    for (const [index, key] of keys.entries()) { codes[key] = `WA ${index}`; await item(key, { code: codes[key], brand: "MAHLE", oe: "999" }); }
+    const automatic = async (key: string, mediaId: string) => {
+      await schema.pool.query("INSERT INTO product_enrichment_jobs(supplier_item_id,supplier_code,supplier_brand,status) VALUES($1,$2,'MAHLE','complete')", [ids[key], codes[key]]);
+      await schema.pool.query(`INSERT INTO product_enrichments(supplier_item_id,supplier_code,supplier_brand,source_url,source_method,manufacturer,manufacturer_part_number,image_id,payload)
+        VALUES($1,$2,'MAHLE','https://auto.test/p','test','MAHLE',$2,$3,$4)`,
+      [ids[key], codes[key], mediaId, JSON.stringify({ specifications: [], oemNumbers: {}, crossReferences: {}, vehicles: [], imageWidth: 600, imageHeight: 400 })]);
+    };
+    try {
+      await automatic("autoOnly", autoBad);
+      await automatic("autoUpload", autoClean);
+      await automatic("autoHidden", autoClean);
+      await automatic("autoSmall", autoBad);
+      await syncSharedLinks(schema.pool);
+      await image("autoUpload", 600, 400, marked);
+      await image("autoHidden", 600, 400, marked);
+      await schema.pool.query("INSERT INTO product_override_image_settings(product_id,hide_automatic) VALUES($1,true)", [products.autoHidden]);
+      // A too-small upload next to a large one: the small one is the store's first image, excluded, and must not win over the large one.
+      await image("autoSmall", 80, 80, marked, 0);
+      await image("autoSmall", 600, 400, small, 1);
+      const rows = (...names: string[]) => names.map(key => ({ id: ids[key], code: codes[key], brand: "MAHLE" }));
+      const rules: FeedImageRules = { sources: [{ host: "marked.test", note: "test" }], sha256: [{ sha256: "3".repeat(64), note: "test" }] };
+      const stores = await enrichmentModule.getCatalogProductImages(rows(...keys));
+      assert.equal(stores.get(ids.autoOnly)?.src, `/api/product-media/${autoBad}`);
+
+      // (a) The automatic image itself is excluded and there is no upload: dropped.
+      const only = await feed.getFeedProductImages(rows("autoOnly"), rules);
+      assert.equal(only.images.get(ids.autoOnly), undefined);
+      assert.deepEqual({ replaced: only.replaced, dropped: only.dropped }, { replaced: 0, dropped: 1 });
+      // (b) Excluded upload, clean automatic image: the automatic image is shown.
+      const fallback = await feed.getFeedProductImages(rows("autoUpload"), rules);
+      assert.equal(fallback.images.get(ids.autoUpload)?.src, `/api/product-media/${autoClean}`);
+      assert.deepEqual({ replaced: fallback.replaced, dropped: fallback.dropped }, { replaced: 1, dropped: 0 });
+      // (c) The same with the automatic image hidden: dropped.
+      const hidden = await feed.getFeedProductImages(rows("autoHidden"), rules);
+      assert.equal(hidden.images.get(ids.autoHidden), undefined);
+      assert.deepEqual({ replaced: hidden.replaced, dropped: hidden.dropped }, { replaced: 0, dropped: 1 });
+      // (d) The small excluded upload: the next eligible candidate is the large upload; the excluded automatic image (autoBad) is skipped.
+      const sized = await feed.getFeedProductImages(rows("autoSmall"), rules);
+      assert.equal(sized.images.get(ids.autoSmall)?.src, `/api/product-media/${small}`);
+      assert.deepEqual({ replaced: sized.replaced, dropped: sized.dropped }, { replaced: 1, dropped: 0 });
+      // Every candidate excluded: dropped (the run test covers rows that were noImage anyway).
+      const tiny = await feed.getFeedProductImages(rows("autoSmall"), { sources: [{ host: "marked.test", note: "t" }, { host: "clean.test", note: "t" }], sha256: rules.sha256 });
+      assert.deepEqual({ replaced: tiny.replaced, dropped: tiny.dropped }, { replaced: 0, dropped: 1 });
+    } finally {
+      await schema.pool.query("DELETE FROM product_override_image_settings WHERE product_id=ANY($1::uuid[])", [keys.map(key => products[key]).filter(Boolean)]);
+      await schema.pool.query("DELETE FROM product_override_images WHERE product_id=ANY($1::uuid[])", [keys.map(key => products[key]).filter(Boolean)]);
+      await schema.pool.query("DELETE FROM supplier_items WHERE id=ANY($1::uuid[])", [keys.map(key => ids[key])]);
+    }
+  });
+
   test("a run with image rules counts the dropped rows in noImage and the manifest", async () => {
     const { objects, store } = memoryStore();
-    // Every fixture row shows the shared example.test image: all four feed rows and the small-image row lose it.
+    // Every fixture row shows the shared example.test image: all four feed rows lose it; the small-image row was noImage anyway and is not counted.
     const run = await feed.runMerchantFeed({ env, store, now, imageRules: { sources: [{ host: "example.test", note: "test" }], sha256: [] } });
     assert.equal(run.status, "completed", run.error ?? run.reason);
     assert.equal(run.items, 0);
-    assert.deepEqual(run.imageRule, { replaced: 0, dropped: 5 });
+    assert.deepEqual(run.imageRule, { replaced: 0, dropped: 4 });
     assert.equal(run.skipped.noImage, 6);
     const manifest = parseManifest(objects.get(feedManifestKey)!.toString("utf8"))!;
-    assert.deepEqual(manifest.imageRule, { replaced: 0, dropped: 5 });
-    const plain = await feed.runMerchantFeed({ dryRun: true, env: {}, store, now });
+    assert.deepEqual(manifest.imageRule, { replaced: 0, dropped: 4 });
+    const plain = await feed.runMerchantFeed({ dryRun: true, env: {}, store, now, imageRules: { sources: [], sha256: [] } });
     assert.deepEqual(plain.imageRule, { replaced: 0, dropped: 0 });
   });
 

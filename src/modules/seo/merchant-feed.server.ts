@@ -16,7 +16,7 @@ import { catalogSql, withBestOffers, type CatalogProduct } from "@/modules/store
 import { getAutomaticProductImages, getCatalogProductImages, type CatalogProductImage } from "@/modules/store/product-enrichment";
 import { getOverrideImages } from "@/modules/store/product-images";
 import { supplierCheckoutMode } from "@/modules/store/supplier-checkout-policy";
-import { feedDisabledReason, feedFiles, feedItem, feedManifestKey, feedOfferSkipReason, feedPublishDecision, feedSkipReason, parseManifest,
+import { feedDisabledReason, feedFiles, feedItem, feedManifestKey, minimumImageSide, feedOfferSkipReason, feedPublishDecision, feedSkipReason, parseManifest,
   renderFeedFooter, renderFeedHeader, renderFeedItem, type FeedCheckoutMode, type FeedSkipCounters, type FeedSource, type MerchantFeedManifest } from "./merchant-feed";
 import { feedImageExcluded, feedImageRules, feedRulesActive, type FeedImageRules } from "./feed-image-rules";
 import { productChunkRange, productChunks } from "./sitemap";
@@ -61,8 +61,10 @@ const mediaIdOf = (src: string) => /^\/api\/product-media\/([0-9a-f-]{36})$/.exe
 /**
  * The feed's image per row: the store's choice (getCatalogProductImages) minus the images feedImageRules exclude. With
  * no rules this is exactly the store's choice and reads nothing more. With rules, every candidate (the uploads in
- * position order, then the automatic image unless hidden) is checked in one query and the first that is not excluded
- * wins; `replaced` counts rows that moved to a later candidate, `dropped` rows left without one.
+ * position order, then the automatic image unless hidden) is checked in one query. The store's first image stays unless
+ * excluded; then the first later candidate that is not excluded and passes the feed's size check wins. `replaced` counts
+ * rows that moved to a later candidate, `dropped` rows left without one that had an eligible image before the rules
+ * (rows that were `noImage` anyway are not counted).
  */
 export async function getFeedProductImages(products: { id: string; code: string; brand: string }[], rules: FeedImageRules = feedImageRules) {
   if (!feedRulesActive(rules)) return { images: await getCatalogProductImages(products), replaced: 0, dropped: 0 };
@@ -82,10 +84,13 @@ export async function getFeedProductImages(products: { id: string; code: string;
   }
   const images = new Map<string, CatalogProductImage>();
   let replaced = 0, dropped = 0;
+  const isExcluded = (image: CatalogProductImage) => { const media = mediaIdOf(image.src); return media !== null && excluded.has(media); };
+  const eligible = (image: CatalogProductImage) => Math.min(image.width, image.height) >= minimumImageSide;
   for (const [id, list] of candidates) {
-    const index = list.findIndex(image => { const media = mediaIdOf(image.src); return media === null || !excluded.has(media); });
-    if (index < 0) dropped++;
-    else { images.set(id, list[index]); if (index > 0) replaced++; }
+    // The store's choice stays unless the rules exclude it; its fallback must also pass the feed's size check.
+    if (!isExcluded(list[0])) { images.set(id, list[0]); continue; }
+    const next = list.find(image => !isExcluded(image) && eligible(image));
+    if (next) { images.set(id, next); replaced++; } else if (list.some(eligible)) dropped++;
   }
   return { images, replaced, dropped };
 }
@@ -188,7 +193,7 @@ export type MerchantFeedRunResult = {
   skipped: FeedSkipCounters;
   /** Indexable ids the saleable catalog does not hold (counted in skipped.noPrice as well). */
   missing: number;
-  /** Rows the image rules (feed-image-rules.ts) moved to a later image / left without one (then counted in skipped.noImage). */
+  /** Rows the image rules (feed-image-rules.ts) moved to a later image / left without an image they otherwise had (then counted in skipped.noImage). */
   imageRule: { replaced: number; dropped: number };
   previousItems?: number;
   bytes: number;

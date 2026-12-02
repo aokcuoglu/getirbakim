@@ -175,7 +175,7 @@ export type FeedSkipCounters = Record<FeedSkipReason, number>;
 export type MerchantFeedManifest = {
   generatedAt: string; items: number; checked: number; skipped: FeedSkipCounters; checkoutMode: FeedCheckoutMode;
   bytes: number; ms: number; note?: string;
-  /** Rows the feed image rules moved to a later image / dropped (absent in manifests written before #1670). */
+  /** Rows the feed image rules moved to a later image / left without an image they would otherwise have had (absent in manifests written before #1670). */
   imageRule?: { replaced: number; dropped: number };
 };
 
