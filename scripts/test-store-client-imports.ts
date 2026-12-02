@@ -12,13 +12,13 @@ const isClient = (text: string) => /^\s*(?:\/\/.*\n\s*)*"use client"/.test(head(
 const isServerOnly = (text: string) => /^\s*(?:\/\/.*\n\s*)*"use server"/.test(head(text));
 
 /** The static import chain from `file` to a module matching `match`, if any (`import()` is not followed). */
-function chainTo(file: string, match: (specifier: string) => boolean, seen = new Set<string>()): string[] | undefined {
+function chainTo(file: string, match: (specifier: string, from: string) => boolean, seen = new Set<string>()): string[] | undefined {
   if (seen.has(file)) return undefined;
   seen.add(file);
   const text = fs.readFileSync(file, "utf8");
   if (isServerOnly(text)) return undefined;
   for (const specifier of imports(text)) {
-    if (match(specifier)) return [file, specifier];
+    if (match(specifier, file)) return [file, specifier];
     const target = resolve(file, specifier);
     if (target && !adminRoots.some(root => target.startsWith(root))) {
       const chain = chainTo(target, match, seen);
@@ -42,7 +42,7 @@ test("no storefront client component reaches zod", () => {
 // The header and the cookie banner are on every storefront page; their sheets, popover and checkboxes load on first intent
 // through `lazyModule(() => import(...))` (#1017). A static import would put Base UI's dialog stack back into every page.
 const headerRoots = ["src/components/layout/site-header.tsx", "src/components/privacy/cookie-consent.tsx", "src/components/garage/garage-button.tsx"];
-const deferred = ["@base-ui/react/dialog", "@base-ui/react/popover", "@base-ui/react/checkbox", "@base-ui/react/tabs"];
+const deferred = ["@base-ui/react/dialog", "@base-ui/react/popover", "@base-ui/react/checkbox", "@base-ui/react/tabs", "@base-ui/react/select"];
 
 test("header never statically reaches the deferred Base UI modules", () => {
   const found = headerRoots
@@ -58,7 +58,24 @@ test("the deferred modules are still reached through import()", () => {
     ["src/components/navigation/category-menu.tsx", "./category-sheet"],
     ["src/components/auth/account-menu.tsx", "./account-panel"],
     ["src/components/privacy/cookie-consent.tsx", "./cookie-settings"],
+    ["src/components/site/lazy-select.tsx", "./select"],
   ]) assert.match(fs.readFileSync(file, "utf8"), new RegExp(`import\\("${target.replace(".", "\\.")}"\\)`), file);
+});
+
+// #1604: query.ts carries the synonym tables and the parser (server work); the minimum-length rule the search box needs lives in min-length.ts.
+test("no storefront client component statically reaches the search query parser", () => {
+  const found = files
+    .filter(file => !adminRoots.some(root => file.startsWith(root)) && isClient(fs.readFileSync(file, "utf8")))
+    .map(file => chainTo(file, (specifier, from) => resolve(from, specifier) === "src/modules/search/query.ts"))
+    .filter((chain): chain is string[] => Boolean(chain))
+    .map(chain => chain.join(" -> "));
+  assert.deepEqual(found, [], "import normalizeSearchText / searchTooShort from @/modules/search/min-length");
+});
+
+// The select placeholder (site/select-trigger.tsx, no Base UI) must look like the stock trigger it stands in for.
+test("the placeholder's trigger classes are the stock SelectTrigger's", async () => {
+  const { selectTriggerBase } = await import("../src/components/site/select-trigger");
+  assert.ok(fs.readFileSync("src/components/ui/select.tsx", "utf8").includes(JSON.stringify(selectTriggerBase)), "selectTriggerBase drifted from ui/select.tsx");
 });
 
 // #1213: a server component that imports lucide puts the icon definition and long dedupe references into the RSC flight.

@@ -137,6 +137,24 @@ const scannedUi = fs
 const storefrontOnly = nonAdminSources.filter(file => !file.startsWith("src/components/ui/"));
 const read = (file: string) => fs.readFileSync(file, "utf8");
 
+// #1604: a rule nobody references still ships in the render-blocking sheet.
+test("every class storefront.css and catalog-card.css define is referenced by a storefront source", () => {
+  const referenced = nonAdminSources.map(file => stripComments(read(file))).join("\n");
+  const found: string[] = [];
+  // Set by the /yonetim layout, which this scan skips; the storefront sheet only scopes rules away from it.
+  const workspaceClasses = new Set(["admin-app"]);
+  for (const file of ["src/app/storefront.css", "src/app/catalog-card.css"]) {
+    const css = read(file).replace(/\/\*[\s\S]*?\*\//g, "");
+    const names = new Set<string>();
+    for (const [, prelude] of css.matchAll(/([^{};]+)\{/g)) {
+      if (prelude.trimStart().startsWith("@")) continue;
+      for (const [, name] of prelude.matchAll(/\.([A-Za-z_][A-Za-z0-9_-]*)/g)) names.add(name);
+    }
+    for (const name of names) if (!workspaceClasses.has(name) && !boundary(name).test(referenced)) found.push(`${name} in ${file}`);
+  }
+  assert.deepEqual(found, [], "delete the unused rule, or reference the class from a storefront component");
+});
+
 test("every utility left out as an unused ui export or stray word is still emitted for the workspace", async () => {
   const admin = classSelectors(await compileCss("src/app/admin.css"));
   const missing = [...uiExportList, ...strayWords].filter(name => !admin.has(selectorOf(name)));
