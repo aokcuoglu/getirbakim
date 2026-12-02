@@ -81,8 +81,11 @@ services:
     logging: *logging
 
   # Export of the crawl database to S3 for the AWS import (#1569, docs/product-enrichment.md, "VPS -> AWS aktarımı"). Not
-  # part of `up`: a one-shot job started by cron every six hours (incremental, last 72 h; add `export --full` args for a full one):
+  # part of `up`: a one-shot job started by cron, incremental every six hours (last 72 h) and full on Sunday and Wednesday (#1648; the
+  # full exports are what restore.sh rebuilds the VPS database from). `run` arguments replace the service command (default:
+  # incremental), so the full one spells out node and the script:
   #   0 */6 * * * flock -n /opt/p2w-crawl/export.lock timeout 2h docker compose -p p2w-crawl --env-file /opt/p2w-crawl/.env -f /opt/p2w-crawl/repo/infra/p2w-crawl/compose.yml --profile export run --rm -T --no-deps exporter >> /opt/p2w-crawl/export.log 2>&1
+  #   0 3 * * 0,3 flock -w 3600 /opt/p2w-crawl/export.lock timeout 2h docker compose -p p2w-crawl --env-file /opt/p2w-crawl/.env -f /opt/p2w-crawl/repo/infra/p2w-crawl/compose.yml --profile export run --rm -T --no-deps exporter node --conditions=react-server --import tsx scripts/parts2world-crawl-transfer.ts export --full >> /opt/p2w-crawl/export.log 2>&1
   # Runs the crawler's image (`$C build crawler` keeps it current). The S3 identity is a write-only IAM user (infra #48).
   exporter:
     image: p2w-crawl-crawler
