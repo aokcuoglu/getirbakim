@@ -283,7 +283,9 @@ export async function exportFreshness(store: TransferStore, workDir: string,
   let newest: Manifest | null = null;
   let newestFull: Manifest | null = null;
   for (const prefix of prefixes) {
-    const manifest = await readManifest(store, prefix, workDir);
+    const manifest = await readManifest(store, prefix, workDir).catch((error: unknown) => {
+      throw new Error(`p2w export ${prefix.split("/").filter(Boolean).pop()}: unreadable manifest: ${error instanceof Error ? error.message : String(error)}`);
+    });
     if (!manifest) continue;
     newest ??= manifest;
     if (manifest.kind === "full") { newestFull = manifest; break; }

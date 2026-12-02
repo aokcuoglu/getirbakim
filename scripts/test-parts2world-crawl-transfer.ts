@@ -372,7 +372,7 @@ test("exportFreshness finds a full export behind many incrementals and ignores u
 test("the status CLI exits 0 when fresh and 1 when stale, honouring the env limits", async () => {
   const run = (dir: string, env: Record<string, string> = {}, args: string[] = []) =>
     spawnSync(process.execPath, ["--conditions=react-server", "--import", "tsx", "scripts/parts2world-crawl-transfer.ts", "status", "--dir", dir, ...args],
-      { encoding: "utf8", env: { ...process.env, ...env } });
+      { encoding: "utf8", env: { ...process.env, DATABASE_URL: "postgres://x@127.0.0.1:1/x", P2W_EXPORT_MAX_AGE_HOURS: "", P2W_FULL_EXPORT_MAX_AGE_DAYS: "", ...env } });
   const fresh = await makeDir();
   const real = new Date();
   const idFor = (ageMs: number) => new Date(real.getTime() - ageMs).toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
@@ -391,4 +391,15 @@ test("the status CLI exits 0 when fresh and 1 when stale, honouring the env limi
   const usage = run(stale, {}, ["--export", staleId]);
   assert.notEqual(usage.status, 0);
   assert.match(usage.stderr, /--export/);
+  const badLimit = run(fresh, { P2W_EXPORT_MAX_AGE_HOURS: "abc" });
+  assert.equal(badLimit.status, 1);
+  assert.match(badLimit.stderr, /P2W_EXPORT_MAX_AGE_HOURS/);
+});
+
+test("exportFreshness names the export whose manifest is unreadable", async () => {
+  const dir = await makeDir();
+  await fakeExport(dir, idAt(HOUR), "incremental", HOUR);
+  await mkdir(join(dir, EXPORT_PREFIX, idAt(2 * HOUR)), { recursive: true });
+  await writeFile(join(dir, EXPORT_PREFIX, idAt(2 * HOUR), "manifest.json"), "{not json");
+  await assert.rejects(exportFreshness(directoryStore(dir), await makeDir(), { now: NOW }), new RegExp(`p2w export ${idAt(2 * HOUR)}: unreadable manifest`));
 });

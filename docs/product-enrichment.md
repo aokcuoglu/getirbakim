@@ -475,7 +475,7 @@ $C up -d crawler && $C logs -f --tail 50 crawler
   2. **Sunucu dışı, S3 dışa aktarımları:** `p2w-crawl/exports/` öneki 14 gün saklanır; 6 saatlik artımlı dışa aktarımlara ek olarak
      **pazar ve çarşamba 03:00** tam dışa aktarım ("VPS kurulumu" cron satırları) en az bir tam kopyanın S3'te kalmasını sağlar
      (haftalık tek koşu, bir kaçırılan koşuda tam kopyasız bırakırdı). Tam dışa aktarım canlıya da her seferinde uygulanır; bu içe aktarma boşluklarını da onarır.
-     Yaşlanmayı `status` komutu izler (#1672): en yeni dışa aktarım 24 saatten, en yeni tam dışa aktarım 8 günden eskiyse çıkış 1 olur
+     Yaşlanmayı `status` komutu izler (#1672; infra zamanlamasına bağlanana dek elle koşulur, bkz. "Tazelik denetimi"): en yeni dışa aktarım 24 saatten, en yeni tam dışa aktarım 8 günden eskiyse çıkış 1 olur
      (14 günlük süre dolumuna yaklaşık 6 gün pay kalır). Uyarıda VPS cron'unu ve `/opt/p2w-crawl/export.log` dosyasını denetleyin, sonra VPS'te `export --full` koşun.
   *Geri yükleme* (VPS veritabanı ya da sunucu kaybolduğunda; geri yükleme noktası son dışa aktarımdır):
   1. Tarayıcıları durdurun: `$C stop crawler` ve `$C --profile ip2 stop crawler-ip2`. Sunucu kayıpsa önce "Kurulum" bloğunu
@@ -483,7 +483,7 @@ $C up -d crawler && $C logs -f --tail 50 crawler
      ve "VPS kurulumu"ndaki dışa aktarım `.env` anahtarlarını (`P2W_EXPORT_*`, yeni yazma anahtarı; eskisi silinir), cron satırlarını ve
      `p2w-second-ip.service`'i yineleyin. `$C build crawler && $C up -d postgres` ile durun: geri yükleme bitmeden `up -d crawler` YAPMAYIN.
   2. Boş birimde `$C up -d postgres`.
-  3. Operatör makinesinde (kovayı okuyabilen AWS kimliğiyle; önce `status` ile en yeni dışa aktarımın ne kadar eski olduğuna bakın): `P2W_EXPORT_BUCKET=<kova> P2W_VPS_SSH=root@<vps> infra/p2w-crawl/restore.sh fetch`.
+  3. Operatör makinesinde (kovayı okuyabilen AWS kimliğiyle; önce `status` ile en yeni dışa aktarımın ne kadar eski olduğuna bakın; `P2W_TRANSFER_BUCKET` (ya da `INBOUND_BUCKET`), `S3_REGION` ve `AWS_PROFILE` gerekir): `P2W_EXPORT_BUCKET=<kova> P2W_VPS_SSH=root@<vps> infra/p2w-crawl/restore.sh fetch`.
      En yeni tam dışa aktarımı ve sonrakileri S3'ten doğrudan VPS'te `/opt/p2w-crawl/restore/` altına akıtır; bu makinenin diskine yazılmaz.
   4. VPS'te: `infra/p2w-crawl/restore.sh apply /opt/p2w-crawl/restore`. Şemayı kurar, sonra tam dışa aktarımı ve her artımlıyı sırayla içe
      aktarır (sha256 ve satır sayıları içe aktarıcıca denetlenir) ve altı tablonun satır sayılarını yazar. `parts2world.articles` doluysa ve içe aktarma kaydı yoksa durur; başarısız bir artımlıdan sonra aynı komutu yeniden koşmak kaldığı yerden devam eder.
@@ -580,7 +580,7 @@ yalnız S3'teki manifestoları okur. Çıktı tek satır JSON: `status` (`ok` | 
 `{"level":"warn","event":"p2w_export_stale",…}` yazılır ve çıkış 1 olur. Çıkış 1 = alarm (operasyon görevinin sıfır olmayan çıkışı infra FailedTaskRule'u tetikler).
 Denetim `import` içine konmadı: canlıda komut `import && match-catalog --enqueue` biçimindedir, bayat çıkışı eşleştirmeyi de atlatırdı; üstelik geri yükleme
 (`restore.sh apply`) tasarım gereği günler öncesinin dışa aktarımlarını içe aktarır. Canlıda denetim, infra'daki `p2w-catalog-import` komutu `status` çağıracak şekilde
-genişletilince çalışır (infra takip işi); o zamana dek elle ya da bu komutla koşulur. Test: `npm run test:parts2world-crawl-transfer` (iki yalıtılmış şema, ortak şemaya dokunmaz).
+genişletilince çalışır (infra takip işi); o zamana dek yalnız elle koşulur. Test: `npm run test:parts2world-crawl-transfer` (iki yalıtılmış şema, ortak şemaya dokunmaz).
 
 ## Kategori ağacı ve görselleri
 

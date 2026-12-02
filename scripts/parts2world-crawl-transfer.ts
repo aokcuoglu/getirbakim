@@ -28,8 +28,17 @@ import { objectStorage } from "../src/lib/object-storage";
 const { positionals, values } = parseArgs({ allowPositionals: true, options: {
   full: { type: "boolean" }, "since-hours": { type: "string" }, dir: { type: "string" }, export: { type: "string" } } });
 const command = positionals[0];
-if (command !== "export" && command !== "import" && command !== "status") throw new Error("Usage: parts2world-crawl-transfer.ts export [--full] [--since-hours N] | import [--export <id>] | status [--dir <path>]");
-if (command === "status" && (values.full || values.export)) throw new Error("status takes no --full or --export");
+if (command !== "export" && command !== "import" && command !== "status") throw new Error("Usage: parts2world-crawl-transfer.ts export [--full] [--since-hours N] | import [--export <id>] [--dir <path>] | status [--dir <path>]");
+if (command === "status" && (values.full || values.export || values["since-hours"])) throw new Error("status takes no --full, --export or --since-hours");
+const limit = (name: string) => {
+  const raw = process.env[name];
+  if (!raw) return undefined;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) throw new Error(`${name} must be a number greater than 0 (got "${raw}")`);
+  return value;
+};
+const maxAgeHours = command === "status" ? limit("P2W_EXPORT_MAX_AGE_HOURS") : undefined;
+const maxFullAgeDays = command === "status" ? limit("P2W_FULL_EXPORT_MAX_AGE_DAYS") : undefined;
 if (command === "import" && values.full) throw new Error("import has no --full: run `export --full` on the VPS, then import the newest export");
 if (command === "export" && values.export) throw new Error("--export belongs to import");
 
@@ -53,8 +62,7 @@ try {
     console.log(JSON.stringify({ exported: manifest.exportId, kind: manifest.kind, since: manifest.since,
       rows: Object.fromEntries(Object.entries(manifest.tables).map(([table, info]) => [table, info.rows])) }));
   } else if (command === "status") {
-    const limit = (name: string) => process.env[name] ? Number(process.env[name]) : undefined;
-    const result = await exportFreshness(store, workDir, { maxAgeHours: limit("P2W_EXPORT_MAX_AGE_HOURS"), maxFullAgeDays: limit("P2W_FULL_EXPORT_MAX_AGE_DAYS") });
+    const result = await exportFreshness(store, workDir, { maxAgeHours, maxFullAgeDays });
     console.log(JSON.stringify(result));
     if (result.status === "stale") {
       console.error(JSON.stringify({ level: "warn", event: "p2w_export_stale", problems: result.problems, newest: result.newest,
