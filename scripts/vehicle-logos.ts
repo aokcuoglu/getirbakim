@@ -2,9 +2,8 @@
 // Usage: node --import tsx scripts/vehicle-logos.ts path/to/sources.json
 // sources.json maps a vehicle_brands display name to a logo URL (SVG, PNG or JPEG).
 import {readFile,writeFile} from "node:fs/promises";
-import sharp from "sharp";
 import {z} from "zod";
-import {compactLogo,logoBoxes} from "../src/modules/store/logo-encode";
+import {compactLogo,fitImportedLogo,logoBoxes} from "../src/modules/store/logo-encode";
 import {vehicleBrandSlug} from "../src/modules/store/vehicle-catalog";
 
 const registryPath="data/brand-logos.json";
@@ -28,8 +27,7 @@ for(const [name,source] of Object.entries(sources)) {
   try {
     const input=await download(source);
     // Same treatment as the existing set: trim outer padding, fit into the 2x vehicle box (logoBoxes.vehicle), keep colours and ratio.
-    const {data:fitted}=await sharp(input,{density:300,limitInputPixels:false}).trim().resize({...logoBoxes.vehicle,fit:"inside"})
-      .webp({quality:90,alphaQuality:100,effort:6}).toBuffer({resolveWithObject:true});
+    const {data:fitted}=await fitImportedLogo(input,logoBoxes.vehicle);
     const out=await compactLogo(fitted);
     const src=`/media/logos/vehicles/${vehicleBrandSlug(name)}.webp`;
     await writeFile("public"+src,out.bytes);

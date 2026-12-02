@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import sharp from "sharp";
-import { compactLogo, fitLogo, logoBoxes, logoByteBudget } from "../src/modules/store/logo-encode";
+import { compactLogo, fitImportedLogo, fitLogo, logoBoxes, logoByteBudget } from "../src/modules/store/logo-encode";
 import { readLogoPng } from "../src/modules/store/manufacturer-logo-import";
 
 const box = logoBoxes.manufacturer;
@@ -127,4 +127,11 @@ test("brand-logos registry files exist, match their entries and fit the 2x boxes
       assert(bytes.length <= logoByteBudget || !(await compactLogo(bytes)).changed, `${set}/${name} over the byte budget: run logos:reencode -- static --apply`);
     }
   }
+});
+
+test("import never upscales a raster source smaller than the box (#1618)", async () => {
+  const { info } = await fitImportedLogo(await solid(150, 56, "png"), logoBoxes.vehicle);
+  assert.deepEqual([info.width, info.height], [150, 56]);
+  const big = await fitImportedLogo(await solid(800, 200, "png"), logoBoxes.vehicle);
+  assert.deepEqual([big.info.width, big.info.height], [184, 46]);
 });
