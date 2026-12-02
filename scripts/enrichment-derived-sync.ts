@@ -1,7 +1,7 @@
 import type { Pool } from "pg";
 
 // Drains the queues that derive storefront tables from product_enrichments, for scripts that must not finish before
-// those tables are current (import-storefront-inbound.ts, enrichment-states.ts, placeholder-images.ts clean).
+// those tables are current (enrichment-states.ts, placeholder-images.ts clean).
 
 /**
  * product_enrichment_shared_links and the make/model fits, then the price-only cards (#1068). product_enrichment_shared_sync()

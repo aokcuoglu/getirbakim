@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { lazyModule } from "@/lib/lazy-module";
@@ -9,26 +9,12 @@ import { consentBannerOpen, consentSnapshot, parseConsent, saveConsent, subscrib
 import { useConsentServices, useServerConsent } from "@/components/privacy/tag-manager";
 import { storeButton } from "@/components/store-button";
 
-// The checkboxes (Base UI checkbox) come with the first hover, focus or click on a preferences button (#1017).
+// The preferences panel (Base UI checkbox) comes with the first hover, focus or click on a preferences button (#1017).
 const cookieSettings = lazyModule(() => import("./cookie-settings"));
 const preloadSettings = () => { void cookieSettings.preload(); };
 
 // The first-visit bar: reject and accept share one style (same size, border and tint), so neither is favoured.
 const choice = cn(storeButton({ intent: "secondary", size: "md" }), "flex-1 min-[601px]:flex-none min-[601px]:px-6");
-const optionTexts = {
-  necessary: { title: "Gerekli çerezler", text: "Oturum, sepet ve garaj işlevleri için gereklidir. Her zaman aktiftir." },
-  analytics: {
-    title: "Analiz çerezleri",
-    text: "Ziyaret ve alışveriş adımlarını ölçmek için Google Analytics kullanılır. Yalnızca izin verirsen yüklenir.",
-    idle: "Site kullanımını anlamaya yardımcı olur. Şu anda çerez kullanan bir analiz hizmeti yok.",
-  },
-  marketing: {
-    title: "Reklam ve kişiselleştirme çerezleri",
-    text: (names: string[]) => `Reklamların etkisini ölçmek için ${names.join(" ve ")} kullanılır. Yalnızca izin verirsen yüklenir.`,
-    idle: "Reklamların etkisini ölçmek içindir. Şu anda reklam hizmeti kullanılmıyor.",
-  },
-};
-
 // The footer button and the banner live in different trees (footer vs. after it), so "preferences open" is a small shared store.
 let settingsOpen = false;
 let opener: HTMLElement | null = null;
@@ -66,8 +52,11 @@ function closeCookieSettings() {
 
 /** The footer's "Çerez tercihleri" link-styled button; the banner itself is <CookieBanner/>. */
 export function CookieConsent() {
-  return <button type="button" data-cookie-preferences="" onPointerEnter={preloadSettings} onFocus={preloadSettings} onClick={event => openCookieSettings(event.currentTarget)}
-    className="cookie-preferences">
+  const settings = useSyncExternalStore(subscribeSettings, settingsSnapshot, settingsServerSnapshot);
+  const loaded = cookieSettings.useModule();
+  const pending = settings && !loaded;
+  return <button type="button" data-cookie-preferences="" aria-busy={pending || undefined} onPointerEnter={preloadSettings} onFocus={preloadSettings} onClick={event => openCookieSettings(event.currentTarget)}
+    className={cn("cookie-preferences", pending && "cursor-wait")}>
     Çerez tercihleri
   </button>;
 }
@@ -96,14 +85,7 @@ export function CookieBanner() {
 
 function BannerPanel({ settings, consent }: { settings: boolean; consent: Consent | null }) {
   const services = useConsentServices();
-  const fields = cookieSettings.useModule();
-  const options = [
-    { key: "necessary", ...optionTexts.necessary },
-    { key: "analytics", title: optionTexts.analytics.title, text: services.analytics ? optionTexts.analytics.text : optionTexts.analytics.idle },
-    { key: "marketing", title: optionTexts.marketing.title, text: services.marketing ? optionTexts.marketing.text(services.marketingNames) : optionTexts.marketing.idle },
-  ] as const;
-  const [analytics, setAnalytics] = useState(consent?.analytics ?? false);
-  const [marketing, setMarketing] = useState(consent?.marketing ?? false);
+  const panel = cookieSettings.useModule();
 
   function choose(nextAnalytics: boolean, nextMarketing: boolean) {
     // A category without a service is saved as refused, so turning one on later asks again (CONSENT_VERSION).
@@ -111,39 +93,19 @@ function BannerPanel({ settings, consent }: { settings: boolean; consent: Consen
     closeCookieSettings();
   }
 
-  const checked = { necessary: true, analytics, marketing };
-  const setters = { necessary: undefined, analytics: setAnalytics, marketing: setMarketing };
-
-  if (!settings) {
-    return <section data-nosnippet="" aria-label="Çerez bildirimi" className="fixed inset-x-0 bottom-0 z-90 border-t border-[#cbd2d9] bg-white pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-foreground shadow-[0_-4px_20px_#212b360d]">
-      <div className="mx-auto flex max-w-[1404px] flex-col gap-2 px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))] min-[601px]:flex-row min-[601px]:items-center min-[601px]:justify-between min-[601px]:gap-6 min-[601px]:px-[38px] min-[601px]:py-2.5 min-[601px]:pb-[calc(10px+env(safe-area-inset-bottom))]">
-        <p className="m-0 text-sm leading-5">
-          Çerez kullanıyoruz.{" "}
-          <Link href="/bilgi/cerez-politikasi" prefetch={false} className="-my-2 inline-block py-2 text-primary underline underline-offset-2">Ayrıntılar</Link>
-        </p>
-        <div className="flex items-center gap-2">
-          <Button type="button" className={choice} onClick={() => choose(false, false)}>Reddet</Button>
-          <Button type="button" className={choice} onClick={() => choose(true, true)}>Kabul et</Button>
-          <Button type="button" variant="link" className={cn(storeButton({ intent: "link", size: "md" }), "px-2 underline")} data-cookie-settings-opener="" aria-expanded={false} aria-controls="cookie-settings" onPointerEnter={preloadSettings} onFocus={preloadSettings} onClick={() => openCookieSettings(null)}>Tercihler</Button>
-        </div>
-      </div>
-    </section>;
-  }
-
-  return <section data-nosnippet="" aria-labelledby="cookie-title" className="fixed inset-x-0 bottom-0 z-90 max-h-[85dvh] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] overflow-y-auto overscroll-contain border-t border-[#cbd2d9] bg-white text-foreground shadow-[0_-4px_20px_#212b360d]">
-    <div className="mx-auto max-w-[1404px] px-[38px] pt-[18px] pb-[calc(10px+env(safe-area-inset-bottom))] max-[600px]:p-4 max-[600px]:pb-[calc(16px+env(safe-area-inset-bottom))]">
-      <h2 id="cookie-title" className="mt-0 mb-[7px] text-base leading-6 font-semibold tracking-normal">Bu web sitesi çerez kullanır</h2>
-      <p className="mt-0 mb-3 text-xs leading-[21px] max-[600px]:leading-5">
-        Sitemizin çalışması, sepetinizin ve araç tercihlerinizin hatırlanması için gerekli çerezleri kullanıyoruz.
-        Analiz ve reklam çerezleri yalnızca izin vermeniz hâlinde etkinleşir; tercihinizi sayfanın altındaki “Çerez tercihleri” bağlantısından değiştirebilirsiniz.{services.anonymousStats && " Çerez kullanmayan anonim ziyaret istatistikleri bu tercihlerden bağımsızdır."}{" "}
-        Ayrıntılar için <Link href="/bilgi/cerez-politikasi" prefetch={false} className="text-primary underline underline-offset-2">Çerez politikamızı</Link> inceleyin.
+  if (settings && panel) return <panel.CookieSettingsPanel consent={consent} services={services} onChoose={choose} onCancel={closeCookieSettings} />;
+  // Preferences opened from the footer with a saved choice: nothing to show until the chunk arrives.
+  if (settings && consent) return null;
+  return <section data-nosnippet="" aria-label="Çerez bildirimi" className="fixed inset-x-0 bottom-0 z-90 border-t border-[#cbd2d9] bg-white pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-foreground shadow-[0_-4px_20px_#212b360d]">
+    <div className="mx-auto flex max-w-[1404px] flex-col gap-2 px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))] min-[601px]:flex-row min-[601px]:items-center min-[601px]:justify-between min-[601px]:gap-6 min-[601px]:px-[38px] min-[601px]:py-2.5 min-[601px]:pb-[calc(10px+env(safe-area-inset-bottom))]">
+      <p className="m-0 text-sm leading-5">
+        Çerez kullanıyoruz.{" "}
+        <Link href="/bilgi/cerez-politikasi" prefetch={false} className="-my-2 inline-block py-2 text-primary underline underline-offset-2">Ayrıntılar</Link>
       </p>
-      {fields && <fields.CookieSettings options={options} checked={checked} setters={setters} />}
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" className={cn(storeButton({ intent: "primary", size: "md" }), "max-[600px]:flex-auto")} onClick={() => choose(true, true)}>Tümünü kabul et</Button>
-        <Button type="button" className={cn(storeButton({ intent: "outline", size: "md" }), "max-[600px]:flex-auto")} disabled={!fields} onClick={() => choose(analytics, marketing)}>Tercihleri kaydet</Button>
-        <Button type="button" className={cn(storeButton({ intent: "outline", size: "md" }), "max-[600px]:flex-auto")} onClick={() => choose(false, false)}>Tümünü reddet</Button>
-        {consent && <Button type="button" className={cn(storeButton({ intent: "outline", size: "md" }), "max-[600px]:flex-auto")} onClick={closeCookieSettings}>Vazgeç</Button>}
+      <div className="flex items-center gap-2">
+        <Button type="button" className={choice} onClick={() => choose(false, false)}>Reddet</Button>
+        <Button type="button" className={choice} onClick={() => choose(true, true)}>Kabul et</Button>
+        <Button type="button" variant="link" className={cn(storeButton({ intent: "link", size: "md" }), "px-2 underline")} data-cookie-settings-opener="" aria-expanded={settings} aria-busy={settings || undefined} aria-controls="cookie-settings" onPointerEnter={preloadSettings} onFocus={preloadSettings} onClick={() => openCookieSettings(null)}>Tercihler</Button>
       </div>
     </div>
   </section>;

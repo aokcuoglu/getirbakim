@@ -50,7 +50,6 @@ const optimizedImages = new Set([
   "src/components/home-product-card-view.tsx :: m.image",
   // Static /media/site/images files without a query (#1596).
   "src/components/maintenance-robot-banner.tsx :: /media/site/images/bakim-robotu-set-480.webp",
-  "src/components/home-static.tsx :: /media/site/images/Artboard_1-4.jpg",
   // The fallback collection slide (a subcategory's imagePath, #1295).
   "src/components/home-static.tsx :: image",
   "src/components/navigation/category-menu.tsx :: category.imagePath",

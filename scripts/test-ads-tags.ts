@@ -109,13 +109,15 @@ test("analytics only: GA4 boots, no pixel, no Google Ads config, advertising sig
   assert.equal(gtagCommands().some(command => command[1] === "conversion"), false);
 });
 
-test("marketing only: no GA4 config or event, advertising signals granted, Meta and Ads events queued", () => {
+test("marketing only: no GA4 config or event, measurement signals granted (never personalisation), Meta and Ads events queued", () => {
   browser(false, true);
   boot({ analytics: false, marketing: true });
   const commands = gtagCommands();
   assert.deepEqual(commands.filter(command => command[0] === "config").map(command => command[1]), [ADS.id]);
   assert.equal(commands.some(command => command[0] === "set"), false);
-  assert.deepEqual(commands[1], ["consent", "update", { analytics_storage: "denied", ad_storage: "granted", ad_user_data: "granted", ad_personalization: "granted" }]);
+  assert.deepEqual(commands[1], ["consent", "update", { analytics_storage: "denied", ad_storage: "granted", ad_user_data: "granted", ad_personalization: "denied" }]);
+  // Conversion measurement only (#1623): Google Ads gets no remarketing / personalisation signals.
+  assert.deepEqual(commands.find(command => command[0] === "config"), ["config", ADS.id, { allow_ad_personalization_signals: false }]);
   assert.deepEqual(fbqCommands(), [["consent", "grant"], ["set", "autoConfig", false, PIXEL], ["init", PIXEL], ["track", "PageView"]]);
   assert.equal(window._fbq, window.fbq);
   assert.equal(window.fbq?.version, "2.0");

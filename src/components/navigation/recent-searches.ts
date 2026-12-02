@@ -1,4 +1,4 @@
-import { searchTooShort } from "@/modules/search/query";
+import { searchTooShort } from "@/modules/search/min-length";
 
 /**
  * Case- and Turkish-letter-insensitive key for de-duplicating searches. Kept local on purpose: importing the product-name

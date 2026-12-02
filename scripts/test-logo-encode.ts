@@ -2,8 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import sharp from "sharp";
-import { compactLogo, fitLogo, logoBoxes, logoByteBudget } from "../src/modules/store/logo-encode";
+import { budgetLogo, compactLogo, fitImportedLogo, fitLogo, logoBoxes, logoByteBudget } from "../src/modules/store/logo-encode";
+import { assertSafeSvg } from "../src/modules/store/logo-svg";
 import { readLogoPng } from "../src/modules/store/manufacturer-logo-import";
 
 const box = logoBoxes.manufacturer;
@@ -101,14 +103,43 @@ test("an over-budget logo shrinks, keeps its size and alpha, and a second pass i
   assert(again.bytes.equals(out.bytes));
 });
 
-test("an over-budget non-WebP logo is returned untouched", async () => {
-  const noise = Buffer.alloc(184 * 84 * 3);
+function noiseRgb(width: number, height: number) {
+  const noise = Buffer.alloc(width * height * 3);
   let seed = 1;
   for (let i = 0; i < noise.length; i++) {
     seed = (seed * 1103515245 + 12345) >>> 0;
     noise[i] = seed >>> 24;
   }
-  const input = await sharp(noise, { raw: { width: 184, height: 84, channels: 3 } }).png().toBuffer();
+  return sharp(noise, { raw: { width, height, channels: 3 } });
+}
+
+test("an over-budget PNG becomes a palette PNG of the same size that readLogoPng accepts (#1617)", async () => {
+  const input = await noiseRgb(184, 84).png().toBuffer();
+  assert(input.length > logoByteBudget);
+  const out = await compactLogo(input);
+  assert.equal(out.changed, true);
+  assert(out.bytes.length <= input.length * 0.9);
+  const parsed = readLogoPng(out.bytes);
+  assert.deepEqual([parsed.width, parsed.height, parsed.sha256], [184, 84, out.sha256]);
+  assert.equal((await sharp(out.bytes).metadata()).format, "png");
+  const again = await compactLogo(out.bytes);
+  assert.equal(again.changed, false);
+  assert(again.bytes.equals(out.bytes));
+});
+
+test("budgetLogo fits, then compacts; a second run changes nothing", async () => {
+  const input = await noiseRgb(480, 200).png().toBuffer();
+  const out = await budgetLogo(input, box, "png");
+  assert.equal(out.changed, true);
+  assert.deepEqual([out.width, out.height], [240, 100]);
+  assert.equal(readLogoPng(out.bytes).sha256, out.sha256);
+  const again = await budgetLogo(out.bytes, box, "png");
+  assert.equal(again.changed, false);
+  assert(again.bytes.equals(out.bytes));
+});
+
+test("an over-budget logo of another format (JPEG) is returned untouched", async () => {
+  const input = await noiseRgb(184, 84).jpeg({ quality: 95 }).toBuffer();
   assert(input.length > logoByteBudget);
   const out = await compactLogo(input);
   assert.equal(out.changed, false);
@@ -124,7 +155,20 @@ test("brand-logos registry files exist, match their entries and fit the 2x boxes
       assert.equal(createHash("sha256").update(bytes).digest("hex"), entry.sha256, `${set}/${name} sha256`);
       assert.deepEqual([meta.width, meta.height], [entry.width, entry.height], `${set}/${name} size`);
       assert(entry.width <= limit.width && entry.height <= limit.height, `${set}/${name} inside box`);
-      assert(bytes.length <= logoByteBudget || !(await compactLogo(bytes)).changed, `${set}/${name} over the byte budget: run logos:reencode -- static --apply`);
+      if (entry.src.endsWith(".svg")) {
+        // #1615: a served SVG passes the sanitizer as it is and stays inside the budget gzipped (how it is sent).
+        assert.doesNotThrow(() => assertSafeSvg(bytes.toString()), `${set}/${name} unsafe SVG`);
+        assert(gzipSync(bytes, { level: 9 }).length <= logoByteBudget, `${set}/${name} SVG over the byte budget gzipped`);
+      } else {
+        assert(bytes.length <= logoByteBudget || !(await compactLogo(bytes)).changed, `${set}/${name} over the byte budget: run logos:reencode -- static --apply`);
+      }
     }
   }
+});
+
+test("import never upscales a raster source smaller than the box (#1618)", async () => {
+  const { info } = await fitImportedLogo(await solid(150, 56, "png"), logoBoxes.vehicle);
+  assert.deepEqual([info.width, info.height], [150, 56]);
+  const big = await fitImportedLogo(await solid(800, 200, "png"), logoBoxes.vehicle);
+  assert.deepEqual([big.info.width, big.info.height], [184, 46]);
 });

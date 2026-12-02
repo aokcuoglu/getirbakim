@@ -9,7 +9,7 @@ import { createElement as stubElement } from "react";
 const nodeRequire = createRequire(import.meta.url);
 const imageId = realpathSync(nodeRequire.resolve("next/image"));
 const StubImage = ({ src, alt, className }: { src: string; alt: string; className?: string }) => stubElement("img", { src, alt, className });
-nodeRequire.cache[imageId] = { id: imageId, filename: imageId, loaded: true, exports: Object.assign(StubImage, { __esModule: true, default: StubImage, getImageProps: ({ src }: { src: string }) => ({ props: { src } }) }) } as unknown as NodeJS.Module;
+nodeRequire.cache[imageId] = { id: imageId, filename: imageId, loaded: true, exports: Object.assign(StubImage, { __esModule: true, default: StubImage, getImageProps: (props: Record<string, unknown>) => ({ props }) }) } as unknown as NodeJS.Module;
 
 import test from "node:test";
 import { childCategories, homeCategoryTabs, homeCollectionSize, homeRailSize, spreadByBrand } from "@/modules/store/home-rail";
@@ -321,6 +321,17 @@ test("HomeStatic keeps the home SEO text, links and tax note in the HTML (#1295)
   assert.ok(about.includes("Neden Getirbakim?"));
   assert.equal((about.match(/<article /g) ?? []).length, 9);
   assert.match(about, /href="\/katalog"/);
+  // #1627: phones get the pre-sized 2.5 crop, wider screens the optimized banner.
+  const { existsSync } = await import("node:fs");
+  const { hasLocalMatch } = await import("next/dist/shared/lib/match-local-pattern");
+  const { default: nextConfig } = await import("../next.config");
+  const source = /<source media="\(max-width:767px\)" srcSet="([^"]+)" sizes="calc\(100vw - 30px\)" width="720" height="288"\/>/.exec(about);
+  assert.ok(source, "the about image has a mobile <source>");
+  const files = [...source[1].matchAll(/(\/media\/[^\s?]+\.webp)(?:\?\S*)? (\d+)w/g)];
+  assert.deepEqual(files.map(match => match[2]), ["720", "1080"]);
+  for (const [, file] of files) assert.ok(existsSync(`public${file}`), file);
+  assert.match(about, /<img src="\/media\/site\/images\/Artboard_1-4\.jpg" [^>]*alt="Fren balataları[^"]*"/);
+  assert.ok(hasLocalMatch(nextConfig.images!.localPatterns, "/media/site/images/Artboard_1-4.jpg"));
   assert.equal((renderToStaticMarkup(createElement(HomeStatic, { part: "help" })).match(/<a /g) ?? []).length, 4);
   const nav = renderToStaticMarkup(createElement(HomeStatic, { part: "nav", name: "Aksesuar", links: [["Paspas", "paspas-1"], ["Bagaj", "bagaj-2"]] }));
   assert.match(nav, /<nav aria-label="Aksesuar alt kategorileri"/);

@@ -1,40 +1,33 @@
 // Downloads vehicle make logos and registers them in data/brand-logos.json.
 // Usage: node --import tsx scripts/vehicle-logos.ts path/to/sources.json
 // sources.json maps a vehicle_brands display name to a logo URL (SVG, PNG or JPEG).
-import {readFile,writeFile} from "node:fs/promises";
-import sharp from "sharp";
+import {readFile,rm,writeFile} from "node:fs/promises";
 import {z} from "zod";
-import {compactLogo,logoBoxes} from "../src/modules/store/logo-encode";
+import {compactLogo,fitImportedLogo,logoBoxes} from "../src/modules/store/logo-encode";
+import {vectorLogo} from "../src/modules/store/logo-svg";
 import {vehicleBrandSlug} from "../src/modules/store/vehicle-catalog";
+import {downloadLogoSource} from "./logo-source";
 
 const registryPath="data/brand-logos.json";
 const sources=z.record(z.string().min(1),z.url()).parse(JSON.parse(await readFile(process.argv[2],"utf8")));
 const registry=JSON.parse(await readFile(registryPath,"utf8")) as {vehicles:Record<string,unknown>};
 const failures:string[]=[];
-const pause=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
-// Wikimedia rate-limits bursts: space requests out and honour Retry-After on 429.
-async function download(url:string) {
-  for(let attempt=0;attempt<6;attempt++) {
-    await pause(3000);
-    const response=await fetch(url,{headers:{"User-Agent":"getirbakim-logo-import/1.0 (https://getirbakim.com)"}});
-    if(response.status===429) {await pause((Number(response.headers.get("retry-after"))||15)*1000);continue;}
-    if(!response.ok) throw Error(`HTTP ${response.status}`);
-    return Buffer.from(await response.arrayBuffer());
-  }
-  throw Error("HTTP 429");
-}
 
 for(const [name,source] of Object.entries(sources)) {
   try {
-    const input=await download(source);
+    const input=await downloadLogoSource(source);
     // Same treatment as the existing set: trim outer padding, fit into the 2x vehicle box (logoBoxes.vehicle), keep colours and ratio.
-    const {data:fitted}=await sharp(input,{density:300,limitInputPixels:false}).trim().resize({...logoBoxes.vehicle,fit:"inside"})
-      .webp({quality:90,alphaQuality:100,effort:6}).toBuffer({resolveWithObject:true});
-    const out=await compactLogo(fitted);
-    const src=`/media/logos/vehicles/${vehicleBrandSlug(name)}.webp`;
+    const {data:fitted}=await fitImportedLogo(input,logoBoxes.vehicle);
+    const raster=await compactLogo(fitted);
+    // An SVG source ships as sanitized SVG when that is smaller than the WebP (#1615).
+    const {svg,reason}=await vectorLogo(input,logoBoxes.vehicle,raster.bytes);
+    const out=svg ?? raster;
+    const base=`/media/logos/vehicles/${vehicleBrandSlug(name)}`;
+    const src=`${base}.${svg ? "svg" : "webp"}`;
     await writeFile("public"+src,out.bytes);
+    await rm(`public${base}.${svg ? "webp" : "svg"}`,{force:true});
     registry.vehicles[name]={src,width:out.width,height:out.height,source,sha256:out.sha256};
-    console.log(`${name}: ${out.width}x${out.height}`);
+    console.log(`${name}: ${src} ${out.width}x${out.height} (${reason})`);
   } catch(error) {failures.push(`${name}: ${(error as Error).message}`);}
 }
 await writeFile(registryPath,JSON.stringify(registry,null,2)+"\n");

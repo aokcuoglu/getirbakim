@@ -1,9 +1,8 @@
 import { createHash } from "node:crypto";
 import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, type S3Client } from "@aws-sdk/client-s3";
 
-// How the content-addressed media writers check and write an object (#1417): the storefront bundle importer
-// (scripts/storefront-bundle-media.ts) and storeProductImageBytes (src/modules/enrichment/import.ts, behind admin uploads,
-// enrichment workers and the image scripts). An object counts as stored when its size and sha256 metadata match (one HEAD).
+// How the content-addressed media writers check and write an object (#1417): storeProductImageBytes
+// (src/modules/enrichment/import.ts, behind admin uploads, enrichment workers and the image scripts). An object counts as stored when its size and sha256 metadata match (one HEAD).
 // A write sends that sha256 as ChecksumSHA256: the store hashes the bytes it receives and refuses the PUT on a mismatch, so a
 // PUT it acknowledges needs no read-back. A store that does not echo the checksum (one that ignores the header) gets the
 // object read back whole instead, as every write was before. Neither path notices an object whose size and metadata are

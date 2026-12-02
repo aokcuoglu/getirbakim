@@ -2,6 +2,44 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.51.1 — 2026-12-02
+
+Release of `dev` since v0.51.0 (9 pull requests). This release:
+- cuts storefront transfer: compressed route-handler responses (Next 16.4.6), less initial JS, SVG brand logos and a mobile crop of the about image;
+- applies the logo byte budget to database logos and stops Google ad personalization signals.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`. The only `db/*.sql` change is a comment in `db/enrichment-tombstones.sql`.
+
+### Changed
+- **Next 16.4.6 and compressed non-page responses** ([#1635](https://github.com/aokcuoglu/getirbakim/pull/1635), [#1603](https://github.com/aokcuoglu/getirbakim/issues/1603)):
+  - robots.txt, sitemaps, `/api/*` JSON and `/stats/*` are now gzipped. Next 16.2 copied a route handler's `Content-Length`, which made its compression skip the body.
+  - `compressedJson()` no longer pre-encodes Brotli; it returns plain JSON with `Vary: Accept-Encoding` and Next gzips it.
+  - Feeds and media are sent chunked (no `Content-Length`).
+- **Less initial storefront JS** ([#1638](https://github.com/aokcuoglu/getirbakim/pull/1638), [#1604](https://github.com/aokcuoglu/getirbakim/issues/1604)):
+  - Home 266.4 → 220.0 KB gzip, /katalog 283.8 → 262.7 KB, /urun 285.8 → 266.3 KB.
+  - The header search-mode Select and the cookie preferences panel load on demand.
+  - New `harness:js` report; `globals.css` budget tightened to 247 KB. The CSS itself could not shrink without structural work (follow-up Issues).
+- **SVG brand logos** ([#1637](https://github.com/aokcuoglu/getirbakim/pull/1637), [#1615](https://github.com/aokcuoglu/getirbakim/issues/1615)):
+  - 73 vector-sourced logos are served as sanitized SVG: 210 → 85 KB gzipped. Raster sources and the Trodo logos stay WebP.
+  - `/media/logos/*` gets a locked-down CSP with `sandbox`.
+  - `logos:reencode -- svg [--apply]` converts the static registry.
+- **About image on mobile** ([#1636](https://github.com/aokcuoglu/getirbakim/pull/1636), [#1627](https://github.com/aokcuoglu/getirbakim/issues/1627)): below 768 px the home about section loads a 2.5 centre crop (720/1080 px WebP) instead of the 1200 px banner.
+- **Logo byte budget for database logos** ([#1633](https://github.com/aokcuoglu/getirbakim/pull/1633), [#1617](https://github.com/aokcuoglu/getirbakim/issues/1617)):
+  - `budgetLogo` (fit + compact, PNG palette steps) is used by the enrichment import, the admin upload (now fitted into 240×100) and `logos:reencode -- db`, which now covers `manufacturer_logos` and `brand_logos`.
+  - `/api/brand-logos/[id]` serves a stale `?v=` with the current logo and a 1 h cache instead of 404.
+
+### Fixed
+- **No Google ad personalization** ([#1625](https://github.com/aokcuoglu/getirbakim/pull/1625), [#1623](https://github.com/aokcuoglu/getirbakim/issues/1623)): `ad_personalization` is always denied and GA4/Ads configs set `allow_ad_personalization_signals: false`; conversion measurement still follows marketing consent.
+- **Small vehicle logo sources are not upscaled** ([#1626](https://github.com/aokcuoglu/getirbakim/pull/1626), [#1618](https://github.com/aokcuoglu/getirbakim/issues/1618)).
+- **Price anomaly refresh lock per schema** ([#1629](https://github.com/aokcuoglu/getirbakim/pull/1629), [#1608](https://github.com/aokcuoglu/getirbakim/issues/1608)): uses `schema_lock_key(11)`; production (`public`) still serializes on key 11, isolated test schemas no longer contend.
+
+### Removed
+- **`storefront:sync` bundle path** ([#1634](https://github.com/aokcuoglu/getirbakim/pull/1634), [#1628](https://github.com/aokcuoglu/getirbakim/issues/1628)): 28 Mac → AWS sync scripts, their tests and the six Mac launchd installers; 18 `package.json` scripts. Enrichment already writes to production through ECS schedules.
+
+### Deploy and operations
+- Static images and logos ship inside the app image with `release-aws`.
+- After `release-aws`, with owner approval: `npm run logos:reencode -- db` (dry run), then `-- db --apply --yes-remote` against production, so existing database logos meet the 4 KB budget (#1617).
+
 ## v0.51.0 — 2026-12-02
 
 Release of `dev` since v0.50.0 (4 pull requests). This release:

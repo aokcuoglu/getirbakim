@@ -27,6 +27,9 @@ const tags: { ga4: string | null | undefined; ads: AdsConfig | null; metaPixel: 
 const gtagConfigured = new Set<string>();
 const pixelsStarted = new Set<string>();
 
+// Conversion measurement only (#676, #1623): no remarketing / audience pings from GA4 (Ads link) or Google Ads.
+const noAdPersonalization = { allow_ad_personalization_signals: false } as const;
+
 const disableKey = (ga4: string) => `ga-disable-${ga4}`;
 const setDisabled = (ga4: string, value: boolean) => { (window as unknown as Record<string, boolean>)[disableKey(ga4)] = value; };
 
@@ -80,11 +83,11 @@ export function bootTags(input: {
     // The visitor may sign in later, so this runs on every boot, not only the first.
     if (consent.analytics) window.gtag!("set", "user_properties", { customer_type: customerType });
     if (ga4 && analyticsOn && !gtagConfigured.has(ga4)) {
-      window.gtag!("config", ga4, { send_page_view: false });
+      window.gtag!("config", ga4, { send_page_view: false, ...noAdPersonalization });
       gtagConfigured.add(ga4);
     }
     if (ads && adsOn && !gtagConfigured.has(ads.id)) {
-      window.gtag!("config", ads.id);
+      window.gtag!("config", ads.id, noAdPersonalization);
       gtagConfigured.add(ads.id);
     }
   }

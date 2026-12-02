@@ -1,10 +1,13 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Select as SelectRoot, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { SelectLabel, siteSelectTriggerClass, siteSelectValueClass, type SelectOption } from "./select-trigger";
 import { SiteIcon } from "./site-icon";
 
-export type SelectOption={value:string;label:string;shortLabel?:string;tinyLabel?:string;icon?:ReactNode};
+export type { SelectOption };
+
+export type SelectProps={name:string;label:string;options:SelectOption[];defaultValue?:string;value?:string;className?:string;triggerClassName?:string;contentClassName?:string;align?:"start"|"end";tabletShort?:boolean;defaultOpen?:boolean;onChange?:(value:string)=>void};
 
 /**
  * The storefront's compact dropdown (header search mode, locale menus).
@@ -12,25 +15,19 @@ export type SelectOption={value:string;label:string;shortLabel?:string;tinyLabel
  * The selected value is submitted with the surrounding form under `name`. With `tabletShort`, an option's `icon` stands for it on phones;
  * the trigger's accessible name always carries the selected option's full label.
  */
-export function Select({name,label,options,defaultValue="",value,className="",triggerClassName,contentClassName,align="start",tabletShort=false,onChange}:{name:string;label:string;options:SelectOption[];defaultValue?:string;value?:string;className?:string;triggerClassName?:string;contentClassName?:string;align?:"start"|"end";tabletShort?:boolean;onChange?:(value:string)=>void}) {
+export function Select({name,label,options,defaultValue="",value,className="",triggerClassName,contentClassName,align="start",tabletShort=false,defaultOpen=false,onChange}:SelectProps) {
  const [uncontrolledValue,setUncontrolledValue]=useState(()=>(options.find(o=>o.value===defaultValue)??options[0])?.value??"");
  const current=value??uncontrolledValue;
  const currentOption=options.find(o=>o.value===current);
- return <SelectRoot name={name} items={options} value={current} modal={false} onValueChange={next=>{
+ return <SelectRoot name={name} items={options} value={current} modal={false} defaultOpen={defaultOpen} onValueChange={next=>{
   if(typeof next!=="string")return;
   if(value===undefined)setUncontrolledValue(next);
   onChange?.(next);
  }}>
-  <SelectTrigger aria-label={currentOption?`${label}: ${currentOption.label}`:label} className={cn(
-   "group/select relative flex min-h-[52px] data-[size=default]:h-auto w-full min-w-[120px] max-w-full items-center justify-start gap-0 rounded-lg border border-input bg-white py-[13px] pr-9 pl-3.5 text-left text-sm leading-5 font-normal whitespace-nowrap text-foreground *:data-[slot=select-value]:block hover:border-control-border hover:bg-muted focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand max-[600px]:text-[13px] [&>svg:last-child]:hidden",
-   className,triggerClassName)}>
-   <SelectValue className="block min-w-0 flex-1 truncate">{(selected:string)=>{
+  <SelectTrigger aria-label={currentOption?`${label}: ${currentOption.label}`:label} className={cn(siteSelectTriggerClass,className,triggerClassName)}>
+   <SelectValue className={siteSelectValueClass}>{(selected:string)=>{
     const option=options.find(o=>o.value===selected);
-    if(!option)return selected;
-    if(!option.shortLabel)return option.label;
-    return tabletShort
-     ? <><span className="max-[850.98px]:hidden">{option.label}</span><span className={cn("min-[600px]:hidden",option.icon&&"inline-flex h-5 items-center align-top")}>{option.icon??option.shortLabel}</span><span className="max-[600px]:hidden min-[850.98px]:hidden">{option.tinyLabel??option.shortLabel}</span></>
-     : <><span className="max-[600px]:hidden">{option.label}</span><span className="min-[600px]:hidden">{option.shortLabel}</span></>;
+    return option?<SelectLabel option={option} tabletShort={tabletShort}/>:selected;
    }}</SelectValue>
    <SiteIcon name="chevron" size={16} className="absolute top-[calc(50%-8px)] right-2.5 transition-transform duration-150 group-aria-expanded/select:rotate-180"/>
   </SelectTrigger>
