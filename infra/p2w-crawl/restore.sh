@@ -6,7 +6,8 @@
 #   restore.sh apply <dir>           on the VPS, against a running, empty postgres: applies db/parts2world-catalog.sql, then
 #                                    imports the full export and each later export in order through the exporter container.
 # P2W_RESTORE_SCHEMA (default parts2world) targets another schema for a restore drill. apply refuses a schema that has articles but no import
-# record; after a failed import a re-run continues where it stopped (the importer skips imported exports). The restore point is the newest export, at most about six hours behind.
+# record; after a failed import a re-run continues where it stopped (the importer skips imported exports).
+# A fully successful apply empties crawl_imports, so a later accidental apply is refused again. The restore point is the newest export, at most about six hours behind.
 set -euo pipefail
 
 prefix=p2w-crawl/exports
@@ -88,6 +89,9 @@ apply() {
   for table in articles article_categories categories vehicle_categories vehicle_crawl crawl_runs; do
     echo "$schema.$table: $("${psql[@]}" -c "select count(*) from $schema.$table")"
   done
+  # Only a fully successful restore gets here: emptying the import log re-arms the guard above, so a later accidental apply is refused.
+  "${psql[@]}" -c "truncate $schema.crawl_imports" > /dev/null
+  echo "restore complete; $schema.crawl_imports emptied so a repeated apply is refused"
 }
 
 case "${1:-}" in

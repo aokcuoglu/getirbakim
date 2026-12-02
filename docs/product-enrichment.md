@@ -482,7 +482,7 @@ $C up -d crawler && $C logs -f --tail 50 crawler
      En yeni tam dışa aktarımı ve sonrakileri S3'ten doğrudan VPS'te `/opt/p2w-crawl/restore/` altına akıtır; bu makinenin diskine yazılmaz.
   4. VPS'te: `infra/p2w-crawl/restore.sh apply /opt/p2w-crawl/restore`. Şemayı kurar, sonra tam dışa aktarımı ve her artımlıyı sırayla içe
      aktarır (sha256 ve satır sayıları içe aktarıcıca denetlenir) ve altı tablonun satır sayılarını yazar. `parts2world.articles` doluysa ve içe aktarma kaydı yoksa durur; başarısız bir artımlıdan sonra aynı komutu yeniden koşmak kaldığı yerden devam eder.
-     Her dışa aktarım VPS'te bir `crawl_imports` satırı bırakır; zararsızdır (dışa aktarılmaz).
+     İçe aktarılan her dışa aktarım `crawl_imports` satırı bırakır (kısmi geri yüklemenin devam edebilmesi bunadır); başarıyla biten `apply` en sonda bu tabloyu boşaltır, böylece sonradan yanlışlıkla koşulan `apply` reddedilir.
   5. `$C up -d crawler && $C --profile ip2 up -d crawler-ip2`, `sync.sh status` ile denetleyin, `/opt/p2w-crawl/restore` dizinini silin.
   6. VPS ~71 saatten uzun kapalı kaldıysa sonraki AWS içe aktarımı çıkış 2 (boşluk) verir: VPS'te bir tam dışa aktarım koşun.
   *Tatbikat:* `restore.sh fetch`, sonra `P2W_RESTORE_SCHEMA=restore_drill restore.sh apply /opt/p2w-crawl/restore`; satır sayılarını
