@@ -16,8 +16,7 @@
 # application role through the tunnel), the dev media bucket (S3_*, AWS_PROFILE)
 # and the dev /yonetim admin (ADMIN_EMAIL, ADMIN_PASSWORD; db:setup needs them).
 # Only `next dev` loads .env.development.local, over .env.local. .env.local stays
-# the local configuration: the launchd enrichment and supplier jobs and the npm
-# scripts read it with --env-file until enrichment runs in AWS (#1567, #1579).
+# the configuration the npm scripts read with --env-file (#1579).
 # Secrets are never printed. --admin copies the dev /yonetim password to the
 # clipboard.
 #
@@ -98,7 +97,7 @@ case "${ACTION}" in
     ADMIN_SECRET="$(output AdminSecretArn)"
     [[ -n "${APP_SECRET}" && -n "${BUCKET}" && -n "${DB_NAME}" && -n "${ADMIN_SECRET}" ]] || die "could not read the stack outputs"
     if [[ "$(basename "${ENV_FILE}")" == .env.local ]]; then
-      log "warning: .env.local is read by the local launchd jobs and npm scripts too; they will use the dev database"
+      log "warning: .env.local is read by the npm scripts (--env-file) too; they will use the dev database"
     fi
     BACKUP=""
     if [[ -s "${ENV_FILE}" ]]; then BACKUP="${ENV_FILE}.bak-$(date +%Y%m%d-%H%M%S)"; cp -p "${ENV_FILE}" "${BACKUP}"; fi

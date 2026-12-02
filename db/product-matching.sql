@@ -155,8 +155,7 @@ BEGIN
 END $$;
 -- A master brand's logo set by an admin (#819): uploaded or fetched from a URL, always rasterised to WebP (SVG is never
 -- stored or served). NULL bytes = the admin hid the brand's logo (no automatic logo either); no row = the automatic
--- logo (data/brand-logos.json, then manufacturer_logos). Supplier sync, enrichment and the storefront bundle never
--- write here, so a logo entered on production is not overwritten.
+-- logo (data/brand-logos.json, then manufacturer_logos). Supplier sync and enrichment never write here, so a logo entered on production is not overwritten.
 CREATE TABLE IF NOT EXISTS brand_logos (
  brand_id bigint PRIMARY KEY REFERENCES brands(id) ON DELETE CASCADE,
  image_data bytea CHECK (octet_length(image_data) BETWEEN 1 AND 1048576),

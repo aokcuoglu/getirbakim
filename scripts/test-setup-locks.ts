@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { Client } from "pg";
+import { Client, Pool } from "pg";
 import { readFile } from "node:fs/promises";
 import { applySetupFiles, isolatedSchema, setupFiles } from "./isolated-schema";
 import { postSetupMaintenance } from "./setup-maintenance";
 import { swapConstraints } from "./setup-constraint-swaps";
+import { dropRetiredObjects, retiredObjects } from "./setup-retired-objects";
 
 // db:setup re-runs every setup file on each deploy while the previous release serves traffic (#925, #954). On an already
 // set-up database it must not take ACCESS EXCLUSIVE on any table or view: such a lock is held until the single setup
@@ -180,6 +181,82 @@ test("the account roles are widened on an existing table the same way (#1254)", 
   assert.deepEqual(await swapConstraints(schema.pool), []);
   await rerun();
   assert.equal((await read()).oid, swapped.oid);
+});
+
+// The objects a database set up before #1630 carries, in the isolated schema.
+const createRetired = () => schema.pool.query(`CREATE TABLE product_enrichment_tombstones (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, recorded_at timestamptz NOT NULL DEFAULT now());
+    CREATE INDEX product_enrichment_tombstones_recorded_idx ON product_enrichment_tombstones(recorded_at);
+    CREATE FUNCTION product_enrichment_tombstone_log() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$;
+    CREATE TRIGGER product_enrichment_tombstone_delete AFTER DELETE ON product_enrichments
+      FOR EACH ROW EXECUTE FUNCTION product_enrichment_tombstone_log();
+    CREATE TRIGGER product_enrichment_job_tombstone_update AFTER UPDATE OF status ON product_enrichment_jobs
+      FOR EACH ROW EXECUTE FUNCTION product_enrichment_tombstone_log();
+    CREATE TRIGGER product_enrichment_job_tombstone_delete AFTER DELETE ON product_enrichment_jobs
+      FOR EACH ROW EXECUTE FUNCTION product_enrichment_tombstone_log();`);
+
+test("retired objects are dropped once, in the current schema only, then left alone (#1630)", async () => {
+  const present = async (namespace: string) => (await schema.pool.query<{ entry: string }>(
+    `SELECT 'trigger '||t.tgname AS entry FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
+      WHERE c.relnamespace=$1::regnamespace AND t.tgname LIKE 'product_enrichment%tombstone%' AND NOT t.tgisinternal
+     UNION ALL SELECT 'function '||proname FROM pg_proc WHERE pronamespace=$1::regnamespace AND proname='product_enrichment_tombstone_log'
+     UNION ALL SELECT 'relation '||relname FROM pg_class WHERE relnamespace=$1::regnamespace AND relname LIKE 'product_enrichment_tombstones%'
+     ORDER BY 1`, [namespace])).rows.map((row) => row.entry);
+  // A fresh schema no longer creates them: nothing to do, even with a later search_path schema (public in a test run)
+  // still holding them.
+  assert.deepEqual(await present(schema.name), []);
+  const decoy = `${schema.name}_decoy`;
+  const url = new URL(process.env.DATABASE_URL ?? "");
+  url.searchParams.set("options", `-c search_path=${schema.name},${decoy},public`);
+  const decoyPool = new Pool({ connectionString: url.toString() });
+  try {
+    await schema.pool.query(`CREATE SCHEMA ${decoy};
+      CREATE TABLE ${decoy}.product_enrichment_tombstones (id bigint PRIMARY KEY);
+      CREATE FUNCTION ${decoy}.product_enrichment_tombstone_log() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$;`);
+    const held = await present(decoy);
+    assert.equal(held.length, 3);
+    assert.deepEqual(await dropRetiredObjects(decoyPool, 0), []);
+    assert.deepEqual(await present(decoy), held);
+  } finally {
+    await decoyPool.end();
+    await schema.pool.query(`DROP SCHEMA IF EXISTS ${decoy} CASCADE`);
+  }
+  await createRetired();
+  // Three triggers, the function, the table with its primary key, index and identity sequence.
+  assert.equal((await present(schema.name)).length, 8);
+  assert.deepEqual(await dropRetiredObjects(schema.pool, 0), retiredObjects.map((object) => object.name));
+  assert.deepEqual(await present(schema.name), []);
+  assert.deepEqual(await dropRetiredObjects(schema.pool, 0), []);
+  // The schema files do not bring them back.
+  await rerun();
+  assert.deepEqual(await present(schema.name), []);
+});
+
+test("a lock conflict leaves the retired objects for the next setup, which then drops them (#1630)", async () => {
+  const count = async () => (await schema.pool.query<{ n: number }>(
+    `SELECT ((SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid WHERE c.relnamespace=$1::regnamespace
+       AND t.tgname LIKE 'product_enrichment%tombstone%' AND NOT t.tgisinternal)
+     + (SELECT count(*) FROM pg_proc WHERE pronamespace=$1::regnamespace AND proname='product_enrichment_tombstone_log')
+     + (SELECT count(*) FROM pg_class WHERE relnamespace=$1::regnamespace AND relname='product_enrichment_tombstones'))::int AS n`, [schema.name])).rows[0].n;
+  await createRetired();
+  assert.equal(await count(), 5);
+  const holder = await connect();
+  const warn = console.warn;
+  try {
+    await holder.query("BEGIN");
+    await holder.query(`LOCK TABLE ${schema.name}.product_enrichments IN ACCESS SHARE MODE`);
+    console.warn = () => undefined;
+    assert.deepEqual(await dropRetiredObjects(schema.pool, 0, 200), []);
+    console.warn = warn;
+    assert.equal(await count(), 5);
+    await holder.query("ROLLBACK");
+    assert.deepEqual(await dropRetiredObjects(schema.pool, 0, 200), retiredObjects.map((object) => object.name));
+    assert.equal(await count(), 0);
+  } finally {
+    console.warn = warn;
+    await holder.query("ROLLBACK").catch(() => undefined);
+    await holder.end();
+  }
 });
 
 test("columns in an older shape are still altered", async () => {

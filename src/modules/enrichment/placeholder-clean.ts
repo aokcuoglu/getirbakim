@@ -3,7 +3,7 @@ import { placeholderImageSha256 } from "./placeholder-images";
 
 /**
  * Drops listed source placeholders (#1098) from stored enrichments: image_id and the payload's image dimensions go,
- * imported_at moves forward so the incremental storefront sync carries the row, and a complete job turns partial
+ * imported_at moves forward so the change is announced (IndexNow, lastmod), and a complete job turns partial
  * (a complete Trodo/spareto/parts2world row has an image; image fill retries partial rows without one). Run inside the
  * caller's transaction; a second run changes nothing. The media objects stay for media:gc.
  */

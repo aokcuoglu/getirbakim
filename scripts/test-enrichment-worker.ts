@@ -118,7 +118,7 @@ test('catalog CLI completes successive full batches, the remainder and halts on 
   assert.equal((await pool.query('SELECT count(DISTINCT product_id)::int AS n FROM enrichment_run_items')).rows[0].n,total);
   await pool.query(`INSERT INTO supplier_items(code,product_data) VALUES('2000000000','{"uk":"OTHER"}');UPDATE enrichment_source_hosts SET blocked=true WHERE host='www.trodo.com'`);
   await pool.query("INSERT INTO products(id,brand,part_number) SELECT id,'OTHER',code FROM supplier_items WHERE code='2000000000';INSERT INTO product_sources(supplier_item_id,product_id) SELECT id,id FROM supplier_items WHERE code='2000000000'");
-  // An open circuit stops `continue` before it opens a batch or Chrome, so launchd never revisits a blocking site (#407).
+  // An open circuit stops `continue` before it opens a batch or Chrome, so a scheduler re-running `continue` never revisits a blocking site (#407).
   // It also takes no lock on the way out: a long read holding enrichment_runs must not make the worker queue an
   // exclusive lock that the admin pages' reads would then wait behind (#921).
   const reader=await pool.connect();

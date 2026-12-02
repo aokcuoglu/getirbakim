@@ -3,8 +3,8 @@
 -- automatic fitment removed from the store; and source rows left out of the store (#661, product_override_fitment_hides
 -- below). They belong to the master product (every supplier row follows them).
 -- Supplier syncs, the matcher, enrichment imports, fitment rebuilds (rebuild-product-fitments.ts, fitment-sync.ts), the
--- vehicle catalog import and the storefront bundle never write these tables: they write product_vehicle_fitments, which
--- stays the automatic list. products.id differs between environments, so the bundle carries none of it.
+-- vehicle catalog import never write these tables: they write product_vehicle_fitments, which
+-- stays the automatic list. products.id differs between environments (production, dev copy).
 -- vehicle_type_id is the TecDoc type id (vehicle_types.id), the same in every environment; the vehicle import upserts
 -- types and never deletes them, so RESTRICT only stops a hand deletion of a decided type.
 CREATE TABLE IF NOT EXISTS product_override_fitments (
