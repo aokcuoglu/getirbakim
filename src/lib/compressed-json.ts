@@ -1,8 +1,8 @@
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 
-// `next start` compresses pages but not Route Handler responses, and CloudFront's caching-disabled policy does not
-// either (#453), so a large JSON body would go out raw. Compress it here; a response that already carries
-// Content-Encoding is left alone by Next's own compressor, so nothing is encoded twice (#1008).
+// Next (16.4.6+) gzips Route Handler responses itself (#1603), but only gzip. CloudFront's caching-disabled policy does
+// not compress either (#453), so the CloudFront-cached JSON routes encode Brotli here. A response that already carries
+// Content-Encoding is skipped by Next's own compressor, so nothing is encoded twice (#1008).
 const MIN_COMPRESS_BYTES = 1024;
 
 export type JsonEncoding = "br" | "gzip";

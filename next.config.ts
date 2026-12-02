@@ -39,6 +39,8 @@ const nextConfig: NextConfig = {
   },
   // On AWS nothing in front compresses pages: CloudFront's caching-disabled policy cannot, so 600-800 KB of HTML
   // went out raw (#453). The VPS edge nginx and Cloudflare leave an already compressed response as it is.
+  // Route handler and metadata responses (robots.txt, sitemaps, llms.txt, /api/*) are compressed too from Next 16.4.6;
+  // 16.3.x gave them an array Content-Type that the compression filter rejected (#1603). HEAD is never encoded.
   compress: true,
   // No framework fingerprint in every response (#1596).
   poweredByHeader: false,
