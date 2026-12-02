@@ -418,7 +418,8 @@ export async function refreshPriceAnomalies(pool: Pool, supplier: PriceAnomalySu
   try {
     await client.query("BEGIN");
     await client.query("SELECT set_config('lock_timeout',$1,true)", [`${lockTimeoutMs}ms`]);
-    try { await client.query("SELECT pg_advisory_xact_lock(20261001,11)"); }
+    // Per schema (schema_lock_key, db/product-matching.sql): production has one, so it still serializes; isolated test schemas sharing a database never contend (#1608).
+    try { await client.query("SELECT pg_advisory_xact_lock(20261001,schema_lock_key(11))"); }
     catch (error) {
       if ((error as { code?: string }).code !== "55P03") throw error;
       await client.query("ROLLBACK");
