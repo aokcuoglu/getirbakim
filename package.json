@@ -16,6 +16,7 @@
     "harness:burst": "node scripts/harness/burst-cold.mjs",
     "harness:css": "node scripts/harness/measure-css.mjs",
     "harness:css-chunks": "node scripts/harness/css-chunks.mjs",
+    "harness:js": "node scripts/harness/js-chunks.mjs",
     "harness:test": "node --test scripts/harness/*.test.mjs scripts/flow/*.test.mjs",
     "db:tunnel:dev": "bash scripts/aws/dev-db-tunnel.sh",
     "db:setup": "node scripts/flow/db-setup-guard.mjs && node --env-file=.env.local --import tsx scripts/setup.ts",
