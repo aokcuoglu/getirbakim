@@ -58,7 +58,9 @@ export function consentSignals(
   const analytics: ConsentSignal = consent?.analytics ? "granted" : "denied";
   // Advertising signals need a configured advertising service too; the saved preference itself is left as chosen.
   const marketing: ConsentSignal = consent?.marketing && services.marketing ? "granted" : "denied";
-  return { analytics_storage: analytics, ad_storage: marketing, ad_user_data: marketing, ad_personalization: marketing };
+  // Marketing consent covers conversion measurement only (cookie policy, #676): no remarketing lists or personalised
+  // ads, so ad_personalization stays denied whatever was chosen (#1623).
+  return { analytics_storage: analytics, ad_storage: marketing, ad_user_data: marketing, ad_personalization: "denied" };
 }
 
 // Optional integrations must check the current preference before loading (see modules/analytics/track.ts).
