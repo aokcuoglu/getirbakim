@@ -50,7 +50,7 @@ test("consent signals follow the categories", () => {
   assert.deepEqual(consentSignals({ analytics: true, marketing: true }, { marketing: false }), { ...denied, analytics_storage: "granted" });
   assert.deepEqual(consentSignals({ analytics: true, marketing: false }, { marketing: true }), { ...denied, analytics_storage: "granted" });
   assert.deepEqual(consentSignals({ analytics: false, marketing: true }, { marketing: true }),
-    { analytics_storage: "denied", ad_storage: "granted", ad_user_data: "granted", ad_personalization: "granted" });
+    { analytics_storage: "denied", ad_storage: "granted", ad_user_data: "granted", ad_personalization: "denied" });
 });
 
 test("only a well-formed GA4 id loads a tag", () => {
@@ -245,6 +245,8 @@ test("an event sent before the tag boots is refused, then queued after the boot 
   const commands = () => (window.dataLayer ?? []).map(entry => Array.from(entry as ArrayLike<unknown>));
   assert.deepEqual(commands().map(command => command.slice(0, 2).join(":")).slice(0, 5),
     ["consent:default", "consent:update", "js:" + commands()[2][1], "set:user_properties", "config:G-TEST0000000"]);
+  // No audience (ga-audiences) pings through the Google Ads link (#1623).
+  assert.deepEqual(commands()[4][2], { send_page_view: false, allow_ad_personalization_signals: false });
   assert.equal(track("view_item", { a: 1 }), true);
   assert.deepEqual(commands().at(-1), ["event", "view_item", { page_location: "https://getirbakim.com/", a: 1 }]);
   // Signing in later changes the user property without a second config.
