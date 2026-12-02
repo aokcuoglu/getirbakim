@@ -63,11 +63,27 @@ export async function fitImportedLogo(input: Buffer, box: LogoBox) {
 
 /**
  * Shrinks a WebP or PNG logo over `logoByteBudget` with stronger lossy compression (WebP quality, PNG palette), at its
- * current pixel size and format. Takes the first rung that is within the budget and at least 10% smaller; if none is,
- * the last rung when it is at least 10% smaller, else the input. A logo within the budget, or of another format, is
- * returned untouched, so a second run changes nothing.
+ * current pixel size and format. A logo within the budget, or of another format, is returned untouched.
+ *
+ * A logo that stays over the budget even at the last rung would be compacted again by the next run (an already
+ * quantized palette PNG re-quantizes ≥10% smaller, #1691). So passes repeat until one changes nothing, and a second
+ * run is a no-op. Every repeated pass is at least 10% smaller, so the loop ends.
  */
 export async function compactLogo(bytes: Buffer) {
+  let out = await compactOnce(bytes);
+  while (out.changed) {
+    const next = await compactOnce(out.bytes);
+    if (!next.changed) break;
+    out = next;
+  }
+  return out;
+}
+
+/**
+ * One compaction pass: the first rung that is within the budget and at least 10% smaller; if none is, the last rung
+ * when it is at least 10% smaller, else the input.
+ */
+async function compactOnce(bytes: Buffer) {
   const meta = await sharp(bytes).metadata();
   if (!meta.width || !meta.height) throw new Error("Unreadable logo dimensions");
   const untouched = { bytes, width: meta.width, height: meta.height, sha256: sha256Of(bytes), changed: false };
