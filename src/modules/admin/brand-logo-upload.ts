@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import sharp from "sharp";
+import { compactLogo } from "@/modules/store/logo-encode";
 import { brandLogoLimits } from "./brand-logo-limits";
 import { oneAtATime } from "./product-image-upload";
 
@@ -36,7 +37,8 @@ export type PreparedBrandLogo = { bytes: Buffer; width: number; height: number; 
  * Checks an admin's logo file (#819) and converts it for the store: PNG, JPEG, WebP or SVG with a single frame, the
  * format read from the bytes (the declared type is not trusted). SVG is rasterised (scripts and event handlers never
  * run; the file itself is never stored or served). The result is turned upright, its plain border trimmed, fitted
- * inside 640×288 (never enlarged) and written as WebP with its transparency.
+ * inside the manufacturer logo box (240×100, never enlarged), written as WebP with its transparency and kept within the
+ * logo byte budget (#1617).
  */
 export async function prepareBrandLogo(raw: Buffer): Promise<PreparedBrandLogo> {
   if (!raw.length || raw.length > brandLogoLimits.maxBytes) throw new BrandLogoError("size");
@@ -69,7 +71,9 @@ async function convert(raw: Buffer): Promise<PreparedBrandLogo> {
   if (data.length > brandLogoLimits.maxBytes) throw new BrandLogoError("size");
   const stats = await sharp(data).stats().catch(() => { throw new BrandLogoError("unreadable"); });
   if (stats.channels.length === 4 && stats.channels[3].max === 0) throw new BrandLogoError("empty");
-  return { bytes: data, width: info.width, height: info.height, sha256: createHash("sha256").update(data).digest("hex") };
+  const out = await compactLogo(data);
+  return out.changed ? { bytes: out.bytes, width: out.width, height: out.height, sha256: out.sha256 }
+    : { bytes: data, width: info.width, height: info.height, sha256: createHash("sha256").update(data).digest("hex") };
 }
 
 /** Rejects SVG markup that would be slow to render or render wrong on a server without fonts (see svgLimits). */

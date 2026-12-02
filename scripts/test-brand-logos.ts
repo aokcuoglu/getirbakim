@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { after, before, describe, mock, test } from "node:test";
 import sharp from "sharp";
-import { BrandLogoError, prepareBrandLogo, type BrandLogoErrorReason } from "../src/modules/admin/brand-logo-upload";
+import { BrandLogoError, brandLogoLimits, prepareBrandLogo, type BrandLogoErrorReason } from "../src/modules/admin/brand-logo-upload";
+import { compactLogo, logoBoxes, logoByteBudget } from "../src/modules/store/logo-encode";
 import { manufacturerBrandKey } from "../src/modules/store/enrichment-contract";
 import { isolatedSchema } from "./isolated-schema";
 
@@ -21,24 +22,24 @@ async function rejects(promise: Promise<unknown>, reason: BrandLogoErrorReason) 
 }
 
 describe("prepareBrandLogo", () => {
-  test("converts PNG, JPEG and WebP to WebP inside 640×288, trimmed, transparency kept", async () => {
+  test("converts PNG, JPEG and WebP to WebP inside the 240×100 manufacturer box, trimmed, transparency kept", async () => {
     for (const input of [await framed(2000, 800).png().toBuffer(), await solid(1200, 300).jpeg().toBuffer(), await framed(400, 100).webp().toBuffer()]) {
       const logo = await prepareBrandLogo(input);
       assert.ok(isWebp(logo.bytes));
-      assert.ok(logo.width <= 640 && logo.height <= 288, `${logo.width}×${logo.height}`);
+      assert.ok(logo.width <= 240 && logo.height <= 100, `${logo.width}×${logo.height}`);
       const meta = await sharp(logo.bytes).metadata();
       assert.deepEqual([meta.format, meta.width, meta.height], ["webp", logo.width, logo.height]);
       assert.equal(logo.sha256, createHash("sha256").update(logo.bytes).digest("hex"));
     }
-    // The 2000×800 canvas's mark is 1000×400: trimmed, then fitted (640×256).
+    // The 2000×800 canvas's mark is 1000×400: trimmed, then fitted (240×96).
     const trimmed = await prepareBrandLogo(await framed(2000, 800).png().toBuffer());
-    assert.deepEqual([trimmed.width, trimmed.height], [640, 256]);
+    assert.deepEqual([trimmed.width, trimmed.height], [240, 96]);
     // Two marks with a transparent gap: the gap stays transparent.
     const mark = { create: { width: 50, height: 50, channels: 4 as const, background: { r: 200, g: 0, b: 0, alpha: 1 } } };
-    const gapped = await sharp({ create: { width: 400, height: 100, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
-      .composite([{ input: mark, left: 10, top: 25 }, { input: mark, left: 340, top: 25 }]).png().toBuffer();
+    const gapped = await sharp({ create: { width: 230, height: 100, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+      .composite([{ input: mark, left: 10, top: 25 }, { input: mark, left: 160, top: 25 }]).png().toBuffer();
     const kept = await prepareBrandLogo(gapped);
-    assert.deepEqual([kept.width, kept.height], [380, 50]);
+    assert.deepEqual([kept.width, kept.height], [200, 50]);
     assert.equal((await sharp(kept.bytes).metadata()).hasAlpha, true);
     // Small logos are not enlarged.
     const small = await prepareBrandLogo(await solid(120, 40).png().toBuffer());
@@ -49,8 +50,22 @@ describe("prepareBrandLogo", () => {
       <script>alert(1)</script><rect width="100" height="20" fill="#c00"/></svg>`);
     const logo = await prepareBrandLogo(svg);
     assert.ok(isWebp(logo.bytes));
-    assert.deepEqual([logo.width, logo.height], [640, 128]);
+    assert.deepEqual([logo.width, logo.height], [240, 48]);
     assert.ok(!logo.bytes.includes(Buffer.from("script")) && !logo.bytes.includes(Buffer.from("onload")));
+  });
+  test("fits the manufacturer box and keeps a detailed logo within the byte budget (#1617)", async () => {
+    assert.deepEqual([brandLogoLimits.maxWidth, brandLogoLimits.maxHeight], [logoBoxes.manufacturer.width, logoBoxes.manufacturer.height]);
+    // Opaque noise compresses badly: q90 WebP is far over the budget, so the stored logo is a compacted re-encode.
+    const noise = await sharp(Buffer.from(Array.from({ length: 600 * 250 * 3 }, () => Math.floor(Math.random() * 256))),
+      { raw: { width: 600, height: 250, channels: 3 } }).png().toBuffer();
+    const logo = await prepareBrandLogo(noise);
+    assert.ok(isWebp(logo.bytes));
+    assert.deepEqual([logo.width, logo.height], [240, 100]);
+    assert.equal(logo.sha256, createHash("sha256").update(logo.bytes).digest("hex"));
+    const plain = await sharp(noise).resize(240, 100).webp({ quality: 90, alphaQuality: 100 }).toBuffer();
+    assert.ok(plain.length > logoByteBudget && logo.bytes.length < plain.length, `${logo.bytes.length} vs ${plain.length}`);
+    // The stored logo is what logos:reencode would leave alone.
+    assert.equal((await compactLogo(logo.bytes)).changed, false);
   });
   test("refuses files over 1 MB", async () => {
     await rejects(prepareBrandLogo(Buffer.alloc(1024 * 1024 + 1)), "size");
