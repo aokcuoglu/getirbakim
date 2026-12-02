@@ -109,16 +109,18 @@ export const kitTiers: readonly { key: KitTier; label: string; brandClass: strin
   { key: "choice", label: "Ustaların Tercihi", brandClass: "Price/Performance" },
   { key: "premium", label: "Premium", brandClass: "Premium" },
 ];
-/** The tier a REPXPERT brand class belongs to, or undefined for a missing or unknown class. */
 /**
  * The "Brand class" a kit product is ranked by (#1662), first that applies: the admin's override or the product's own
  * class (an override that hides the key drops the own class only), the master brand's curated tier, the brand's majority
  * class among its classed products.
  */
 export function resolveKitBrandClass(source: { own: string | null; overrides: SpecOverride[]; curated: string | null; majority: string | null }): string | null {
-  const product = applySpecOverrides(source.own ? [["Brand class", source.own]] : [], source.overrides).find(([key]) => key === "Brand class")?.[1];
+  const value = applySpecOverrides(source.own ? [["Brand class", source.own]] : [], source.overrides).find(([key]) => key === "Brand class")?.[1];
+  // A value that is no tier's class (an odd own value, an admin's free text) places nothing: the brand-level steps apply.
+  const product = kitTiers.some(tier => tier.brandClass === value) ? value : undefined;
   return product ?? source.curated ?? source.majority ?? null;
 }
+/** The tier a REPXPERT brand class belongs to, or undefined for a missing or unknown class. */
 const tierOfBrandClass = (brandClass: string | null) => kitTiers.find(tier => tier.brandClass === brandClass)?.key;
 /**
  * "Marka sınıfı: …" note for a tier card whose product's brand class belongs to another tier (e.g. a Budget brand on

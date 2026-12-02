@@ -168,4 +168,6 @@ test("the brand class resolves override, own, curated tier, brand majority in th
   assert.equal(resolve("Premium", hide, "Budget", "Premium"), "Budget");
   assert.equal(resolve("Premium", hide, null, "Budget"), "Budget");
   assert.equal(resolve("Premium", hide, null, null), null);
+  assert.equal(resolve("Unknown", [], "Budget", "Premium"), "Budget", "an own value no tier knows places nothing");
+  assert.equal(resolve("Premium", [{ action: "set", key: "Brand class", value: "Fancy" }], null, "Budget"), "Budget", "so does an admin value no tier knows");
 });
