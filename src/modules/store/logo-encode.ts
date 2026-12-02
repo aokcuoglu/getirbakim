@@ -41,6 +41,18 @@ export async function fitLogo(bytes: Buffer, box: LogoBox, format: "webp" | "png
 }
 
 /**
+ * Import path for a downloaded source: trims outer padding and fits it inside `box` as WebP, keeping colours and ratio.
+ * Never enlarges: a raster source smaller than the box keeps its own pixel size (#1618); SVG is rasterised at 300 dpi.
+ */
+export async function fitImportedLogo(input: Buffer, box: LogoBox) {
+  return sharp(input, { density: 300, limitInputPixels: false })
+    .trim()
+    .resize({ ...box, fit: "inside", withoutEnlargement: true })
+    .webp({ quality: 90, alphaQuality: 100, effort: 6 })
+    .toBuffer({ resolveWithObject: true });
+}
+
+/**
  * Shrinks a WebP logo over `logoByteBudget` with stronger lossy compression, at its current pixel size. Takes the first
  * rung that is within the budget and at least 10% smaller; if none is, the last rung when it is at least 10% smaller,
  * else the input. A logo within the budget, or not WebP, is returned untouched, so a second run changes nothing.
