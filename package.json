@@ -196,7 +196,7 @@
     "logos:reencode": "node --env-file-if-exists=.env.local --import tsx scripts/reencode-logos.ts",
     "test:logo-encode": "node --import tsx --test scripts/test-logo-encode.ts",
     "test:logo-reencode": "node --env-file-if-exists=.env.local --import tsx --test scripts/test-logo-reencode-db.ts",
-    "test:logos": "node --import tsx --test scripts/test-manufacturer-logos.ts",
+    "test:logos": "node --import tsx --test scripts/test-manufacturer-logos.ts scripts/test-logo-svg.ts",
     "enrichment:pilot": "node --env-file=.env.local --conditions=react-server --import tsx scripts/enrichment-worker.ts pilot",
     "enrichment:run": "node --env-file=.env.local --conditions=react-server --import tsx scripts/enrichment-worker.ts run",
     "enrichment:continue": "node --env-file=.env.local --conditions=react-server --import tsx scripts/enrichment-worker.ts continue",
@@ -273,6 +273,7 @@
     "eslint-config-next": "16.4.6",
     "postcss": "^8.5.28",
     "shadcn": "^4.21.4",
+    "svgo": "4.0.1",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5"

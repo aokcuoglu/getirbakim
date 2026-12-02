@@ -2,8 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import sharp from "sharp";
 import { budgetLogo, compactLogo, fitImportedLogo, fitLogo, logoBoxes, logoByteBudget } from "../src/modules/store/logo-encode";
+import { assertSafeSvg } from "../src/modules/store/logo-svg";
 import { readLogoPng } from "../src/modules/store/manufacturer-logo-import";
 
 const box = logoBoxes.manufacturer;
@@ -153,7 +155,13 @@ test("brand-logos registry files exist, match their entries and fit the 2x boxes
       assert.equal(createHash("sha256").update(bytes).digest("hex"), entry.sha256, `${set}/${name} sha256`);
       assert.deepEqual([meta.width, meta.height], [entry.width, entry.height], `${set}/${name} size`);
       assert(entry.width <= limit.width && entry.height <= limit.height, `${set}/${name} inside box`);
-      assert(bytes.length <= logoByteBudget || !(await compactLogo(bytes)).changed, `${set}/${name} over the byte budget: run logos:reencode -- static --apply`);
+      if (entry.src.endsWith(".svg")) {
+        // #1615: a served SVG passes the sanitizer as it is and stays inside the budget gzipped (how it is sent).
+        assert.doesNotThrow(() => assertSafeSvg(bytes.toString()), `${set}/${name} unsafe SVG`);
+        assert(gzipSync(bytes, { level: 9 }).length <= logoByteBudget, `${set}/${name} SVG over the byte budget gzipped`);
+      } else {
+        assert(bytes.length <= logoByteBudget || !(await compactLogo(bytes)).changed, `${set}/${name} over the byte budget: run logos:reencode -- static --apply`);
+      }
     }
   }
 });

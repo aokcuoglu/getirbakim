@@ -1,39 +1,39 @@
 {
   "vehicles": {
     "VOLKSWAGEN": {
-      "src": "/media/logos/vehicles/volkswagen.webp",
+      "src": "/media/logos/vehicles/volkswagen.svg",
       "width": 84,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/volkswagen-logo.svg",
-      "sha256": "3c49466130357e5f9525a0ec87ea4d7c5720fdf197c33ba79c6ad93ee4b63aee"
+      "sha256": "744d8f59d44a3fc10c1ea2079217ef1c91911bedc6a0605fefd1847a0a464f6f"
     },
     "AUDI": {
-      "src": "/media/logos/vehicles/audi.webp",
+      "src": "/media/logos/vehicles/audi.svg",
       "width": 184,
       "height": 64,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/audi-logo.svg",
-      "sha256": "3af7b2be41d347599e72e80b9bd43065bebb4c49e130d812dc9d1c5955ec710c"
+      "sha256": "2116eeafc296875f442b2fcf4e2d0ea0acd190812da52cd657983a8e028212eb"
     },
     "TOYOTA": {
-      "src": "/media/logos/vehicles/toyota.webp",
-      "width": 120,
-      "height": 78,
+      "src": "/media/logos/vehicles/toyota.svg",
+      "width": 130,
+      "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/toyota-logo.svg",
-      "sha256": "b62ed9e902b6f8e6ab8ebbb13287877631a516dcf2541645f0db3654a7c888cc"
+      "sha256": "88fee22e333b9f185cca83ae8b0035b89e1463eb32d172b3a0aeaa812faca962"
     },
     "BMW": {
-      "src": "/media/logos/vehicles/bmw.webp",
+      "src": "/media/logos/vehicles/bmw.svg",
       "width": 84,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/bmw-logo.svg",
-      "sha256": "23f0a326e64aef229506b7f36341c339b0a65de90ed02c88546973524116ce8f"
+      "sha256": "156b953f7e5e692c6b6ea30376327362370f73313d421328c6c85cf67d0fdbba"
     },
     "OPEL": {
-      "src": "/media/logos/vehicles/opel.webp",
+      "src": "/media/logos/vehicles/opel.svg",
       "width": 107,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/opel-logo.svg",
-      "sha256": "48cd7ac3337d963286b4090990a344cb9a08418c7bcbacc380b238ca13f11129"
+      "sha256": "7f40ba101d53979da21734441823d79aa2e4494df7e945445090ca338e7b3dfa"
     },
     "VOLVO": {
       "src": "/media/logos/vehicles/volvo.webp",
@@ -43,32 +43,32 @@
       "sha256": "eef4039b62f40e46a13153de8e8270d55f0671fb4cd1751b159c356283764219"
     },
     "SKODA": {
-      "src": "/media/logos/vehicles/skoda.webp",
+      "src": "/media/logos/vehicles/skoda.svg",
       "width": 84,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/skoda-logo.svg",
-      "sha256": "d5d4181857dce4fa132b6d20a794b56c1cf40627e8ab60bc775c81ca6d2d42bc"
+      "sha256": "92677e4722acfb086b4c887611aeb0f73a649b11c8abda9b2da0a82ae092cb46"
     },
     "RENAULT": {
-      "src": "/media/logos/vehicles/renault.webp",
+      "src": "/media/logos/vehicles/renault.svg",
       "width": 64,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/renault-logo.svg",
-      "sha256": "b6fb552245309a2872bd7f7dabe1ae990f49860a47a34ddf1f5e39a1cc2cf57c"
+      "sha256": "d511888e0e7bbceaa8d2e60e038a9c6f641db63973eb969b414952a378f0aaf4"
     },
     "MERCEDES-BENZ": {
-      "src": "/media/logos/vehicles/mercedes-benz.webp",
+      "src": "/media/logos/vehicles/mercedes-benz.svg",
       "width": 85,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/mercedes-benz-logo.svg",
-      "sha256": "ba11cdae8a87afa3561b5956f1166042ee6b4c6d61cee510f0e0ce0c5c71429f"
+      "sha256": "d5153b09888b45d581431f9dceda7e559af86faa4de3a6c14801dc4b6cf1fe46"
     },
     "PEUGEOT": {
-      "src": "/media/logos/vehicles/peugeot.webp",
+      "src": "/media/logos/vehicles/peugeot.svg",
       "width": 76,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/peugeot-logo.svg",
-      "sha256": "b852e8153779444a3ef5887ec91b6727e03035afddac5131e7036a7675b11714"
+      "sha256": "f100b34754998fc81dabbc1164b958b13e36b7022ceae79034c0280f7c5180f9"
     },
     "FORD": {
       "src": "/media/logos/vehicles/ford.webp",
@@ -78,18 +78,18 @@
       "sha256": "62b09c7bf8dfcaaf45dbc2830bfc5a845963e84dfe261391187bf6b04435396e"
     },
     "KIA": {
-      "src": "/media/logos/vehicles/kia.webp",
+      "src": "/media/logos/vehicles/kia.svg",
       "width": 184,
-      "height": 44,
+      "height": 43,
       "source": "https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/kia.svg",
-      "sha256": "a73cd907e3839101e72e3e6be64139513f2eadcdf970c90096996450c6ef9921"
+      "sha256": "ed72f9fab76a4eb630a965a8f96ea545fc13fa1e28fecee8fdbd84672bba5ab0"
     },
     "HYUNDAI": {
-      "src": "/media/logos/vehicles/hyundai.webp",
-      "width": 164,
+      "src": "/media/logos/vehicles/hyundai.svg",
+      "width": 165,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/hyundai-logo.svg",
-      "sha256": "3890c4717eeb79610aef87af41a248bd5f364af31a2a2633db1f932b8554d3f7"
+      "sha256": "901e8064cbe49afe1e69ff130a77d345a62ae2d022063058c9e2fdf16f8fbc53"
     },
     "SUBARU": {
       "src": "/media/logos/vehicles/subaru.webp",
@@ -99,25 +99,25 @@
       "sha256": "730703a1a68242fb3e8ab7155c0f0aa4e3e789974dff6a0afce2df5052d0a931"
     },
     "MAZDA": {
-      "src": "/media/logos/vehicles/mazda.webp",
-      "width": 94,
+      "src": "/media/logos/vehicles/mazda.svg",
+      "width": 95,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/mazda-logo.svg",
-      "sha256": "d1b84a2e95f7b407dcca24aa8f98e6a11c50d56d3a4d6b38ce0679e911a03519"
+      "sha256": "41c83889454966c5e9e05f737f31426e5b12e46d74176631c4e5de454637a3c0"
     },
     "CITROËN": {
-      "src": "/media/logos/vehicles/citroen.webp",
+      "src": "/media/logos/vehicles/citroen.svg",
       "width": 67,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/citroen-logo.svg",
-      "sha256": "82856c03ca87a6cfc584b0094daa42c488bd462ad5dd1e225ee2f98873298776"
+      "sha256": "6e94b22be5315a5cedfc45b350c35f0244bff11bec6e0bb3152e13b529ee94cf"
     },
     "NISSAN": {
-      "src": "/media/logos/vehicles/nissan.webp",
+      "src": "/media/logos/vehicles/nissan.svg",
       "width": 100,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/nissan-logo.svg",
-      "sha256": "9e219523f4591bb1320e9f1ceb951f56fbf979bc8201f05e57e861c7cf0e39f0"
+      "sha256": "c41d5aa575c896fa1203e80fecd2bf3ce0fdf199257887f947e7b458f8e28dad"
     },
     "LEXUS": {
       "src": "/media/logos/vehicles/lexus.webp",
@@ -134,11 +134,11 @@
       "sha256": "e13de7967646d6e60d0d723852bd920d9ad11e04f04ce3cb272b312430f66d61"
     },
     "SEAT": {
-      "src": "/media/logos/vehicles/seat.webp",
+      "src": "/media/logos/vehicles/seat.svg",
       "width": 114,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/seat-logo.svg",
-      "sha256": "2d6b390451df6ba923c7e70c0b5893ba878bf88feff44b86bf12bab4132f68f1"
+      "sha256": "117e54135a13fbe2bb7c1aba8db8417a9abf18fdc3f7dd156b16fac63836e94a"
     },
     "FIAT": {
       "src": "/media/logos/vehicles/fiat.webp",
@@ -148,18 +148,18 @@
       "sha256": "11e8e98715a847e91e0981a776c6b1f656ebad211a8e0b8e33229bc497582a91"
     },
     "SUZUKI": {
-      "src": "/media/logos/vehicles/suzuki.webp",
+      "src": "/media/logos/vehicles/suzuki.svg",
       "width": 84,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/suzuki-logo.svg",
-      "sha256": "5fa607103646539a783a4b3c3014ffc338d6058bdfdf192eef61a854df629099"
+      "sha256": "1c7043b21f53a2bb9728f93ded10b2d89823cdad6d47dba4fd619b09ac11901e"
     },
     "JEEP": {
-      "src": "/media/logos/vehicles/jeep.webp",
+      "src": "/media/logos/vehicles/jeep.svg",
       "width": 184,
       "height": 74,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/jeep-logo.svg",
-      "sha256": "6ef9b06dbbd9c0d4c9db77aff3c2ba8b43fed3aa91c31d22e72959ec04a0a23b"
+      "sha256": "b33a40c2425c51a9abdfc9a8f30771ecb065afd0a66ddb150f501042c93b895b"
     },
     "LAND ROVER": {
       "src": "/media/logos/vehicles/land-rover.webp",
@@ -169,11 +169,11 @@
       "sha256": "0910b2d87d0852c97c21887ec90096b0bd90ec5872d20bedef7f47d51917e701"
     },
     "MITSUBISHI": {
-      "src": "/media/logos/vehicles/mitsubishi.webp",
+      "src": "/media/logos/vehicles/mitsubishi.svg",
       "width": 97,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/mitsubishi-logo.svg",
-      "sha256": "eabb6d1d167c19158914c54882def3bf5075afc8b14f1b7c972b2105019ec24f"
+      "sha256": "633d84ff897309e7883a5d1c575fe10726c9984465e80cd75b61c88f9ffd8091"
     },
     "CHEVROLET": {
       "src": "/media/logos/vehicles/chevrolet.webp",
@@ -183,11 +183,11 @@
       "sha256": "4bfa5162ec9a57fa74336b4f18d6bb50e2d675f44bf5cf119937d41a266a2497"
     },
     "DACIA": {
-      "src": "/media/logos/vehicles/dacia.webp",
+      "src": "/media/logos/vehicles/dacia.svg",
       "width": 154,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/dacia-logo.svg",
-      "sha256": "3ab7348dbf7c8b6d169b84f900a3b0c995faba85349e171cf70fcc33d23e80b7"
+      "sha256": "240b4722e96409978c7813a09c0d6f904411c89ffbd46340d80ed48eb159a6a8"
     },
     "CHRYSLER": {
       "src": "/media/logos/vehicles/chrysler.webp",
@@ -204,11 +204,11 @@
       "sha256": "d9068c5fbf2964586b4d09a90f2363431051a5d7be39e6c77b4cfd98a106cac9"
     },
     "JAGUAR": {
-      "src": "/media/logos/vehicles/jaguar.webp",
+      "src": "/media/logos/vehicles/jaguar.svg",
       "width": 164,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/jaguar-logo.svg",
-      "sha256": "337bf50eeb7b87f713031297fab8d97abd06a1bf6f2ec46543b1ad3ea3492552"
+      "sha256": "f1bee68819a3fbb7cfdaa87183747405f5184c60d1829f4af8b74d9a960876b2"
     },
     "PORSCHE": {
       "src": "/media/logos/vehicles/porsche.webp",
@@ -218,11 +218,11 @@
       "sha256": "1880f2f564df1991d4b5cba4071e55b16112de91675789c1cf5544b0454ff5d3"
     },
     "TESLA": {
-      "src": "/media/logos/vehicles/tesla.webp",
-      "width": 85,
+      "src": "/media/logos/vehicles/tesla.svg",
+      "width": 84,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/tesla-logo.svg",
-      "sha256": "4c968cfeff31c0913db5f65befb7e4e8dd4c89407657eb1ff9ca62b02d4e259f"
+      "sha256": "2eca1e67f636ae78b1e4f2b0ce631e94586314a131f81df42fe53775612cedfd"
     },
     "DODGE": {
       "src": "/media/logos/vehicles/dodge.webp",
@@ -239,25 +239,25 @@
       "sha256": "6233dccce0bdcfee82cc606342e4799b27fb255aff0e8f0a3abdccbffab7111d"
     },
     "MINI": {
-      "src": "/media/logos/vehicles/mini.webp",
+      "src": "/media/logos/vehicles/mini.svg",
       "width": 184,
-      "height": 78,
+      "height": 77,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/mini-logo.svg",
-      "sha256": "78bcaadb3a4ef6273bca9a9d347457e946d0ef8517c6d728e2f795aea4442d89"
+      "sha256": "8a0728d507efdd064cf189e60e6f21060030550fce93bea8c05d330669569609"
     },
     "CUPRA": {
-      "src": "/media/logos/vehicles/cupra.webp",
+      "src": "/media/logos/vehicles/cupra.svg",
       "width": 128,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/cupra-logo.svg",
-      "sha256": "a76a8a186c0138c45b2264296fc0552af8c1fd59c45c61c41abc3ecb322fa2a0"
+      "sha256": "a059e3941fe9ab4d4266b0d4457d8201db9d1b0f24cad2eb4f603ec645998e8e"
     },
     "ABARTH": {
-      "src": "/media/logos/vehicles/abarth.webp",
-      "width": 75,
+      "src": "/media/logos/vehicles/abarth.svg",
+      "width": 74,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/abarth-logo.svg",
-      "sha256": "4a4344e535030f8025e2c25fa9b82ee3ba5e1ce981f599ba446208b1cfb8b1db"
+      "sha256": "ab71c348551fd3eb9c33027bcedd2f01f46ad30ad01decfc97eaacb9c2c32b34"
     },
     "AC": {
       "src": "/media/logos/vehicles/ac.webp",
@@ -267,25 +267,25 @@
       "sha256": "f91a280be176ec01eb0398c1e21db38e651ac84254830cf97851e8e842259963"
     },
     "ACURA": {
-      "src": "/media/logos/vehicles/acura.webp",
+      "src": "/media/logos/vehicles/acura.svg",
       "width": 155,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/acura-logo.svg",
-      "sha256": "87ddd2ec3f22d6882d06d2f9cdfdcbf365f413c165c5573352f3d624bd2de552"
+      "sha256": "5a5057ff0ab285130747a14c9ecc04e7e0aac1cc0422e45ad4a3f2374ef8c4d8"
     },
     "AIWAYS": {
-      "src": "/media/logos/vehicles/aiways.webp",
+      "src": "/media/logos/vehicles/aiways.svg",
       "width": 139,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/aiways-logo.svg",
-      "sha256": "b9bc4b5439d85377421530baf326d26ad0eeafd3231ef926674f737070f9e466"
+      "sha256": "443cb894d37596c38869745ecd63174c0e6aa938b0eb7d05d7b6617a208763e6"
     },
     "AIXAM": {
-      "src": "/media/logos/vehicles/aixam.webp",
+      "src": "/media/logos/vehicles/aixam.svg",
       "width": 84,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/aixam-logo.svg",
-      "sha256": "771f7c0fbd6e6a68ac58edb95e2ef0542ae1de8250871e4d84a96b6811d51a35"
+      "sha256": "7753499104506ef241f9c21d1442cad0b330d71b7628b74688eedf5c149cf5cd"
     },
     "ALPINA": {
       "src": "/media/logos/vehicles/alpina.webp",
@@ -295,11 +295,11 @@
       "sha256": "58e75c670924dc080c50fa08e7dbe8dfdac867ba6bd6a83c3462d14ac0c1b1c3"
     },
     "ALPINE": {
-      "src": "/media/logos/vehicles/alpine.webp",
-      "width": 158,
+      "src": "/media/logos/vehicles/alpine.svg",
+      "width": 157,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/alpine-logo.svg",
-      "sha256": "4d526a174657a6e9d4687f8fb1ba2bc4bb881fd611b19cdf297c57ce4ea2d60b"
+      "sha256": "49a8ecd1b21a134c60d4b9252692a67e8da41f56b3125b67b16c209a26835999"
     },
     "AMC": {
       "src": "/media/logos/vehicles/amc.webp",
@@ -309,11 +309,11 @@
       "sha256": "4dccbf9d452fae5122353622059b39b68e5d9f57dde0913cd14bc9f3eb025c34"
     },
     "ARO": {
-      "src": "/media/logos/vehicles/aro.webp",
-      "width": 66,
+      "src": "/media/logos/vehicles/aro.svg",
+      "width": 65,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/aro-logo.svg",
-      "sha256": "6edac580329ac7a1a48712b6516e837f505134edebd9a09a8074719adfee66a2"
+      "sha256": "9c534c3d455b989f250f91b95f1610b80193f7041aa0f9f84ea6bbdea4b26a66"
     },
     "ARTEGA": {
       "src": "/media/logos/vehicles/artega.webp",
@@ -323,32 +323,32 @@
       "sha256": "6a9b4b5a5ad18f8ccfda5f6fd833cb910d6cd1bbbe9e04fdabd00e361d3188e0"
     },
     "ASTON MARTIN": {
-      "src": "/media/logos/vehicles/aston-martin.webp",
+      "src": "/media/logos/vehicles/aston-martin.svg",
       "width": 184,
-      "height": 41,
+      "height": 42,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/aston-martin-logo.svg",
-      "sha256": "dee7294f87af7e68abe33e75def4195804c8f24cbf1f0e59e8b8a1dbdfb44de9"
+      "sha256": "6fc7a928c0dc611e4d308f62a63ea1bbe477e570613f5133124e9464cacb1c39"
     },
     "AUSTIN": {
-      "src": "/media/logos/vehicles/austin.webp",
+      "src": "/media/logos/vehicles/austin.svg",
       "width": 184,
       "height": 57,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/austin-logo.svg",
-      "sha256": "9972f5c932186f45039d8990c7db52485a4d5a1faf5b4d510bccf28c332624f5"
+      "sha256": "ad3be71265dbaee7ef6ec9ae5f31666382036c3cfbc8116a2e92c794dc8532e0"
     },
     "AUTOBIANCHI": {
-      "src": "/media/logos/vehicles/autobianchi.webp",
+      "src": "/media/logos/vehicles/autobianchi.svg",
       "width": 83,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/autobianchi-logo.svg",
-      "sha256": "79b51b20919f5f92949c78e7869454a270dd8fc93471a2bfe41108c1b5b06523"
+      "sha256": "ff5830de9cd2a69a8166f0f87fc9373d535ef665fda41aadcce38b4a7cc5e8cd"
     },
     "BAC": {
-      "src": "/media/logos/vehicles/bac.webp",
-      "width": 181,
+      "src": "/media/logos/vehicles/bac.svg",
+      "width": 180,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/bac-logo.svg",
-      "sha256": "4f845c3289bfe4c427a4e28f3f1560339406216b4f6d28a5d28764d695cfc4aa"
+      "sha256": "85d369fa494e2f8f32548756854b29e291f386bba50ecf03b57e374d5898c951"
     },
     "BAIC": {
       "src": "/media/logos/vehicles/baic.webp",
@@ -400,11 +400,11 @@
       "sha256": "981bfeaa84843a5fc102e642ef9c7d364afee0320aa548eb1707808c61a68d20"
     },
     "BUGATTI": {
-      "src": "/media/logos/vehicles/bugatti.webp",
+      "src": "/media/logos/vehicles/bugatti.svg",
       "width": 166,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/bugatti-logo.svg",
-      "sha256": "f4a77edfc74d7432ff3f73a7e50d3ace2fa4ebc64c5e5569d235a90375d79fe9"
+      "sha256": "aeb60309750f3e8f4b9e80bb7ff572fb5c954b6a2bd114a053a63bb46ad66394"
     },
     "BUICK": {
       "src": "/media/logos/vehicles/buick.webp",
@@ -414,11 +414,11 @@
       "sha256": "7fa23bf2d13158cb394fc0c82c61a71eee14a5814f03352872ba34c621872980"
     },
     "BYD": {
-      "src": "/media/logos/vehicles/byd.webp",
+      "src": "/media/logos/vehicles/byd.svg",
       "width": 184,
       "height": 36,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/byd-logo.svg",
-      "sha256": "aa7c9d64d37e615da9a55d697f659094b078fd42f610bc4de4219183d25a535c"
+      "sha256": "f5010a5602841eea1a4062f741072c4c4c8cb312b2d277cc7495f931c5d9aa90"
     },
     "CADILLAC": {
       "src": "/media/logos/vehicles/cadillac.webp",
@@ -470,18 +470,18 @@
       "sha256": "ba6b5cb7845c3140d603264623a4ee23bf415d7789753e2b9af0772ba5318105"
     },
     "DAIHATSU": {
-      "src": "/media/logos/vehicles/daihatsu.webp",
+      "src": "/media/logos/vehicles/daihatsu.svg",
       "width": 184,
       "height": 69,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/daihatsu-logo.svg",
-      "sha256": "95ecb6d207d9fc6ccdbacd8f45ff2b9c6c7ecfb23ab4e2844d9614f70aea9328"
+      "sha256": "4041c7c1ec4f2430ca1e76603ff7365d632875d589e11f037becfb3401261435"
     },
     "DAIMLER": {
-      "src": "/media/logos/vehicles/daimler.webp",
+      "src": "/media/logos/vehicles/daimler.svg",
       "width": 184,
       "height": 56,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/daimler-logo.svg",
-      "sha256": "17a5998b9718c90990f72b8b3b36fbe39547e39baf646ddfe065544ba3608fd1"
+      "sha256": "904d5c3acb79435810051b9d61bf0437f96f52cf78469f3f3a59d2bcb6f96a61"
     },
     "DE LOREAN": {
       "src": "/media/logos/vehicles/de-lorean.webp",
@@ -498,18 +498,18 @@
       "sha256": "40049bcfc9bac7ec5df0c2281f2b2a6dfa39337a43b091f18f2a659ecd6ce3a2"
     },
     "DEEPAL": {
-      "src": "/media/logos/vehicles/deepal.webp",
+      "src": "/media/logos/vehicles/deepal.svg",
       "width": 68,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/deepal-logo.svg",
-      "sha256": "c935defba146651dffc164fc62ade4caf35ad167d9c84fd43475d4bf272eef64"
+      "sha256": "b2e427d2a4443756e2e80421d0baf64940603d96612987d7d1bb8de8253a33e7"
     },
     "DFSK": {
-      "src": "/media/logos/vehicles/dfsk.webp",
+      "src": "/media/logos/vehicles/dfsk.svg",
       "width": 84,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/dfsk-logo.svg",
-      "sha256": "9f091d4dd5284054d5c0593701024e38ad2ee6d9d6d3f651065d7a748958f10b"
+      "sha256": "7532f522633857130b84eb77ee45be8586b5a409052d8f0296fe7b1c3974d271"
     },
     "DONGFENG": {
       "src": "/media/logos/vehicles/dongfeng.webp",
@@ -533,11 +533,11 @@
       "sha256": "530c4171431f4c0e7b62761c584198ea066f483cc7fa85e56cd80348e5d0f755"
     },
     "E.GO": {
-      "src": "/media/logos/vehicles/e-go.webp",
+      "src": "/media/logos/vehicles/e-go.svg",
       "width": 184,
       "height": 68,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/ego-logo.svg",
-      "sha256": "ece48ff92689e703bd4259e33969f50fad48afc42fc109e2a063cc1a8a550ec1"
+      "sha256": "e139265b6258bb8f9f163ce1b4065a369553c5109a51721905bbe616ccae9fbb"
     },
     "EMC": {
       "src": "/media/logos/vehicles/emc.webp",
@@ -589,32 +589,32 @@
       "sha256": "0a25a73da6269cdd3ef0e46a419be3a92627889d3615454f7807863a3f7a68f5"
     },
     "GEELY": {
-      "src": "/media/logos/vehicles/geely.webp",
+      "src": "/media/logos/vehicles/geely.svg",
       "width": 184,
       "height": 55,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/geely-logo.svg",
-      "sha256": "af5515374f4f9c63fb801cc809cc0bb2f1448dae0ebf4658bbb1bfd99c6d1681"
+      "sha256": "dcf652202ed0e20a69dfa3604eb5ccc7c2c3ad96afed6ce7837b6bd62c8d5162"
     },
     "GENESIS": {
-      "src": "/media/logos/vehicles/genesis.webp",
+      "src": "/media/logos/vehicles/genesis.svg",
       "width": 184,
-      "height": 64,
+      "height": 65,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/genesis-logo.svg",
-      "sha256": "de9679ba9c185e9456dad1e03c0cebff2cdfc420e00b8cd03e741c6d9bec1755"
+      "sha256": "f99d52359bee903b0a122b626436e9ee5e1798cb669ae7a5a7bd402c9faa6dc9"
     },
     "GEO": {
-      "src": "/media/logos/vehicles/geo.webp",
+      "src": "/media/logos/vehicles/geo.svg",
       "width": 184,
-      "height": 49,
+      "height": 50,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/geo-logo.svg",
-      "sha256": "0b2ad150608188122af65416d646ae2b56c4d49edb57bbb66ddb8d4486121bf3"
+      "sha256": "89f3e6387db162c1d2b553197829fecbcda517f1970ad2581faa9baeb3830290"
     },
     "GEOMETRY": {
-      "src": "/media/logos/vehicles/geometry.webp",
+      "src": "/media/logos/vehicles/geometry.svg",
       "width": 184,
       "height": 13,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/geometry-logo.svg",
-      "sha256": "5d8fc6cb95f91d64ed1a8ee7574d959c2f79904116e20a96314a171d38185c3b"
+      "sha256": "1c6eb7fb45039e19b7cb5e79d33ece3a083a00d24ecffcbb45f256975c1fb1fc"
     },
     "GINETTA": {
       "src": "/media/logos/vehicles/ginetta.webp",
@@ -673,18 +673,18 @@
       "sha256": "6a0df755faadbb6d03100c60bcc7de7863a6a83344c8153b48eaaafc67776fb4"
     },
     "INEOS": {
-      "src": "/media/logos/vehicles/ineos.webp",
+      "src": "/media/logos/vehicles/ineos.svg",
       "width": 184,
       "height": 48,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/ineos-logo.svg",
-      "sha256": "99093feb1399b329d6bd3c49b2969e85f9f15a8f193c3ba5964e95af097df665"
+      "sha256": "b5810203a9d3c67881dca7940bf027750cd85f017c743678e12a03f70ef05acf"
     },
     "INFINITI": {
-      "src": "/media/logos/vehicles/infiniti.webp",
+      "src": "/media/logos/vehicles/infiniti.svg",
       "width": 163,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/infiniti-logo.svg",
-      "sha256": "eeeea40c7b8da1cbb9481778ce9f1c33c249d67fcd3fd1c63afc972cd5e1c637"
+      "sha256": "4dddd81f6dfb8e12ea1377266c6ff365e0ba474f83b69d7f084282bcd9c04244"
     },
     "INNOCENTI": {
       "src": "/media/logos/vehicles/innocenti.webp",
@@ -708,11 +708,11 @@
       "sha256": "923353717f454ed58ffd1e6e39abcc79d80ea2cb6d755e85849ab4c427d1f1fb"
     },
     "ISUZU": {
-      "src": "/media/logos/vehicles/isuzu.webp",
+      "src": "/media/logos/vehicles/isuzu.svg",
       "width": 184,
       "height": 30,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/isuzu-logo.svg",
-      "sha256": "96338f559b17e9df85a92cbc126a8adb71956c4a3d957d49bd9e3e26e33b8dae"
+      "sha256": "5924737bd224c43fc17c71badcdc83e027422a41233c35d25aeba675b3566681"
     },
     "IVECO": {
       "src": "/media/logos/vehicles/iveco.webp",
@@ -729,11 +729,11 @@
       "sha256": "69d78a0d49c24c51912fdd9d17835dc5cf5297dabc966fbe7b8104b9e30a11aa"
     },
     "JAECOO": {
-      "src": "/media/logos/vehicles/jaecoo.webp",
+      "src": "/media/logos/vehicles/jaecoo.svg",
       "width": 184,
       "height": 21,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/jaecoo-logo.svg",
-      "sha256": "378957bd83f0d3748541022256770004e3a16406d2314e9db2610156d90582f8"
+      "sha256": "da53b0dc1c1d8edc2676e95e75d14fa018e1f0e20b7cdae5593557e4918cca8f"
     },
     "JENSEN": {
       "src": "/media/logos/vehicles/jensen.webp",
@@ -757,11 +757,11 @@
       "sha256": "2ceec954e37a373635986c8de4851811e7a4673d6bf17d8b11b10f502262b43f"
     },
     "KOENIGSEGG": {
-      "src": "/media/logos/vehicles/koenigsegg.webp",
+      "src": "/media/logos/vehicles/koenigsegg.svg",
       "width": 85,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/koenigsegg-logo.svg",
-      "sha256": "73216e201b3844c719038c99ff0e14cc9172cd9fc986523935698e268c4870a2"
+      "sha256": "905cf73f9b8f852407e00e1ac77100cd5b44919c08df28fd488952f9db2f0bc0"
     },
     "KTM": {
       "src": "/media/logos/vehicles/ktm.webp",
@@ -771,11 +771,11 @@
       "sha256": "1857c72d40759e7371b5d2d8eb3097a8c1696f3802495b72a87d92191e597f54"
     },
     "LADA": {
-      "src": "/media/logos/vehicles/lada.webp",
+      "src": "/media/logos/vehicles/lada.svg",
       "width": 184,
       "height": 74,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/lada-logo.svg",
-      "sha256": "cc099a2472a005422384479cbc93c1e6937bb9a723001ed0e491f361986cc4ca"
+      "sha256": "d89516a202467c4b35de7a57601c082eb2ffc9bbe56dcd0a5010276b91626577"
     },
     "LAMBORGHINI": {
       "src": "/media/logos/vehicles/lamborghini.webp",
@@ -869,11 +869,11 @@
       "sha256": "d33d0afdfb12d8fdfe20408686f5c9ec8e8e334dff32a6449f30648e59d3aa2b"
     },
     "MARUTI": {
-      "src": "/media/logos/vehicles/maruti.webp",
+      "src": "/media/logos/vehicles/maruti.svg",
       "width": 86,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/maruti-logo.svg",
-      "sha256": "f3d0827d831400ab3a341dbc0705c6f9e0874c8e9723fb14394dce37c8ab7340"
+      "sha256": "f18ec81d8a3ab0c7014980828927760fa3d0740a9c199fba6a8808ca53a2109e"
     },
     "MASERATI": {
       "src": "/media/logos/vehicles/maserati.webp",
@@ -897,11 +897,11 @@
       "sha256": "f426d20678ab6552b07be4a0589a42d15ae03844e1a034d0c5de921ef1565ead"
     },
     "MCLAREN": {
-      "src": "/media/logos/vehicles/mclaren.webp",
+      "src": "/media/logos/vehicles/mclaren.svg",
       "width": 184,
       "height": 28,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/mclaren-logo.svg",
-      "sha256": "6be9f62fbd2afc062e215bdbc22612a361dda9cdfe63310b0242efd694d6ad92"
+      "sha256": "81ceaa0eb6210cf5bb4fe5f25455477cf23ba2a678dfeffa014de2bea53350cd"
     },
     "MG": {
       "src": "/media/logos/vehicles/mg.webp",
@@ -1023,18 +1023,18 @@
       "sha256": "194effbab4d09b16b8fd2af88c28a327f000b42b044ff826a8552a5d20c3f201"
     },
     "PUCH": {
-      "src": "/media/logos/vehicles/puch.webp",
+      "src": "/media/logos/vehicles/puch.svg",
       "width": 84,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/puch-logo.svg",
-      "sha256": "3bc51607293a3c7c4e056740561fbc4918d759a07243ea7dc6cafcd37f5bf960"
+      "sha256": "7972f0040c43ab1dcf02b3d3be908590d161929e5947319500e081f77b4fc397"
     },
     "RAM": {
-      "src": "/media/logos/vehicles/ram.webp",
+      "src": "/media/logos/vehicles/ram.svg",
       "width": 82,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/ram-logo.svg",
-      "sha256": "0ea693aae8890214f152aaf6fccd37679284e6b7a0b963f49d501b7bc34832d2"
+      "sha256": "ee891c1b8b8fc2c99960b98d46a0a7a77dea6ffb1309b50185c65797297a45f1"
     },
     "RILEY": {
       "src": "/media/logos/vehicles/riley.webp",
@@ -1051,11 +1051,11 @@
       "sha256": "26c8c84c27c206409f5c97339d7165826a66f4974f64d04550ed73b381bd82d0"
     },
     "ROLLS-ROYCE": {
-      "src": "/media/logos/vehicles/rolls-royce.webp",
-      "width": 48,
+      "src": "/media/logos/vehicles/rolls-royce.svg",
+      "width": 49,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/rolls-royce-logo.svg",
-      "sha256": "03096f0d281e0fa96e319e722c060de8bafd21cc7fe5286e3709eafce7e74093"
+      "sha256": "7ff292d38209addf50c6f2818d67987e75539c7f073288232ab3b1d10573bce5"
     },
     "ROVER": {
       "src": "/media/logos/vehicles/rover.webp",
@@ -1114,18 +1114,18 @@
       "sha256": "3e424f4fb019cd711366d768fb77517926679240cf958142b7bac29d5fdc5bd7"
     },
     "TOGG": {
-      "src": "/media/logos/vehicles/togg.webp",
-      "width": 172,
+      "src": "/media/logos/vehicles/togg.svg",
+      "width": 171,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/togg-logo.svg",
-      "sha256": "2dcddebc749bff4cdcbb12da858ade4fc3313bc2e8623c7d2a0e490bcdd112b3"
+      "sha256": "3dc9b4c8260dcbde6be3fc1501b7171631c222cf0711b5a19ccbab6938a6a355"
     },
     "TRABANT": {
-      "src": "/media/logos/vehicles/trabant.webp",
+      "src": "/media/logos/vehicles/trabant.svg",
       "width": 84,
       "height": 84,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/trabant-logo.svg",
-      "sha256": "76bb0744e7f218404258558944673623aa8afd5aac64747789d230ceb069947c"
+      "sha256": "b22eb2be4fcf3c740315a4d2cfc8f1c023f42366dba0e5bc4fe9cf63ffe05cf6"
     },
     "TRIUMPH": {
       "src": "/media/logos/vehicles/triumph.webp",
@@ -1233,25 +1233,25 @@
       "sha256": "96b5c0522b0b4e2f4620c92dbc1635292ef1ba9f0e82e1a38f9d69f61421e15f"
     },
     "EBRO": {
-      "src": "/media/logos/vehicles/ebro.webp",
+      "src": "/media/logos/vehicles/ebro.svg",
       "width": 184,
       "height": 28,
       "source": "https://commons.wikimedia.org/wiki/Special:FilePath/Logotipo_ebro_moderno.svg",
-      "sha256": "8398efca1a42c960ece8dee26584efefadda64ba0595b2e9def0023bb455392c"
+      "sha256": "dc1f313e543fd284c53dee6963bddfed2ab979589bf580f91e0733819c773024"
     },
     "IRMSCHER": {
-      "src": "/media/logos/vehicles/irmscher.webp",
+      "src": "/media/logos/vehicles/irmscher.svg",
       "width": 184,
       "height": 22,
       "source": "https://commons.wikimedia.org/wiki/Special:FilePath/Irmscher_logo.svg",
-      "sha256": "97137bf0cda4427be5d8b507594d0e65e07bc07189ee4cdcf4b11bbf2b252a0a"
+      "sha256": "f7ca14b55e41c8b2592778d0759df5782a91296fa597446426e21cc6f1595d3f"
     },
     "LIVAN AUTO": {
-      "src": "/media/logos/vehicles/livan-auto.webp",
+      "src": "/media/logos/vehicles/livan-auto.svg",
       "width": 184,
       "height": 65,
       "source": "https://commons.wikimedia.org/wiki/Special:FilePath/Livan_Automotive_logo.svg",
-      "sha256": "0a6f78003195a91b89c88cd0c1bee1dd9d7dbb95425fb32847214fc1a6ce56b4"
+      "sha256": "1c830ddbd23d36ed642420b6fb2b16663f3660837100a502da25096e0749cacc"
     },
     "MOBILIZE": {
       "src": "/media/logos/vehicles/mobilize.webp",
@@ -1268,18 +1268,18 @@
       "sha256": "b1ca65cd1eb65de63ab4df3357bf378b1fa8d4e5fc51c3b18d9dee2d7d0610f8"
     },
     "ASIA MOTORS": {
-      "src": "/media/logos/vehicles/asia-motors.webp",
+      "src": "/media/logos/vehicles/asia-motors.svg",
       "width": 141,
       "height": 84,
       "source": "https://commons.wikimedia.org/wiki/Special:FilePath/Asia_Motors_Logo.svg",
-      "sha256": "ae7d04d6b961bd1b5287c58431aee1e8b26656d9de2886c590bb1616fa63e078"
+      "sha256": "da8ca52058a915ddb637b854d76b3dfec0e89c110220482305cec54015608044"
     },
     "AUTO UNION": {
-      "src": "/media/logos/vehicles/auto-union.webp",
+      "src": "/media/logos/vehicles/auto-union.svg",
       "width": 184,
       "height": 66,
       "source": "https://commons.wikimedia.org/wiki/Special:FilePath/Auto_Union.svg",
-      "sha256": "88bd13c0266d874ac9c346d3db71d1970033656b4d76283e4112fdf1f6401a83"
+      "sha256": "b89cf477ac366e6cff11150e07c65dee01687687ed60f525b730ac01fe850db1"
     },
     "BEDFORD": {
       "src": "/media/logos/vehicles/bedford.webp",
@@ -1289,18 +1289,18 @@
       "sha256": "db42ff59247351011d482464aca26dcb45889e518c823104490f8f96715dbd32"
     },
     "CHECKER": {
-      "src": "/media/logos/vehicles/checker.webp",
+      "src": "/media/logos/vehicles/checker.svg",
       "width": 84,
       "height": 84,
       "source": "https://commons.wikimedia.org/wiki/Special:FilePath/Checkermotoslogo.svg",
-      "sha256": "3bb896915c75d6af9fcb30bb859af3aa5b024114ca6901880c8da8ce8fc8dc9d"
+      "sha256": "a85059f870cc0e95fdf2e1a01ce35a890931fe029c8d75f80598d6fabc186458"
     },
     "DR": {
-      "src": "/media/logos/vehicles/dr.webp",
+      "src": "/media/logos/vehicles/dr.svg",
       "width": 121,
       "height": 84,
       "source": "https://commons.wikimedia.org/wiki/Special:FilePath/DR_Automobiles_logo.svg",
-      "sha256": "df1264d9de78cdca91a1ea1e970a5eb9071032007aefde6a78d70f2d8670a447"
+      "sha256": "2612c1c04280f8af2412ead83987d0394499e4c9d3b374dc89eb42652745a3aa"
     },
     "MIA ELECTRIC": {
       "src": "/media/logos/vehicles/mia-electric.webp",
@@ -1310,11 +1310,11 @@
       "sha256": "3a2a11e24a422ad617c7cec27d968f593cd6537e2f2850998e824c8cbddb4413"
     },
     "MOSKVICH": {
-      "src": "/media/logos/vehicles/moskvich.webp",
+      "src": "/media/logos/vehicles/moskvich.svg",
       "width": 184,
-      "height": 43,
+      "height": 42,
       "source": "https://commons.wikimedia.org/wiki/Special:FilePath/Logo_of_Moskvich.svg",
-      "sha256": "33217e581340d1ad028c0b8ca218bbe24002fd092d98a260fe1fe23ca3c883e3"
+      "sha256": "f4c85597337803065fa988773402040b9c91e4d1bd7587427bbb8972550d165b"
     },
     "MPM MOTORS": {
       "src": "/media/logos/vehicles/mpm-motors.webp",
@@ -1324,32 +1324,32 @@
       "sha256": "c0f929fc555926445e35c3f3403c1ff97b3955e4e80ef3c8f7a3e0e805334366"
     },
     "NSU": {
-      "src": "/media/logos/vehicles/nsu.webp",
+      "src": "/media/logos/vehicles/nsu.svg",
       "width": 82,
       "height": 84,
       "source": "https://commons.wikimedia.org/wiki/Special:FilePath/NSU_1960_Logo.svg",
-      "sha256": "56beadd7871b74f9acf50652b86d2b07f9acdf0c32f0bd80a9e30243466df620"
+      "sha256": "5b50b2ecfa9b00c51eb81936a78feb90afeae20843f26d1c9accd24e554a4bbd"
     },
     "PIAGGIO": {
-      "src": "/media/logos/vehicles/piaggio.webp",
+      "src": "/media/logos/vehicles/piaggio.svg",
       "width": 184,
       "height": 75,
       "source": "https://commons.wikimedia.org/wiki/Special:FilePath/Piaggio_Group_logo.svg",
-      "sha256": "e9aa9d14eb35dd9980ca13511116f7cf553445b130e0e8a5520f36102b6651c2"
+      "sha256": "62fd7cb445747d660e7ad111c0ac3a48f24d1df06bdc0117f48009e70d886004"
     },
     "SANTANA": {
-      "src": "/media/logos/vehicles/santana.webp",
+      "src": "/media/logos/vehicles/santana.svg",
       "width": 114,
       "height": 84,
       "source": "https://commons.wikimedia.org/wiki/Special:FilePath/Santana_Motor_logo.svg",
-      "sha256": "9eeaa15b7a11dc0b0769806fb4ee2a1f233dc8ee5c4fc10ca9b4054435bde273"
+      "sha256": "a8f5799586a2db4a0f9cd671156e1cfd546ab2c6c6d47c9212eafd59156b1843"
     },
     "SERES": {
-      "src": "/media/logos/vehicles/seres.webp",
+      "src": "/media/logos/vehicles/seres.svg",
       "width": 184,
       "height": 60,
       "source": "https://commons.wikimedia.org/wiki/Special:FilePath/Logo_Seres_Group.svg",
-      "sha256": "292233391999582cee5a3c1618dd49710616532712edc98e48cb2965fde30cab"
+      "sha256": "5432a34f8018635737b9e10c66f6949ed5a24717a9f9b6514b5f39823d379000"
     },
     "STREETSCOOTER": {
       "src": "/media/logos/vehicles/streetscooter.webp",
@@ -1359,11 +1359,11 @@
       "sha256": "a3a7b1666ef6fe01a97102d5ab76e6b3a44e06196e7da507812cf3101322bcb3"
     },
     "UMM": {
-      "src": "/media/logos/vehicles/umm.webp",
+      "src": "/media/logos/vehicles/umm.svg",
       "width": 184,
       "height": 30,
       "source": "https://commons.wikimedia.org/wiki/Special:FilePath/Umm_logo_red.svg",
-      "sha256": "1fb8ce93cc40ab2b83dc6389ee668d064c38412cc2af3529f04b8c1b5329e2e9"
+      "sha256": "36db0f81c3ee6ebca4012c2a651a21d402454e42308bb100d0e41be84850c9bc"
     },
     "AUSTIN-HEALEY": {
       "src": "/media/logos/vehicles/austin-healey.webp",
@@ -1401,11 +1401,11 @@
       "sha256": "62b09c7bf8dfcaaf45dbc2830bfc5a845963e84dfe261391187bf6b04435396e"
     },
     "MINI (GB)": {
-      "src": "/media/logos/vehicles/mini.webp",
+      "src": "/media/logos/vehicles/mini.svg",
       "width": 184,
-      "height": 78,
+      "height": 77,
       "source": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/mini-logo.svg",
-      "sha256": "78bcaadb3a4ef6273bca9a9d347457e946d0ef8517c6d728e2f795aea4442d89"
+      "sha256": "8a0728d507efdd064cf189e60e6f21060030550fce93bea8c05d330669569609"
     }
   },
   "manufacturers": {
@@ -1562,11 +1562,11 @@
       "registryKey": "BLUEPRINT"
     },
     "LESJOFORS": {
-      "src": "/media/logos/manufacturers/lesjofors.webp",
+      "src": "/media/logos/manufacturers/lesjofors.svg",
       "width": 240,
-      "height": 41,
+      "height": 42,
       "source": "https://www.lesjofors.com/contentassets/10c3419efd664b0b8d32319be27f5c3b/lesjoforslogo.svg",
-      "sha256": "c82c9d45af97f5f99f4b8d603bf3f150cb89d4656d9f07f33f9af9c849d8aec1"
+      "sha256": "b1aec580e100de9082f29d7887191ac20cf66800e3733644b19b9d4d2367cd69"
     },
     "DELPHI": {
       "src": "/media/logos/manufacturers/delphi.webp",
@@ -1704,11 +1704,11 @@
       "sha256": "84157a408f10df954b51f312d7c8c6c76b067d039801931a331cbe1eb7405fb4"
     },
     "AISIN": {
-      "src": "/media/logos/manufacturers/aisin.webp",
+      "src": "/media/logos/manufacturers/aisin.svg",
       "width": 240,
       "height": 46,
       "source": "https://www.aisin.com/jp/assets/img/common/logo.svg",
-      "sha256": "b68d0ab2901274fbda810c907e4e943030f44f03c43694a33a56ac8b9e8cec14"
+      "sha256": "d6e4b2cf764a3acff4e145d736efcf4838bb498a1af72937c6affe3224dc8431"
     },
     "GKN": {
       "src": "/media/logos/manufacturers/gkn.webp",
@@ -1718,11 +1718,11 @@
       "sha256": "f94be5000d358fe013dac1aaa31939222b19212390397e50e5ba8c1012b2b6d4"
     },
     "STABILUS": {
-      "src": "/media/logos/manufacturers/stabilus.webp",
+      "src": "/media/logos/manufacturers/stabilus.svg",
       "width": 240,
       "height": 22,
       "source": "https://www.stabilus.com/layouts/default/images/stabilus.svg",
-      "sha256": "90bee0aaa4d2674aa2b5cbfd4a7daeb59e80b7bcfaf700fa84e958826f389271"
+      "sha256": "66ca48a3e97026821178f89f80a74d37566276e04da4c3dd908391a86a8bb7dc"
     },
     "VERNET": {
       "src": "/media/logos/manufacturers/vernet.webp",

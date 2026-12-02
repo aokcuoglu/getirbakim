@@ -74,6 +74,8 @@ const nextConfig: NextConfig = {
       { key: "Content-Security-Policy", value: csp },
     ];
     const noReferrer = [{ key: "Referrer-Policy", value: "no-referrer" }];
+    // Logos may be SVG (#1615): even opened directly, a logo runs no script and loads nothing (the files are sanitized too).
+    const logoCsp = [{ key: "Content-Security-Policy", value: "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'self'; sandbox" }];
     const cache = [{ key: "Cache-Control", value: "public, max-age=86400, s-maxage=3600, stale-while-revalidate=600" }];
     const immutable = [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }];
     // The Dockerfile default "development" is no build id.
@@ -85,6 +87,7 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", headers: security },
       { source: "/media/:path*", headers: cache },
+      { source: "/media/logos/:path*", headers: logoCsp },
       { source: "/brand/:path*", headers: cache },
       ...(thisBuild
         ? [
