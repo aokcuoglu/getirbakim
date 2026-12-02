@@ -5,7 +5,7 @@ export const CONSENT_CHANNEL = "gb-consent";
 export const CONSENT_EVENT = "gb:cookie-consent";
 export const CONSENT_MAX_AGE = 180 * 24 * 60 * 60 * 1000;
 /** Bumped whenever a new cookie or integration needs a fresh choice (the cookie policy requires it). */
-export const CONSENT_VERSION = 4;
+export const CONSENT_VERSION = 5;
 /** A record this far ahead of the reader's clock is still accepted (small clock differences). */
 export const CONSENT_FUTURE_TOLERANCE = 5 * 60 * 1000;
 /** How far a client's reported save time may differ from the server clock before the request is refused. */
@@ -27,7 +27,7 @@ export type ConsentSignals = {
   ad_personalization: ConsentSignal;
 };
 
-/** Cookie value: `4.<analytics 0|1>.<marketing 0|1>.<savedAt in seconds>`. */
+/** Cookie value: `5.<analytics 0|1>.<marketing 0|1>.<savedAt in seconds>`. */
 export function serializeConsent(consent: Pick<CookieConsent, "analytics" | "marketing" | "savedAt">) {
   return `${CONSENT_VERSION}.${consent.analytics ? 1 : 0}.${consent.marketing ? 1 : 0}.${Math.floor(consent.savedAt / 1000)}`;
 }
@@ -58,9 +58,8 @@ export function consentSignals(
   const analytics: ConsentSignal = consent?.analytics ? "granted" : "denied";
   // Advertising signals need a configured advertising service too; the saved preference itself is left as chosen.
   const marketing: ConsentSignal = consent?.marketing && services.marketing ? "granted" : "denied";
-  // Marketing consent covers conversion measurement only (cookie policy, #676): no remarketing lists or personalised
-  // ads, so ad_personalization stays denied whatever was chosen (#1623).
-  return { analytics_storage: analytics, ad_storage: marketing, ad_user_data: marketing, ad_personalization: "denied" };
+  // Marketing consent covers conversion measurement and remarketing (cookie policy, #1657; v5 asked everyone again).
+  return { analytics_storage: analytics, ad_storage: marketing, ad_user_data: marketing, ad_personalization: marketing };
 }
 
 // Optional integrations must check the current preference before loading (see modules/analytics/track.ts).

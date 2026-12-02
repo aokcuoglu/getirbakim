@@ -71,7 +71,7 @@ export function warmUrls(categories, makes, exclude, n, seed = 1485) {
 }
 
 /** The Cookie header `--warm-cookie` sends: a consent cookie, which the proxy treats as a personal request (always admitted). */
-export const warmCookie = (nowSeconds) => `gb_consent=4.0.0.${nowSeconds}`;
+export const warmCookie = (nowSeconds) => `gb_consent=5.0.0.${nowSeconds}`;
 
 const field = (line, pattern) => {
   const match = pattern.exec(line);
