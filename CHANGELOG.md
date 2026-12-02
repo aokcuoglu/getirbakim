@@ -2,6 +2,65 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.52.0 — 2026-12-02
+
+Release of `dev` since v0.51.1 (9 pull requests). This release:
+- turns on remarketing under a disclosed purpose, so every visitor re-consents (consent v5);
+- lets operations require `X-Partner-Customer-Id` per partner;
+- ranks Bakım Robotu tier cards by brand class (curated per brand, then the brand's REPXPERT majority);
+- keeps watermarked supplier images out of the Merchant Center feed;
+- drops the unused enrichment tombstone log and the remaining Mac-era code.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`.
+
+### Added
+- **Remarketing with re-consent** ([#1659](https://github.com/aokcuoglu/getirbakim/pull/1659), [#1657](https://github.com/aokcuoglu/getirbakim/issues/1657)):
+  - `ad_personalization` now follows marketing consent.
+  - `CONSENT_VERSION` goes from 4 to 5, so every visitor answers the banner again under the new text.
+  - GA4 and Ads configs drop `allow_ad_personalization_signals: false`.
+  - The cookie settings and the cookie policy (`cerez-politikasi`, updated 2026-12-02) name remarketing and audience lists.
+- **Required partner customer header** ([#1658](https://github.com/aokcuoglu/getirbakim/pull/1658), [#1537](https://github.com/aokcuoglu/getirbakim/issues/1537)):
+  - `partner_settings.customer_ref_required` (with `_at` / `_by`), off by default.
+  - When on, quote, order create and `/api/partner/v1/products` reject a request without `X-Partner-Customer-Id` (400).
+  - `/yonetim/partnerler/musteriler` gets the switch card; `/yonetim/partnerler` shows a badge.
+  - Contracts updated: partner-order v2.6, partner-products v1.5.
+- **Bakım Robotu brand class** ([#1663](https://github.com/aokcuoglu/getirbakim/pull/1663), [#1624](https://github.com/aokcuoglu/getirbakim/issues/1624); [#1680](https://github.com/aokcuoglu/getirbakim/pull/1680), [#1662](https://github.com/aokcuoglu/getirbakim/issues/1662)):
+  - A tier card notes the pick's brand class when it differs from the tier ("Marka sınıfı: Ekonomik").
+  - The class resolves in this order: admin override, the product's own REPXPERT class, the new curated `brand_tiers` table (ships empty), then the brand's majority REPXPERT class.
+  - The brand-level map is one grouped query (about 0.2 s on dev), cached per process for 10 minutes with stale-while-revalidate. It degrades to the product's own class if it fails.
+
+### Fixed
+- **Watermarked images in the Merchant Center feed** ([#1678](https://github.com/aokcuoglu/getirbakim/pull/1678), [#1670](https://github.com/aokcuoglu/getirbakim/issues/1670)):
+  - A sha256 denylist covers the 525 manufacturer images that Google flagged for overlays; about 2,830 items use them.
+  - The feed uses the next clean, large-enough image, or drops the item.
+  - Run output gains `imageRule` (`replaced`, `dropped`).
+
+### Removed
+- **Enrichment tombstone log** ([#1654](https://github.com/aokcuoglu/getirbakim/pull/1654), [#1630](https://github.com/aokcuoglu/getirbakim/issues/1630)):
+  - `db:setup` drops `product_enrichment_tombstones`, its three triggers and `product_enrichment_tombstone_log()`.
+  - Each object is dropped in a short transaction with `lock_timeout` 5 s and retries. On a busy table it warns and leaves the rest to the next setup.
+- **Mac-era code** ([#1653](https://github.com/aokcuoglu/getirbakim/pull/1653), [#1631](https://github.com/aokcuoglu/getirbakim/issues/1631); [#1666](https://github.com/aokcuoglu/getirbakim/pull/1666), [#1651](https://github.com/aokcuoglu/getirbakim/issues/1651)):
+  - Removed `scripts/supplier-background.ts`, `scripts/cutover/` and the `--items` mode of `fitment:rebuild`.
+  - `docs/aws-cutover.md` moved to `docs/archive/`.
+- **Enrichment guide** ([#1655](https://github.com/aokcuoglu/getirbakim/pull/1655), [#1632](https://github.com/aokcuoglu/getirbakim/issues/1632)): Mac-era sections pruned for the AWS flow.
+
+### Deploy and operations
+- `db:setup` (runs in `release-aws`) makes these schema changes:
+  - adds three `partner_settings` columns (brief ACCESS EXCLUSIVE on a small table);
+  - creates the empty `brand_tiers` table;
+  - drops the tombstone objects.
+- After release, check that the tombstone objects are gone (read-only; expected `NULL, 0, 0`):
+  ```sql
+  select to_regclass('public.product_enrichment_tombstones'),
+         (select count(*) from pg_trigger where tgname like 'product_enrichment%tombstone%'),
+         (select count(*) from pg_proc where proname = 'product_enrichment_tombstone_log');
+  ```
+  Then do getirbakim-infra#62.
+- After the first feed run, `imageRule.dropped` should be about 2,830. A value near 0 means the denylist hashes do not match production media.
+- `brand_tiers` is filled by a separate, owner-approved data run ([#1682](https://github.com/aokcuoglu/getirbakim/issues/1682)).
+- Consent v5 asks every visitor again, so expect a short dip in consented analytics after the release.
+- Vehicle oil data and the vehicle tree did not change.
+
 ## v0.51.1 — 2026-12-02
 
 Release of `dev` since v0.51.0 (9 pull requests). This release:
