@@ -76,6 +76,19 @@ test("the CSP is the phase-1 policy", async () => {
   }
 });
 
+test("logos (SVG since #1615) get a locked-down CSP and keep the other security headers", async () => {
+  const logoCsp = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'self'; sandbox";
+  for (const siteUrl of ["https://getirbakim.com", undefined]) {
+    const rules = await load(build, siteUrl);
+    for (const path of ["/media/logos/vehicles/bmw.svg", "/media/logos/manufacturers/bosch.webp"]) {
+      const headers = effective(rules, path);
+      assert.equal(headers["Content-Security-Policy"], logoCsp, path);
+      assert.deepEqual(Object.keys(headers).filter((k) => k !== "Cache-Control").sort(), securityKeys, path);
+      assert.equal(headers["Cache-Control"], short, path);
+    }
+  }
+});
+
 test("an http or unset SITE_URL does not upgrade requests", async () => {
   for (const siteUrl of ["http://localhost:3103", undefined]) {
     const rules = await load(build, siteUrl);
