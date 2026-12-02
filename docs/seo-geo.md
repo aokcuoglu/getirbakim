@@ -111,7 +111,7 @@ Kurucular `src/modules/seo/structured-data.ts` ve `src/lib/site.ts`; basım `src
 
 ## 2. Yayın günü kontrol listesi
 
-Sıra: önce hesaplar ve doğrulama değerleri hazırlanır (DNS'ten önce yapılabilir), DNS geçişinden sonra doğrulama ve gönderim yapılır. DNS geçişinin kendisi: [aws-cutover.md](aws-cutover.md).
+Sıra: önce hesaplar ve doğrulama değerleri hazırlanır (DNS'ten önce yapılabilir), DNS geçişinden sonra doğrulama ve gönderim yapılır. DNS geçişi 18 Kasım 2026'da yapıldı; kayıt: [aws-cutover.md](archive/aws-cutover.md).
 
 **DNS'ten önce**
 
@@ -138,7 +138,7 @@ Sıra: önce hesaplar ve doğrulama değerleri hazırlanır (DNS'ten önce yapı
 - [x] Besleme adresi Merchant Center'a zamanlanmış getirme olarak verilir (1 Ara 2026, her gün 07:00; [merchant-feed.md](merchant-feed.md#merchant-center-kurulumu-kullanıcı)).
 - [x] Besleme adresi Meta kataloğuna verilir (1 Ara 2026, her gün 07:00; [merchant-feed.md](merchant-feed.md#meta-kataloğu-kullanıcı)).
 - [ ] IndexNow: `https://getirbakim.com/<anahtar>.txt` anahtarı döndürür; `npm run seo:indexnow -- --dry-run` (operations) sayaçları verir, sonra seçilen ilk yayın modu koşulur.
-- [ ] `https://getirbakim.com/api/health` yayınlanan sürümü gösterir ([aws-cutover.md](aws-cutover.md#doğrulama)).
+- [ ] `https://getirbakim.com/api/health` yayınlanan sürümü gösterir ([aws-cutover.md](archive/aws-cutover.md#doğrulama)).
 - [ ] GA4 yalnızca #749 metni yayında ve rıza akışı (#644) doğrulandıysa açılır: değişken eklenir, DebugView'da `view_item` ve rıza öncesi isteğin gitmediği (Ağ sekmesi) kontrol edilir.
 
 ## 3. AWS gereksinimleri (getirbakim-infra)
@@ -187,5 +187,5 @@ Eşikler: Core Web Vitals "iyi" oranı mobilde ≥ %75 (#642 açık iş); tarama
 
 - Açık iş kalemleri: #642 (HTML ağırlığı, Core Web Vitals), #646 (rehber/SSS), #676 (Ads + Pixel), #749 (çerez politikası ölçüm metni).
 - [launch-roadmap.md](launch-roadmap.md) — lansman kabul listesi ve adres düzeni.
-- [aws-cutover.md](aws-cutover.md) — geçiş günü ve DNS.
+- [aws-cutover.md](archive/aws-cutover.md) — geçiş günü kaydı (arşiv).
 - [indexnow.md](indexnow.md) — IndexNow çalışma ve AWS ayrıntıları.
