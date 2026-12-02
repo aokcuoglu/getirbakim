@@ -136,7 +136,7 @@ async function collect(){
 async function runImport(){console.log(JSON.stringify(await flush()));}
 
 // Photos for products written before the source adapter fetched them. Products whose page has no usable photo are
-// logged in images.jsonl and not retried; imported_at moves so storefront:sync ships the change.
+// logged in images.jsonl and not retried; imported_at moves so the change is announced (IndexNow, lastmod).
 async function images(){
  const log=resolve(checkpoint,'..','images.jsonl'),tried=new Set<string>();
  try{for(const line of (await readFile(log,'utf8')).split('\n'))if(line.trim())tried.add(JSON.parse(line).supplierItemId);}

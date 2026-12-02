@@ -297,3 +297,24 @@ test("s3Store sends the checksum, maps NoSuchKey to false and follows list pages
   assert.deepEqual(await store.listPrefixes("a/"), ["a/1/", "a/2/"]);
   assert.equal(sent.filter(call => call.name === "ListObjectsV2Command").length, 2);
 });
+
+test("a full export plus later incrementals rebuild an empty schema (restore chain)", async () => {
+  const { src, dst, work, store } = await scenario();
+  const full = await exportCrawl(pool, store, { full: true, schema: src, workDir: work });
+  const A_LATER = 9000000000003;
+  await pool.query(`INSERT INTO ${src}.articles(article_id,first_link_id,first_car_id,first_group_id,brand,part_number,brand_key,part_key,eans,oe_keys,image_urls,first_seen_at,last_seen_at)
+    VALUES ($1,13,3,7,'BRAND-C','PN-3','brandc','pn3','{}','{}','{}',now(),now())`, [A_LATER]);
+  await pool.query(`INSERT INTO ${src}.article_categories VALUES ($1,7)`, [A_LATER]);
+  await pool.query(`INSERT INTO ${src}.vehicle_crawl(vehicle_type_id,phase,rank,fitments,status,leaf_group_ids,cursor,failed_group_ids,updated_at) VALUES (102,'B',3,1,'queued','{7}',0,'{}',now())`);
+  await pool.query(`INSERT INTO ${src}.vehicle_categories VALUES (102,7)`);
+  await pool.query(`UPDATE ${src}.vehicle_crawl SET cursor=1, updated_at=now() WHERE vehicle_type_id=100`);
+  await new Promise(resolve => setTimeout(resolve, 1100)); // export ids have one-second resolution
+  const incremental = await exportCrawl(pool, store, { full: false, sinceHours: 72, schema: src, workDir: work });
+  assert.equal(incremental.kind, "incremental");
+  assert.notEqual(incremental.exportId, full.exportId);
+  for (const exportId of [full.exportId, incremental.exportId]) {
+    assert.ok("imported" in await importCrawl(pool, store, { schema: dst, workDir: work, exportId }));
+  }
+  for (const table of TRANSFER_TABLES) assert.deepEqual(await dump(dst, table, COLUMNS[table], ORDER[table]), await dump(src, table, COLUMNS[table], ORDER[table]), table);
+  assert.equal(await count(dst, "crawl_imports"), 2);
+});

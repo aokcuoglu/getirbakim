@@ -2,14 +2,10 @@
 //   import-tree FILE      imports the Trodo category tree
 //   backfill              fills Trodo enrichments' categories from the raw product API cache
 //   learn-types           rebuilds the part type -> category dictionary (product_type_categories) from Trodo products
-//   backfill-types --source spareto|parts2world [--hold] [--dry-run [--min-share 0.8] [--min-support 2]]
+//   backfill-types --source spareto|parts2world [--dry-run [--min-share 0.8] [--min-support 2]]
 //                         writes the dictionary's categories to the source's enrichments by part type; prints counts
 //                         and the 50 most common unmapped types. parts2world takes the names enrichment:parts2world --
 //                         fetch-types (or collect) stored in parts2world_article_types (#852). --dry-run only reads; other thresholds only with it.
-//                         --hold writes the categories but keeps imported_at, so storefront:sync does not carry them yet.
-//   release-categories --source spareto|parts2world|all [--dry-run]
-//                         sets imported_at=now() on the source's categorised enrichments (re-sends all of them, also ones
-//                         already sent; harmless) so the next storefront:sync carries them; batches of 5000 rows.
 //   report-types [--min-share 0.8] [--min-support 2]
 //                         dictionary size at the thresholds and the types left out by them
 //   report-unmapped [--source spareto|parts2world|all] [--limit 80] [--json]
@@ -29,7 +25,7 @@ import {sparetoTypeFromUrl} from '../src/modules/enrichment/spareto-adapter';
 import {parts2worldStoredTypes,parts2worldTypedEnrichments} from '../src/modules/enrichment/parts2world-types';
 import {typeSuggester} from '../src/modules/enrichment/type-suggestions';
 import {typeAliases} from '../src/modules/enrichment/type-aliases';
-import {DEFAULT_MIN_SHARE,DEFAULT_MIN_SUPPORT,acceptedPairs,backfillTypeCategories,curatedDictionary,loadLearnedTypes,loadTypeCategories,resolveCuratedTypes,typeMatch,releaseTypeCategories,relearnTypeCategories,typedSourceUrlLike,typedSourceUrlPrefix,type TypedEnrichment,type TypedSource} from '../src/modules/enrichment/type-categories';
+import {DEFAULT_MIN_SHARE,DEFAULT_MIN_SUPPORT,acceptedPairs,backfillTypeCategories,curatedDictionary,loadLearnedTypes,loadTypeCategories,resolveCuratedTypes,typeMatch,relearnTypeCategories,typedSourceUrlLike,type TypedEnrichment} from '../src/modules/enrichment/type-categories';
 import {enrichmentDataSchema,matchBasisSchema,matchesEnrichment} from '../src/modules/store/enrichment-contract';
 
 const pool=new Pool({connectionString:process.env.DATABASE_URL});
@@ -115,8 +111,8 @@ try{
      rejected++;await client.query('ROLLBACK');continue;
     }
     data.categories=await productCategories(client,product);
-    // imported_at moves only when the categories change, so storefront:sync carries them (same reason as
-    // otoparcasan-enrichment.ts images) without re-sending every enrichment a backfill revisits. The row is still
+    // imported_at moves only when the categories change, so a backfill that revisits every enrichment does not
+    // re-announce them all (home shelf, IndexNow, lastmod). The row is still
     // updated either way, so the mapping rewrite below runs as before.
     const result=await client.query(`UPDATE product_enrichments SET payload=jsonb_set(payload,'{categories}',$2::jsonb),
      imported_at=CASE WHEN payload->'categories' IS DISTINCT FROM $2::jsonb THEN now() ELSE imported_at END
@@ -136,6 +132,7 @@ try{
   // The relearned dictionary stays; problems in the curated list against it are reported (exit code 1).
   await checkAliases();
  }else if(process.argv[2]==='backfill-types'){
+  if(args.includes('--hold'))throw Error('--hold was removed (#1650): categories were never hidden while held. Review with --dry-run; a written backfill moves imported_at only for changed rows');
   const source=option('source')??'',rows=typedSources[source];
   if(!rows)throw Error('--source must be one of: '+Object.keys(typedSources).join(', '));
   // The spareto and parts2world workers write with the default thresholds; a written backfill with others would be undone product by
@@ -147,13 +144,9 @@ try{
   const custom=option('min-share')!==undefined||option('min-support')!==undefined;
   const limits=thresholds(),dictionary=await loadTypeCategories(pool,{...limits,strict:!custom});
   if(!dictionary.exact.size)throw Error('Empty type dictionary; run learn-types first');
-  const {unmappedTypes,...counts}=await backfillTypeCategories(pool,await rows(),dictionary,{dryRun:args.includes('--dry-run'),hold:args.includes('--hold')});
-  console.log(JSON.stringify({source,...limits,dryRun:args.includes('--dry-run'),hold:args.includes('--hold'),types:dictionary.exact.size,curatedTypes:dictionary.curated.size+dictionary.overrides.size,...counts,unmappedTypeCount:unmappedTypes.length},null,1));
+  const {unmappedTypes,...counts}=await backfillTypeCategories(pool,await rows(),dictionary,{dryRun:args.includes('--dry-run')});
+  console.log(JSON.stringify({source,...limits,dryRun:args.includes('--dry-run'),types:dictionary.exact.size,curatedTypes:dictionary.curated.size+dictionary.overrides.size,...counts,unmappedTypeCount:unmappedTypes.length},null,1));
   for(const {type,count} of unmappedTypes.slice(0,50))console.log(String(count).padStart(6)+'  '+type);
- }else if(process.argv[2]==='release-categories'){
-  const source=option('source')??'',known=Object.keys(typedSourceUrlPrefix) as TypedSource[];
-  if(source!=='all'&&!known.includes(source as TypedSource))throw Error('--source must be one of: all, '+known.join(', '));
-  for(const row of await releaseTypeCategories(pool,{sources:source==='all'?known:[source as TypedSource],dryRun:args.includes('--dry-run')}))console.log(JSON.stringify({...row,dryRun:args.includes('--dry-run')}));
  }else if(process.argv[2]==='report-types'){
   const limits=thresholds();
   const pairs=(await pool.query<{type:string;category_id:number;support:number;total:number}>(
@@ -166,5 +159,5 @@ try{
   for(const {type,total,best} of left.slice(0,50))console.log(`${best}/${total}`.padStart(9)+'  '+type);
  }else if(process.argv[2]==='report-unmapped')await reportUnmapped();
  else if(process.argv[2]==='check-aliases')await checkAliases();
- else throw Error('Usage: import-tree FILE | backfill | learn-types | backfill-types --source spareto|parts2world [--hold] [--dry-run [--min-share N] [--min-support N]] | release-categories --source spareto|parts2world|all [--dry-run] | report-types [--min-share N] [--min-support N] | report-unmapped [--source spareto|parts2world|all] [--limit 80] [--json] | check-aliases');
+ else throw Error('Usage: import-tree FILE | backfill | learn-types | backfill-types --source spareto|parts2world [--dry-run [--min-share N] [--min-support N]] | report-types [--min-share N] [--min-support N] | report-unmapped [--source spareto|parts2world|all] [--limit 80] [--json] | check-aliases');
 }finally{await pool.end();}

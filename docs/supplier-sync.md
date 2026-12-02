@@ -163,9 +163,9 @@ npm run supplier:sync:configure -- --group=FIAT --daily-at=03:00 --commerce-enab
 
 Zamanlayıcı AWS ECS operations görevi olarak koşar (`scripts/sync-suppliers.ts`); yerelde `SUPPLIER_SCHEDULER=manual` kullanılır. Mac'te launchd işçisi yoktur (`supplier:auto:install|uninstall` ve plist kurulumu #1628 ile kaldırıldı).
 
-İşçi en fazla 90 dakika çalışır. Kalıcı çalışma sinyali `supplier_scheduler_health` tablosundadır. Bağımsız kontrol tamamlanan son kontrolün 35 dakikadan eski olmasını veya süren işin 90 dakikayı aşmasını sağlıksız sayar. Tek bir grubun eskimesi de raporlanır. Hata/bayatlıkta macOS bildirimi en fazla saatte bir gösterilir; sağlıklı duruma dönüşte bildirim sayacı sıfırlanır. macOS bildirim izinleri/odak ayarları bildirimin görünmesini etkileyebilir. `supplier:health` JSON döndürür; sağlıksız durumda exit code 1 verir. Üretimde dış izleme buna bağlanmalıdır.
+İşçi çalışmasına süre sınırı konmaz; 90 dakikayı aşan bir çalışma durdurulmaz, yalnız sağlıksız raporlanır. Kalıcı çalışma sinyali `supplier_scheduler_health` tablosundadır. Bağımsız kontrol tamamlanan son kontrolün 35 dakikadan eski olmasını veya süren işin 90 dakikayı aşmasını sağlıksız sayar. Tek bir grubun eskimesi de raporlanır. `supplier:health` JSON döndürür; sağlıksız durumda exit code 1 verir. Üretimde dış izleme buna bağlanmalıdır.
 
-İşçi ve izleme günlükleri `.local/supplier-logs/` altında 0600 izinleriyle saklanır; yedi günden eski günlükler temizlenir. Token, parola veya ham API yanıtı yazdırılmaz.
+İşçi günlükleri ECS görevinin CloudWatch günlüklerindedir. Token, parola veya ham API yanıtı yazdırılmaz.
 
 Yönetim ekranı zamanlayıcı sinyalini, grup bazında planı, son ticari başarıyı ve işlem türünü gösterir. Tüm gruplar görünümünde herhangi bir grubun bayatlığı uyarı üretir. Ticari bayatlık sınırını veya ürün listesi bayatlık sınırını aşan kaynaklar satışa uygun sayılmaz; ticari bayatlıkta fiyat gizlenir.
 

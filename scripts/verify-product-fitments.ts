@@ -12,9 +12,8 @@ const driftOnly = args.includes("--drift-only");
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
-// Enrichments whose fitment row count differs from their payload's vehicle count: fitments a scoped rebuild
-// (rebuild-product-fitments.ts --items, #561) cannot repair, because it only revisits products a bundle wrote or an
-// older matcher version built. An argument-less `npm run fitment:rebuild` repairs them.
+// Enrichments whose fitment row count differs from their payload's vehicle count (an interrupted write or an older
+// matcher version). `npm run fitment:rebuild` repairs them.
 async function fitmentDrift() {
   const client = await pool.connect();
   try {
@@ -35,7 +34,7 @@ const drift = await fitmentDrift();
 console.log(JSON.stringify({ fitmentDrift: drift }));
 if (drift.products > 0) {
   await pool.end();
-  throw new Error(`${drift.products} enrichments have fitments that do not match their vehicle count; run npm run fitment:rebuild without arguments.`);
+  throw new Error(`${drift.products} enrichments have fitments that do not match their vehicle count; run npm run fitment:rebuild.`);
 }
 if (driftOnly) { await pool.end(); process.exit(0); }
 

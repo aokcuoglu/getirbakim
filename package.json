@@ -1,6 +1,6 @@
 {
   "name": "getirbakim",
-  "version": "0.51.1",
+  "version": "0.52.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -231,7 +231,6 @@
     "test:enrichment-pending": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-enrichment-pending-queue.ts",
     "test:header-search": "node --import tsx --test scripts/test-header-search.ts",
     "test:manual": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-manual-template.ts scripts/test-manual-import.ts scripts/test-manual-bulk-csv.ts scripts/test-manual-bulk-db.ts",
-    "test:media-read": "node --import tsx --test scripts/test-media-read.ts",
     "test:stored-object": "node --conditions=react-server --import tsx --test scripts/test-stored-object.ts"
   },
   "dependencies": {

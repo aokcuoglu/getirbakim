@@ -5,6 +5,7 @@ import { migrateSupplierSnapshots } from "../src/modules/suppliers/sync";
 import { newPasswordSchema } from "../src/modules/auth/schemas";
 import { createConcurrentIndexes } from "./setup-concurrent-indexes";
 import { swapConstraints } from "./setup-constraint-swaps";
+import { dropRetiredObjects } from "./setup-retired-objects";
 import { postSetupMaintenance } from "./setup-maintenance";
 // --dry-run applies the schema in a transaction that is rolled back and only reports its timings (#1054): no concurrent
 // index builds, nothing after the transaction. Reader-blocking locks are still held while it runs.
@@ -26,6 +27,9 @@ try {
  // Widened CHECK value lists, each in its own short transaction (#1050): inside the schema transaction the swap would
  // hold ACCESS EXCLUSIVE on the table until commit.
  if (!dryRun) await swapConstraints(pool);
+ // Retired tables, triggers and functions (#1630), each in its own short transaction: inside the schema transaction the
+ // DROP would hold ACCESS EXCLUSIVE on the table until commit.
+ if (!dryRun) await dropRetiredObjects(pool);
  // The schema runs while the previous release still serves traffic. Its catalog queries read views and
  // tables this transaction replaces, so a lock wait can deadlock with them (40P01) or, with lock_timeout,
  // give up (55P03) instead of stalling every reader queued behind it. Both roll back cleanly: retry.
@@ -98,8 +102,6 @@ try {
    // After enrichment-states: besides the enrichment OEM index (#609) it indexes enrichment_product_states (#617).
    await apply("enrichment-search");
    await apply("enrichment-shared-links");
-   // Logs deleted and invalidated enrichments for the storefront sync (#564); needs supplier_items and the enrichment tables.
-   await apply("enrichment-tombstones");
    await apply("storefront-make-fits");
    await apply("newsletter");
    await apply("indexnow");

@@ -5,6 +5,7 @@ import { invoiceCollection, istanbulToday, limitUsage, partnerStatementInput, pe
 import { orphanPaymentCount, partnerInvoiceLedger, paymentTerms, recentInvoicePayments } from "@/modules/partner/collections";
 import { partnerOrderLimitEnv, resolveOrderLimitKurus } from "@/modules/partner/order-dto";
 import { lastDiscountChanges, panelDiscounts } from "@/modules/partner/discounts";
+import { customerRefRequirements } from "@/modules/partner/customer-required";
 import { pausedPartners } from "@/modules/partner/intake";
 import { partnerDiscountEnv, resolvePartnerDiscount, resolvePartnerDiscountBps } from "@/modules/partner/pricing";
 import { parsePartnerWebhooks, partnerWebhooksEnv } from "@/modules/partner/webhook-contract";
@@ -16,8 +17,8 @@ import { knownPartners, noExposure, panelLimits, partnerExposures, partnerInvoic
 export async function adminPartners() {
   await requireAdmin();
   const { codes, configured } = await knownPartners();
-  const [panel, exposures, days, paused, discounts, discountChanges, customerCounts] = await Promise.all([panelLimits(codes), partnerExposures(codes), uninvoicedDays(codes),
-    pausedPartners(codes), panelDiscounts(codes), lastDiscountChanges(codes), partnerCustomerCounts(codes)]);
+  const [panel, exposures, days, paused, discounts, discountChanges, customerCounts, customerRequired] = await Promise.all([panelLimits(codes), partnerExposures(codes), uninvoicedDays(codes),
+    pausedPartners(codes), panelDiscounts(codes), lastDiscountChanges(codes), partnerCustomerCounts(codes), customerRefRequirements(codes)]);
   const fallback = resolveOrderLimitKurus(process.env[partnerOrderLimitEnv]);
   const fallbackDiscountBps = resolvePartnerDiscountBps(process.env[partnerDiscountEnv]);
   return codes.map(code => {
@@ -25,7 +26,7 @@ export async function adminPartners() {
     const exposure = exposures.get(code) ?? noExposure;
     const pause = paused.get(code);
     return { code, configured: configured.has(code), ...limit, ...exposure, panelKurus: panel.get(code) ?? null, days: days.get(code) ?? [],
-      intakePausedAt: pause?.pausedAt ?? null, intakePausedBy: pause?.pausedBy ?? null, usage: limitUsage(exposure.exposureKurus, limit.limitKurus),
+      customerRefRequired: customerRequired.has(code), intakePausedAt: pause?.pausedAt ?? null, intakePausedBy: pause?.pausedBy ?? null, usage: limitUsage(exposure.exposureKurus, limit.limitKurus),
       discount: resolvePartnerDiscount(discounts.get(code), fallbackDiscountBps), panelDiscountBps: discounts.get(code) ?? null,
       discountChange: discountChanges.get(code) ?? null, customerCount: customerCounts.get(code) ?? 0 };
   });

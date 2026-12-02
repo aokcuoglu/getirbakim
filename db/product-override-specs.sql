@@ -1,8 +1,8 @@
 -- Admin-entered technical specifications of a product (#575, #603): a value set by hand for a key (replacing the
 -- automatic value of the same key, or adding a key the enrichment does not give) and automatic keys hidden from the
 -- store. They belong to the master product (every supplier row shows them). Supplier syncs, the matcher, enrichment
--- imports, fitment rebuilds and the storefront bundle never write this table; products.id differs between
--- environments, so the bundle carries none of it.
+-- imports and fitment rebuilds never write this table; products.id differs between
+-- environments (production, dev copy).
 -- Keys are the enrichment's raw keys ("Fitting Position"), matched exactly (spec->>0=key) by the store's product page,
 -- cards and catalog filters; src/modules/admin/product-spec-store.ts turns a Turkish label into the raw key on write.
 CREATE TABLE IF NOT EXISTS product_override_specs (

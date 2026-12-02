@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
  * multilingual legal notices. Enrichment imports skip them, the storefront hides any that were stored before, and
  * `npm run enrichment:placeholders -- clean --apply` removes them from existing enrichments.
  *
- * Keyed by sha256 because media ids differ between machines (the storefront bundle remaps media by sha256).
+ * Keyed by sha256, the content hash, so a block survives a re-download of the same image under a new media id.
  * An entry is added only after looking at the image (`enrichment:placeholders candidates` writes contact sheets).
  * Being shared by many part numbers is not enough: real product-family photos are shared too (a Dayco poly-V belt
  * photo by 197 parts, a Bosch belt photo by 6) and never belong here.

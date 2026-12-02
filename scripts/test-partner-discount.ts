@@ -129,6 +129,24 @@ const invoiceState = async (id: string) => (await schema.pool.query<{ ref: strin
   "SELECT partner_invoice_ref AS ref,(SELECT count(*)::int FROM partner_invoice_changes c WHERE c.order_id=o.id) AS audits FROM commerce_orders o WHERE id=$1", [id])).rows[0];
 const undoForm = (order: string, reason: string) => form({ order, invoiceRef: "GBA-1038", invoiceDate: "2026-11-15", reason, back: "/yonetim/siparisler?status=delivered&sahip=partner&page=2" });
 
+test("the mandatory customer header action (#1537) needs an admin and a known partner; it sets and clears the flag naming the admin", async () => {
+  const flags = async () => (await schema.pool.query<{ partner_code: string; customer_ref_required: boolean; by: string | null }>(
+    "SELECT partner_code,customer_ref_required,customer_ref_required_by::text AS by FROM partner_settings")).rows;
+  await assert.rejects(actions.setPartnerCustomerRequired(form({ partner: "bakimx", required: "1" })), /NEXT_REDIRECT \/giris/);
+  assert.deepEqual(await flags(), []);
+  signedIn = admin;
+  await assert.rejects(actions.setPartnerCustomerRequired(form({ partner: "stranger", required: "1" })), /NEXT_REDIRECT \/yonetim\/partnerler\/musteriler\?error=required$/);
+  await assert.rejects(actions.setPartnerCustomerRequired(form({ partner: "bakimx", required: "yes" })), /\?partner=bakimx&error=required$/);
+  assert.deepEqual(await flags(), []);
+  await assert.rejects(actions.setPartnerCustomerRequired(form({ partner: "bakimx", required: "1" })), /NEXT_REDIRECT \/yonetim\/partnerler\/musteriler\?partner=bakimx&required=on$/);
+  assert.deepEqual(await flags(), [{ partner_code: "bakimx", customer_ref_required: true, by: admin }]);
+  const on = (await customerList.adminPartnerCustomers({ partner: "bakimx" })).required;
+  assert.deepEqual([on.on, on.by, on.at instanceof Date], [true, "Admin", true]);
+  await assert.rejects(actions.setPartnerCustomerRequired(form({ partner: "bakimx", required: "0" })), /required=off$/);
+  assert.deepEqual(await flags(), [{ partner_code: "bakimx", customer_ref_required: false, by: admin }]);
+  assert.equal((await customerList.adminPartnerCustomers({ partner: "bakimx" })).required.on, false);
+});
+
 test("the per-order invoice undo (#1038) needs an admin and a reason, then returns to the order list with the order number", async () => {
   const order = await invoicedOrder(), last = await invoicedOrder();
   await assert.rejects(actions.undoPartnerOrderInvoiceMark({ status: "idle" }, undoForm(order.id, "Yanlış faturaya girdi")), /NEXT_REDIRECT \/giris/);

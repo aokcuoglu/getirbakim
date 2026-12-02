@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS product_type_categories (
  FOREIGN KEY(source,category_id) REFERENCES source_categories(source,category_id)
 );
 -- parts2world article part type names (#852): TecDoc's generic article name (article-info spareInfo) per archived
--- article, mapped through product_type_categories. Not in the storefront bundle; the AWS database owns it once collect runs there (#1567); an article without a row
+-- article, mapped through product_type_categories. Written by the parts2world collect/fetch-types passes; an article without a row
 -- is still to be fetched. spare_info NULL = answered without a name or an article. No FK: the index command truncates
 -- parts2world_articles with CASCADE.
 CREATE TABLE IF NOT EXISTS parts2world_article_types (

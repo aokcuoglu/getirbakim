@@ -1,6 +1,6 @@
 -- Admin edits of a product's store card (#575). A column left NULL follows the automatic sources (supplier rows,
--- enrichment); a value wins over them. Supplier syncs, the matcher, enrichment imports, fitment rebuilds and the
--- storefront bundle never write these tables, so refreshes cannot overwrite an edit.
+-- enrichment); a value wins over them. Supplier syncs, the matcher, enrichment imports and fitment rebuilds
+-- never write these tables, so refreshes cannot overwrite an edit.
 CREATE TABLE IF NOT EXISTS product_overrides (
  product_id uuid PRIMARY KEY REFERENCES products(id) ON DELETE CASCADE,
  name text CHECK (char_length(name)<=300),

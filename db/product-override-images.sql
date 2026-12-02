@@ -1,7 +1,7 @@
 -- Admin-uploaded product images (#575, #581). They belong to the master product (all of its supplier rows show them)
 -- and come before the automatic enrichment image; the smallest position is the primary image. Supplier syncs, the
--- matcher, enrichment imports, fitment rebuilds and the storefront bundle never write these tables. Uploads live in the
--- environment where they were made: products.id differs between environments, so the bundle carries none of them.
+-- matcher, enrichment imports and fitment rebuilds never write these tables. Uploads live in the
+-- environment where they were made: products.id differs between environments (production, dev copy).
 -- Deleting an image removes only its row here; the media object and its stored bytes stay (npm run media:gc collects them).
 CREATE TABLE IF NOT EXISTS product_override_images (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
