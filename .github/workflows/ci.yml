@@ -66,6 +66,9 @@ jobs:
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
           package-manager-cache: ${{ runner.environment == 'github-hosted' }}
       - run: npm ci
+      # Operator scripts that touch the VPS crawl and the target database (#1671); shellcheck ships on the ubuntu runner image.
+      - name: Lint p2w-crawl shell scripts
+        run: shellcheck infra/p2w-crawl/*.sh
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run harness:lint && npm run harness:test
