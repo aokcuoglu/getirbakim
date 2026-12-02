@@ -61,7 +61,8 @@ refuse_production(){
  esac
  has_table=$(local_psql -At -c "SELECT to_regclass('public.accounts') IS NOT NULL") \
   || { echo "Refusing: could not inspect the target database. Set P2W_ALLOW_PRODUCTION=1 to override." >&2; exit 1; }
- [ "$has_table" = t ] || return 0
+ [ "$has_table" = f ] && return 0
+ [ "$has_table" = t ] || { echo "Refusing: unexpected answer while inspecting the target database. Set P2W_ALLOW_PRODUCTION=1 to override." >&2; exit 1; }
  marker=$(local_psql -At -c "SELECT EXISTS (SELECT 1 FROM public.accounts WHERE email = 'yonetim@dev.getirbakim.invalid')") \
   || { echo "Refusing: could not inspect the target database. Set P2W_ALLOW_PRODUCTION=1 to override." >&2; exit 1; }
  [ "$marker" = t ] || { echo "Refusing: the target has no dev admin marker (yonetim@dev.getirbakim.invalid), so it may be production. Set P2W_ALLOW_PRODUCTION=1 to override." >&2; exit 1; }
