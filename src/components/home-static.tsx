@@ -1,5 +1,5 @@
 "use client";
-import Image from "next/image";
+import Image, {getImageProps} from "next/image";
 import Link from "next/link";
 import {ChevronRight} from "lucide-react";
 import {cn} from "@/lib/utils";
@@ -36,11 +36,15 @@ const titleLinkTop="mt-1.5 shrink-0";
 const centeredTitle="mb-8 text-center [&_h2]:mb-2";
 const titleLink="inline-flex items-center gap-2 text-sm leading-5 font-medium text-brand max-md:text-[13px] max-md:whitespace-nowrap";
 const h2="text-[28px] leading-[34px] font-semibold tracking-[-.5px] max-md:text-[22px] max-md:leading-7";
+// The about image (#1627): phones show a 2.5 centre crop of the 3.75 banner, so they get that crop as pre-sized WebP
+// (720 px for DPR ~2, 1080 px for DPR 3) instead of the whole banner at 1200 px, half of which object-cover hid.
+const aboutMobile="/media/site/images/artboard-mobile-720.webp 720w, /media/site/images/artboard-mobile-1080.webp 1080w";
 
 function About() {
+  const {props:aboutImage}=getImageProps({src:"/media/site/images/Artboard_1-4.jpg",width:1350,height:360,sizes:"(max-width:960px) 100vw, 930px",alt:"Fren balataları, yağ ve diğer araç bakım parçaları"});
   return <section className={cn(shell,"mt-12 mb-[72px] max-w-[930px] text-sm leading-5 text-[#54626e] max-md:mt-8 max-md:mb-12 [&>p]:mb-5 max-md:[&>p]:mb-4 [&>p:last-child]:mb-0")}>
     <div className="mb-10 max-md:mb-8 [&>p]:mb-5 max-md:[&>p]:mb-4"><h2 className={cn(h2,"mb-5 text-foreground")}>Yedek parça ve bakım ürünleri için online mağazan</h2><p>Getirbakim, aracın için doğru parçayı bulmana yardımcı olan bir <Link href={catalogPath} className="font-medium text-primary">yedek parça</Link> mağazası. Servis deneyimimizi ve tedarik ağımızı internete taşıyor; yedek parçaları, bakım ürünlerini ve ekipmanları tek yerde sunuyoruz. Ürünleri üretici, kategori ve teknik özelliklerine göre inceleyebilir, ürün kodu veya OEM numarasıyla arama yapabilirsin.</p><p>İster aracının bakımını kendin yapıyor ol, ister profesyonel bir serviste çalışıyor ol; parça seçiminde ürün bilgilerini bir arada görmek işini kolaylaştırır. Sipariş vermeden önce OEM numarasını, ölçüleri, montaj konumunu ve araç uyumluluğunu kontrol et.</p></div>
-    <Image className="mb-14 aspect-[3.75] h-auto w-full rounded-[10px] object-cover max-md:mb-10 max-md:aspect-[2.5]" src="/media/site/images/Artboard_1-4.jpg" width={1350} height={360} sizes="(max-width:767px) 150vw, (max-width:960px) 100vw, 930px" alt="Fren balataları, yağ ve diğer araç bakım parçaları"/>
+    <picture><source media="(max-width:767px)" srcSet={aboutMobile} sizes="calc(100vw - 30px)" width={720} height={288}/><img {...aboutImage} alt={aboutImage.alt} className="mb-14 aspect-[3.75] h-auto w-full rounded-[10px] object-cover max-md:mb-10 max-md:aspect-[2.5]"/></picture>
     <h3 className="mb-8 text-[23px] leading-[29px] font-semibold tracking-[-.5px] text-foreground max-md:mb-6 max-md:text-xl max-md:leading-[26px]">Neden Getirbakim?</h3><div className="mb-12 grid grid-cols-3 gap-4 max-md:grid-cols-2 max-[37.5rem]:grid-cols-1">{features.map(feature=><article key={feature.icon} className="relative rounded-md border border-border py-5 pr-5 pl-14 max-md:py-4 max-md:pr-4 max-md:pl-[52px]"><Image src={"/media/site/images/"+feature.icon+".svg"} width={24} height={24} alt="" unoptimized className="absolute top-5 left-5 max-md:top-4 max-md:left-4"/><h4 className="mb-2 text-base leading-6 font-medium text-foreground">{feature.title}</h4><p className="text-[13px] leading-[18px] text-pretty max-md:mb-4">{feature.text}</p></article>)}</div>
     <p>Bakım, onarım veya doğru parçayı araştırmak için ihtiyaç duyduğun ürünleri kolayca keşfet. Ürün bilgileri, kategori filtreleri ve garajın bir arada; seçim yaparken parça ve araç bilgilerini birlikte kontrol edebilirsin.</p><p>Bir bakalım, doğru parçayı bulalım.</p>
   </section>;
