@@ -163,7 +163,7 @@ const enqueueChunk = 10_000;
  * Gives every present, unlinked price-only Dinamik row with a brand a job carrying its live code, brand and OEM: a
  * missing job is inserted, an open one (pending, not_found, review) whose identity differs (the legacy jobs carry an
  * empty brand) is realigned and reopened. A finished job (complete, partial…) is never touched: reopening it would hide
- * its enrichment and log a tombstone the AWS import does not apply.
+ * its enrichment.
  * Every brand, not only the enabled ones: parts2world's match reads the jobs. The candidates are read once, then written
  * in chunks that re-check the live row, so a run of hundreds of thousands of rows holds no long transaction; a second
  * run writes nothing. Returns the number of jobs written.

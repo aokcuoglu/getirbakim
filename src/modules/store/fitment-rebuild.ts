@@ -90,7 +90,7 @@ async function processBatch(client: PoolClient, ids: string[], matcher: FitmentM
     }
     if (verdict === "same") continue;
     if (write) {
-      // The enrichment may be deleted (tombstoned) after the batch read; the enrichment FK then refuses the insert (23503). Skip that product only.
+      // The enrichment may be deleted after the batch read; the enrichment FK then refuses the insert (23503). Skip that product only.
       await client.query("SAVEPOINT product_write");
       try { await writeProductFitments(client, row.id, matches); }
       catch (error) {
