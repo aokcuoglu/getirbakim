@@ -47,20 +47,24 @@ crawl_runs_cols='id,lane,started_at,finished_at,outcome,requests,vehicles_done,a
 remote_copy(){ printf 'COPY %s TO STDOUT\n' "$1" | remote_psql -At; }
 
 # replan and seed write into DATABASE_URL (replan rewrites parts2world.*, seed dumps from it), so production must never be the target.
-# The URL host is no proof: both tunnels (scripts/aws/db-tunnel.sh, dev-db-tunnel.sh) make it localhost:<port>. Two checks instead:
-# 1. the production tunnel's default local port 15432 (dev uses 15433);
-# 2. what the server itself holds: the dev refresh masks every account to @dev.invalid (docs/aws-dev-environment.md), so a server with
-#    any other account is production data. A database without an accounts table (a throwaway test database) passes.
+# The URL host is no proof: both tunnels (scripts/aws/db-tunnel.sh, dev-db-tunnel.sh) make it localhost:<port>. Two checks:
+# 1. fast path: the production tunnel's default local port 15432 is refused (dev uses 15433).
+# 2. the authority is a positive dev marker in the target: the dev refresh writes the dev admin account
+#    yonetim@dev.getirbakim.invalid (docs/aws-dev-environment.md) and production never has it. Without the marker the target is
+#    refused, unless it has no accounts table at all (a throwaway test database).
 # P2W_ALLOW_PRODUCTION=1 skips both; it must be a deliberate, per-command choice.
 refuse_production(){
  [ "${P2W_ALLOW_PRODUCTION:-}" = 1 ] && return 0
- local real
+ local has_table marker
  case "$DATABASE_URL" in
   *:15432|*:15432/*|*:15432\?*) echo "Refusing: DATABASE_URL uses port 15432, the production tunnel's default. Set P2W_ALLOW_PRODUCTION=1 to override." >&2; exit 1 ;;
  esac
- real=$(local_psql -At -c "SELECT CASE WHEN to_regclass('public.accounts') IS NULL THEN 0 ELSE (SELECT count(*) FROM public.accounts WHERE email NOT LIKE '%@dev.invalid' AND email <> 'yonetim@dev.getirbakim.invalid') END") \
+ has_table=$(local_psql -At -c "SELECT to_regclass('public.accounts') IS NOT NULL") \
   || { echo "Refusing: could not inspect the target database. Set P2W_ALLOW_PRODUCTION=1 to override." >&2; exit 1; }
- [ "$real" = 0 ] || { echo "Refusing: the target holds $real unmasked accounts, so it looks like production (dev data is masked). Set P2W_ALLOW_PRODUCTION=1 to override." >&2; exit 1; }
+ [ "$has_table" = t ] || return 0
+ marker=$(local_psql -At -c "SELECT EXISTS (SELECT 1 FROM public.accounts WHERE email = 'yonetim@dev.getirbakim.invalid')") \
+  || { echo "Refusing: could not inspect the target database. Set P2W_ALLOW_PRODUCTION=1 to override." >&2; exit 1; }
+ [ "$marker" = t ] || { echo "Refusing: the target has no dev admin marker (yonetim@dev.getirbakim.invalid), so it may be production. Set P2W_ALLOW_PRODUCTION=1 to override." >&2; exit 1; }
 }
 
 seed(){
