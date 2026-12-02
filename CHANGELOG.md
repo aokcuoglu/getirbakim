@@ -4,12 +4,15 @@ All notable changes to this project are documented here. Versions follow [SemVer
 
 ## v0.52.0 — 2026-12-02
 
-Release of `dev` since v0.51.1 (9 pull requests). This release:
+Release of `dev` since v0.51.1 (18 pull requests). This release:
 - turns on remarketing under a disclosed purpose, so every visitor re-consents (consent v5);
 - lets operations require `X-Partner-Customer-Id` per partner;
 - ranks Bakım Robotu tier cards by brand class (curated per brand, then the brand's REPXPERT majority);
 - keeps watermarked supplier images out of the Merchant Center feed;
-- drops the unused enrichment tombstone log and the remaining Mac-era code.
+- drops the Product JSON-LD node on offer-less product pages and makes `sku` whitespace-free;
+- retries parts2world collect rows that failed on a network/TLS error;
+- makes the VPS parts2world crawl DB restorable from its S3 exports;
+- drops the unused enrichment tombstone log and the remaining Mac-era code and modes.
 
 It does not deploy; AWS production is released separately through `release-aws.yml`.
 
@@ -34,6 +37,20 @@ It does not deploy; AWS production is released separately through `release-aws.y
   - A sha256 denylist covers the 525 manufacturer images that Google flagged for overlays; about 2,830 items use them.
   - The feed uses the next clean, large-enough image, or drops the item.
   - Run output gains `imageRule` (`replaced`, `dropped`).
+- **Product structured data** ([#1688](https://github.com/aokcuoglu/getirbakim/pull/1688), [#1685](https://github.com/aokcuoglu/getirbakim/issues/1685)):
+  - A product page without a usable offer (no price, no supply or unconfirmed stock) no longer prints a `Product` node; Google counted those as invalid. BreadcrumbList, Organization and WebSite stay.
+  - `sku` turns whitespace into `-` (`BREMBO P23177` → `BREMBO-P23177`); `mpn` and the feed `g:id` are unchanged.
+- **parts2world collect retries network/TLS failures** ([#1661](https://github.com/aokcuoglu/getirbakim/pull/1661), [#1656](https://github.com/aokcuoglu/getirbakim/issues/1656)):
+  - `openRow()` reopens error rows whose stored text names a connection or certificate failure (`fetch failed`, ECONNRESET, CERT_*, SELF_SIGNED*, ERR_TLS*…), as it already did for HTTP 529.
+  - HTTP statuses, redirects and timeouts stay final. Errors are stored with their `cause`.
+  - The 18 rows from the 2 Dec self-signed-certificate episode are asked again on the next pass.
+
+### Changed
+- **VPS crawl DB restore** ([#1677](https://github.com/aokcuoglu/getirbakim/pull/1677), [#1648](https://github.com/aokcuoglu/getirbakim/issues/1648)):
+  - New `infra/p2w-crawl/restore.sh` (`fetch` the newest full export plus later incrementals from S3, `apply` them in order). It refuses a live DB, resumes after a failure and supports a drill schema.
+  - Runbook "Yedek ve geri yükleme" in `docs/product-enrichment.md`, with a twice-weekly full-export cron line.
+- **p2w-crawl scripts** ([#1676](https://github.com/aokcuoglu/getirbakim/pull/1676), [#1671](https://github.com/aokcuoglu/getirbakim/issues/1671)): CI runs `shellcheck infra/p2w-crawl/*.sh`; `sync.sh replan` and `seed` refuse a production database unless `P2W_ALLOW_PRODUCTION=1`.
+- **Docs** ([#1674](https://github.com/aokcuoglu/getirbakim/pull/1674), [#1652](https://github.com/aokcuoglu/getirbakim/issues/1652); [#1675](https://github.com/aokcuoglu/getirbakim/pull/1675), [#1673](https://github.com/aokcuoglu/getirbakim/issues/1673)): the production value of `ENRICHMENT_PRICE_ONLY_SHARE` (0) and the SEO launch checklist brought up to the live state.
 
 ### Removed
 - **Enrichment tombstone log** ([#1654](https://github.com/aokcuoglu/getirbakim/pull/1654), [#1630](https://github.com/aokcuoglu/getirbakim/issues/1630)):
@@ -42,6 +59,10 @@ It does not deploy; AWS production is released separately through `release-aws.y
 - **Mac-era code** ([#1653](https://github.com/aokcuoglu/getirbakim/pull/1653), [#1631](https://github.com/aokcuoglu/getirbakim/issues/1631); [#1666](https://github.com/aokcuoglu/getirbakim/pull/1666), [#1651](https://github.com/aokcuoglu/getirbakim/issues/1651)):
   - Removed `scripts/supplier-background.ts`, `scripts/cutover/` and the `--items` mode of `fitment:rebuild`.
   - `docs/aws-cutover.md` moved to `docs/archive/`.
+- **Mac-era modes** ([#1669](https://github.com/aokcuoglu/getirbakim/pull/1669), [#1647](https://github.com/aokcuoglu/getirbakim/issues/1647); [#1667](https://github.com/aokcuoglu/getirbakim/pull/1667), [#1650](https://github.com/aokcuoglu/getirbakim/issues/1650); [#1668](https://github.com/aokcuoglu/getirbakim/pull/1668), [#1649](https://github.com/aokcuoglu/getirbakim/issues/1649)):
+  - `sync.sh` loses `backup-pull` and the public `pull` mode.
+  - `backfill-types --hold` and `release-categories` are removed (the latter bumped `imported_at` on ~150k rows).
+  - The MinIO clock-skew retry in placeholder image reads is gone; the AWS SDK corrects skew itself.
 - **Enrichment guide** ([#1655](https://github.com/aokcuoglu/getirbakim/pull/1655), [#1632](https://github.com/aokcuoglu/getirbakim/issues/1632)): Mac-era sections pruned for the AWS flow.
 
 ### Deploy and operations
@@ -57,6 +78,9 @@ It does not deploy; AWS production is released separately through `release-aws.y
   ```
   Then do getirbakim-infra#62.
 - After the first feed run, `imageRule.dropped` should be about 2,830. A value near 0 means the denylist hashes do not match production media.
+- `db/parts2world-catalog.sql` changes are comments only.
+- VPS (owner approval): pull the repo, add the full-export cron line and run one manual full export before 15 Dec, when the only full export (`20261201T113927Z`) expires; then do the restore drill ([#1677](https://github.com/aokcuoglu/getirbakim/pull/1677)).
+- Product pages without an offer lose their `Product` rich result on purpose; recheck Search Console after the release.
 - `brand_tiers` is filled by a separate, owner-approved data run ([#1682](https://github.com/aokcuoglu/getirbakim/issues/1682)).
 - Consent v5 asks every visitor again, so expect a short dip in consented analytics after the release.
 - Vehicle oil data and the vehicle tree did not change.
