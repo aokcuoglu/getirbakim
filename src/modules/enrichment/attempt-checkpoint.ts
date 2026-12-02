@@ -1,4 +1,4 @@
-/** Where the spareto collectors remember what they asked: JSONL files under artifacts/ (the Mac worker, default) or the
+/** Where the spareto collectors remember what they asked: JSONL files under artifacts/ (a worker with a persistent disk, default) or the
  *  table enrichment_source_attempts (a headless ECS task whose /app is read-only, #1567). */
 import {appendFile,mkdir,rm,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';

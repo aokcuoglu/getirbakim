@@ -51,10 +51,10 @@ CREATE TABLE IF NOT EXISTS product_enrichment_shared_queue (
  PRIMARY KEY (kind,id)
 );
 
--- Automatic images an admin blocked from /yonetim/ortak-gorseller (#1136). Keyed by sha256 because media ids differ
--- between machines (the storefront bundle remaps media by sha256). The block is applied when links are derived
--- (product_enrichment_shared_refresh below): product_enrichments.image_id stays, so unblocking restores the image, and a
--- bundle import cannot undo it. storefront_enrichments.image_id can therefore be NULL where the donor enrichment has an
+-- Automatic images an admin blocked from /yonetim/ortak-gorseller (#1136). Keyed by sha256, the content hash, so a block survives a
+-- re-download of the same image under a new media id. The block is applied when links are derived
+-- (product_enrichment_shared_refresh below): product_enrichments.image_id stays, so unblocking restores the image and a
+-- re-import cannot undo it. storefront_enrichments.image_id can therefore be NULL where the donor enrichment has an
 -- image. The code denylist (src/modules/enrichment/placeholder-images.ts) is a separate, read-time layer.
 CREATE TABLE IF NOT EXISTS product_image_blocks (
  sha256 text PRIMARY KEY CHECK (sha256 ~ '^[a-f0-9]{64}$'),
@@ -104,7 +104,7 @@ $$;
 -- unpacking every listed enrichment payload (~2.3 s of the unfiltered /katalog facet's 3.4 s). Only what the readers
 -- would show: the offer's own code and brand, no cross-reference match, a facet key, a value up to 200 characters, and
 -- "Brand class" only from an exact-part match. The admin's specifications (product_override_specs) are applied when
--- read. Derived from the links like storefront_make_fits: never in the storefront bundle; links that leave take their
+-- read. Derived from the links like storefront_make_fits: links that leave take their
 -- rows with them (cascade).
 CREATE TABLE IF NOT EXISTS storefront_facet_specs (
  supplier_item_id uuid NOT NULL REFERENCES product_enrichment_shared_links(supplier_item_id) ON DELETE CASCADE,

@@ -1,4 +1,4 @@
-/** Where a parts2world collect pass remembers what it asked: a JSONL file (the Mac worker, default) or the table
+/** Where a parts2world collect pass remembers what it asked: a JSONL file (a worker with a persistent disk, default) or the table
  *  parts2world_collect_state (a headless worker without a persistent disk, #1567). */
 import {appendFile,mkdir} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';

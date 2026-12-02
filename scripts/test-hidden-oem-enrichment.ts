@@ -200,10 +200,10 @@ test("only hide_oem changes queue the item and the product for both refreshes", 
   assert.equal(await donorOf("single"), ids.single);
 });
 
-test("a fresh copy of the hidden enrichment (storefront sync) stays out", async () => {
+test("a fresh copy of the hidden enrichment (a re-collection upsert) stays out", async () => {
   await setOemHidden("single", true);
   await drain();
-  // What a storefront:sync import writes: the same enrichment upserted with a new import time, the job complete.
+  // What a collector's re-import writes: the same enrichment upserted with a new import time, the job complete.
   await schema.pool.query(`INSERT INTO product_enrichments(supplier_item_id,supplier_code,supplier_brand,source_url,source_method,manufacturer,
     manufacturer_part_number,payload,match_basis,imported_at)
     SELECT supplier_item_id,supplier_code,supplier_brand,source_url,source_method,manufacturer,manufacturer_part_number,payload,match_basis,now()

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Cutover: refresh local supplier prices/stock before the final export. The storefront hides a price older than
 # max_age_hours (36 h), and the local database is otherwise only as fresh as its last manual sync. Writes only the
-# local database. Run after local-workers.sh stop.
+# local database. Used once for the 2026-11-18 cutover; the local workers it followed are gone (#1631).
 #   bash scripts/cutover/refresh-local-suppliers.sh                 # Başbuğ (+1 retry), SETA, master catalog
 #   bash scripts/cutover/refresh-local-suppliers.sh --with-dinamik  # also a Dinamik full pass through an SSH tunnel
 # Rehearsal 2026-11-12: Başbuğ 140-407 s (one transient upstream error, the retry passed), SETA 45 s, master catalog
