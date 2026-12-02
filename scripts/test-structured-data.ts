@@ -34,6 +34,10 @@ test("out of stock only with the page's \"Stokta yok\"", () => {
   assert.equal(offer.price, "1249.90");
 });
 
+test("priced but unconfirmed in-stock label gives no Product", () => {
+  assert.equal(product({ available: true, stockLabel: unconfirmedStockLabel }), null);
+});
+
 test("unknown stock gives no Product (no valid offer)", () => {
   for (const stockLabel of ["Stok bilgisi güncelleniyor", "Stok bilgisi bulunamadı"]) {
     assert.equal(product({ available: false, stockLabel }), null);
@@ -82,6 +86,7 @@ test("the sku has no whitespace; the mpn is untouched", () => {
   assert.equal(node.mpn, "0986479C20");
   assert.equal((product({ sku: "  A  B\tC " }) as { sku: string }).sku, "A-B-C");
   assert.ok(offers(product({})));
+  assert.equal("sku" in product({ sku: "  " })!, false);
 });
 
 test("only filled keys are written; images are absolute", () => {

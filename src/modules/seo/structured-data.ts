@@ -116,8 +116,9 @@ export function productJsonLd(input: ProductJsonLdInput, base: string, now = new
   const offer = productOffer(input, base, now);
   if (!offer) return null;
   const vehicles = [...new Set(input.vehicleModels ?? [])].slice(0, maxStructuredVehicles);
+  const sku = structuredSku(input.sku);
   return { "@context": "https://schema.org", "@type": "Product", name: input.name,
-    sku: structuredSku(input.sku), mpn: input.mpn, brand: { "@type": "Brand", name: input.brand },
+    ...sku ? { sku } : {}, mpn: input.mpn, brand: { "@type": "Brand", name: input.brand },
     ...input.description ? { description: input.description } : {},
     ...input.category ? { category: input.category } : {},
     ...input.images.length ? { image: input.images.map(image => absoluteUrl(base, image)) } : {},
