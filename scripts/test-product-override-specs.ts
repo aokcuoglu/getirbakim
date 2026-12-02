@@ -206,7 +206,7 @@ test("enrichment imports, supplier syncs and matching refreshes leave the decisi
   assert.deepEqual(await card("febi"), [["Fitting Position", "Front Axle"], ["Thickness [mm]", "22"], ["Weight [kg]", "1.2"], ["Renk", "Gri"], ["Brand class", "Budget"]]);
 });
 
-test("supplier syncs, enrichment, fitment rebuilds never touch the specifications", async () => {
+test("supplier syncs, enrichment and fitment rebuilds never touch the specifications", async () => {
   const supplierImports = (await readdir("src/modules/suppliers")).filter(file => file.endsWith("-import.ts")).map(file => `src/modules/suppliers/${file}`);
   const files = [...supplierImports, "src/modules/suppliers/sync.ts",
     "src/modules/enrichment/import.ts", "src/modules/store/fitment-sync.ts", "scripts/rebuild-product-fitments.ts"];

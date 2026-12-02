@@ -218,7 +218,7 @@ test("enrichment imports, supplier syncs and matching refreshes leave the upload
   assert.equal(shown.get(ids.febiDinamik)?.src, (await store.loadProductImages(schema.pool, febi)).images[0].src);
 });
 
-test("supplier syncs, enrichment, fitment rebuilds never touch the uploads", async () => {
+test("supplier syncs, enrichment and fitment rebuilds never touch the uploads", async () => {
   const supplierImports = (await readdir("src/modules/suppliers")).filter(file => file.endsWith("-import.ts")).map(file => `src/modules/suppliers/${file}`);
   const files = [...supplierImports, "src/modules/suppliers/sync.ts",
     "src/modules/enrichment/import.ts", "src/modules/store/fitment-sync.ts", "scripts/rebuild-product-fitments.ts"];

@@ -296,7 +296,7 @@ test("enrichment imports, fitment rebuilds and matching refreshes leave the deci
   assert.deepEqual(await makes("bare"), [TOYOTA]);
 });
 
-test("supplier syncs, enrichment, fitment rebuilds, the vehicle import never touch the decisions", async () => {
+test("supplier syncs, enrichment, fitment rebuilds and the vehicle import never touch the decisions", async () => {
   const supplierImports = (await readdir("src/modules/suppliers")).filter(file => file.endsWith("-import.ts")).map(file => `src/modules/suppliers/${file}`);
   const files = [...supplierImports,
     "src/modules/suppliers/sync.ts", "src/modules/enrichment/import.ts", "src/modules/store/fitment-sync.ts", "src/modules/store/fitment-rebuild.ts", "scripts/rebuild-product-fitments.ts", "scripts/import-vehicles.ts"];

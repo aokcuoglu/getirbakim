@@ -423,7 +423,7 @@ test("the form schema trims, empties to automatic and reads the published switch
   assert.equal(productOverrideValuesSchema.safeParse({ ...base, seo_title: "x".repeat(121) }).success, false);
 });
 
-test("supplier syncs, enrichment, fitment rebuilds never write the edits", async () => {
+test("supplier syncs, enrichment and fitment rebuilds never write the edits", async () => {
   const supplierImports = (await readdir("src/modules/suppliers")).filter(file => file.endsWith("-import.ts")).map(file => `src/modules/suppliers/${file}`);
   const files = [...supplierImports, "src/modules/enrichment/import.ts",
     "src/modules/store/fitment-sync.ts", "scripts/rebuild-product-fitments.ts"];

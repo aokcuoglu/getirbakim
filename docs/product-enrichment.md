@@ -93,7 +93,7 @@ npm run media:gc -- --min-age-days=14 --limit=500 --batch=200 --max-share=0.2
 - **Kova tek veritabanına aittir:** komut, kovadaki nesnelere yalnız bu veritabanının satırları başvurur varsayımıyla siler. Çıktıdaki `database` ve `bucket` alanlarının doğru çifti gösterdiğini kontrol edin; iki veritabanının paylaştığı kovada koşmayın.
 - **Merge sonrası:** her ortamda önce `npm run db:setup` (AWS'de `release-aws` ile gelen kurulum) koşmalıdır; `stored_at` kolonu olmadan görsel yazımı `42703` (kolon yok) hatası verir.
 - **Her ortamda ayrı koşu:** medya id'leri ortamlar arasında farklıdır; dev ve canlı ortamda ayrı koşulur. AWS'de operations görevi olarak: `node --conditions=react-server --import tsx scripts/media-gc.ts [--apply]` (`.env.local` yok, ortam değişkenleri görevden gelir).
-- **Ne zaman koşulmaz:** zenginleştirme zamanlamaları veya kategori görseli içe aktarımları çalışırken `--apply` koşmayın; bunu operatör kontrol eder.
+- **Ne zaman koşulmaz:** zenginleştirme toplayıcılarıyla birlikte güvenle koşar: `GREATEST(created_at, stored_at)` üzerindeki en düşük yaş eşiği ve `storeProductImageBytes` içindeki yeniden denetim, yeni yazılan nesnenin silinmesini önler.
 - **Yetki:** operations görev rolüne kovada `s3:DeleteObject` verilmelidir (infra reposu). Kova sürümlemesi açıksa silme yalnız delete marker bırakır; eski sürümler yaşam döngüsü kuralıyla temizlenmelidir.
 
 ## Ürün–araç kataloğu bağlantıları
@@ -185,7 +185,7 @@ Türetme yalnız kullanılabilir zenginleştirmesi olmayan (paylaşılan zenginl
 
 #### Silinen/geçersizleşen zenginleştirmeler (#564)
 
-`product_enrichment_tombstones` ve `db/enrichment-tombstones.sql` tetikleyicileri silinen/geçersizleşen zenginleştirmeleri hâlâ günlüğe yazar; artık hiçbir şey bu günlüğü okumuyor (paket aktarımı #1628 ile kalktı). Tablonun ve tetikleyicilerin kaldırılması izleyen iştir.
+`product_enrichment_tombstones` ve `db/enrichment-tombstones.sql` tetikleyicileri silinen/geçersizleşen zenginleştirmeleri hâlâ günlüğe yazar; artık hiçbir şey bu günlüğü okumuyor (paket aktarımı #1628 ile kalktı). Satırları budayan içe aktarıcı da silindi: tablo, #1630 onu ve tetikleyicileri kaldırana kadar büyür.
 
 ### Tarayıcı bağlantısı
 
@@ -410,6 +410,26 @@ Proxy'siz çalıştırmak istenirse işçiyi durdurun:
 (`fetch-types --limit 8000`) → `backfill-types --source parts2world`. Backfill tekrar koşunca `changed: 0` olmalı.
 
 **İlk backfill'in etkisi:** ≈41–42 bin parts2world kaydının `imported_at`'i ilerler (yalnız ana sayfa rafı, IndexNow ve `lastmod` etkilenir); spareto backfill'i ile aynı gece koşmayın.
+
+#### AWS'te çalıştırma (#1567)
+
+`collect` başsız (headless) koşar. Ortam ve bayraklar:
+
+| Ad | Varsayılan | Anlamı |
+|---|---|---|
+| `PARTS2WORLD_CHECKPOINT` | `file` | `db`: kontrol noktası `parts2world_collect_state` tablosunda (her makale ve hat için son sonuç, paket tutulmaz; içe aktarma hatası (S3/IAM, yapılandırma) makaleyi açık bırakır ve sonraki koşuda yeniden sorulur, yalnız artık açık olmayan iş ya da daha zayıf kısmi sonuç `skipped` yazılır; aynı koşuda her satır bir kez sorulur) |
+| `PARTS2WORLD_WORK_DIR` | `artifacts/parts2world` | kontrol noktası dosyası ve `images/` dizini (`--out` verilse de görseller buraya gider) |
+| `PARTS2WORLD_KEEP_IMAGES` | `1` | `0`: görsel, başarılı yazımdan sonra silinir |
+| `PARTS2WORLD_BLOCK_COOLDOWN_HOURS` | `0` (kapalı) | son parts2world koşusu `blocked` ve bu süreden gençse koşu `{"skipped":"block-cooldown"}` yazıp 0 ile çıkar |
+| `--max-minutes N` | yok | satırlar arasında denetlenir; süre ya da SIGTERM/SIGINT gelince geçerli satır biter, koşu `stopped` kapanır, çıkış 0 |
+
+`npm run enrichment:parts2world -- probe`: tek `article-info` isteği, veritabanı ve yazma yok; `{ok,status,ms,bytes}` basar. Çıkış 0 sağlıklı, 3 engel (HTTP 403/429/503), 2 diğer hata.
+
+`match-catalog --enqueue`: eşleştirmeden önce işi olmayan ürünlere zenginleştirme işi açar (`enqueueProductSources`) **ve** kodu/markası/OEM'i değişmiş bitmiş işleri `pending`'e sıfırlar. Canlıdaki ilk koşu sahibinin onayını gerektirir. `--dry-run` hiçbir şey yazmadan `{wouldEnqueue:{inserted,reset}}` basar (son durum senkronuna göre).
+
+Kapsayıcıda (imajda `.env.local` yok) npm betiği değil doğrudan çağrılır: `node --conditions=react-server --import tsx scripts/parts2world-enrichment.ts probe|collect …` ve `scripts/parts2world-catalog.ts match-catalog …`;
+
+**Önkoşul kontrolleri (canlıda):** parts2world şeması var; `product_enrichment_jobs` durum sayıları; `parts2world_articles`, `parts2world_article_oems`, `parts2world_article_types`, `product_type_categories` dolu; `match-catalog --enqueue --dry-run` önizlemesi (eklenecek ve sıfırlanacak iş sayısı) incelenmiş. `product_type_categories` tohumlanmadan `collect` zamanlanmaz (kategorisiz yazar). Tohumlar tek seferliktir (`seed-categories`, tip sözlüğü).
 
 **Geçiş sırası (tamamlandı):** son Mac pull + match → `collect` boşta → tohumlar → ilk `export --full` (VPS) + `import` (ECS görevi; ayrıntı: "VPS → AWS aktarımı (#1569)", sahibinin onayı gerekir) → `match-catalog --enqueue` (tek seferlik, sakin saat, ≈1 M bekleyen satır) → sınırlı tek seferlik `collect` → zamanlama anahtarları (getirbakim-infra#48).
 

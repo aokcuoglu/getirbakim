@@ -1,5 +1,5 @@
 -- Deleted and invalidated enrichments (#564). Every such change is logged with the supplier item's natural key. The
--- Mac to AWS storefront bundle that read the log was retired in #1628: the triggers still log, nothing reads the rows.
+-- Mac to AWS storefront bundle that read the log was retired in #1628: the triggers still log, nothing reads the rows. The importer that used to prune old rows is deleted too, so the table now grows until #1630 drops it.
 -- No foreign key: the log must outlive the supplier item.
 CREATE TABLE IF NOT EXISTS product_enrichment_tombstones (
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
