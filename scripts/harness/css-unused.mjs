@@ -110,7 +110,7 @@ export function referenceText({ read = (file) => readFileSync(file, "utf8"), sca
     parts.push(stripComments(first ? text.slice(0, text.indexOf(first.text)) : text));
   }
   for (const [key, chunk] of chunks) if (used.has(key)) parts.push(stripComments(chunk.text));
-  for (const file of contentFiles()) if (!file.endsWith(".ts") && !file.endsWith(".tsx")) parts.push(read(file));
+  for (const file of contentFiles()) parts.push(read(file));
   return parts.join("\n");
 }
 
@@ -121,8 +121,43 @@ export function unescapeClass(token) {
     .replace(/\\(.)/g, "$1");
 }
 
-/** `selector` without unescaped `[...]` attribute parts and `:not(...)` groups. */
-function stripNonRequired(selector) {
+/** Index of the `)` closing the `(` at `open`. */
+function closingParen(text, open) {
+  let depth = 0;
+  for (let index = open; index < text.length; index++) {
+    if (text[index] === "\\") index++;
+    else if (text[index] === "(") depth++;
+    else if (text[index] === ")" && --depth === 0) return index;
+  }
+  return text.length;
+}
+
+/** Top-level comma parts of `text`. */
+function splitTopLevel(text) {
+  const parts = [];
+  let depth = 0;
+  let start = 0;
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index];
+    if (char === "\\") index++;
+    else if (char === "(" || char === "[") depth++;
+    else if (char === ")" || char === "]") depth--;
+    else if (char === "," && depth === 0) {
+      parts.push(text.slice(start, index));
+      start = index + 1;
+    }
+  }
+  parts.push(text.slice(start));
+  return parts;
+}
+
+/**
+ * What a selector requires: { required: class names all needed, anyOf: one entry per multi-argument `:is()`/`:where()`,
+ * each a list of alternatives (themselves requirements) of which one is enough }. Unescaped `[...]` parts and `:not(...)`
+ * are ignored; a single-argument `:is(.dark *)` stays required.
+ */
+function requirements(selector) {
+  const anyOf = [];
   let out = "";
   for (let index = 0; index < selector.length; index++) {
     const char = selector[index];
@@ -140,20 +175,36 @@ function stripNonRequired(selector) {
         else if (inner === "]") break;
       }
     } else if (selector.startsWith(":not(", index)) {
-      let depth = 0;
-      for (index += 4; index < selector.length; index++) {
-        if (selector[index] === "\\") index++;
-        else if (selector[index] === "(") depth++;
-        else if (selector[index] === ")" && --depth === 0) break;
-      }
+      index = closingParen(selector, index + 4);
+    } else if (selector.startsWith(":is(", index) || selector.startsWith(":where(", index)) {
+      const open = selector.indexOf("(", index);
+      const close = closingParen(selector, open);
+      const args = splitTopLevel(selector.slice(open + 1, close));
+      if (args.length > 1) {
+        anyOf.push(args.map(requirements));
+        index = close;
+      } else out += char;
     } else out += char;
   }
-  return out;
+  const required = [...out.matchAll(/\.((?:\\[0-9a-fA-F]{1,6}\s?|\\.|[A-Za-z0-9_-])+)/g)].map((match) => unescapeClass(match[1]));
+  return { required, anyOf };
 }
 
-/** The class names (unescaped) a selector requires. */
+/** The class names (unescaped) a selector requires; classes of multi-argument `:is()`/`:where()` are alternatives and left out. */
 export function selectorClasses(selector) {
-  return [...stripNonRequired(selector).matchAll(/\.((?:\\[0-9a-fA-F]{1,6}\s?|\\.|[A-Za-z0-9_-])+)/g)].map((match) => unescapeClass(match[1]));
+  return requirements(selector).required;
+}
+
+const everyClass = (need) => [...need.required, ...need.anyOf.flatMap((group) => group.flatMap(everyClass))];
+
+/** The class names that make `need` unsatisfiable; empty when it holds. An `anyOf` group fails only if every alternative does. */
+function lacking(need, referenced) {
+  const missing = need.required.filter((name) => !referenced(name));
+  for (const group of need.anyOf) {
+    const failed = group.map((alternative) => lacking(alternative, referenced));
+    if (failed.every((names) => names.length)) missing.push(...failed.flat());
+  }
+  return missing;
 }
 
 const bytes = (text) => Buffer.byteLength(text);
@@ -190,13 +241,13 @@ export function unusedSelectors(css, isReferenced) {
     let unusedParts = 0;
     const missing = new Set();
     for (const part of parts) {
-      const required = selectorClasses(part);
-      for (const name of required) classes.add(name);
-      const lacking = required.filter((name) => !referenced(name));
-      if (!lacking.length) continue;
+      const need = requirements(part);
+      for (const name of everyClass(need)) classes.add(name);
+      const unmet = lacking(need, referenced);
+      if (!unmet.length) continue;
       unusedParts++;
       unusedBytes += bytes(part) + 1;
-      for (const name of lacking) missing.add(name);
+      for (const name of unmet) missing.add(name);
     }
     if (!unusedParts) return;
     const full = unusedParts === parts.length;
@@ -224,7 +275,9 @@ function report(label, css, isReferenced, top) {
   const { rows, totalBytes, classCount, unusedClassCount } = unusedSelectors(css, isReferenced);
   const after = without(css, rows);
   console.log(`${label}: ${unusedClassCount} of ${classCount} class selectors unreferenced, ${kb(totalBytes)} KB raw, sheet gzip ${kb(gzipSize(css))} → ${kb(gzipSize(after))} KB (gzip counts only fully removable rules)`);
-  for (const row of rows.slice(0, top)) console.log(`${String(row.bytes).padStart(6)}  ${row.selector}${row.atRule ? `  [${row.atRule}]` : ""}`);
+  for (const row of rows.slice(0, top)) {
+    console.log(`${String(row.bytes).padStart(6)}  ${row.selector}${row.atRule ? `  [${row.atRule}]` : ""}  unreferenced: ${row.className}${row.full ? "" : " (partial)"}`);
+  }
   if (rows.length > top) console.log(`        … ${rows.length - top} more rules`);
 }
 

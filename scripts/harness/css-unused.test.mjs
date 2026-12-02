@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import test from "node:test";
-import { boundary, selectorClasses, unescapeClass, unusedSelectors, usedUiExports, without } from "./css-unused.mjs";
+import { adminSentinel } from "./css-chunks.mjs";
+import { boundary, runUnused, scannedUiFiles, selectorClasses, unescapeClass, unusedSelectors, usedUiExports, without } from "./css-unused.mjs";
 
 test("unescapeClass undoes CSS escapes", () => {
   assert.equal(unescapeClass("max-\\[600px\\]\\:text-\\[13px\\]"), "max-[600px]:text-[13px]");
@@ -63,4 +67,43 @@ test("usedUiExports: an export referenced only by another unused export stays un
   const { used, wholeModule } = usedUiExports({ files: ["src/app/page.tsx"], uiFiles: ["src/components/ui/card.tsx"], read: (file) => files[file] });
   assert.deepEqual([...used.keys()], ["src/components/ui/card.tsx#Card"]);
   assert.deepEqual(wholeModule, []);
+});
+
+test("multi-argument :is()/:where() hold alternatives, a single argument stays required", () => {
+  assert.deepEqual(selectorClasses(".a:is(.x,.y)"), ["a"]);
+  assert.deepEqual(selectorClasses(".a:is(.dark *)"), ["a", "dark"]);
+  const css = ".a:is(.x,.y){c:d}.b:where(.x,.y){c:d}.a:is(.z,.y){c:d}";
+  const rows = (names) => unusedSelectors(css, (name) => names.includes(name)).rows.map((row) => row.selector);
+  assert.deepEqual(rows(["a", "b", "y"]), []);
+  assert.deepEqual(rows(["a", "b"]).sort(), [".a:is(.x,.y)", ".a:is(.z,.y)", ".b:where(.x,.y)"]);
+  assert.deepEqual(rows(["a", "b", "x"]), [".a:is(.z,.y)"]);
+  assert.deepEqual(rows(["x", "y", "z"]).sort(), [".a:is(.x,.y)", ".a:is(.z,.y)", ".b:where(.x,.y)"]);
+});
+
+test("runUnused reports each storefront chunk, skips the workspace chunk and returns 2 without a build", async (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), "css-unused-"));
+  const lines = [];
+  t.mock.method(console, "log", (line) => lines.push(line));
+  const errors = [];
+  t.mock.method(console, "error", (line) => errors.push(line));
+  assert.equal(await runUnused({ root }), 2);
+  assert.match(errors[0], /no build in/);
+
+  const dir = path.join(root, "static/chunks");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, "store.css"), ".zz-never-used-class{a:b}");
+  writeFileSync(path.join(dir, "store2.css"), ".zz-other-unused-class{a:b}");
+  writeFileSync(path.join(dir, "admin.css"), `.zz-admin-unused[data-${adminSentinel}]{a:b}`);
+  assert.equal(await runUnused({ root }), 0);
+  const text = lines.join("\n");
+  assert.match(text, /store\.css: 1 of 1 class selectors unreferenced/);
+  assert.match(text, /store2\.css: 1 of 1/);
+  assert.match(text, /\.zz-never-used-class.*unreferenced: zz-never-used-class/);
+  assert.doesNotMatch(text, /admin\.css|zz-admin/);
+});
+
+test("scannedUiFiles leaves out the files globals.css excludes", () => {
+  const files = scannedUiFiles('@source not "../components/ui/{card,table}.tsx";');
+  assert.ok(files.includes("src/components/ui/button.tsx"));
+  assert.ok(!files.includes("src/components/ui/card.tsx") && !files.includes("src/components/ui/table.tsx"));
 });
