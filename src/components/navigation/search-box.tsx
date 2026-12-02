@@ -3,9 +3,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Hash, Package, Search } from "lucide-react";
-import { searchTooShort } from "@/modules/search/query";
+import { searchTooShort } from "@/modules/search/min-length";
 import type { SearchSuggestions } from "@/modules/store/search-suggestions";
-import { Select } from "@/components/site/select";
+import { LazySelect } from "@/components/site/lazy-select";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { storeButton } from "@/components/store-button";
@@ -99,7 +99,7 @@ export function SearchBox({ variant = "header", defaultQuery = "", defaultMode =
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
       onSubmit={() => { setOpen(false); saveRecentSearch(query, mode); }}
       className={cn("relative flex min-w-0 items-center gap-0 border bg-white text-sm leading-5 transition-[border-color,box-shadow] duration-150 focus-within:border-brand focus-within:shadow-[0_0_0_3px_#0077c714]", v.form, className)}>
-      <Select name="searchBy" label="Arama türü" tabletShort={variant === "header"} value={mode} className={cn("shrink-0", v.select)}
+      <LazySelect name="searchBy" label="Arama türü" tabletShort={variant === "header"} value={mode} className={cn("shrink-0", v.select)}
         triggerClassName={cn("border-0 border-r border-border text-sm hover:border-border hover:bg-[#f7f8fa] max-[600px]:text-sm", v.trigger)}
         contentClassName="min-w-[200px]"
         options={[

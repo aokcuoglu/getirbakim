@@ -225,6 +225,7 @@ const rawButtons: Record<string, number> = {
   "navigation/search-box.tsx": 1, // header: search box controls
   "navigation/header-tools.tsx": 1, // header: tool trigger
   "auth/account-menu.tsx": 1, // header: account menu trigger
+  "site/select-trigger.tsx": 1, // header: select placeholder (#1604), stands in for the stock SelectTrigger until the popup chunk loads
   "garage/garage-button.tsx": 1, // garage trigger: header/hero/home/catalog/product variants share one element
   "bakim-robotu/kit-builder.tsx": 1, // package card: a rich selectable card, not a chip
   "components/catalog-card-controls.tsx": 1, // card specs toggle
