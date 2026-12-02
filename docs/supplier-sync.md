@@ -156,15 +156,12 @@ Başlangıç planı: mevcut 15 etkin Başbuğ/MRK grubu her gece İstanbul 03:00
 ```sh
 npm run db:supplier:automation
 # Var olan etkin, doğrulanmış gruplar için ticari planı etkinleştirir.
-npm run supplier:auto:install
 npm run supplier:health
-# Kaldırma: verileri veya plan ayarlarını silmez; yalnız macOS görevlerini kaldırır.
-npm run supplier:auto:uninstall
 # Grup bazında ayar:
 npm run supplier:sync:configure -- --group=FIAT --daily-at=03:00 --commerce-enabled=true --commerce-interval-minutes=60 --commerce-stale-minutes=120
 ```
 
-macOS kurulumu `~/Library/LaunchAgents/com.getirbakim.supplier-{sync,monitor}.plist` dosyalarını oluşturur. Kullanıcı oturumunda her 15 dakikada çalışan iki görev vardır: işçi ve bağımsız sağlık kontrolü. İşçi kurulunca hemen başlar; sonraki oturum açılışlarında da yüklenir. Bilgisayar uyurken/kapalıyken çalışmaz; uyanınca sonraki kontrolde geciken gruplar işlenir. Sürekli üretim işletimi için Linux timer ya da daima açık bir sunucuya taşınmalıdır. Node sürümü veya proje yolu değişirse kurulumu yeniden çalıştırın. `.env.local` görev başına okunur; kimlik bilgileri plist'e kopyalanmaz.
+Zamanlayıcı AWS ECS operations görevi olarak koşar (`scripts/sync-suppliers.ts`); yerelde `SUPPLIER_SCHEDULER=manual` kullanılır. Mac'te launchd işçisi yoktur (`supplier:auto:install|uninstall` ve plist kurulumu #1628 ile kaldırıldı).
 
 İşçi en fazla 90 dakika çalışır. Kalıcı çalışma sinyali `supplier_scheduler_health` tablosundadır. Bağımsız kontrol tamamlanan son kontrolün 35 dakikadan eski olmasını veya süren işin 90 dakikayı aşmasını sağlıksız sayar. Tek bir grubun eskimesi de raporlanır. Hata/bayatlıkta macOS bildirimi en fazla saatte bir gösterilir; sağlıklı duruma dönüşte bildirim sayacı sıfırlanır. macOS bildirim izinleri/odak ayarları bildirimin görünmesini etkileyebilir. `supplier:health` JSON döndürür; sağlıksız durumda exit code 1 verir. Üretimde dış izleme buna bağlanmalıdır.
 

@@ -14,7 +14,7 @@ Araç kartlarında logo ve marka adı birlikte gösterilir. Üretici logoları s
 
 Üretici logosu üç kaynaktan gelir ve bir ana markanın tüm yazılışları (tedarikçi etiketleri ve ana marka adı) aynı logoyu gösterir:
 
-1. **Elle logo** — `/yonetim/urun-eslestirme` → Markalar → marka düzenle penceresindeki "Logo" alanından dosya (PNG, SVG, WebP, JPEG; en çok 1 MB) yüklenir ya da adresten alınır. Adres SSRF korumalı `fetchRemoteImage` ile indirilir. Her logo `sharp` ile WebP'ye çevrilir (SVG rasterleştirilir; SVG dosyası hiç saklanmaz veya sunulmaz), kenar boşluğu kırpılır, saydamlık korunur ve en çok 640 × 288 px'e sığdırılır. Kayıt `brand_logos` tablosundadır (`db/product-matching.sql`) ve `/api/brand-logos/<marka id>?v=<sha256>` adresinden `image/webp` + `nosniff` ile sunulur. Tedarikçi senkronu, zenginleştirme ve vitrin paketi (`storefront:sync`) bu tabloya yazmaz; canlıda girilen logo ezilmez. Paket elle logoları taşımaz: canlıda girilen logo yalnız canlıda görünür. `brand_logos` mağazanın her sayfasındaki logo sorgusunda okunduğundan yayında `db:setup` uygulamadan önce koşmalıdır.
+1. **Elle logo** — `/yonetim/urun-eslestirme` → Markalar → marka düzenle penceresindeki "Logo" alanından dosya (PNG, SVG, WebP, JPEG; en çok 1 MB) yüklenir ya da adresten alınır. Adres SSRF korumalı `fetchRemoteImage` ile indirilir. Her logo `sharp` ile WebP'ye çevrilir (SVG rasterleştirilir; SVG dosyası hiç saklanmaz veya sunulmaz), kenar boşluğu kırpılır, saydamlık korunur ve en çok 640 × 288 px'e sığdırılır. Kayıt `brand_logos` tablosundadır (`db/product-matching.sql`) ve `/api/brand-logos/<marka id>?v=<sha256>` adresinden `image/webp` + `nosniff` ile sunulur. Tedarikçi senkronu ve zenginleştirme bu tabloya yazmaz; canlıda girilen logo ezilmez. Paket elle logoları taşımaz: canlıda girilen logo yalnız canlıda görünür. `brand_logos` mağazanın her sayfasındaki logo sorgusunda okunduğundan yayında `db:setup` uygulamadan önce koşmalıdır.
 2. **Sitede hazır logo** — `data/brand-logos.json` + `public/media/logos/manufacturers/`.
 3. **Zenginleştirme logosu** — `manufacturer_logos`.
 
@@ -39,5 +39,5 @@ Bayt bütçesi (#1602): Lighthouse image-delivery 4096 B veya altındaki kazanç
 Statik dosyalar için (#1602) sürüm yayınlamak yeterlidir.
 
 1. Önce sürüm yayınlanır (statik dosyalar imajla gider).
-2. Ardından yerelde `logos:reencode -- db --apply` ve `storefront:sync`; bunun için açık kullanıcı onayı gerekir. Değişen logolar `storefront:sync`'in kategori görseli/logo özetini değiştirir ve kendiliğinden gider (#1379); `--static-media` zorlar.
+2. Ardından `logos:reencode -- db --apply`. Komutu hedef veritabanına karşı bir defalık AWS operations görevi olarak koşun (getirbakim-infra `./scripts/run-task.sh production -- <komut>`); canlıya yazan her koşu sahip onayı ister.
 3. Prod durumu salt-okunur tünelle `-- db` kuru çalıştırmasıyla kontrol edilir; yazma tüneliyle asla `--apply` çalıştırılmaz.
