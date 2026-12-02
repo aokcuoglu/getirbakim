@@ -4,6 +4,7 @@
  * the tests share. Slot products themselves come from maintenance-kit.server.ts.
  */
 import { specificationValue } from "./catalog-filters";
+import { applySpecOverrides, type SpecOverride } from "./product-spec-display";
 export type KitSlotKey = "oilFilter" | "airFilter" | "cabinFilter" | "fuelFilter" | "hydraulicFilter" | "engineOil";
 export type KitSlot = {
   key: KitSlotKey; name: string;
@@ -109,6 +110,15 @@ export const kitTiers: readonly { key: KitTier; label: string; brandClass: strin
   { key: "premium", label: "Premium", brandClass: "Premium" },
 ];
 /** The tier a REPXPERT brand class belongs to, or undefined for a missing or unknown class. */
+/**
+ * The "Brand class" a kit product is ranked by (#1662), first that applies: the admin's override or the product's own
+ * class (an override that hides the key drops the own class only), the master brand's curated tier, the brand's majority
+ * class among its classed products.
+ */
+export function resolveKitBrandClass(source: { own: string | null; overrides: SpecOverride[]; curated: string | null; majority: string | null }): string | null {
+  const product = applySpecOverrides(source.own ? [["Brand class", source.own]] : [], source.overrides).find(([key]) => key === "Brand class")?.[1];
+  return product ?? source.curated ?? source.majority ?? null;
+}
 const tierOfBrandClass = (brandClass: string | null) => kitTiers.find(tier => tier.brandClass === brandClass)?.key;
 /**
  * "Marka sınıfı: …" note for a tier card whose product's brand class belongs to another tier (e.g. a Budget brand on

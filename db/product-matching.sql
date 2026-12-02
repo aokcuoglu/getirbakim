@@ -87,6 +87,13 @@ DO $$ BEGIN
   CREATE INDEX supplier_brands_brand_idx ON supplier_brands(brand_id);
  END IF;
 END $$;
+-- Curated class (Budget, Price/Performance, Premium) per master brand for Bakım Robotu (#1662). It beats the REPXPERT
+-- brand majority and loses to a product's own class and the admin's spec override. No seed: filled by SQL (docs/product-matching.md).
+CREATE TABLE IF NOT EXISTS brand_tiers (
+ brand_id bigint PRIMARY KEY REFERENCES brands(id) ON DELETE CASCADE,
+ tier text NOT NULL CHECK (tier IN ('Budget','Price/Performance','Premium')),
+ updated_at timestamptz NOT NULL DEFAULT now()
+);
 -- A label's spelling-insensitive key → master brand key, for brand names that are not a supplier's own label (SETA's
 -- competitor references). When labels of one key sit in different brands, the brand with more items wins.
 DO $setup$ DECLARE def text := $view$

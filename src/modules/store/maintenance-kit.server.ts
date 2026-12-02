@@ -8,9 +8,9 @@ import { getCatalogProductImages, type CatalogProductImage } from "./product-enr
 import { getManufacturerLogos, type ManufacturerLogo } from "./manufacturer-logos";
 import { getVehicleOilSpec, vehicleOilProductIds } from "./vehicle-oil.server";
 import { engineOilNameSql, notEngineOilNameSql, oilCapacity, plainEngineOilNameSql, vehicleOilFilters, type VehicleOilSpec } from "./vehicle-oil";
-import { kitSlots, kitTierPicks, oilPackLitres, oilPackQuantity, type KitSlotKey, type KitTier } from "./maintenance-kit";
+import { kitSlots, kitTiers, kitTierPicks, resolveKitBrandClass, oilPackLitres, oilPackQuantity, type KitSlotKey, type KitTier } from "./maintenance-kit";
 import { getOverrideSpecs } from "./product-specs";
-import { applySpecOverrides } from "./product-spec-display";
+import { ttlCache } from "@/lib/ttl-cache";
 
 /** A product the shopper can put in a slot: the listing row priced by its best offer, with picture and brand logo. */
 export type KitCandidate = {
@@ -27,7 +27,7 @@ export type KitCandidate = {
   packLitres: number | null; suggestedQuantity: number;
   /** Packs the vehicle's capacity needs, not capped by stock: what tiers rank by (filters: 1). */
   packsNeeded: number;
-  /** The "Brand class" specification (Budget, Price/Performance, Premium) with the admin's override, if any. */
+  /** The "Brand class" (Budget, Price/Performance, Premium): the admin's override, else the product's own, else its brand's curated tier, else the brand's majority (#1662). */
   brandClass: string | null;
 };
 export type KitSlotOptions = {
@@ -96,23 +96,56 @@ export async function maintenanceKitOptions(vehicleTypeId: string): Promise<Main
   return { slots, oilSpec, oilCapacityLabel: oilSpec ? oilCapacity(oilSpec) : null };
 }
 
-/** The "Brand class" of each product (exact-part enrichment facet rows, like the catalog's property filter), the admin's override applied. */
-export async function kitBrandClasses(ids: string[]): Promise<Map<string, string>> {
-  const classes = new Map<string, string>();
-  if (!ids.length) return classes;
-  const [rows, overrides] = await Promise.all([
-    db.query<{ id: string; value: string }>(`SELECT f.supplier_item_id::text AS id, min(f.value) AS value
+type BrandLevelClasses = Map<string, { curated: string | null; majority: string | null }>;
+
+/**
+ * Per master brand (brands.id): the curated tier (brand_tiers) and the class most of its exact-part classed products
+ * carry (ties: the alphabetically first value). Brands with neither are absent.
+ */
+export async function kitBrandLevelClasses(): Promise<BrandLevelClasses> {
+  const { rows } = await db.query<{ brand_id: string; curated: string | null; majority: string | null }>(`WITH classed AS (
+      SELECT sb.brand_id, f.value, count(DISTINCT f.supplier_item_id) AS n
       FROM storefront_facet_specs f
       JOIN product_enrichment_shared_links l ON l.supplier_item_id=f.supplier_item_id
       JOIN supplier_items s ON s.id=l.supplier_item_id AND s.code=l.supplier_code AND s.product_data->>'uk'=l.supplier_brand
-      WHERE f.supplier_item_id=ANY($1::uuid[]) AND f.key='Brand class' GROUP BY 1`, [ids]).then(result => result.rows),
+      JOIN supplier_brands sb ON sb.supplier=s.supplier AND sb.label=supplier_item_brand(s.supplier,s.product_data)
+      WHERE f.key='Brand class' AND f.value=ANY($1::text[])
+      GROUP BY 1,2
+    ), majority AS (
+      SELECT DISTINCT ON (brand_id) brand_id, value FROM classed ORDER BY brand_id, n DESC, value
+    )
+    SELECT COALESCE(t.brand_id,m.brand_id)::text AS brand_id, t.tier AS curated, m.value AS majority
+    FROM majority m FULL JOIN brand_tiers t ON t.brand_id=m.brand_id`, [kitTiers.map(tier => tier.brandClass)]);
+  return new Map(rows.map(row => [row.brand_id, { curated: row.curated, majority: row.majority }]));
+}
+// The aggregate reads every classed row once; the classes change with enrichment runs and a fill, so ten minutes old is fine.
+const brandLevelClasses = ttlCache<BrandLevelClasses>(10 * 60_000, 1, Date.now, "kit-brand-classes");
+
+/**
+ * The "Brand class" of each product (#1662), first that applies: the admin's override, the product's own class (exact-part
+ * enrichment facet rows, like the catalog's property filter), the shown brand's curated tier (brand_tiers), the shown
+ * brand's majority class. Store products stay classless. `brandLevel` is the per-brand map (cached by default).
+ */
+export async function kitBrandClasses(ids: string[], brandLevel: Promise<BrandLevelClasses> | BrandLevelClasses = brandLevelClasses("all", kitBrandLevelClasses)): Promise<Map<string, string>> {
+  const classes = new Map<string, string>();
+  if (!ids.length) return classes;
+  const [rows, overrides, levels] = await Promise.all([
+    db.query<{ id: string; own: string | null; brand_id: string | null }>(`SELECT s.id::text AS id,
+        (SELECT min(f.value) FROM storefront_facet_specs f
+          JOIN product_enrichment_shared_links l ON l.supplier_item_id=f.supplier_item_id
+          WHERE f.supplier_item_id=s.id AND f.key='Brand class' AND s.code=l.supplier_code AND s.product_data->>'uk'=l.supplier_brand) AS own,
+        COALESCE((SELECT min(b.id) FROM brands b WHERE b.name=ov.brand), sb.brand_id)::text AS brand_id
+      FROM supplier_items s
+      LEFT JOIN commerce_item_overrides ov ON ov.supplier_item_id=s.id
+      LEFT JOIN supplier_brands sb ON sb.supplier=s.supplier AND sb.label=supplier_item_brand(s.supplier,s.product_data)
+      WHERE s.id=ANY($1::uuid[])`, [ids]).then(result => result.rows),
     getOverrideSpecs(ids),
+    brandLevel,
   ]);
-  const automatic = new Map(rows.map(row => [row.id, row.value]));
-  for (const id of new Set([...automatic.keys(), ...overrides.keys()])) {
-    const value = automatic.get(id);
-    const brandClass = applySpecOverrides(value ? [["Brand class", value]] : [], overrides.get(id) ?? []).find(([key]) => key === "Brand class")?.[1];
-    if (brandClass) classes.set(id, brandClass);
+  for (const row of rows) {
+    const level = row.brand_id ? levels.get(row.brand_id) : undefined;
+    const brandClass = resolveKitBrandClass({ own: row.own, overrides: overrides.get(row.id) ?? [], curated: level?.curated ?? null, majority: level?.majority ?? null });
+    if (brandClass) classes.set(row.id, brandClass);
   }
   return classes;
 }
