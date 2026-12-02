@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Nightly backup of the VPS parts2world crawl database (#1545), run on the VPS host from cron (docs/product-enrichment.md,
-# "VPS'te tarama"). The VPS database is the only source of truth for crawl state and the raw catalog copy, so a lost
-# volume or disk would mean re-crawling weeks of requests. Writes a custom-format pg_dump to a temp file, checks that
-# pg_restore can read its table of contents, then renames it; keeps the newest P2W_BACKUP_KEEP files (count, not age, so
-# a run of failed nights never deletes the last good dumps). No off-host copy is kept (owner decision, 2026-12-01); the
-# backup and restore path is tracked in #1648.
+# Nightly on-host backup of the VPS parts2world crawl database (#1545), run on the VPS host from cron (docs/product-enrichment.md,
+# "Yedek ve geri yükleme"). It guards against logical damage (a bad migration, a stray DELETE) with quick local restores.
+# Writes a custom-format pg_dump to a temp file, checks that pg_restore can read its table of contents, then renames it; keeps
+# the newest P2W_BACKUP_KEEP files (count, not age, so a run of failed nights never deletes the last good dumps). The off-host
+# copy is the S3 exports (full on Sunday and Wednesday, incremental every 6 h): a lost host is rebuilt with restore.sh (#1648).
 set -euo pipefail
 
 dir=${P2W_BACKUP_DIR:-/opt/p2w-crawl/backups}

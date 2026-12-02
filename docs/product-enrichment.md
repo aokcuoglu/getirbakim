@@ -57,7 +57,7 @@ Yönetim takibi: `/yonetim/urun-verileri` (yönetici girişi gerekir).
 
 ## Yedekleme
 
-Görseller S3 kovasındadır; yedekleme/sürümleme kova düzeyindedir (infra reposu). Veritabanı yedeği tek başına görselleri içermez.
+Görseller S3 kovasındadır; yedekleme/sürümleme kova düzeyindedir (infra reposu). Veritabanı yedeği tek başına görselleri içermez. VPS tarama veritabanının yedeği ve geri yüklemesi için "Yedek ve geri yükleme (#1545, #1648)" maddesine bakın.
 
 ## Medya temizliği
 
@@ -455,19 +455,40 @@ $C up -d crawler && $C logs -f --tail 50 crawler
   Sütun listesi kuralı: `sync.sh` başındaki `*_cols` listeleri ile `parts2world-crawl-transfer.ts` içindeki `VEHICLE_CRAWL_COLUMNS` / `CRAWL_RUNS_COLUMNS` eşit kalmalıdır (`npm run test:parts2world-crawl-transfer` ayrışmayı yakalar): önce VPS şemasına, sonra hedef veritabanına uygulanır.
 - **Yardımcı betik (`sync.sh`):** `P2W_VPS_SSH=root@<vps> npm run enrichment:parts2world-vps -- <status|replan|seed>`. `P2W_VPS_SSH` her kipte gerekir; `DATABASE_URL` yalnız `replan` ve `seed` için (ortamda ya da `.env.local`'de yoksa betik hata verip çıkar). `psql` (≥ 11) gerekir; `pg_dump` yalnız `seed` için. `pull` ve `backup-pull` kipleri #1647'de kaldırıldı: canlıya aktarım `p2w-catalog-import` zamanlamasıdır ("VPS → AWS aktarımı (#1569)"), sunucu dışı yedek kopyası tutulmaz.
 - **`replan`** (`sync.sh`): `parts2world` şemasını ve araç kataloğunu tutan bir `DATABASE_URL` gerektirir; örneğin geliştirme RDS'i `npm run db:tunnel:dev` ile. Önce VPS durumunu hedefe yansıtır: yeni makaleler, `vehicle_categories`, kategori ağacı, `article_categories` ve `vehicle_crawl` / `crawl_runs` (makale silinmez, `article_matches`'e dokunulmaz). Ardından planı orada yapıp VPS'e yalnız `queued` satırların faz/sıra/yoğunluğunu yazar. Yeni plan canlıya olağan dışa aktarım → `p2w-catalog-import` yansısıyla ulaşır; canlıya yazmak gerekmez.
-  Kaybolan VPS veritabanı, `parts2world` şemasını tutan bir `DATABASE_URL`'den `seed` ile yeniden kurulabilir (`npm run enrichment:parts2world-vps -- seed`; şema varsa ikinci koşu hata verir, korumadır). `crawl_imports` ve `article_matches` satırları taşınmaz; yerel `pg_dump` kaynak sunucudan eski olmamalıdır. Sunucu dışı yedek eksikliği #1648'de izlenir.
+  Kaybolan VPS veritabanı, `parts2world` şemasını tutan bir `DATABASE_URL`'den `seed` ile yeniden kurulabilir (`npm run enrichment:parts2world-vps -- seed`; şema varsa ikinci koşu hata verir, korumadır). `crawl_imports` ve `article_matches` satırları taşınmaz; yerel `pg_dump` kaynak sunucudan eski olmamalıdır. Sunucu dışı kopya S3 dışa aktarımlarıdır; ana geri yükleme yolu `restore.sh`'tir ("Yedek ve geri yükleme" maddesi), `seed` yalnız ikinci yoldur.
 - **`status`**: VPS'te faz başına ilerleme (`consumables_pending`, `consumables_done`, `full_queued`, `full_done`, `partial`,
   `running`, `consumables_retried`), faz × durum × hat sayıları ve son 3 `crawl_runs`.
 - **Kaldırma:** `$C down` (veri kalır); veriyi de silmek için yalnızca bilerek `down -v`.
-- **Yedek (#1545):** VPS veritabanı tek doğru kaynak olduğu için her gece `infra/p2w-crawl/backup.sh` (VPS cron, 03:30
-  Europe/Berlin) `pg_dump -Fc` alır, `pg_restore --list` ile okunabildiğini denetleyip `/opt/p2w-crawl/backups/p2w-<zaman>.dump`
-  olarak yazar ve en yeni 7 dosyayı tutar (yaşa değil sayıya göre; art arda başarısız geceler son iyi yedekleri silmez).
-  Cron satırı (`crontab -e`, root):
-  `30 3 * * * /opt/p2w-crawl/repo/infra/p2w-crawl/backup.sh >> /var/log/p2w-backup.log 2>&1`.
-  Sunucu dışı kopya tutulmaz (1 Aralık 2026, sahip kararı); AWS'teki `parts2world` tabloları aktarılan makaleleri ve tarama durumunu taşır.
-  Geri yükleme (yalnız VPS veritabanı kaybolduğunda; önce `$C stop crawler` ve `$C --profile ip2 stop crawler-ip2`):
-  `docker exec -i p2w-crawl-postgres-1 pg_restore -U p2w -d p2w --clean --if-exists --no-owner --exit-on-error < <dosya>`,
-  sonra `$C up -d crawler && $C --profile ip2 up -d crawler-ip2`. Yedekten sonra taranan istekler yeniden yapılır (imleç yedeğin anındaki yerine döner).
+- **Yedek ve geri yükleme (#1545, #1648):**
+  *Neyin kaybolabileceği:* VPS veritabanındaki her şey (kuyruk, imleçler, makaleler, kategoriler) dışa aktarımlarla AWS'e gider ve
+  oradan geri alınabilir; yalnız son dışa aktarımdan sonraki en çok ~6 saatlik tarama ile `articles.last_seen_at` tazelemeleri VPS'e özgüdür.
+  Ham sayfa ya da kontrol noktası dosyası yoktur (tek birim `pgdata`). Sıfırdan yeniden tarama yaklaşık 16 milyon istek, iki hatta ~9 ay sürer.
+  Boyut: 1 Aralık'ta 145 bin makale ≈ 280 MB, gecelik döküm ≈ 15 MB; 1–3 milyon makalede 1–3 GB öngörülür.
+  *İki katman:*
+  1. **Sunucuda, her gece:** `infra/p2w-crawl/backup.sh` (VPS cron, 03:30 Europe/Berlin) `pg_dump -Fc` alır, `pg_restore --list` ile
+     okunabildiğini denetleyip `/opt/p2w-crawl/backups/p2w-<zaman>.dump` olarak yazar ve en yeni 7 dosyayı tutar (yaşa değil sayıya göre).
+     Mantıksal hasara (kötü bir göç, yanlış `DELETE`) karşı hızlı yoldur. Cron (`crontab -e`, root):
+     `30 3 * * * /opt/p2w-crawl/repo/infra/p2w-crawl/backup.sh >> /var/log/p2w-backup.log 2>&1`.
+  2. **Sunucu dışı, S3 dışa aktarımları:** `p2w-crawl/exports/` öneki 14 gün saklanır; 6 saatlik artımlı dışa aktarımlara ek olarak
+     **pazar ve çarşamba 03:00** tam dışa aktarım ("VPS kurulumu" cron satırları) en az bir tam kopyanın S3'te kalmasını sağlar
+     (haftalık tek koşu, bir kaçırılan koşuda tam kopyasız bırakırdı). Tam dışa aktarım canlıya da her seferinde uygulanır; bu içe aktarma boşluklarını da onarır.
+  *Geri yükleme* (VPS veritabanı ya da sunucu kaybolduğunda; geri yükleme noktası son dışa aktarımdır):
+  1. Tarayıcıları durdurun: `$C stop crawler` ve `$C --profile ip2 stop crawler-ip2`. Sunucu kayıpsa önce "Kurulum" bloğunu
+     (depo klonu, `P2W_DB_PASSWORD` içeren `/opt/p2w-crawl/.env`, `$C build crawler`; `exporter` imajı yerelden kullanır, `pull_policy: never`)
+     ve "VPS kurulumu"ndaki dışa aktarım `.env` anahtarlarını (`P2W_EXPORT_*`, yeni yazma anahtarı; eskisi silinir), cron satırlarını ve
+     `p2w-second-ip.service`'i yineleyin. `$C build crawler && $C up -d postgres` ile durun: geri yükleme bitmeden `up -d crawler` YAPMAYIN.
+  2. Boş birimde `$C up -d postgres`.
+  3. Operatör makinesinde (kovayı okuyabilen AWS kimliğiyle): `P2W_EXPORT_BUCKET=<kova> P2W_VPS_SSH=root@<vps> infra/p2w-crawl/restore.sh fetch`.
+     En yeni tam dışa aktarımı ve sonrakileri S3'ten doğrudan VPS'te `/opt/p2w-crawl/restore/` altına akıtır; bu makinenin diskine yazılmaz.
+  4. VPS'te: `infra/p2w-crawl/restore.sh apply /opt/p2w-crawl/restore`. Şemayı kurar, sonra tam dışa aktarımı ve her artımlıyı sırayla içe
+     aktarır (sha256 ve satır sayıları içe aktarıcıca denetlenir) ve altı tablonun satır sayılarını yazar. `parts2world.articles` doluysa ve içe aktarma kaydı yoksa durur; başarısız bir artımlıdan sonra aynı komutu yeniden koşmak kaldığı yerden devam eder.
+     İçe aktarılan her dışa aktarım `crawl_imports` satırı bırakır (kısmi geri yüklemenin devam edebilmesi bunadır); başarıyla biten `apply` en sonda bu tabloyu boşaltır, böylece sonradan yanlışlıkla koşulan `apply` reddedilir.
+  5. `$C up -d crawler && $C --profile ip2 up -d crawler-ip2`, `sync.sh status` ile denetleyin, `/opt/p2w-crawl/restore` dizinini silin.
+  6. VPS ~71 saatten uzun kapalı kaldıysa sonraki AWS içe aktarımı çıkış 2 (boşluk) verir: VPS'te bir tam dışa aktarım koşun.
+  *Tatbikat:* `restore.sh fetch`, sonra `P2W_RESTORE_SCHEMA=restore_drill restore.sh apply /opt/p2w-crawl/restore`; satır sayılarını
+  `parts2world` ile karşılaştırın, ardından `DROP SCHEMA restore_drill CASCADE` ve geri yükleme dizinini silin.
+  *Son çare* (S3'te tam dışa aktarım kalmadıysa, yani VPS 14 günden uzun kapalıysa): canlı `parts2world` şemasından akıtılan
+  `pg_dump -n parts2world … | ssh … pg_restore`; ayrı sahip onayı gerekir. Yedekten sonra taranan istekler yeniden yapılır (imleç dışa aktarımın anındaki yerine döner).
 - **İkinci IP hattı (#1547):** site sınırı IP başınadır; VPS'in ikinci IPv4'ü `eth0`'a ikincil adres olarak eklenir ve
   `crawler-ip2` servisi (`--profile ip2`) aynı imajla `crawl --lane vps2` koşar. Hat istekleri `P2W_LOCAL_ADDRESS`
   adresinden çıkar (undici `Agent({localAddress})`), kendi kilidi (`parts2world-crawl:vps2`) ve etiketi
@@ -521,7 +542,7 @@ tek `REPEATABLE READ READ ONLY` işlemdedir; `manifest.json` olmayan önek (yar�
 | `crawl_runs` | her zaman tümü (açık sütun listesi) | `id` ile ayna; ardından dizi `max(id)` üstüne taşınır |
 | `article_matches`, `crawl_imports` | hiçbir zaman | dokunulmaz (`crawl_imports` AWS'in içe aktarma günlüğüdür) |
 
-`sync.sh pull` ile farklar: pencere VPS saatinden (`--since-hours`, varsayılan 72) hesaplanır, hedef veritabanının en son `first_seen_at`
+Eski `sync.sh pull` yolundan farklar (#1647'de kaldırıldı): pencere VPS saatinden (`--since-hours`, varsayılan 72) hesaplanır, hedef veritabanının en son `first_seen_at`
 değerinden değil; `vehicle_categories` ölçütü `queued` satırları dışlamaz (VPS'te yerel `replan` yoktur).
 
 **İçe aktarma kuralları.** Tek işlem, `pg_try_advisory_xact_lock` (tutuluyorsa `{"skipped":"locked"}`); aynı ya da eski dışa aktarım
@@ -532,11 +553,13 @@ sayısı uyuşmazlığı hata verir (çıkış 1) ve hiçbir şey yazılmaz. `im
 
 **VPS kurulumu.** `/opt/p2w-crawl/.env` anahtarları: `P2W_EXPORT_BUCKET`, `P2W_EXPORT_REGION` (varsayılan `eu-central-1`),
 `P2W_EXPORT_ACCESS_KEY_ID`, `P2W_EXPORT_SECRET_ACCESS_KEY` (kimlik getirbakim-infra#48'den). `exporter` taramanın imajını (`p2w-crawl-crawler`) kullanır: `$C build crawler` onu da günceller
-(`C` yukarıdaki komut öneki). `flock` üst üste binmeyi, `timeout 2h` takılmayı önler; S3 isteklerinin kendi zaman aşımı da vardır. Elle: `$C --profile export run --rm --no-deps exporter` (artımlı) ya da sonuna `export --full`.
-Cron (6 saatte bir):
+(`C` yukarıdaki komut öneki). `flock` üst üste binmeyi, `timeout 2h` takılmayı önler; S3 isteklerinin kendi zaman aşımı da vardır. Elle: `$C --profile export run --rm --no-deps exporter` (artımlı); tam dışa aktarım için `run` bağımsız değişkenleri servis komutunun
+yerine geçtiğinden komut tam yazılır (`exporter node --conditions=react-server --import tsx scripts/parts2world-crawl-transfer.ts export --full`).
+Cron (6 saatte bir artımlı; pazar ve çarşamba 03:00 tam, `flock -w 3600` koşan artımlıyı en çok 1 saat bekler):
 
 ```
 0 */6 * * * flock -n /opt/p2w-crawl/export.lock timeout 2h docker compose -p p2w-crawl --env-file /opt/p2w-crawl/.env -f /opt/p2w-crawl/repo/infra/p2w-crawl/compose.yml --profile export run --rm -T --no-deps exporter >> /opt/p2w-crawl/export.log 2>&1
+0 3 * * 0,3 flock -w 3600 /opt/p2w-crawl/export.lock timeout 2h docker compose -p p2w-crawl --env-file /opt/p2w-crawl/.env -f /opt/p2w-crawl/repo/infra/p2w-crawl/compose.yml --profile export run --rm -T --no-deps exporter node --conditions=react-server --import tsx scripts/parts2world-crawl-transfer.ts export --full >> /opt/p2w-crawl/export.log 2>&1
 ```
 
 **AWS (ECS operasyon görevi).** `node --conditions=react-server --import tsx scripts/parts2world-crawl-transfer.ts import`

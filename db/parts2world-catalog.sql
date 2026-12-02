@@ -89,14 +89,14 @@ BEGIN
  END IF;
  -- Consumables-first crawl (#1539): consumable_count is the length of the consumable prefix of leaf_group_ids (NULL: a
  -- list stored before, in plain ascending order); consumables_done_at marks a vehicle whose consumable pass is over.
- -- infra/p2w-crawl/sync.sh pull names the vehicle_crawl/crawl_runs columns (vehicle_crawl_cols/crawl_runs_cols): add new ones there too,
- -- and to VEHICLE_CRAWL_COLUMNS/CRAWL_RUNS_COLUMNS in src/modules/enrichment/parts2world-crawl-transfer.ts (the AWS importer).
+ -- New vehicle_crawl/crawl_runs columns go into VEHICLE_CRAWL_COLUMNS/CRAWL_RUNS_COLUMNS in src/modules/enrichment/parts2world-crawl-transfer.ts
+ -- (the exporter and the AWS importer) and into the sync.sh column lists that its replan step uses.
  IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='parts2world.vehicle_crawl'::regclass AND attname='consumables_done_at' AND NOT attisdropped) THEN
   ALTER TABLE parts2world.vehicle_crawl ADD COLUMN consumable_count integer, ADD COLUMN consumables_done_at timestamptz;
  END IF;
  -- Consumable retry sweep (#1541): consumable_retries counts sweep attempts (capped), consumables_retried_at is the backoff
- -- clock and the cross-lane lease. Both columns are in vehicle_crawl_cols of infra/p2w-crawl/sync.sh:
- -- apply this on the VPS schema first, then locally, before a pull.
+ -- clock and the cross-lane lease. Both columns are in VEHICLE_CRAWL_COLUMNS (parts2world-crawl-transfer.ts) and vehicle_crawl_cols of
+ -- infra/p2w-crawl/sync.sh: apply this on the VPS schema first, then on the AWS database, before the next import.
  IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='parts2world.vehicle_crawl'::regclass AND attname='consumables_retried_at' AND NOT attisdropped) THEN
   ALTER TABLE parts2world.vehicle_crawl ADD COLUMN consumable_retries integer NOT NULL DEFAULT 0, ADD COLUMN consumables_retried_at timestamptz;
  END IF;
