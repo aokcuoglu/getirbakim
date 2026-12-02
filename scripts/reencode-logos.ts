@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { Pool, type PoolClient } from "pg";
-import { compactLogo, fitLogo, logoBoxes } from "../src/modules/store/logo-encode";
+import { budgetLogo, logoBoxes } from "../src/modules/store/logo-encode";
 
 type Entry = { src: string; width: number; height: number; source: string; sha256: string; registryKey?: string };
 type Registry = { vehicles: Record<string, Entry>; manufacturers: Record<string, Entry> };
@@ -17,12 +17,11 @@ async function reencodeStatic(apply: boolean) {
     for (const entry of Object.values(registry[set])) bySrc.set(entry.src, [...(bySrc.get(entry.src) ?? []), entry]);
     for (const [src, entries] of bySrc) {
       const input = await readFile(`public${src}`);
-      const fit = await fitLogo(input, box, "webp");
       // fitLogo keeps a logo that already fits, or whose re-encode would not be smaller, as it is; compactLogo then trims bytes (#1602).
-      const out = await compactLogo(fit.bytes);
+      const out = await budgetLogo(input, box, "webp");
       before += input.length;
       after += out.bytes.length;
-      if (!fit.changed && !out.changed) continue;
+      if (!out.changed) continue;
       changedFiles++;
       console.log(`${src} ${entries[0].width}x${entries[0].height} ${input.length} -> ${out.width}x${out.height} ${out.bytes.length}`);
       if (apply) {
@@ -35,10 +34,19 @@ async function reencodeStatic(apply: boolean) {
   if (apply) await writeFile(registryPath, JSON.stringify(registry, null, 2) + "\n");
 }
 
-export async function updateLogoRow(client: PoolClient, row: { brandKey: string; oldSha256: string; bytes: Buffer; sha256: string; width: number; height: number }) {
+/** The database logo tables (#1617): enrichment logos are PNG, admin brand logos WebP; both fit the manufacturer box. */
+export const logoTables = {
+  manufacturer_logos: { key: "brand_key", format: "png", where: "" },
+  brand_logos: { key: "brand_id", format: "webp", where: " WHERE image_data IS NOT NULL" },
+} as const;
+export type LogoTable = keyof typeof logoTables;
+
+/** Writes a re-encoded logo only while the row still holds the bytes it was read with (old sha256). */
+export async function updateLogoRow(client: PoolClient, table: LogoTable,
+  row: { key: string; oldSha256: string; bytes: Buffer; sha256: string; width: number; height: number }) {
   const result = await client.query(
-    "UPDATE manufacturer_logos SET image_data=$2,sha256=$3,width=$4,height=$5 WHERE brand_key=$1 AND sha256=$6",
-    [row.brandKey, row.bytes, row.sha256, row.width, row.height, row.oldSha256],
+    `UPDATE ${table} SET image_data=$2,sha256=$3,width=$4,height=$5 WHERE ${logoTables[table].key}::text=$1 AND sha256=$6`,
+    [row.key, row.bytes, row.sha256, row.width, row.height, row.oldSha256],
   );
   return result.rowCount ?? 0;
 }
@@ -67,30 +75,33 @@ async function reencodeDb(apply: boolean, yesRemote: boolean) {
   const client = await pool.connect();
   let skipped = 0;
   try {
-    const rows = (await client.query<{ brand_key: string; image_data: Buffer; sha256: string }>(
-      "SELECT brand_key,image_data,sha256 FROM manufacturer_logos ORDER BY brand_key")).rows;
-    let before = 0, after = 0, changed = 0, updated = 0;
     if (apply) await client.query("BEGIN");
     try {
-      for (const row of rows) {
-        const fit = await fitLogo(row.image_data, logoBoxes.manufacturer, "png");
-        before += row.image_data.length;
-        if (!fit.changed) { after += row.image_data.length; continue; }
-        after += fit.bytes.length;
-        changed++;
-        console.log(`${row.brand_key} ${row.image_data.length} -> ${fit.width}x${fit.height} ${fit.bytes.length}`);
-        if (apply) {
-          const count = await updateLogoRow(client, { brandKey: row.brand_key, oldSha256: row.sha256, bytes: fit.bytes, sha256: fit.sha256, width: fit.width, height: fit.height });
-          if (count) updated++; else skipped++;
+      for (const [table, { key, format, where }] of Object.entries(logoTables) as [LogoTable, (typeof logoTables)[LogoTable]][]) {
+        const rows = (await client.query<{ key: string; image_data: Buffer; sha256: string }>(
+          `SELECT ${key}::text AS key,image_data,sha256 FROM ${table}${where} ORDER BY ${key}`)).rows;
+        let before = 0, after = 0, changed = 0, updated = 0, tableSkipped = 0;
+        for (const row of rows) {
+          const out = await budgetLogo(row.image_data, logoBoxes.manufacturer, format);
+          before += row.image_data.length;
+          after += out.bytes.length;
+          if (!out.changed) continue;
+          changed++;
+          console.log(`${table} ${row.key} ${row.image_data.length} -> ${out.width}x${out.height} ${out.bytes.length}`);
+          if (apply) {
+            const count = await updateLogoRow(client, table, { key: row.key, oldSha256: row.sha256, bytes: out.bytes, sha256: out.sha256, width: out.width, height: out.height });
+            if (count) updated++; else tableSkipped++;
+          }
         }
+        skipped += tableSkipped;
+        console.log(`${table}: ${changed}/${rows.length} rows change, ${before} -> ${after} bytes`
+          + (apply ? ` (applied: ${updated} updated, ${tableSkipped} skipped (sha changed))` : " (dry run)"));
       }
       if (apply) await client.query("COMMIT");
     } catch (error) {
       if (apply) await client.query("ROLLBACK");
       throw error;
     }
-    console.log(`manufacturer_logos: ${changed}/${rows.length} rows change, ${before} -> ${after} bytes`
-      + (apply ? ` (applied: ${updated} updated, ${skipped} skipped (sha changed))` : " (dry run)"));
   } finally {
     client.release();
     await pool.end();
