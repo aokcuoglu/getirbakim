@@ -234,6 +234,66 @@ export async function newestManifest(store: TransferStore, workDir: string, opti
   return null;
 }
 
+export const EXPORT_MAX_AGE_HOURS = 24;
+export const FULL_EXPORT_MAX_AGE_DAYS = 8;
+export type ExportSeen = Pick<Manifest, "exportId" | "kind" | "snapshotAt">;
+export type ExportProblem = "no-export" | "export-stale" | "no-full-export" | "full-export-stale";
+export type ExportFreshness = {
+  status: "ok" | "stale";
+  problems: ExportProblem[];
+  newest: (ExportSeen & { ageHours: number }) | null;
+  newestFull: (ExportSeen & { ageDays: number }) | null;
+  thresholds: { maxAgeHours: number; maxFullAgeDays: number };
+};
+type Thresholds = ExportFreshness["thresholds"];
+const DEFAULT_THRESHOLDS: Thresholds = { maxAgeHours: EXPORT_MAX_AGE_HOURS, maxFullAgeDays: FULL_EXPORT_MAX_AGE_DAYS };
+const round1 = (value: number) => Math.round(value * 10) / 10;
+
+/** Pure freshness verdict: stale means strictly older than the threshold; ages are rounded for output only. */
+export function assessExportFreshness(newest: ExportSeen | null, newestFull: ExportSeen | null, now: Date, thresholds: Thresholds = DEFAULT_THRESHOLDS): ExportFreshness {
+  for (const [name, value] of Object.entries(thresholds)) {
+    if (!Number.isFinite(value) || value <= 0) throw new Error(`${name} must be a number greater than 0`);
+  }
+  const problems: ExportProblem[] = [];
+  let newestAge: ExportFreshness["newest"] = null;
+  let fullAge: ExportFreshness["newestFull"] = null;
+  if (newest) {
+    const hours = (now.getTime() - Date.parse(newest.snapshotAt)) / 3_600_000;
+    newestAge = { ...newest, ageHours: round1(hours) };
+    if (hours > thresholds.maxAgeHours) problems.push("export-stale");
+  } else problems.push("no-export");
+  if (newestFull) {
+    const days = (now.getTime() - Date.parse(newestFull.snapshotAt)) / 86_400_000;
+    fullAge = { ...newestFull, ageDays: round1(days) };
+    if (days > thresholds.maxFullAgeDays) problems.push("full-export-stale");
+  } else problems.push("no-full-export");
+  return { status: problems.length ? "stale" : "ok", problems, newest: newestAge, newestFull: fullAge, thresholds };
+}
+
+/**
+ * Reads the newest finished export and the newest finished full export. A full export can sit behind many incrementals, so this
+ * does not use SCAN_LIMIT; worst case at 14-day retention is about 60 small manifest GETs.
+ */
+export async function exportFreshness(store: TransferStore, workDir: string,
+  options: { now?: Date; maxAgeHours?: number; maxFullAgeDays?: number } = {}): Promise<ExportFreshness> {
+  const thresholds: Thresholds = { maxAgeHours: options.maxAgeHours ?? EXPORT_MAX_AGE_HOURS, maxFullAgeDays: options.maxFullAgeDays ?? FULL_EXPORT_MAX_AGE_DAYS };
+  const prefixes = (await store.listPrefixes(`${EXPORT_PREFIX}/`))
+    .filter(prefix => /^\d{8}T\d{6}Z$/.test(prefix.split("/").filter(Boolean).pop() ?? ""))
+    .sort().reverse();
+  let newest: Manifest | null = null;
+  let newestFull: Manifest | null = null;
+  for (const prefix of prefixes) {
+    const manifest = await readManifest(store, prefix, workDir).catch((error: unknown) => {
+      throw new Error(`p2w export ${prefix.split("/").filter(Boolean).pop()}: unreadable manifest: ${error instanceof Error ? error.message : String(error)}`);
+    });
+    if (!manifest) continue;
+    newest ??= manifest;
+    if (manifest.kind === "full") { newestFull = manifest; break; }
+  }
+  const seen = (manifest: Manifest | null): ExportSeen | null => manifest && { exportId: manifest.exportId, kind: manifest.kind, snapshotAt: manifest.snapshotAt };
+  return assessExportFreshness(seen(newest), seen(newestFull), options.now ?? new Date(), thresholds);
+}
+
 export type LastImport = { exportId: string; snapshotAt: Date };
 export type ImportCheck =
   | { action: "import" }
