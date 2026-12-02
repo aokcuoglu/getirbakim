@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.51.1 — 2026-12-02
+
+Patch release of `dev` at 844c11175 (2 pull requests), cut on `release/v0.51.1` because later `dev` merges are outside the approved scope. This release:
+- limits Google advertising to conversion measurement, as the cookie policy says: no remarketing or ad personalisation signals;
+- stops the vehicle logo import from enlarging small sources.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`. There are no `db/*.sql` changes.
+
+### Fixed
+- **No Google remarketing or ad personalisation signals** ([#1625](https://github.com/aokcuoglu/getirbakim/pull/1625), [#1623](https://github.com/aokcuoglu/getirbakim/issues/1623)):
+  - With marketing consent, v0.50.0–v0.51.0 also sent `rmkt/collect`, `pagead/1p-user-list` and GA4 `ga-audiences` requests.
+  - Consent Mode now keeps `ad_personalization` denied whatever the visitor chose; `ad_storage` and `ad_user_data` still follow the marketing consent, so conversions are still measured.
+  - The GA4 and Google Ads `config` commands set `allow_ad_personalization_signals: false`.
+- **Vehicle logo import never upscales** ([#1626](https://github.com/aokcuoglu/getirbakim/pull/1626), [#1618](https://github.com/aokcuoglu/getirbakim/issues/1618)): `fitImportedLogo()` resizes with `withoutEnlargement`, so a source smaller than the box (ford's 150×56 PNG) keeps its size. Already-imported logos keep their files until the import is re-run.
+
+### Deploy and operations
+- None. After `release-aws`, check with marketing consent that no `rmkt/collect`, `1p-user-list` or `ga-audiences` request leaves and that the Ads hits carry `npa=1`.
+
 ## v0.51.0 — 2026-12-02
 
 Release of `dev` since v0.50.0 (4 pull requests). This release:
