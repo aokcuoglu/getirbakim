@@ -93,7 +93,7 @@ npm run media:gc -- --min-age-days=14 --limit=500 --batch=200 --max-share=0.2
 - **Kova tek veritabanına aittir:** komut, kovadaki nesnelere yalnız bu veritabanının satırları başvurur varsayımıyla siler. Çıktıdaki `database` ve `bucket` alanlarının doğru çifti gösterdiğini kontrol edin; iki veritabanının paylaştığı kovada koşmayın.
 - **Merge sonrası:** her ortamda önce `npm run db:setup` (AWS'de `release-aws` ile gelen kurulum) koşmalıdır; `stored_at` kolonu olmadan görsel yazımı `42703` (kolon yok) hatası verir.
 - **Her ortamda ayrı koşu:** medya id'leri ortamlar arasında farklıdır; dev ve canlı ortamda ayrı koşulur. AWS'de operations görevi olarak: `node --conditions=react-server --import tsx scripts/media-gc.ts [--apply]` (`.env.local` yok, ortam değişkenleri görevden gelir).
-- **Ne zaman koşulmaz:** zenginleştirme toplayıcılarıyla birlikte güvenle koşar: `GREATEST(created_at, stored_at)` üzerindeki en düşük yaş eşiği ve `storeProductImageBytes` içindeki yeniden denetim, yeni yazılan nesnenin silinmesini önler.
+- **Toplayıcılarla birlikte:** zenginleştirme zamanlamaları çalışırken de güvenle koşar: `GREATEST(created_at, stored_at)` üzerindeki en düşük yaş eşiği ve `storeProductImageBytes` içindeki yeniden denetim, yeni yazılan nesnenin silinmesini önler.
 - **Yetki:** operations görev rolüne kovada `s3:DeleteObject` verilmelidir (infra reposu). Kova sürümlemesi açıksa silme yalnız delete marker bırakır; eski sürümler yaşam döngüsü kuralıyla temizlenmelidir.
 
 ## Ürün–araç kataloğu bağlantıları
@@ -427,7 +427,7 @@ Proxy'siz çalıştırmak istenirse işçiyi durdurun:
 
 `match-catalog --enqueue`: eşleştirmeden önce işi olmayan ürünlere zenginleştirme işi açar (`enqueueProductSources`) **ve** kodu/markası/OEM'i değişmiş bitmiş işleri `pending`'e sıfırlar. Canlıdaki ilk koşu sahibinin onayını gerektirir. `--dry-run` hiçbir şey yazmadan `{wouldEnqueue:{inserted,reset}}` basar (son durum senkronuna göre).
 
-Kapsayıcıda (imajda `.env.local` yok) npm betiği değil doğrudan çağrılır: `node --conditions=react-server --import tsx scripts/parts2world-enrichment.ts probe|collect …` ve `scripts/parts2world-catalog.ts match-catalog …`;
+Kapsayıcıda (imajda `.env.local` yok) npm betiği değil doğrudan çağrılır: `node --conditions=react-server --import tsx scripts/parts2world-enrichment.ts probe|collect …` ve `scripts/parts2world-catalog.ts match-catalog …`.
 
 **Önkoşul kontrolleri (canlıda):** parts2world şeması var; `product_enrichment_jobs` durum sayıları; `parts2world_articles`, `parts2world_article_oems`, `parts2world_article_types`, `product_type_categories` dolu; `match-catalog --enqueue --dry-run` önizlemesi (eklenecek ve sıfırlanacak iş sayısı) incelenmiş. `product_type_categories` tohumlanmadan `collect` zamanlanmaz (kategorisiz yazar). Tohumlar tek seferliktir (`seed-categories`, tip sözlüğü).
 
