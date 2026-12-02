@@ -6,6 +6,7 @@ import { isolatedSchema } from "./isolated-schema";
 import { descriptionLimit, feedDisabledReason, feedDropGuard, feedEnabled, feedFileKey, feedItem, feedManifestKey, feedPublishDecision,
   feedSkipReason, merchantCategoryId, minimumImageSide, parseManifest, renderFeedFooter, renderFeedHeader, renderFeedItem, titleLimit, xmlText,
   type FeedSource } from "../src/modules/seo/merchant-feed";
+import { feedImageDenylist } from "../src/modules/seo/feed-image-denylist";
 import { feedImageExcluded, feedImageRules, feedRulesActive, type FeedImageRules } from "../src/modules/seo/feed-image-rules";
 import { offerAvailability, outOfStockLabel, productOffer, unconfirmedStockLabel, type ProductJsonLdInput } from "../src/modules/seo/structured-data";
 import { productPath } from "../src/modules/seo/product-path";
@@ -184,10 +185,21 @@ describe("feed image rules (#1670)", () => {
     assert.equal(feedImageExcluded({ sourceUrl: "not a url", sha256: clean }, rules), false);
     assert.equal(feedImageExcluded({ sourceUrl: null, sha256: clean }, rules), false);
   });
-  test("empty rules (the shipped default) exclude nothing and are inactive", () => {
-    assert.equal(feedRulesActive(feedImageRules), false);
+  test("empty rules exclude nothing and are inactive", () => {
+    const empty: FeedImageRules = { sources: [], sha256: [] };
+    assert.equal(feedRulesActive(empty), false);
     assert.equal(feedRulesActive(rules), true);
-    assert.equal(feedImageExcluded({ sourceUrl: "https://marked.test/a.jpg", sha256: "a".repeat(64) }, feedImageRules), false);
+    assert.equal(feedImageExcluded({ sourceUrl: "https://marked.test/a.jpg", sha256: "a".repeat(64) }, empty), false);
+  });
+  test("the shipped denylist: valid, unique, sorted hashes; used as the sha256 rules, no host rules", () => {
+    const hashes = feedImageDenylist.map(entry => entry.sha256);
+    assert.ok(hashes.length > 0);
+    assert.ok(hashes.every(hash => /^[a-f0-9]{64}$/.test(hash)));
+    assert.equal(new Set(hashes).size, hashes.length);
+    assert.deepEqual(hashes, [...hashes].sort());
+    assert.equal(feedImageRules.sha256, feedImageDenylist);
+    assert.equal(feedImageRules.sources.length, 0);
+    assert.equal(feedImageExcluded({ sourceUrl: null, sha256: hashes[0] }), true);
   });
 });
 

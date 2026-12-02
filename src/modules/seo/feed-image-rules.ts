@@ -1,3 +1,5 @@
+import { feedImageDenylist } from "./feed-image-denylist";
+
 /**
  * Images the Merchant Center feed must not carry (#1670): watermarked or promotional pictures a source adds. The rule
  * is feed-only: the store, its cards and its product pages keep showing them. A row whose image is excluded falls back
@@ -18,13 +20,22 @@ export type FeedImageRules = {
   sha256: readonly { sha256: string; note: string }[];
 };
 
-export const feedImageRules: FeedImageRules = { sources: [], sha256: [] };
+// Hash list from the first Merchant Center export (feed-image-denylist.ts); no host rules (the overlays are not per source).
+export const feedImageRules: FeedImageRules = { sources: [], sha256: feedImageDenylist };
 
 export const feedRulesActive = (rules: FeedImageRules) => rules.sources.length + rules.sha256.length > 0;
 
+// One Set per rules object, built on first use (the list is ~500 long and checked per media).
+const hashSets = new WeakMap<FeedImageRules, ReadonlySet<string>>();
+function hashSet(rules: FeedImageRules): ReadonlySet<string> {
+  let set = hashSets.get(rules);
+  if (!set) { set = new Set(rules.sha256.map(rule => rule.sha256)); hashSets.set(rules, set); }
+  return set;
+}
+
 /** True when the media (its stored source and content hash) is excluded by the rules. An unparsable source is not matched by host. */
 export function feedImageExcluded(media: { sourceUrl: string | null; sha256: string }, rules: FeedImageRules = feedImageRules): boolean {
-  if (rules.sha256.some(rule => rule.sha256 === media.sha256)) return true;
+  if (hashSet(rules).has(media.sha256)) return true;
   if (!rules.sources.length || !media.sourceUrl) return false;
   let url: URL;
   try { url = new URL(media.sourceUrl); } catch { return false; }

@@ -29,7 +29,7 @@ Bir ürün yalnız şu koşulların hepsini sağlarsa girer:
    - "Stokta · Siparişten sonra teyit edilir" (teyitsiz stok) ve bilinmeyen stok da girmez.
 4. Görseli var ve kısa kenarı en az 100 px.
    - Görsel, mağaza kartıyla aynı kuralla seçilir (`getCatalogProductImages`): yöneticinin ilk yüklemesi, yoksa gizlenmemiş otomatik zenginleştirme görseli.
-   - **Yalnız besleme için görsel kuralı (#1670):** `src/modules/seo/feed-image-rules.ts` içindeki kaynak (host / yol öneki) ve sha256 listesi, filigranlı ya da tanıtım görsellerini beslemeden çıkarır. Mağaza etkilenmez. Seçilen görsel dışlanırsa sıradaki aday kullanılır: yöneticinin yüklemeleri sıra numarasıyla, ardından (gizlenmediyse) otomatik görsel. Hiç aday kalmazsa ürün `noImage` ile dışarıda kalır. Listeler boşken kural hiçbir şey değiştirmez ve ek sorgu çalışmaz.
+   - **Yalnız besleme için görsel kuralı (#1670):** `src/modules/seo/feed-image-rules.ts` içindeki kaynak (host / yol öneki) ve sha256 listesi, filigranlı ya da tanıtım görsellerini beslemeden çıkarır. Mağaza etkilenmez. Seçilen görsel dışlanırsa sıradaki aday kullanılır: yöneticinin yüklemeleri sıra numarasıyla, ardından (gizlenmediyse) otomatik görsel. Hiç aday kalmazsa ürün `noImage` ile dışarıda kalır. Listeler boşsa kural hiçbir şey değiştirmez ve ek sorgu çalışmaz.
 
 ### Sipariş modu "Kayıtlı veriler" (snapshot) iken besleme boştur
 
@@ -69,9 +69,17 @@ Manifest (`feeds/google.json`) ayrıca `imageRule: { replaced, dropped }` taşı
 
 ## Filigranlı görseller (#1670)
 
-Mekanizma hazırdır, listeler **boştur**. Merchant Center'daki görsel uyarıları dışa aktarılıp incelendikten sonra, sorunlu görseller `product_media_objects.source_url` host/önekine ve `sha256` değerine göre sınıflanır ve `feed-image-rules.ts` listelerine (sıralı, nota gerekçeyle) eklenir. Yönetici yüklemelerinin `source_url` değeri yönetim sayfasıdır; host kuralı yüklemeleri yakalamaz, onlar için `sha256` kullanılır.
+Merchant Center "Resimde tanıtım amaçlı yer paylaşımı" reddi için ilk doldurma (2026-12-02): 1.232 reddedilen teklif, 525 ayrı otomatik görsele denk geldi (parts2world 446, spareto 78, trodo 1). Bu görseller toplam 2.830 mevcut üründe kullanılıyor (görselli ~290 bin ürünün yaklaşık %1'i); hiçbirinde yönetici yüklemesi yedeği yok, bu yüzden `noImage` ile beslemeden çıkarlar (%50 koruması çok uzakta). Neden: üreticinin görsele işlediği logo/yazılar (VALEO logosu, "Non-contractual picture, for illustration only"). Host başına sistematik değil (parts2world ~157 bin, spareto ~113 bin görsel), bu yüzden **host kuralı yok, sha256 listesi** var: `src/modules/seo/feed-image-denylist.ts` (sıralı, satır başına bir kayıt), `feedImageRules.sha256` bunu kullanır; `sources` boş.
 
-Listeyi yayınlamadan önce `--dry-run` ile çalıştırıp `imageRule.dropped` değerine bakın: koşu bir önceki beslemenin yarısından fazlasını düşürürse `feedPublishDecision` koşuyu `failed` bitirir. Bilinçli büyük düşüş, sahip onaylı tek seferlik `--force` ile yayınlanır.
+Sonraki dışa aktarımdan sonra listeye **ekleme** yapılır: dışa aktarımda yalnız teklif kimliği (`Öğe Kimliği` = `supplier_items.id`) vardır; salt okunur tünelde şununla görsel hash'ine çevrilir:
+
+```sql
+SELECT DISTINCT m.sha256, split_part(m.source_url,'/',3) AS host
+FROM storefront_enrichments e JOIN product_media_objects m ON m.id=e.image_id
+WHERE e.supplier_item_id = ANY($1::uuid[]);
+```
+
+Yeni hash'ler mevcut listeye eklenip dosya sha256'ya göre yeniden sıralanır (kopya ve 64 karakterlik küçük harf onaltılık biçim `npm run test:merchant-feed` ile doğrulanır). Yayınlamadan önce `--dry-run` ile `imageRule.dropped` değerine bakın: koşu bir önceki beslemenin yarısından fazlasını düşürürse `feedPublishDecision` koşuyu `failed` bitirir. Bilinçli büyük düşüş, sahip onaylı tek seferlik `--force` ile yayınlanır. Yönetici yüklemelerinin `source_url` değeri yönetim sayfasıdır; host kuralı yüklemeleri yakalamaz, onlar için `sha256` kullanılır.
 
 ## Korumalar
 
@@ -131,7 +139,7 @@ Kurulum (1 Ara 2026, işletme portfolyosu `bakimxcom`):
 - Katalog "getirbakim.com ürünleri" (`1429492452283706`), tür "Çevrimiçi ürünler". Bağlı veri seti yalnız `getirbakim.com` Pixel'i (`29119124694363087`).
 - Veri akışı "getirbakim.com Google beslemesi" (`1467644511521445`): varsayılan para birimi TRY, her gün 07:00 (GMT+3), değiştirme planı (dosyada olmayan ürün katalogdan silinir).
 - İlk yükleme (1 Ara 11:04): 121,5 bin ürün eklendi, başarısız 0, sorun 0. `in_stock` yazımı ve WebP görseller sorun çıkarmadı; 500 px altı görseller için uyarı gelmedi.
-- "Ürünler reklam olaylarıyla eşleşmiyor" (eşleşme oranı %90 altı) hatası Pixel olay göndermeye başlayana kadar beklenir. Pixel `content_ids` olarak ürün kimliğini (`item_id` = `products.id`) gönderir; beslemedeki `g:id` ile aynıdır.
+- "Ürünler reklam olaylarıyla eşleşmiyor" (eşleşme oranı %90 altı) hatası Pixel olay göndermeye başlayana kadar beklenir. Pixel `content_ids` olarak katalog satırının kimliğini (`item_id`, ürün sayfasındaki `product.id` = `supplier_items.id`) gönderir; beslemedeki `g:id` ile aynıdır. Siparişte (`purchase`) satırın ürün kimliği, ürün sayfasının kimliğine çevrilir (`purchase-event.ts`).
 
 ## AWS gereksinimleri (altyapı ortağı)
 
