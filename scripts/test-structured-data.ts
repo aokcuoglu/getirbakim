@@ -14,7 +14,7 @@ const base = "https://getirbakim.com";
 const now = new Date("2026-11-15T10:00:00Z");
 const input: ProductJsonLdInput = { path: "/urun/bosch-fren-diski-0986479c20-p1", supplier: "dinamik", name: "Fren Diski", sku: "BOSCH 0986479C20", mpn: "0986479C20", brand: "BOSCH",
   images: ["/api/product-media/a.webp"], priceKurus: 124990, available: true, stockLabel: "Stokta" };
-const offers = (node: JsonLdNode | null) => (node as { offers?: Record<string, unknown> }).offers;
+const offers = (node: JsonLdNode | null) => (node as { offers?: Record<string, unknown> } | null)?.offers;
 const product = (changes: Partial<ProductJsonLdInput>) => productJsonLd({ ...input, ...changes }, base, now);
 
 test("in stock: price, currency, availability, condition, seller and URL", () => {
@@ -34,16 +34,16 @@ test("out of stock only with the page's \"Stokta yok\"", () => {
   assert.equal(offer.price, "1249.90");
 });
 
-test("unknown stock gives no offer", () => {
+test("unknown stock gives no Product (no valid offer)", () => {
   for (const stockLabel of ["Stok bilgisi güncelleniyor", "Stok bilgisi bulunamadı"]) {
-    assert.equal("offers" in product({ available: false, stockLabel })!, false);
+    assert.equal(product({ available: false, stockLabel }), null);
   }
 });
 
-test("no price, an unsupplied product or a zero price gives no offer", () => {
-  assert.equal("offers" in product({ priceKurus: null })!, false);
-  assert.equal("offers" in product({ priceKurus: 0 })!, false);
-  assert.equal("offers" in product({ unavailable: true })!, false);
+test("no price, an unsupplied product or a zero price gives no Product", () => {
+  assert.equal(product({ priceKurus: null }), null);
+  assert.equal(product({ priceKurus: 0 }), null);
+  assert.equal(product({ unavailable: true }), null);
   assert.equal(productOffer({ ...input, unavailable: true }, base), null);
 });
 
@@ -74,6 +74,14 @@ test("vehicles: unique, capped, in order; none gives no key", () => {
   assert.deepEqual(vehicles[0], { "@type": "Vehicle", name: "Model 0" });
   assert.equal(vehicles[19].name, "Model 19");
   assert.equal("isAccessoryOrSparePartFor" in product({ vehicleModels: [] })!, false);
+});
+
+test("the sku has no whitespace; the mpn is untouched", () => {
+  const node = product({}) as { sku: string; mpn: string };
+  assert.equal(node.sku, "BOSCH-0986479C20");
+  assert.equal(node.mpn, "0986479C20");
+  assert.equal((product({ sku: "  A  B\tC " }) as { sku: string }).sku, "A-B-C");
+  assert.ok(offers(product({})));
 });
 
 test("only filled keys are written; images are absolute", () => {
