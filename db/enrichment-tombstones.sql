@@ -1,8 +1,6 @@
--- Deleted and invalidated enrichments (#564). The storefront sync (scripts/sync-storefront-production.ts) carries
--- enrichments by imported_at, so a row deleted here, or one whose job left complete/partial, would never reach the
--- target. Every such change is logged with the supplier item's natural key (ids differ between environments, see
--- scripts/storefront-bundle-items.ts); scripts/storefront-bundle-tombstones.ts exports and applies the log.
--- No foreign key: the log must outlive the supplier item. Rows older than the retention are pruned by the sync.
+-- Deleted and invalidated enrichments (#564). Every such change is logged with the supplier item's natural key. The
+-- Mac to AWS storefront bundle that read the log was retired in #1628: the triggers still log, nothing reads the rows. The importer that used to prune old rows is deleted too, so the table now grows until #1630 drops it.
+-- No foreign key: the log must outlive the supplier item.
 CREATE TABLE IF NOT EXISTS product_enrichment_tombstones (
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
  supplier_item_id uuid NOT NULL,
@@ -18,7 +16,7 @@ DO $$ BEGIN
 END $$;
 
 -- A supplier item deleted with its enrichment (ON DELETE CASCADE) is no longer visible here, so nothing is logged:
--- the target's supplier sync owns the item's existence, not the storefront sync.
+-- the supplier sync owns the item's existence.
 CREATE OR REPLACE FUNCTION product_enrichment_tombstone_log() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
  item record;

@@ -3,7 +3,7 @@
 //   2. review       a person looks at every sheet; only placeholders (no product in the picture) are listed, by sha256,
 //                   in src/modules/enrichment/placeholder-images.ts and committed. Real family photos stay off the list.
 //   3. clean        once the list is merged, `clean --apply` drops the listed images from existing enrichments here
-//   4. sync         `npm run storefront:sync` carries the cleared images to production (imported_at moves forward)
+//   4. (no transfer step) clean runs against the target database directly
 //
 //   candidates [--min-parts=5] [--out=artifacts/placeholder-images]   candidates.json, index.html, sheet-NN.png
 //   report [--sha256-file=FILE]   JSON: what the listed images still touch. FILE (one sha256 per line) replaces the
@@ -12,8 +12,7 @@
 //                                 in one transaction: image_id=NULL, payload image dimensions removed, imported_at=now()
 //                                 on the enrichments that use a listed image, and their complete jobs turn partial (image
 //                                 fill retries them). Then the shared-link and state queues are drained. Idempotent: a
-//                                 second run finds nothing. The storefront sync carries both: the enrichment by its newer
-//                                 imported_at, the job status because the bundle sends every complete/partial job.
+//                                 second run finds nothing.
 //                                 Side effect: the newer imported_at makes the cleaned row the newest donor in
 //                                 product_enrichment_shared_compute, but its status now ranks it (partial) below a
 //                                 complete sibling of the same product, so a sibling with its own photo still wins.

@@ -29,7 +29,7 @@ Show the user: current version → proposed `vX.Y.Z`, PR list (with type and are
 Merging to `main` does not deploy. Release only if the user separately and explicitly asks: `gh workflow run release-aws.yml --ref main -f version=X.Y.Z` (X.Y.Z = `package.json` version on `main`; the guard job stops a wrong branch, trigger user or version before AWS), watch with `gh run watch`, report the result and smoke tests (`https://getirbakim.com` home, search, `/api/health/suppliers`). Do not change deploy workflows; do not enable Contabo workflows.
 
 ### Vehicle oil data is imported to AWS separately
-If `data/vehicle_type_oil_specs.csv` (or `scripts/import-vehicle-oils.ts`) changed in the release, remind the user after `release-aws` finishes: the operations image (`COPY . .`) carries the CSV but the import does not run automatically. Idempotent task (writes to the DB; only with user approval), in the `ecs run-task` form of `scripts/sync-storefront-production.ts`, with the operations task definition and network settings taken from the App/Network stack outputs:
+If `data/vehicle_type_oil_specs.csv` (or `scripts/import-vehicle-oils.ts`) changed in the release, remind the user after `release-aws` finishes: the operations image (`COPY . .`) carries the CSV but the import does not run automatically. Idempotent task (writes to the DB; only with user approval), as a one-off operations task (getirbakim-infra `scripts/run-task.sh production -- node --import tsx scripts/import-vehicle-oils.ts`, or the equivalent `aws ecs run-task` below), with the operations task definition and network settings taken from the App/Network stack outputs:
 
 ```
 aws ecs run-task --cluster <App.ClusterName> --task-definition <App.OperationsTaskFamily> --launch-type FARGATE --count 1 \

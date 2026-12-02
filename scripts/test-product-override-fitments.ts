@@ -296,12 +296,11 @@ test("enrichment imports, fitment rebuilds and matching refreshes leave the deci
   assert.deepEqual(await makes("bare"), [TOYOTA]);
 });
 
-test("supplier syncs, enrichment, fitment rebuilds, the vehicle import and the storefront bundle never touch the decisions", async () => {
+test("supplier syncs, enrichment, fitment rebuilds and the vehicle import never touch the decisions", async () => {
   const supplierImports = (await readdir("src/modules/suppliers")).filter(file => file.endsWith("-import.ts")).map(file => `src/modules/suppliers/${file}`);
-  const bundle = (await readdir("scripts")).filter(file => file.startsWith("storefront-bundle-") && file.endsWith(".ts")).map(file => `scripts/${file}`);
-  const files = [...supplierImports, ...bundle, "scripts/import-storefront-bundle.ts", "scripts/export-storefront-bundle.ts", "scripts/import-storefront-inbound.ts",
+  const files = [...supplierImports,
     "src/modules/suppliers/sync.ts", "src/modules/enrichment/import.ts", "src/modules/store/fitment-sync.ts", "src/modules/store/fitment-rebuild.ts", "scripts/rebuild-product-fitments.ts", "scripts/import-vehicles.ts"];
-  assert.ok(supplierImports.length >= 4 && bundle.length >= 4);
+  assert.ok(supplierImports.length >= 4);
   for (const file of files) assert.ok(!/product_override_fitment/.test(await readFile(file, "utf8")), file);
 });
 

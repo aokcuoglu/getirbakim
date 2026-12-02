@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 
-// An S3 stub for the storefront bundle tests (test-storefront-e2e.ts) and measurements (measure-storefront-import-media.ts):
+// An S3 stub for test-stored-object.ts:
 // path-style GET/HEAD/PUT of whole objects with their x-amz-meta-* metadata and ListObjectsV2 (prefix, delimiter,
 // continuation-token) on 127.0.0.1, nothing else. Anything it does not understand answers 501 and is recorded in `unsupported`.
 // `puts`, `gets` and `heads` record the object paths (bucket/key) of the requests it served; a path in `failPuts` answers
