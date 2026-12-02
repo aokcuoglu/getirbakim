@@ -45,18 +45,19 @@ const dropStatement = (object: RetiredObject, schema: string) => {
 
 /**
  * Drops each `retiredObjects` entry still present in the current schema; returns the names dropped. Idempotent: a missing
- * object costs only the catalog read. A lock wait gives up after 5 s (55P03) or deadlocks (40P01) and is retried, up to 3
+ * object costs only the catalog read. A lock wait gives up after `lockTimeoutMs` (5 s; 55P03) or deadlocks (40P01) and is retried, up to 3
  * times; past that the remaining objects are left for the next setup (a function cannot go while a trigger still calls
  * it) with a warning, and setup goes on.
  */
-export async function dropRetiredObjects(pool: Pool, retryDelayMs = 5000): Promise<string[]> {
+export async function dropRetiredObjects(pool: Pool, retryDelayMs = 5000, lockTimeoutMs = 5000): Promise<string[]> {
+  if (!Number.isSafeInteger(lockTimeoutMs) || lockTimeoutMs < 0) throw new RangeError(`Invalid lock timeout: ${lockTimeoutMs}`);
   const dropped: string[] = [];
   for (const object of retiredObjects) {
     for (let attempt = 1; ; attempt++) {
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
-        await client.query("SET LOCAL lock_timeout = '5s'");
+        await client.query(`SET LOCAL lock_timeout = ${lockTimeoutMs}`);
         const [sql, params] = existence(object);
         const { rows: [state] } = await client.query<{ exists: boolean }>(sql, params);
         if (!state.exists) {

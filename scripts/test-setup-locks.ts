@@ -183,6 +183,18 @@ test("the account roles are widened on an existing table the same way (#1254)", 
   assert.equal((await read()).oid, swapped.oid);
 });
 
+// The objects a database set up before #1630 carries, in the isolated schema.
+const createRetired = () => schema.pool.query(`CREATE TABLE product_enrichment_tombstones (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, recorded_at timestamptz NOT NULL DEFAULT now());
+    CREATE INDEX product_enrichment_tombstones_recorded_idx ON product_enrichment_tombstones(recorded_at);
+    CREATE FUNCTION product_enrichment_tombstone_log() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$;
+    CREATE TRIGGER product_enrichment_tombstone_delete AFTER DELETE ON product_enrichments
+      FOR EACH ROW EXECUTE FUNCTION product_enrichment_tombstone_log();
+    CREATE TRIGGER product_enrichment_job_tombstone_update AFTER UPDATE OF status ON product_enrichment_jobs
+      FOR EACH ROW EXECUTE FUNCTION product_enrichment_tombstone_log();
+    CREATE TRIGGER product_enrichment_job_tombstone_delete AFTER DELETE ON product_enrichment_jobs
+      FOR EACH ROW EXECUTE FUNCTION product_enrichment_tombstone_log();`);
+
 test("retired objects are dropped once, in the current schema only, then left alone (#1630)", async () => {
   const present = async (namespace: string) => (await schema.pool.query<{ entry: string }>(
     `SELECT 'trigger '||t.tgname AS entry FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
@@ -209,17 +221,7 @@ test("retired objects are dropped once, in the current schema only, then left al
     await decoyPool.end();
     await schema.pool.query(`DROP SCHEMA IF EXISTS ${decoy} CASCADE`);
   }
-  // The objects a database set up before #1630 carries, in the isolated schema.
-  await schema.pool.query(`CREATE TABLE product_enrichment_tombstones (
-      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, recorded_at timestamptz NOT NULL DEFAULT now());
-    CREATE INDEX product_enrichment_tombstones_recorded_idx ON product_enrichment_tombstones(recorded_at);
-    CREATE FUNCTION product_enrichment_tombstone_log() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$;
-    CREATE TRIGGER product_enrichment_tombstone_delete AFTER DELETE ON product_enrichments
-      FOR EACH ROW EXECUTE FUNCTION product_enrichment_tombstone_log();
-    CREATE TRIGGER product_enrichment_job_tombstone_update AFTER UPDATE OF status ON product_enrichment_jobs
-      FOR EACH ROW EXECUTE FUNCTION product_enrichment_tombstone_log();
-    CREATE TRIGGER product_enrichment_job_tombstone_delete AFTER DELETE ON product_enrichment_jobs
-      FOR EACH ROW EXECUTE FUNCTION product_enrichment_tombstone_log();`);
+  await createRetired();
   // Three triggers, the function, the table with its primary key, index and identity sequence.
   assert.equal((await present(schema.name)).length, 8);
   assert.deepEqual(await dropRetiredObjects(schema.pool, 0), retiredObjects.map((object) => object.name));
@@ -228,6 +230,33 @@ test("retired objects are dropped once, in the current schema only, then left al
   // The schema files do not bring them back.
   await rerun();
   assert.deepEqual(await present(schema.name), []);
+});
+
+test("a lock conflict leaves the retired objects for the next setup, which then drops them (#1630)", async () => {
+  const count = async () => (await schema.pool.query<{ n: number }>(
+    `SELECT ((SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid WHERE c.relnamespace=$1::regnamespace
+       AND t.tgname LIKE 'product_enrichment%tombstone%' AND NOT t.tgisinternal)
+     + (SELECT count(*) FROM pg_proc WHERE pronamespace=$1::regnamespace AND proname='product_enrichment_tombstone_log')
+     + (SELECT count(*) FROM pg_class WHERE relnamespace=$1::regnamespace AND relname='product_enrichment_tombstones'))::int AS n`, [schema.name])).rows[0].n;
+  await createRetired();
+  assert.equal(await count(), 5);
+  const holder = await connect();
+  const warn = console.warn;
+  try {
+    await holder.query("BEGIN");
+    await holder.query(`LOCK TABLE ${schema.name}.product_enrichments IN ACCESS SHARE MODE`);
+    console.warn = () => undefined;
+    assert.deepEqual(await dropRetiredObjects(schema.pool, 0, 200), []);
+    console.warn = warn;
+    assert.equal(await count(), 5);
+    await holder.query("ROLLBACK");
+    assert.deepEqual(await dropRetiredObjects(schema.pool, 0, 200), retiredObjects.map((object) => object.name));
+    assert.equal(await count(), 0);
+  } finally {
+    console.warn = warn;
+    await holder.query("ROLLBACK").catch(() => undefined);
+    await holder.end();
+  }
 });
 
 test("columns in an older shape are still altered", async () => {
