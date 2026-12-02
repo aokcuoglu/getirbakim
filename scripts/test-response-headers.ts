@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createRequire } from "node:module";
+import type { AddressInfo } from "node:net";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { test } from "node:test";
@@ -8,6 +11,7 @@ import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
 import { matchHas } from "next/dist/shared/lib/router/utils/prepare-destination";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
+import { compressedJson } from "../src/lib/compressed-json";
 import { adminThemeScript } from "../src/lib/admin-theme-script";
 import { ADMIN_THEME_SCRIPT_HASH, CSP_REPORT_PATH, REPORTING_ENDPOINTS, TAMI_FORM_HOSTS, cspReportOnly, newNonce, policyNonce } from "../src/lib/csp";
 import { cspReportLine, parseCspReports } from "../src/lib/csp-report";
@@ -678,4 +682,44 @@ test("the listing key header is always set by the proxy, a client value never ge
     assert.equal(other.headers.get(`x-middleware-request-${LISTING_KEY_HEADER}`), null);
     assert.equal(forwarded(proxy(proxyRequest("/urun/x", browser))).has(LISTING_KEY_HEADER), false);
   });
+});
+
+test("route handler responses pass Next's compression filter (#1603)", async () => {
+  assert.equal((await import("../next.config")).default.compress, true);
+  const compression = createRequire(import.meta.url)("next/dist/compiled/compression") as () => (
+    req: IncomingMessage,
+    res: ServerResponse,
+    next: () => void,
+  ) => void;
+  const { sendResponse } = await import("next/dist/server/send-response");
+  const { NodeNextRequest, NodeNextResponse } = await import("next/dist/server/base-http/node");
+  const compress = compression();
+  const body = "User-agent: *\nDisallow: /yonetim\n".repeat(200);
+  const json = { rows: Array.from({ length: 200 }, (_, i) => ({ name: `Araç ${i}` })) };
+  const server = createServer((req, res) => {
+    compress(req, res, () => {
+      if (req.url === "/json") {
+        void sendResponse(new NodeNextRequest(req), new NodeNextResponse(res), compressedJson(new Request("http://x/"), json));
+        return;
+      }
+      const type = req.url === "/js" ? "application/javascript; charset=utf-8" : "text/plain";
+      void sendResponse(new NodeNextRequest(req), new NodeNextResponse(res), new Response(body, { headers: { "Content-Type": type } }));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const { port } = server.address() as AddressInfo;
+    for (const path of ["/text", "/js"]) {
+      const response = await fetch(`http://127.0.0.1:${port}${path}`, { headers: { "Accept-Encoding": "gzip" } });
+      assert.equal(response.headers.get("content-encoding"), "gzip", path);
+      assert.match(response.headers.get("vary") ?? "", /Accept-Encoding/i, path);
+      assert.equal(await response.text(), body, path);
+    }
+    // Next 16.4 strips Content-Encoding from route handlers, so compressedJson must not pre-encode: one gzip layer only.
+    const response = await fetch(`http://127.0.0.1:${port}/json`, { headers: { "Accept-Encoding": "gzip, br" } });
+    assert.equal(response.headers.get("content-encoding"), "gzip");
+    assert.deepEqual(await response.json(), json);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });
