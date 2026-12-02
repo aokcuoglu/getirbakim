@@ -27,7 +27,6 @@ import { clearPlaceholderImages, placeholderImageUse } from "../src/modules/enri
 import { placeholderImageSha256 } from "../src/modules/enrichment/placeholder-images";
 import { storefrontCompanies } from "../src/modules/suppliers/storefront-sources";
 import { drainSharedLinks, syncEnrichmentStates } from "./enrichment-derived-sync";
-import { sendWithSkewRetry } from "./storefront-media-read";
 
 const [command = "report", ...args] = process.argv.slice(2);
 const option = (name: string) => args.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -65,8 +64,7 @@ async function candidates() {
   const storage = objectStorage();
   const tiles: { candidate: Candidate; image: Buffer | null }[] = [];
   for (const candidate of list) {
-    const result = await sendWithSkewRetry(() => storage.send(new GetObjectCommand({ Bucket: candidate.bucket, Key: candidate.objectKey })),
-      { onRetry: (attempt, delayMs) => console.warn(`Clock skew reading ${candidate.objectKey}; retry ${attempt} in ${delayMs / 1000}s`) });
+    const result = await storage.send(new GetObjectCommand({ Bucket: candidate.bucket, Key: candidate.objectKey }));
     const bytes = await result.Body?.transformToByteArray();
     if (bytes && createHash("sha256").update(bytes).digest("hex") !== candidate.sha256) throw new Error(`Media integrity failed: ${candidate.objectKey}`);
     tiles.push({ candidate, image: bytes ? Buffer.from(bytes) : null });
