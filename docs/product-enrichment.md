@@ -473,13 +473,15 @@ $C up -d crawler && $C logs -f --tail 50 crawler
      **pazar ve çarşamba 03:00** tam dışa aktarım ("VPS kurulumu" cron satırları) en az bir tam kopyanın S3'te kalmasını sağlar
      (haftalık tek koşu, bir kaçırılan koşuda tam kopyasız bırakırdı). Tam dışa aktarım canlıya da her seferinde uygulanır; bu içe aktarma boşluklarını da onarır.
   *Geri yükleme* (VPS veritabanı ya da sunucu kaybolduğunda; geri yükleme noktası son dışa aktarımdır):
-  1. Tarayıcıları durdurun: `$C stop crawler` ve `$C --profile ip2 stop crawler-ip2`. Sunucu kayıpsa önce "VPS kurulumu"nu yineleyin:
-     `/opt/p2w-crawl/.env` (yeni yazma anahtarı; eskisi silinir), cron satırları, `p2w-second-ip.service`.
+  1. Tarayıcıları durdurun: `$C stop crawler` ve `$C --profile ip2 stop crawler-ip2`. Sunucu kayıpsa önce "Kurulum" bloğunu
+     (depo klonu, `P2W_DB_PASSWORD` içeren `/opt/p2w-crawl/.env`, `$C build crawler`; `exporter` imajı yerelden kullanır, `pull_policy: never`)
+     ve "VPS kurulumu"ndaki dışa aktarım `.env` anahtarlarını (`P2W_EXPORT_*`, yeni yazma anahtarı; eskisi silinir), cron satırlarını ve
+     `p2w-second-ip.service`'i yineleyin. `$C build crawler && $C up -d postgres` ile durun: geri yükleme bitmeden `up -d crawler` YAPMAYIN.
   2. Boş birimde `$C up -d postgres`.
   3. Operatör makinesinde (kovayı okuyabilen AWS kimliğiyle): `P2W_EXPORT_BUCKET=<kova> P2W_VPS_SSH=root@<vps> infra/p2w-crawl/restore.sh fetch`.
      En yeni tam dışa aktarımı ve sonrakileri S3'ten doğrudan VPS'te `/opt/p2w-crawl/restore/` altına akıtır; bu makinenin diskine yazılmaz.
   4. VPS'te: `infra/p2w-crawl/restore.sh apply /opt/p2w-crawl/restore`. Şemayı kurar, sonra tam dışa aktarımı ve her artımlıyı sırayla içe
-     aktarır (sha256 ve satır sayıları içe aktarıcıca denetlenir) ve altı tablonun satır sayılarını yazar. `parts2world.articles` doluysa durur.
+     aktarır (sha256 ve satır sayıları içe aktarıcıca denetlenir) ve altı tablonun satır sayılarını yazar. `parts2world.articles` doluysa ve içe aktarma kaydı yoksa durur; başarısız bir artımlıdan sonra aynı komutu yeniden koşmak kaldığı yerden devam eder.
      Her dışa aktarım VPS'te bir `crawl_imports` satırı bırakır; zararsızdır (dışa aktarılmaz).
   5. `$C up -d crawler && $C --profile ip2 up -d crawler-ip2`, `sync.sh status` ile denetleyin, `/opt/p2w-crawl/restore` dizinini silin.
   6. VPS ~71 saatten uzun kapalı kaldıysa sonraki AWS içe aktarımı çıkış 2 (boşluk) verir: VPS'te bir tam dışa aktarım koşun.
