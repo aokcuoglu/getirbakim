@@ -6,7 +6,8 @@ import { partnerOrderConfig, quotePartnerOrder } from "@/modules/partner/orders"
 /**
  * `POST /api/partner/v1/order-quotes` (#426, docs/partner-order-contract.md): binding prices for offer lines, valid
  * 15 minutes, with the signed `confirmationToken` the order request carries back. Nothing is reserved. An
- * `X-Partner-Customer-Id` (#1207) prices the quote with that customer's discount and binds the quote to it.
+ * `X-Partner-Customer-Id` (#1207) prices the quote with that customer's discount and binds the quote to it;
+ * mandatory when operations require it for the partner (#1537, 400 VALIDATION_ERROR).
  */
 export async function POST(request: NextRequest) {
   const guard = partnerGuard(request, partnerOrderLimiters);

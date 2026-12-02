@@ -9,6 +9,7 @@ import { decodeOfferId, encodeOfferId } from "./dto";
 import { lineAmounts, partnerOrderLimitEnv, resolveOrderLimitKurus, toPartnerOrderDto, type PartnerOrderLineRow, type PartnerOrderRow } from "./order-dto";
 import { addressText, type OrderRequest, type QuoteRequest } from "./order-schema";
 import { customerDiscount } from "./customers";
+import { assertCustomerRef } from "./customer-required";
 import { assertPartnerIntakeOpen } from "./intake";
 import { lockPartnerOrders, partnerExposure, partnerOrderLimit } from "./limits";
 import { partnerDiscountEnv, resolvePartnerDiscountBps, resolvePartnerPrice } from "./pricing";
@@ -97,7 +98,8 @@ export async function quotePartnerOrder(partner: string, customerRef: string | n
   const now = (config.now ?? Date.now)();
   // Fails closed before any database work when the signing secret is missing.
   quoteSecret(config.secret);
-  // A paused partner (#1009) gets no new quote.
+  // A partner that must name its customer (#1537) gets no quote without one; a paused partner (#1009) gets none either.
+  await assertCustomerRef(partner, customerRef);
   await assertPartnerIntakeOpen(partner);
   const lines = decodeLines(request.lines);
   const [rows, rule, discount] = await Promise.all([offerRows(lines.map(line => line.id)), shippingRule(), customerDiscount(partner, customerRef, config.discountBps)]);
@@ -157,9 +159,9 @@ function replay(found: NonNullable<Awaited<ReturnType<typeof readOrder>>>, finge
 }
 
 /**
- * Places a partner order on account. Checked in this order: idempotent replay, the partner's order intake switch (#1009),
+ * Places a partner order on account. Checked in this order: idempotent replay, the mandatory customer header (#1537), the partner's order intake switch (#1009),
  * configuration (limit, quote secret), the signed quote (partner, lines, expiry), the live supplier check, then in one
- * transaction under the partner's lock: replay and the intake switch again, availability, prices against the quote, the
+ * transaction under the partner's lock: replay, the customer header and the intake switch again, availability, prices against the quote, the
  * open-order limit, and the insert. An order created before a pause still replays. `customerRef` (#1207, null = none) is
  * the partner's customer: its discount prices the order, the quote must be for it, and the order keeps it.
  */
@@ -170,6 +172,8 @@ export async function createPartnerOrder(partner: string, customerRef: string | 
   // Completed retries are answered without the quote, the limit or a supplier call.
   const previous = await readOrder(partner, "request_key", idempotencyKey);
   if (previous) return replay(previous, fingerprint);
+  // Without the customer header a partner that must send it (#1537) is refused; only a replay above is exempt.
+  await assertCustomerRef(partner, customerRef);
   // A paused partner is refused before the limit, the quote or a supplier call; read again under the lock below.
   await assertPartnerIntakeOpen(partner);
   // Fails closed before the quote or a supplier call; the limit is read again under the partner's lock below.
@@ -192,6 +196,8 @@ export async function createPartnerOrder(partner: string, customerRef: string | 
     await lockPartnerOrders(client, partner);
     const existing = await readOrder(partner, "request_key", idempotencyKey, client);
     if (existing) { await client.query("COMMIT"); return replay(existing, fingerprint); }
+    // Switched meanwhile in /yonetim (setCustomerRefRequired takes the same lock).
+    await assertCustomerRef(partner, customerRef, client);
     // Paused meanwhile in /yonetim (setPartnerIntakePaused takes the same lock).
     await assertPartnerIntakeOpen(partner, client);
     // (#770, #788) The supplier no longer knows the code, or the live answer said sold out: refused and named.
