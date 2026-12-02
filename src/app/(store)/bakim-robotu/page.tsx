@@ -20,10 +20,10 @@ export const metadata = pageMetadata({
 const steps: { icon: ComponentProps<typeof StoreIcon>["name"]; title: string; text: string }[] = [
   { icon: "car-front", title: "Aracını seç", text: "Motor tipine uyan ürünler listelenir." },
   { icon: "layers", title: "Paketini kur", text: "3'lü, 4'lü veya 5'li paketten başla." },
-  { icon: "images", title: "Markaları seç", text: "Set görselin anında yeniden oluşur." },
+  { icon: "images", title: "Ürünleri seç", text: "Her parçada öneriden ya da markadan seç." },
   { icon: "shopping-cart", title: "Sepete ekle", text: "Tüm parçalar araç bilginle sepete girer." },
 ];
-const perks = ["Yalnız aracına uyan filtre ve yağlar", "Her parçada markayı sen seçersin", "Set görseli ve toplam fiyat anında"];
+const perks = ["Yalnız aracına uyan filtre ve yağlar", "Her parçada Ekonomik, Ustaların Tercihi veya Premium öneri", "Set görseli ve toplam fiyat anında"];
 
 export default async function MaintenanceRobot() {
   const vehicle = await currentVehicle();
@@ -42,12 +42,12 @@ export default async function MaintenanceRobot() {
             <span className="inline-flex items-center gap-1.5 text-[13px] leading-5 font-semibold tracking-[.8px] text-[#9fd3ff]"><StoreIcon name="wrench" size={15}/>BAKIM ROBOTU</span>
           </p>
           <h1 className="mb-3 max-w-[620px] text-balance text-[40px] leading-[48px] font-semibold tracking-[-1px] max-[1000px]:text-[34px] max-[1000px]:leading-[42px] max-[600px]:text-[28px] max-[600px]:leading-9">Aracının bakım setini dakikalar içinde kur</h1>
-          <p className="mb-5 max-w-[560px] text-[15px] leading-6 text-white/85">Paketini seç, her yuvada markayı belirle; set görselin ve toplam fiyatın anında hazırlanır.</p>
+          <p className="mb-5 max-w-[560px] text-[15px] leading-6 text-white/85">Paketini seç, her parçada öneriden ya da markadan seç; set görselin ve toplam fiyatın anında hazırlanır.</p>
           <ul className="mb-7 grid gap-2 text-sm leading-5 text-white/90 max-[600px]:mb-6">
             {perks.map(perk => <li key={perk} className="flex items-center gap-2.5"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-[#7cd992]/20"><StoreIcon name="check" size={13} strokeWidth={2.5} className="text-[#7cd992]"/></span>{perk}</li>)}
           </ul>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-3 [&>button]:h-14 [&>button]:min-h-14 [&>button]:w-[360px] max-[600px]:[&>button]:w-full">
-            <GarageButton vehicle={shownVehicle(vehicle)} variant="catalog"/>
+            <GarageButton vehicle={shownVehicle(vehicle)} variant="catalog" edit/>
             <span className="text-[13px] leading-5 text-white/70">{options && vehicleName ? "Setin aşağıda hazır; aracını buradan değiştirebilirsin." : "Başlamak için aracını seç."}</span>
           </div>
         </div>
@@ -73,7 +73,7 @@ export default async function MaintenanceRobot() {
       <nav aria-label="Sayfa yolu" className="flex min-h-[45px] flex-wrap items-center gap-[5px] pt-2 pb-4 text-[13px] leading-[21px] text-[#54626e] max-[600px]:text-xs">
         <Link href="/" className="hover:text-primary hover:underline underline-offset-4">Ana sayfa</Link><StoreIcon name="chevron-right" size={10}/><span aria-current="page">Bakım Robotu</span>
       </nav>
-      {options && vehicleName ? <KitBuilder slots={options.slots} vehicleName={vehicleName} oilCapacityLabel={options.oilCapacityLabel} oilViscosities={options.oilSpec?.viscosities ?? []}/>
+      {options && vehicleName ? <KitBuilder key={typeId} slots={options.slots} vehicleName={vehicleName} oilCapacityLabel={options.oilCapacityLabel} oilViscosities={options.oilSpec?.viscosities ?? []}/>
         : <div className="mx-auto my-4 grid max-w-[1000px] grid-cols-2 overflow-hidden rounded-xl border border-border bg-white max-[760px]:grid-cols-1">
           <div className="flex flex-col justify-center px-10 py-10 max-[600px]:px-5 max-[600px]:py-7">
             <span className="mb-4 grid size-12 place-items-center rounded-full bg-[#eef7fd] text-primary"><StoreIcon name="car-front" size={26} strokeWidth={1.6}/></span>

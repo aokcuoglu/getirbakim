@@ -1,12 +1,12 @@
 "use client";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Check, CircleAlert, CircleCheck, Download, Loader2, Minus, Plus, ShoppingCart } from "lucide-react";
+import { Award, Check, CircleAlert, CircleCheck, Download, Loader2, Minus, Plus, ShoppingCart, Wallet, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PartArtImage } from "@/components/part-art-image";
 import { cn } from "@/lib/utils";
-import { kitContentLine, kitCountLabel, kitImageHref, kitKindLabel, kitName, kitPackages, kitSlot, kitSlots, matchingPackage, orderSlotKeys, type KitSlotKey } from "@/modules/store/maintenance-kit";
+import { kitContentLine, kitCountLabel, kitDefaultCandidateId, kitImageHref, kitKindLabel, kitName, kitPackages, kitSlot, kitSlots, kitTiers, matchingPackage, orderSlotKeys, type KitSlotKey, type KitTier } from "@/modules/store/maintenance-kit";
 import type { KitCandidate, KitSlotOptions } from "@/modules/store/maintenance-kit.server";
 import { addKitToCart, type KitCartResult } from "./actions";
 import { cartCount } from "@/modules/store/cart-count";
@@ -17,18 +17,50 @@ const money = (kurus: number) => new Intl.NumberFormat("tr-TR", { style: "curren
 const pressed = "aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-accent-foreground aria-pressed:ring-1 aria-pressed:ring-primary";
 const brandOrder = (candidates: KitCandidate[]) => [...new Set(candidates.map(candidate => candidate.brand))];
 
-/** Default of a slot: its cheapest product, in that product's brand. */
-function firstChoice(slot: KitSlotOptions): Choice | null {
-  const first = slot.candidates[0];
-  return first ? { brand: first.brand, productId: first.id, quantity: first.suggestedQuantity } : null;
+const tierIcons: Record<KitTier, typeof Wallet> = { economy: Wallet, choice: Wrench, premium: Award };
+const tierLabels = Object.fromEntries(kitTiers.map(tier => [tier.key, tier.label])) as Record<KitTier, string>;
+
+/** The slot's recommended products in tier order, resolved against its candidates (a tier whose product is gone is skipped). */
+function tierCandidates(slot: KitSlotOptions) {
+  const byId = new Map(slot.candidates.map(candidate => [candidate.id, candidate]));
+  return slot.tiers.flatMap(({ tier, productId }) => { const candidate = byId.get(productId); return candidate ? [{ tier, candidate }] : []; });
+}
+
+/** Default of a slot: its "Ustaların Tercihi" product, else the first tier's, else the cheapest. */
+function defaultChoice(slot: KitSlotOptions): Choice | null {
+  const picks = tierCandidates(slot);
+  const id = kitDefaultCandidateId(picks);
+  const candidate = picks.find(pick => pick.candidate.id === id)?.candidate ?? slot.candidates[0];
+  return candidate ? { brand: candidate.brand, productId: candidate.id, quantity: candidate.suggestedQuantity } : null;
+}
+
+/** The slot toggles; `compact` is the smaller row of the sticky bar. */
+function SlotChips({ compact, enabled, byKey, onToggle }: { compact: boolean; enabled: Set<KitSlotKey>; byKey: Map<KitSlotKey, KitSlotOptions>; onToggle: (key: KitSlotKey) => void }) {
+  return <>{kitSlots.map(slot => { const on = enabled.has(slot.key), count = byKey.get(slot.key)?.candidates.length ?? 0; return <Button key={slot.key} type="button" variant="outline" aria-pressed={on} onClick={() => onToggle(slot.key)} disabled={!count && !on}
+    className={cn(storeButton({ intent: "outline", size: compact ? "compact" : "md" }), compact ? "shrink-0 whitespace-nowrap" : "whitespace-normal", pressed)}>
+    {on ? <Check size={15} aria-hidden="true"/> : count ? <Plus size={15} aria-hidden="true"/> : <Minus size={15} aria-hidden="true"/>}{slot.name}{!count && !compact && <span className="font-normal">(ürün yok)</span>}</Button>; })}</>;
 }
 
 export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscosities }: { slots: KitSlotOptions[]; vehicleName: string; oilCapacityLabel: string | null; oilViscosities: string[] }) {
   const byKey = useMemo(() => new Map(slots.map(slot => [slot.key, slot])), [slots]);
   const [enabled, setEnabled] = useState<Set<KitSlotKey>>(() => new Set(kitPackages[0].slots));
-  const [choices, setChoices] = useState<Partial<Record<KitSlotKey, Choice>>>(() => Object.fromEntries(slots.flatMap(slot => { const choice = firstChoice(slot); return choice ? [[slot.key, choice]] : []; })));
+  const [choices, setChoices] = useState<Partial<Record<KitSlotKey, Choice>>>(() => Object.fromEntries(slots.flatMap(slot => { const choice = defaultChoice(slot); return choice ? [[slot.key, choice]] : []; })));
   const [result, setResult] = useState<KitCartResult | null>(null);
   const [pending, startTransition] = useTransition();
+  // The compact bar appears once step 1 has scrolled above the viewport (checked on scroll, not by an observer, so a jump cannot miss it).
+  const stepOne = useRef<HTMLElement>(null);
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    const node = stepOne.current;
+    if (!node) return;
+    let frame = 0;
+    const update = () => { frame = 0; setStuck(node.getBoundingClientRect().bottom < 0); };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+    update();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => { window.removeEventListener("scroll", schedule); window.removeEventListener("resize", schedule); if (frame) cancelAnimationFrame(frame); };
+  }, []);
 
   const activeKeys = orderSlotKeys(enabled);
   // Pieces: enabled slots that have a chosen, still-listed product.
@@ -59,7 +91,7 @@ export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscositie
 
   return <div className="grid grid-cols-[minmax(0,1fr)_420px] items-start gap-8 max-[1000px]:grid-cols-1 max-[1000px]:gap-6">
     <div className="min-w-0">
-      <section aria-labelledby="kit-package" className="mb-6">
+      <section ref={stepOne} aria-labelledby="kit-package" className="mb-6">
         <h2 id="kit-package" className="mb-1 flex items-center gap-2.5 text-[23px] leading-[29px] font-semibold tracking-[-.5px] max-[768px]:text-xl"><span className="grid size-7 place-items-center rounded-full bg-brand text-sm font-semibold text-white">1</span>Paketini seç</h2>
         <p className="mb-4 text-[13px] leading-[18px] text-muted-foreground"><strong className="font-medium text-foreground">{vehicleName}</strong> için hazır paketlerden başla; yuvaları ekleyip çıkararak setini özelleştir.</p>
         <div className="flex flex-wrap gap-2.5" role="group" aria-label="Hazır paketler">
@@ -70,17 +102,24 @@ export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscositie
             {active && <CircleCheck size={18} className="absolute top-2 right-2 fill-brand text-white" aria-hidden="true"/>}</button>; })}
         </div>
         <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Set yuvaları">
-          {kitSlots.map(slot => { const on = enabled.has(slot.key), count = byKey.get(slot.key)?.candidates.length ?? 0; return <Button key={slot.key} type="button" variant="outline" aria-pressed={on} onClick={() => toggle(slot.key)} disabled={!count && !on}
-            className={cn(storeButton({ intent: "outline", size: "md" }), "whitespace-normal", pressed)}>
-            {on ? <Check size={15} aria-hidden="true"/> : count ? <Plus size={15} aria-hidden="true"/> : <Minus size={15} aria-hidden="true"/>}{slot.name}{!count && <span className="font-normal">(ürün yok)</span>}</Button>; })}
+          <SlotChips compact={false} enabled={enabled} byKey={byKey} onToggle={toggle}/>
         </div>
       </section>
-      <h2 className="mb-3 flex items-center gap-2.5 text-[23px] leading-[29px] font-semibold tracking-[-.5px] max-[768px]:text-xl"><span className="grid size-7 place-items-center rounded-full bg-brand text-sm font-semibold text-white">2</span>Markaları seç</h2>
-      <div className="grid gap-4">
-        {activeKeys.map(key => { const slot = byKey.get(key)!, choice = choices[key], meta = kitSlot(key);
+      <div className="sticky top-0 z-20 h-0 motion-safe:transition-[top] motion-safe:duration-200 max-[599.98px]:in-data-[header-pin=shown]:top-(--header-pin-h)">
+        <div role="group" aria-label="Paket ve yuvalar (kısayol)" hidden={!stuck} inert={!stuck} className="absolute inset-x-0 top-0 flex flex-nowrap items-center gap-2 overflow-x-auto scroll-px-[15px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-b border-border bg-white py-2 shadow-[0_4px_16px_rgb(33_43_54/0.08)] max-[1000px]:-mx-[15px] max-[1000px]:px-[15px]">
+          {kitPackages.map(option => { const active = pack?.size === option.size; return <Button key={option.size} type="button" variant="outline" aria-pressed={active} aria-label={`${kitCountLabel(option.size)} ${kitKindLabel(option.slots)}`} onClick={() => choosePackage(option.slots)}
+            className={cn(storeButton({ intent: "outline", size: "compact" }), "shrink-0", pressed)}>{kitCountLabel(option.size)}</Button>; })}
+          <span aria-hidden="true" className="h-6 w-px shrink-0 bg-border"/>
+          <SlotChips compact enabled={enabled} byKey={byKey} onToggle={toggle}/>
+          <span aria-hidden="true" className="pointer-events-none sticky right-0 ml-auto h-10 w-10 shrink-0 bg-linear-to-l from-white"/>
+        </div>
+      </div>
+      <h2 className="mb-3 flex items-center gap-2.5 text-[23px] leading-[29px] font-semibold tracking-[-.5px] max-[768px]:text-xl"><span className="grid size-7 place-items-center rounded-full bg-brand text-sm font-semibold text-white">2</span>Ürünleri seç</h2>
+      <div className="grid gap-4 [&_a]:scroll-mt-32 [&_button]:scroll-mt-32 [&_select]:scroll-mt-32">
+        {activeKeys.map(key => { const slot = byKey.get(key)!, choice = choices[key], meta = kitSlot(key), tiers = tierCandidates(slot), tierBrands = new Set(tiers.map(tier => tier.candidate.brand)), brands = brandOrder(slot.candidates).filter(brand => !tierBrands.has(brand));
           const selected = slot.candidates.find(candidate => candidate.id === choice?.productId) ?? null;
           const inBrand = slot.candidates.filter(candidate => candidate.brand === choice?.brand);
-          return <section key={key} aria-labelledby={`slot-${key}`} className="rounded-xl border border-border bg-white p-5 max-[600px]:p-4">
+          return <section key={key} aria-labelledby={`slot-${key}`} className="scroll-mt-28 rounded-xl border border-border bg-white p-5 max-[600px]:p-4">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><h3 id={`slot-${key}`} className="flex items-center gap-3 text-lg leading-7 font-semibold"><span className="grid size-10 place-items-center rounded-lg bg-muted"><PartArtImage kind={meta.art} className="size-7 object-contain"/></span>{meta.name}
               {selected && <span className="inline-flex items-center gap-1 rounded-full bg-success-subtle px-2 py-0.5 text-xs leading-[18px] font-medium text-foreground"><Check size={13} className="text-success" aria-hidden="true"/>{selected.brand}</span>}</h3>
               {key === "engineOil" && oilCapacityLabel && <span className="text-[13px] leading-5 text-muted-foreground">Önerilen miktar {oilCapacityLabel}{oilViscosities.length ? ` · SAE ${oilViscosities.join(" / ")}` : ""}</span>}</div>
@@ -89,13 +128,26 @@ export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscositie
                 : "Bu araca bağlı " + meta.name.toLocaleLowerCase("tr") + " bulunamadı. Katalogda OEM numarasıyla arayabilirsin."}</p>
               : <>
               {key === "engineOil" && slot.oilMatch === "viscosity" && <p className="mb-3 flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-subtle px-3.5 py-2.5 text-[13px] leading-5"><CircleAlert size={18} className="mt-px shrink-0 fill-warning text-white" aria-hidden="true"/>Bu yağlar aracının viskozitesine uyar; üretici onayını ürün sayfasından kontrol et.</p>}
-              <div className="flex flex-wrap gap-2" role="group" aria-label={`${meta.name} markası`}>
-                {brandOrder(slot.candidates).map(brand => { const active = choice?.brand === brand, logo = slot.candidates.find(candidate => candidate.brand === brand)?.logo, cheapest = slot.candidates.find(candidate => candidate.brand === brand)!;
+              {tiers.length > 0 && <div role="group" aria-label={`${meta.name} önerileri`} className="mb-4 grid grid-cols-1 gap-2.5 min-[601px]:max-[1000px]:grid-cols-3 min-[1180px]:grid-cols-3">
+                {tiers.map(({ tier, candidate }) => { const Icon = tierIcons[tier];
+                  return <Button key={tier} type="button" variant="outline" aria-pressed={choice?.productId === candidate.id} onClick={() => choose(key, { brand: candidate.brand, productId: candidate.id, quantity: candidate.suggestedQuantity })}
+                    className={cn(storeButton({ intent: "outline", size: "lg" }), "group w-full flex-row items-center justify-between gap-1 text-left whitespace-normal min-[601px]:max-[1000px]:flex-col min-[601px]:max-[1000px]:items-start min-[1180px]:flex-col min-[1180px]:items-start", pressed)}>
+                    <span className="flex flex-col items-start gap-1">
+                      <span className={cn("inline-flex items-center gap-1.5 text-xs leading-[18px] font-semibold tracking-[.6px] uppercase", tier === "choice" ? "text-primary" : "text-muted-foreground", "group-aria-pressed:text-accent-foreground")}><Icon size={14} aria-hidden="true"/>{tierLabels[tier]}</span>
+                      {candidate.logo ? <Image src={candidate.logo.src} width={candidate.logo.width} height={candidate.logo.height} alt={candidate.brand} style={{ width: 72, height: 24, objectFit: "contain" }} unoptimized/> : <span>{candidate.brand}</span>}
+                    </span>
+                    <span className="flex flex-col items-start gap-0.5 max-[600px]:items-end min-[601px]:max-[1000px]:items-start"><span className="text-base leading-6 font-semibold tabular-nums">{money(candidate.priceKurus * candidate.suggestedQuantity)}</span>
+                      {key === "engineOil" && candidate.packLitres && <span className="text-xs font-normal text-muted-foreground group-aria-pressed:text-accent-foreground">{candidate.suggestedQuantity} × {candidate.packLitres.toLocaleString("tr-TR")} L</span>}</span></Button>; })}
+              </div>}
+              {brands.length > 0 && <>
+              <p id={`brands-${key}`} className="mb-2 text-xs leading-[18px] font-semibold tracking-[.6px] text-muted-foreground uppercase">Diğer markalar</p>
+              <div className="flex flex-wrap gap-2" role="group" aria-labelledby={`brands-${key}`}>
+                {brands.map(brand => { const active = choice?.brand === brand, logo = slot.candidates.find(candidate => candidate.brand === brand)?.logo, cheapest = slot.candidates.find(candidate => candidate.brand === brand)!;
                   return <Button key={brand} type="button" variant="outline" aria-pressed={active} onClick={() => chooseBrand(slot, brand)} title={brand}
                     className={cn(storeButton({ intent: "outline", size: "lg" }), "max-w-full whitespace-normal", pressed)}>
                     {active && <Check size={15} aria-hidden="true"/>}{logo ? <Image src={logo.src} width={logo.width} height={logo.height} alt={brand} style={{ width: 72, height: 24, objectFit: "contain" }} unoptimized/> : <span>{brand}</span>}
-                    <span className="text-sm font-normal text-muted-foreground">{money(cheapest.priceKurus)}{inBrand.length > 1 && active ? "+" : ""}</span></Button>; })}
-              </div>
+                    <span className="text-sm font-normal text-muted-foreground">{money(cheapest.priceKurus * cheapest.suggestedQuantity)}{inBrand.length > 1 && active ? "+" : ""}</span></Button>; })}
+              </div></>}
               {selected && <div className="mt-4 grid grid-cols-[72px_minmax(0,1fr)] items-center gap-4 max-[600px]:grid-cols-[56px_minmax(0,1fr)]">
                 <Link href={selected.href} className="grid size-[72px] place-items-center rounded-lg border border-border bg-white max-[600px]:size-14" aria-label={`${selected.brand} ${selected.code} ürün sayfası`}>
                   {selected.image ? <Image src={selected.image.src} width={64} height={64} alt="" className="size-16 object-contain max-[600px]:size-12"/> : <PartArtImage kind={meta.art} className="size-12"/>}</Link>

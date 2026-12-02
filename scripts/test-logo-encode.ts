@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import sharp from "sharp";
-import { fitLogo, logoBoxes } from "../src/modules/store/logo-encode";
+import { compactLogo, fitLogo, logoBoxes, logoByteBudget } from "../src/modules/store/logo-encode";
 import { readLogoPng } from "../src/modules/store/manufacturer-logo-import";
 
 const box = logoBoxes.manufacturer;
@@ -70,6 +70,51 @@ test("png in, png out passes readLogoPng and the sha256 matches", async () => {
   assert.equal(parsed.sha256, out.sha256);
 });
 
+test("a logo within the byte budget is returned untouched", async () => {
+  const input = await solid(100, 40, "webp");
+  const out = await compactLogo(input);
+  assert.equal(out.changed, false);
+  assert(out.bytes.equals(input));
+});
+
+test("an over-budget logo shrinks, keeps its size and alpha, and a second pass is a no-op", async () => {
+  const raw = Buffer.alloc(184 * 84 * 4);
+  for (let i = 0; i < raw.length; i += 4) {
+    const pixel = i / 4;
+    raw[i] = (pixel * 7919) & 255;
+    raw[i + 1] = (pixel * 104729) & 255;
+    raw[i + 2] = (pixel * 1299709) & 255;
+    raw[i + 3] = pixel % 184 < 60 ? 128 : 255;
+  }
+  const input = await sharp(raw, { raw: { width: 184, height: 84, channels: 4 } }).webp({ quality: 100 }).toBuffer();
+  assert(input.length > logoByteBudget);
+  const out = await compactLogo(input);
+  assert.equal(out.changed, true);
+  assert(out.bytes.length <= input.length * 0.9);
+  const meta = await sharp(out.bytes).metadata();
+  assert.deepEqual([meta.width, meta.height, meta.format], [184, 84, "webp"]);
+  const { data, info } = await sharp(out.bytes).raw().toBuffer({ resolveWithObject: true });
+  assert.equal(info.channels, 4);
+  assert(Math.abs(data[3] - 128) < 40);
+  const again = await compactLogo(out.bytes);
+  assert.equal(again.changed, false);
+  assert(again.bytes.equals(out.bytes));
+});
+
+test("an over-budget non-WebP logo is returned untouched", async () => {
+  const noise = Buffer.alloc(184 * 84 * 3);
+  let seed = 1;
+  for (let i = 0; i < noise.length; i++) {
+    seed = (seed * 1103515245 + 12345) >>> 0;
+    noise[i] = seed >>> 24;
+  }
+  const input = await sharp(noise, { raw: { width: 184, height: 84, channels: 3 } }).png().toBuffer();
+  assert(input.length > logoByteBudget);
+  const out = await compactLogo(input);
+  assert.equal(out.changed, false);
+  assert(out.bytes.equals(input));
+});
+
 test("brand-logos registry files exist, match their entries and fit the 2x boxes", async () => {
   const registry = JSON.parse(readFileSync("data/brand-logos.json", "utf8")) as Record<"vehicles" | "manufacturers", Record<string, { src: string; width: number; height: number; sha256: string }>>;
   for (const [set, limit] of [["vehicles", logoBoxes.vehicle], ["manufacturers", logoBoxes.manufacturer]] as const) {
@@ -79,6 +124,7 @@ test("brand-logos registry files exist, match their entries and fit the 2x boxes
       assert.equal(createHash("sha256").update(bytes).digest("hex"), entry.sha256, `${set}/${name} sha256`);
       assert.deepEqual([meta.width, meta.height], [entry.width, entry.height], `${set}/${name} size`);
       assert(entry.width <= limit.width && entry.height <= limit.height, `${set}/${name} inside box`);
+      assert(bytes.length <= logoByteBudget || !(await compactLogo(bytes)).changed, `${set}/${name} over the byte budget: run logos:reencode -- static --apply`);
     }
   }
 });
