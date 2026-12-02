@@ -3,8 +3,8 @@
 # "VPS'te tarama"). The VPS database is the only source of truth for crawl state and the raw catalog copy, so a lost
 # volume or disk would mean re-crawling weeks of requests. Writes a custom-format pg_dump to a temp file, checks that
 # pg_restore can read its table of contents, then renames it; keeps the newest P2W_BACKUP_KEEP files (count, not age, so
-# a run of failed nights never deletes the last good dumps). The Mac copies the newest one off-host with
-# `npm run enrichment:parts2world-vps -- backup-pull`.
+# a run of failed nights never deletes the last good dumps). No off-host copy is kept (owner decision, 2026-12-01); the
+# backup and restore path is tracked in #1648.
 set -euo pipefail
 
 dir=${P2W_BACKUP_DIR:-/opt/p2w-crawl/backups}
