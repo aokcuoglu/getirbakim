@@ -22,8 +22,8 @@ const pool=new Pool({connectionString:process.env.DATABASE_URL,max:5});
 const command=process.argv[2];
 const LONG_VEHICLE_LIST=150;
 const responseSchema=z.object({id:z.uuid(),token:z.uuid(),httpStatus:z.number().int().min(0).max(599),elapsedMs:z.number().int().min(0).max(120000),bytes:z.number().int().min(0).max(15*1024*1024),retryAfter:z.string().nullable(),error:z.string().max(2000).optional(),challenge:z.boolean().optional(),body:z.unknown().optional()});
-// Only the hand-run `prepare` alters the schema, and gives up after 5 s on a busy table. Every other command (launchd
-// restarts `continue` every 15 minutes) only checks that db:setup created the tables: an ALTER TABLE queued behind a
+// Only the hand-run `prepare` alters the schema, and gives up after 5 s on a busy table. Every other command (a scheduler
+// re-running `continue`) only checks that db:setup created the tables: an ALTER TABLE queued behind a
 // long read would queue the admin pages' reads behind it (#921).
 async function prepare(){
  const client=await pool.connect();try{await client.query('BEGIN');await applySchemaFiles(client,['db/enrichment-worker.sql','db/source-categories.sql','db/enrichment-products.sql']);await client.query('COMMIT');}catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}
@@ -329,8 +329,7 @@ async function serve(runId:string,port:number,chrome=false){
 async function continueAll(port:number,chrome:boolean,batchSize:number){
  await requireSchema();
  for(let batch=1;;batch++){
-  // An open circuit means the site blocked us: stop before Chrome visits it again. launchd restarts this command every
-  // 15 minutes, so only a hand-run `unblock` may send the worker back to a site that blocked it.
+  // An open circuit means the site blocked us: stop before Chrome visits it again. a scheduler re-running `continue` restarts this command, so only a hand-run `unblock` may send the worker back to a site that blocked it.
   const blocked=(await pool.query("SELECT host FROM enrichment_source_hosts WHERE blocked AND host LIKE '%trodo.com' ORDER BY host")).rows.map(r=>r.host as string);
   if(blocked.length){console.log(JSON.stringify({continue:'source-blocked',hosts:blocked,next:'run `enrichment-worker.ts unblock` by hand once the block has lifted'}));return;}
   const active=(await pool.query("SELECT id FROM enrichment_runs WHERE kind='products' AND status IN ('prepared','running','blocked','stopped') ORDER BY created_at LIMIT 1")).rows[0]?.id as string|undefined;

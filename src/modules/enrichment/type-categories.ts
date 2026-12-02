@@ -241,9 +241,9 @@ export const typedSourceUrlLike=(source:TypedSource)=>typedSourceUrlPrefix[sourc
 export type TypedEnrichment={supplierItemId:string;sourceUrl:string;type:string|null};
 /** Writes each row's dictionary categories to its enrichment and category links. A row without a type (its URL does not
  *  name one) is only counted: the worker may have stored categories from the page's own part name. A row whose
- *  categories are already the same is left alone, so imported_at (and storefront:sync) moves only for real changes; a row whose source URL changed
+ *  categories are already the same is left alone, so imported_at (home shelf, IndexNow, sitemap lastmod) moves only for real changes; a row whose source URL changed
  *  meanwhile is not touched. dryRun only reads. hold writes the same categories but leaves imported_at as it is, so
- *  storefront:sync does not carry them until releaseTypeCategories. curated counts the mapped rows the curated list (#860) mapped. */
+ *  the home shelf, IndexNow and lastmod do not move until releaseTypeCategories. curated counts the mapped rows the curated list (#860) mapped. */
 export async function backfillTypeCategories(pool:Pool,rows:TypedEnrichment[],dict:TypeDictionary,{dryRun=false,hold=false}:{dryRun?:boolean;hold?:boolean}={}){
  const result={rows:rows.length,mapped:0,curated:0,changed:0,unchanged:0,missing:0,noType:0};
  const unmapped=new Map<string,number>();
@@ -288,9 +288,8 @@ export async function backfillTypeCategories(pool:Pool,rows:TypedEnrichment[],di
  return {...result,unmappedTypes:[...unmapped].map(([type,count])=>({type,count})).sort((a,b)=>b.count-a.count||a.type.localeCompare(b.type))};
 }
 
-/** Marks every categorised enrichment of the sources as imported now, so the next storefront:sync carries them (the
- *  second half of a hold backfill). It re-sends all of a source's categorised rows, including ones a worker already sent
- *  (harmless, the import is idempotent). Batches of 5000 rows by supplier_item_id, one transaction each; dryRun only counts. */
+/** Marks every categorised enrichment of the sources as imported now, so IndexNow and lastmod pick them up (the
+ *  second half of a hold backfill). It re-announces all of a source's categorised rows. Batches of 5000 rows by supplier_item_id, one transaction each; dryRun only counts. */
 export async function releaseTypeCategories(db:Pool,{sources,dryRun=false}:{sources:TypedSource[];dryRun?:boolean}){
  const result:{source:TypedSource;rows:number}[]=[];
  for(const source of sources){

@@ -6,10 +6,10 @@
 //                         writes the dictionary's categories to the source's enrichments by part type; prints counts
 //                         and the 50 most common unmapped types. parts2world takes the names enrichment:parts2world --
 //                         fetch-types (or collect) stored in parts2world_article_types (#852). --dry-run only reads; other thresholds only with it.
-//                         --hold writes the categories but keeps imported_at, so storefront:sync does not carry them yet.
+//                         --hold writes the categories but keeps imported_at, so the home shelf, IndexNow and sitemap lastmod do not move for a bulk backfill.
 //   release-categories --source spareto|parts2world|all [--dry-run]
-//                         sets imported_at=now() on the source's categorised enrichments (re-sends all of them, also ones
-//                         already sent; harmless) so the next storefront:sync carries them; batches of 5000 rows.
+//                         sets imported_at=now() on the source's categorised enrichments (all of them, also ones already announced)
+//                         so IndexNow and lastmod pick them up; batches of 5000 rows.
 //   report-types [--min-share 0.8] [--min-support 2]
 //                         dictionary size at the thresholds and the types left out by them
 //   report-unmapped [--source spareto|parts2world|all] [--limit 80] [--json]
@@ -115,8 +115,8 @@ try{
      rejected++;await client.query('ROLLBACK');continue;
     }
     data.categories=await productCategories(client,product);
-    // imported_at moves only when the categories change, so storefront:sync carries them (same reason as
-    // otoparcasan-enrichment.ts images) without re-sending every enrichment a backfill revisits. The row is still
+    // imported_at moves only when the categories change, so a backfill that revisits every enrichment does not
+    // re-announce them all (home shelf, IndexNow, lastmod). The row is still
     // updated either way, so the mapping rewrite below runs as before.
     const result=await client.query(`UPDATE product_enrichments SET payload=jsonb_set(payload,'{categories}',$2::jsonb),
      imported_at=CASE WHEN payload->'categories' IS DISTINCT FROM $2::jsonb THEN now() ELSE imported_at END

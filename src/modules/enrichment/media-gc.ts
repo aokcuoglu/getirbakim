@@ -6,7 +6,7 @@ import { DeleteObjectsCommand, type S3Client } from "@aws-sdk/client-s3";
 // points at it. Reference columns are every foreign key to product_media_objects found at run time (environments carry
 // tables db/*.sql no longer creates) plus the FK-less copies below. A uuid column named *image_id / *media_id outside
 // that set stops the run: it may hold media ids nobody declared. Only the deleted rows' keys are removed from the
-// bucket; the bucket is never listed (it also holds non-media keys such as internal/storefront-sync/…).
+// bucket; the bucket is never listed (it also holds non-media keys, e.g. the internal/storefront-sync/ prefix left by the retired bundle transfer).
 
 type Queryable = Pick<PoolClient, "query">;
 /** A reference column, as SQL: `table` is a regclass name, `column` an identifier, both quoted where needed. */

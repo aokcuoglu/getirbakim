@@ -1,8 +1,7 @@
 -- Admin-entered reference numbers of a product (#575, #582): OEM numbers, cross-reference (competitor) codes and
 -- barcodes added by hand, and automatic (enrichment) OEM / cross-reference numbers hidden from the store. They belong
 -- to the master product (every supplier row shows them). Supplier syncs, the matcher, enrichment imports, fitment
--- rebuilds and the storefront bundle never write this table; products.id differs between environments, so the bundle
--- carries none of it.
+-- rebuilds never write this table; products.id differs between environments (production, dev copy).
 -- Keys are part_number_key() of the typed text (db/commerce.sql), the key compactPartNumber
 -- (src/modules/store/reference-links.ts) and the store's reference links use.
 CREATE TABLE IF NOT EXISTS product_override_references (
