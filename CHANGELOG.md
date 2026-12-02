@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.53.0 — 2026-12-02
+
+Release of `dev` since v0.52.0 (2 pull requests). This release:
+- adds a freshness check for the VPS → S3 parts2world exports;
+- makes logo compaction idempotent for palette PNGs that stay over the byte budget.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`.
+
+### Added
+- **parts2world export freshness check** ([#1689](https://github.com/aokcuoglu/getirbakim/pull/1689), [#1672](https://github.com/aokcuoglu/getirbakim/issues/1672)):
+  - `parts2world-crawl-transfer status [--dir]` scans export prefixes newest first and stops at the first full export; it does not touch the database.
+  - It prints a JSON summary. When the newest export is older than 24 h (`P2W_EXPORT_MAX_AGE_HOURS`) or the newest full export is older than 8 days (`P2W_FULL_EXPORT_MAX_AGE_DAYS`), it logs `p2w_export_stale` and exits 1.
+  - An unreadable manifest fails with the export id; invalid limits are rejected before the scan.
+
+### Fixed
+- **Idempotent logo compaction** ([#1692](https://github.com/aokcuoglu/getirbakim/pull/1692), [#1691](https://github.com/aokcuoglu/getirbakim/issues/1691)): `compactLogo` repeats a pass until nothing changes, so a palette PNG that stays over `logoByteBudget` is no longer re-quantized on every run. Logos within budget compact as before.
+
+### Deploy and operations
+- No schema change and no data step.
+- The freshness check alarms in production only after getirbakim-infra#71 runs `status` after `import && match-catalog --enqueue` in the `p2w-catalog-import` task.
+
 ## v0.52.0 — 2026-12-02
 
 Release of `dev` since v0.51.1 (18 pull requests). This release:
