@@ -218,12 +218,11 @@ test("enrichment imports, supplier syncs and matching refreshes leave the upload
   assert.equal(shown.get(ids.febiDinamik)?.src, (await store.loadProductImages(schema.pool, febi)).images[0].src);
 });
 
-test("supplier syncs, enrichment, fitment rebuilds and the storefront bundle never touch the uploads", async () => {
+test("supplier syncs, enrichment, fitment rebuilds never touch the uploads", async () => {
   const supplierImports = (await readdir("src/modules/suppliers")).filter(file => file.endsWith("-import.ts")).map(file => `src/modules/suppliers/${file}`);
-  const bundle = (await readdir("scripts")).filter(file => file.startsWith("storefront-bundle-") && file.endsWith(".ts")).map(file => `scripts/${file}`);
-  const files = [...supplierImports, ...bundle, "scripts/import-storefront-bundle.ts", "scripts/export-storefront-bundle.ts", "src/modules/suppliers/sync.ts",
+  const files = [...supplierImports, "src/modules/suppliers/sync.ts",
     "src/modules/enrichment/import.ts", "src/modules/store/fitment-sync.ts", "scripts/rebuild-product-fitments.ts"];
-  assert.ok(supplierImports.length >= 4 && bundle.length >= 4);
+  assert.ok(supplierImports.length >= 4);
   for (const file of files) assert.ok(!/product_override_image/.test(await readFile(file, "utf8")), file);
 });
 

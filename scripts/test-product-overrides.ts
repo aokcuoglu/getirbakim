@@ -423,12 +423,11 @@ test("the form schema trims, empties to automatic and reads the published switch
   assert.equal(productOverrideValuesSchema.safeParse({ ...base, seo_title: "x".repeat(121) }).success, false);
 });
 
-test("supplier syncs, enrichment, fitment rebuilds and the storefront bundle never write the edits", async () => {
+test("supplier syncs, enrichment, fitment rebuilds never write the edits", async () => {
   const supplierImports = (await readdir("src/modules/suppliers")).filter(file => file.endsWith("-import.ts")).map(file => `src/modules/suppliers/${file}`);
-  const bundle = (await readdir("scripts")).filter(file => file.startsWith("storefront-bundle-") && file.endsWith(".ts")).map(file => `scripts/${file}`);
-  const files = [...supplierImports, ...bundle, "scripts/import-storefront-bundle.ts", "src/modules/enrichment/import.ts",
+  const files = [...supplierImports, "src/modules/enrichment/import.ts",
     "src/modules/store/fitment-sync.ts", "scripts/rebuild-product-fitments.ts"];
-  assert.ok(supplierImports.length >= 4 && bundle.length >= 4);
+  assert.ok(supplierImports.length >= 4);
   for (const file of files) {
     const source = await readFile(file, "utf8");
     assert.ok(!/product_overrides|commerce_item_overrides|product_override_changes/.test(source), file);

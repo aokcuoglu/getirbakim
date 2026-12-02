@@ -206,19 +206,12 @@ test("enrichment imports, supplier syncs and matching refreshes leave the decisi
   assert.deepEqual(await card("febi"), [["Fitting Position", "Front Axle"], ["Thickness [mm]", "22"], ["Weight [kg]", "1.2"], ["Renk", "Gri"], ["Brand class", "Budget"]]);
 });
 
-test("supplier syncs, enrichment, fitment rebuilds and the storefront bundle never touch the specifications", async () => {
+test("supplier syncs, enrichment, fitment rebuilds never touch the specifications", async () => {
   const supplierImports = (await readdir("src/modules/suppliers")).filter(file => file.endsWith("-import.ts")).map(file => `src/modules/suppliers/${file}`);
-  const bundle = (await readdir("scripts")).filter(file => file.startsWith("storefront-bundle-") && file.endsWith(".ts")).map(file => `scripts/${file}`);
-  const files = [...supplierImports, ...bundle, "scripts/import-storefront-bundle.ts", "scripts/export-storefront-bundle.ts", "src/modules/suppliers/sync.ts",
+  const files = [...supplierImports, "src/modules/suppliers/sync.ts",
     "src/modules/enrichment/import.ts", "src/modules/store/fitment-sync.ts", "scripts/rebuild-product-fitments.ts"];
-  assert.ok(supplierImports.length >= 4 && bundle.length >= 4);
+  assert.ok(supplierImports.length >= 4);
   for (const file of files) assert.ok(!/product_override_spec/.test(await readFile(file, "utf8")), file);
-  // The precomputed facet rows (#994) are derived from the links: no bundle, export or import script writes them (the
-  // export/import header comments name the table among the derived ones).
-  for (const file of [...bundle, "scripts/import-storefront-bundle.ts", "scripts/export-storefront-bundle.ts", "scripts/import-storefront-inbound.ts"]) {
-    const code = (await readFile(file, "utf8")).split("\n").filter(line => !line.trimStart().startsWith("//")).join("\n");
-    assert.ok(!/storefront_facet_specs/.test(code), file);
-  }
 });
 
 test("refused: missing or merged product, identity keys, hiding a key the sources lack, no change, the row limit, stale rows", async () => {

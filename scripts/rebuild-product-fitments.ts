@@ -10,7 +10,7 @@ import { parseRebuildArgs, parseRebuildItems } from "./fitment-rebuild-args";
 //   products whose matches change. A product with an invalid payload is skipped (listed, exit code 1).
 //   --dry-run   read-only, no lock (also works with the read-only role): reports what would change.
 //   --after=ID  resume after that supplier item id (the previous run's lastId); a catalog change mid-run aborts it.
-// --items=<file>: a JSON array of supplier item ids (import-storefront-inbound.ts passes what the bundle wrote) plus
+// --items=<file>: a JSON array of supplier item ids plus
 // every product whose fitments came from an older matcher version, in one transaction.
 const args = parseRebuildArgs(process.argv.slice(2));
 const items = args.itemsFile === null ? undefined : parseRebuildItems(await readFile(args.itemsFile, "utf8"));
