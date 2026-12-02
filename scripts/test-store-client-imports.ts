@@ -73,9 +73,11 @@ test("no storefront client component statically reaches the search query parser"
 });
 
 // The select placeholder (site/select-trigger.tsx, no Base UI) must look like the stock trigger it stands in for.
-test("the placeholder's trigger classes are the stock SelectTrigger's", async () => {
-  const { selectTriggerBase } = await import("../src/components/site/select-trigger");
-  assert.ok(fs.readFileSync("src/components/ui/select.tsx", "utf8").includes(JSON.stringify(selectTriggerBase)), "selectTriggerBase drifted from ui/select.tsx");
+test("the placeholder's trigger and value classes are the stock ones", async () => {
+  const { selectTriggerBase, selectValueBase } = await import("../src/components/site/select-trigger");
+  const stock = fs.readFileSync("src/components/ui/select.tsx", "utf8");
+  assert.ok(stock.includes(JSON.stringify(selectTriggerBase)), "selectTriggerBase drifted from ui/select.tsx");
+  assert.ok(stock.includes(JSON.stringify(selectValueBase)), "selectValueBase drifted from ui/select.tsx");
 });
 
 // #1213: a server component that imports lucide puts the icon definition and long dedupe references into the RSC flight.
