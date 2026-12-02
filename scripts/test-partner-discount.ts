@@ -136,7 +136,7 @@ test("the mandatory customer header action (#1537) needs an admin and a known pa
   assert.deepEqual(await flags(), []);
   signedIn = admin;
   await assert.rejects(actions.setPartnerCustomerRequired(form({ partner: "stranger", required: "1" })), /NEXT_REDIRECT \/yonetim\/partnerler\/musteriler\?error=required$/);
-  await assert.rejects(actions.setPartnerCustomerRequired(form({ partner: "bakimx", required: "yes" })), /\?error=required$/);
+  await assert.rejects(actions.setPartnerCustomerRequired(form({ partner: "bakimx", required: "yes" })), /\?partner=bakimx&error=required$/);
   assert.deepEqual(await flags(), []);
   await assert.rejects(actions.setPartnerCustomerRequired(form({ partner: "bakimx", required: "1" })), /NEXT_REDIRECT \/yonetim\/partnerler\/musteriler\?partner=bakimx&required=on$/);
   assert.deepEqual(await flags(), [{ partner_code: "bakimx", customer_ref_required: true, by: admin }]);

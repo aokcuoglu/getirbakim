@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, CircleAlert, CircleCheck, Search, TriangleAlert, Users } from "lucide-react";
+import { ArrowLeft, CircleAlert, CircleCheck, Search, ShieldOff, TriangleAlert, Users } from "lucide-react";
 import { adminPartnerCustomers } from "@/modules/admin/partner-customers";
 import { customerRateFilters, partnerCustomerListKeys, partnerCustomersHref, percentText } from "@/modules/admin/partner-input";
 import { formatDateTime, formatNumber } from "@/modules/admin/format";
@@ -58,16 +58,16 @@ export default async function PartnerCustomers({ searchParams }: { searchParams:
     </ScrollArea></Tabs>}
 
     {saved && partner && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{saved} kaydedildi; teklifler ve siparişler hemen, ürün fiyatları en geç {partnerDiscountTtlMs / 1000} saniye içinde bu oranla hesaplanır.</AlertDescription></Alert>}
-    {requiredSwitch === "on" && partner && <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>{partner} için müşteri başlığı zorunlu; başlıksız istekler reddedilir (ürün aramasında en geç {partnerDiscountTtlMs / 1000} saniye içinde).</AlertDescription></Alert>}
+    {requiredSwitch === "on" && partner && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{partner} için müşteri başlığı zorunlu; başlıksız istekler 400 hatasıyla reddedilir (ürün aramasında en geç {partnerDiscountTtlMs / 1000} saniye içinde).</AlertDescription></Alert>}
     {requiredSwitch === "off" && partner && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{partner} için müşteri başlığı artık isteğe bağlı (ürün aramasında en geç {partnerDiscountTtlMs / 1000} saniye içinde).</AlertDescription></Alert>}
-    {params.error === "required" && <Alert variant="destructive" role="status"><CircleAlert aria-hidden="true"/><AlertDescription>Ayar kaydedilemedi. Sayfayı yenileyip yeniden deneyin.</AlertDescription></Alert>}
+    {params.error === "required" && <Alert variant="destructive"><CircleAlert aria-hidden="true"/><AlertDescription>Ayar kaydedilemedi. Sayfayı yenileyip yeniden deneyin.</AlertDescription></Alert>}
     {summary.unregisteredRefs > 0 && <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>{formatNumber(summary.unregisteredOrders)} sipariş, kayıtlı olmayan {formatNumber(summary.unregisteredRefs)} müşteri referansı taşıyor. Bu müşteriler {formatNumber(summary.cap)} müşteri sınırı dolduğu için kaydedilmedi ve partnerin oranıyla fiyatlandırıldı; listede görünmezler.</AlertDescription></Alert>}
     {atCap && summary.unregisteredRefs === 0 && <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>Müşteri sınırına ulaşıldı ({formatNumber(summary.cap)}). Yeni referanslar kaydedilmez ve partnerin oranıyla fiyatlanır.</AlertDescription></Alert>}
 
     {partner && <Card size="sm">
       <CardHeader>
         <CardTitle>Müşteri başlığı zorunluluğu</CardTitle>
-        <CardDescription>Açıkken <code>X-Partner-Customer-Id</code> göndermeyen ürün, teklif ve sipariş istekleri reddedilir; hiçbir sipariş yanlışlıkla partner oranıyla fiyatlanmaz. Kapalıyken başlık isteğe bağlıdır.</CardDescription>
+        <CardDescription>Açıkken <code>X-Partner-Customer-Id</code> göndermeyen ürün, teklif ve sipariş istekleri 400 VALIDATION_ERROR ile reddedilir; hiçbir sipariş yanlışlıkla partner oranıyla fiyatlanmaz. Kapalıyken başlık isteğe bağlıdır.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-wrap items-center justify-between gap-2">
         {required.on ? <>
@@ -78,10 +78,10 @@ export default async function PartnerCustomers({ searchParams }: { searchParams:
           <form action={setPartnerCustomerRequired}>
             <input type="hidden" name="partner" value={partner}/>
             <input type="hidden" name="required" value="0"/>
-            <SubmitButton variant="outline">Zorunluluğu kaldır</SubmitButton>
+            <SubmitButton variant="outline" icon={<ShieldOff data-icon="inline-start" aria-hidden="true"/>}>Zorunluluğu kaldır</SubmitButton>
           </form>
         </> : <>
-          <StatusBadge tone="neutral">İsteğe bağlı</StatusBadge>
+          <div className="flex flex-wrap items-center gap-2"><StatusBadge tone="neutral">İsteğe bağlı</StatusBadge></div>
           <PartnerCustomerRequiredDialog partner={partner}/>
         </>}
       </CardContent>

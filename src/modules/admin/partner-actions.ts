@@ -70,7 +70,11 @@ export async function setPartnerCustomerRequired(form: FormData) {
   const admin = await requireAdmin();
   const input = partnerCustomerRequiredInput.safeParse(Object.fromEntries(form));
   const { codes } = await knownPartners();
-  if (!input.success || !codes.includes(input.data.partner)) redirect("/yonetim/partnerler/musteriler?error=required");
+  if (!input.success || !codes.includes(input.data.partner)) {
+    // A known partner's tab shows the error; an unknown code is not echoed back.
+    const asked = form.get("partner");
+    redirect(partnerCustomersHref(typeof asked === "string" && codes.includes(asked) ? { partner: asked } : {}, { error: "required" }));
+  }
   const { partner, required } = input.data;
   await setCustomerRefRequired(partner, required, admin.id);
   revalidatePath("/yonetim/partnerler");

@@ -594,6 +594,16 @@ test("a paused partner (#1009) gets no quote and no new order; others, reads and
   assert.equal((await partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), pending, config())).replayed, false);
 });
 
+test("a requirement (#1537) that lands during the live supplier check refuses the order under the partner's lock", async () => {
+  const { body } = await quoteAndBody([{ code: "PART-A", quantity: 1 }]);
+  const count = await orderCount();
+  // The lock-free check passed; the switch lands while the supplier answers, before the order takes the lock.
+  onSupplierCall = () => customerRequired.setCustomerRefRequired("bakimx", true, null);
+  await assert.rejects(partnerOrders.createPartnerOrder("bakimx", null, randomUUID(), body, config()), (error: unknown) =>
+    error instanceof quotes.PartnerOrderError && error.code === "VALIDATION_ERROR" && error.status === 400);
+  assert.equal(await orderCount(), count);
+});
+
 test("a pause (#1009) that lands during the live supplier check refuses the order under the partner's lock", async () => {
   const { body } = await quoteAndBody([{ code: "PART-A", quantity: 1 }]);
   const key = randomUUID();
