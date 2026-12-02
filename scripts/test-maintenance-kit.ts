@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { kitContentLine, kitCountLabel, kitDefaultCandidateId, kitImageHref, kitImageLayout, kitImageSize, kitKindLabel, kitName, kitPackages, kitSlots, kitTierPicks, matchingPackage,
+import { kitBrandClassNote, kitContentLine, kitCountLabel, kitDefaultCandidateId, kitImageHref, kitImageLayout, kitImageSize, kitKindLabel, kitName, kitPackages, kitSlots, kitTierPicks, matchingPackage,
   maxKitImageItems, oilPackLitres, oilPackQuantity, orderSlotKeys, type KitSlotKey } from "../src/modules/store/maintenance-kit";
 
 test("count labels follow vowel harmony and upper-case for the headline", () => {
@@ -142,4 +142,15 @@ test("the default is the choice pick, else the first tier, else nothing", () => 
   assert.equal(kitDefaultCandidateId(kitTierPicks([offer("a", 100), offer("b", 200), offer("c", 300)])), "b");
   assert.equal(kitDefaultCandidateId(kitTierPicks([offer("a", 100)])), "a");
   assert.equal(kitDefaultCandidateId([]), null);
+});
+
+test("a brand-class note shows only when the class belongs to another tier", () => {
+  assert.equal(kitBrandClassNote("premium", "Premium"), null);
+  assert.equal(kitBrandClassNote("choice", "Price/Performance"), null);
+  assert.equal(kitBrandClassNote("economy", "Budget"), null);
+  assert.equal(kitBrandClassNote("choice", "Budget"), "Marka sınıfı: Ekonomik");
+  assert.equal(kitBrandClassNote("premium", "Price/Performance"), "Marka sınıfı: Fiyat/Performans");
+  assert.equal(kitBrandClassNote("economy", "Premium"), "Marka sınıfı: Premium");
+  assert.equal(kitBrandClassNote("choice", null), null);
+  assert.equal(kitBrandClassNote("choice", "Unknown"), null);
 });
