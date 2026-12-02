@@ -69,6 +69,8 @@ test("a kit product's brand class falls back to its brand's curated tier and maj
   const { rows: [shown] } = await schema.pool.query<{ name: string }>("SELECT name FROM brands WHERE id=$1", [brandB]);
   await schema.pool.query("INSERT INTO commerce_item_overrides(supplier_item_id,product_id,brand) VALUES($1,$2,$3)", [ids.A3, randomUUID(), shown.name]);
   assert.equal((await classes()).A3, "Budget", "the store brand the admin chose decides the brand-level class");
+  await schema.pool.query("UPDATE commerce_item_overrides SET brand='No Such Brand' WHERE supplier_item_id=$1", [ids.A3]);
+  assert.equal((await classes()).A3, undefined, "a store brand naming no master brand gets no brand-level class");
 
   // Ties go to the alphabetically first value.
   await schema.pool.query("DELETE FROM brand_tiers");
