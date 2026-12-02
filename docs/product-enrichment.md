@@ -427,6 +427,7 @@ Tarama, Mac'in uyumasına ve IP paylaşımına bağlı kalmasın diye VPS'te ken
 aradaki vekil yoktur, IP `proxy` hattıyla aynıdır, bu yüzden kilit adları ve `crawl_runs.lane` etiketi `proxy` ile aynıdır.
 Tarama durumunun kaynağı VPS veritabanıdır; AWS'teki `parts2world` tabloları #1569 aktarımıyla dolar ("VPS → AWS aktarımı (#1569)") ve eşleştirme (`match-catalog`) AWS'te koşar. VPS veritabanında araç kataloğu yoktur: `plan` / `crawl --replan`
 orada "no vehicle catalog" hatası verir; planı hedef veritabanında yapıp `replan` ile itin.
+`sync.sh replan` ve `seed` üretim hedefini reddeder (`DATABASE_URL` portu 15432 ya da hedefte dev yöneticisi hesabı `yonetim@dev.getirbakim.invalid` yoksa; `accounts` tablosu olmayan test veritabanı geçer); bilerek geçmek için `P2W_ALLOW_PRODUCTION=1`.
 
 Kurulum (VPS'te; `<vps>` yerine ana makine adı):
 

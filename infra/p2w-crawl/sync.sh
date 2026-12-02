@@ -5,7 +5,8 @@
 # environment or .env.local. Routine VPS -> AWS transfer is not this script: the VPS exporter and the AWS
 # p2w-catalog-import schedule do it (#1569).
 # P2W_VPS_SSH=local runs the container's docker exec on this machine instead of over ssh (tests against a throwaway stack).
-# Needs psql >= 11 on this machine (ROW_COUNT variable); seed needs pg_dump not older than the target server.
+# replan needs psql >= 11 on this machine (ROW_COUNT variable); seed needs pg_dump not older than the target server.
+# replan and seed refuse a production target (see refuse_production); P2W_ALLOW_PRODUCTION=1 overrides on purpose.
 # The VPS database is the source of truth for crawl state; the target is a mirror. Articles are never deleted in
 # the target (article_matches references them with ON DELETE CASCADE).
 set -euo pipefail
@@ -14,7 +15,7 @@ cd "$(dirname "$0")/../.."
 case "${1:-}" in
  status|push-plan) required=(P2W_VPS_SSH) ;;
  replan|seed) required=(DATABASE_URL P2W_VPS_SSH) ;;
- *) echo "Usage: sync.sh status|replan|seed" >&2; exit 1 ;;
+ *) echo "Usage: sync.sh status|push-plan|replan|seed" >&2; exit 1 ;;
 esac
 for name in "${required[@]}"; do
  if [ -z "${!name:-}" ] && [ -f .env.local ]; then
@@ -45,7 +46,30 @@ crawl_runs_cols='id,lane,started_at,finished_at,outcome,requests,vehicles_done,a
 # remote_copy <table or (query)>: text-format COPY of the VPS table to stdout.
 remote_copy(){ printf 'COPY %s TO STDOUT\n' "$1" | remote_psql -At; }
 
+# replan and seed write into DATABASE_URL (replan rewrites parts2world.*, seed dumps from it), so production must never be the target.
+# The URL host is no proof: both tunnels (scripts/aws/db-tunnel.sh, dev-db-tunnel.sh) make it localhost:<port>. Two checks:
+# 1. fast path: the production tunnel's default local port 15432 is refused (dev uses 15433).
+# 2. the authority is a positive dev marker in the target: the dev refresh writes the dev admin account
+#    yonetim@dev.getirbakim.invalid (docs/aws-dev-environment.md) and production never has it. Without the marker the target is
+#    refused, unless it has no accounts table at all (a throwaway test database).
+# P2W_ALLOW_PRODUCTION=1 skips both; it must be a deliberate, per-command choice.
+refuse_production(){
+ [ "${P2W_ALLOW_PRODUCTION:-}" = 1 ] && return 0
+ local has_table marker
+ case "$DATABASE_URL" in
+  *:15432|*:15432/*|*:15432\?*) echo "Refusing: DATABASE_URL uses port 15432, the production tunnel's default. Set P2W_ALLOW_PRODUCTION=1 to override." >&2; exit 1 ;;
+ esac
+ has_table=$(local_psql -At -c "SELECT to_regclass('public.accounts') IS NOT NULL") \
+  || { echo "Refusing: could not inspect the target database. Set P2W_ALLOW_PRODUCTION=1 to override." >&2; exit 1; }
+ [ "$has_table" = f ] && return 0
+ [ "$has_table" = t ] || { echo "Refusing: unexpected answer while inspecting the target database. Set P2W_ALLOW_PRODUCTION=1 to override." >&2; exit 1; }
+ marker=$(local_psql -At -c "SELECT EXISTS (SELECT 1 FROM public.accounts WHERE email = 'yonetim@dev.getirbakim.invalid')") \
+  || { echo "Refusing: could not inspect the target database. Set P2W_ALLOW_PRODUCTION=1 to override." >&2; exit 1; }
+ [ "$marker" = t ] || { echo "Refusing: the target has no dev admin marker (yonetim@dev.getirbakim.invalid), so it may be production. Set P2W_ALLOW_PRODUCTION=1 to override." >&2; exit 1; }
+}
+
 seed(){
+ refuse_production
  # pg_dump on this machine must not be older than the target server. One transaction: a failure leaves nothing behind.
  # The restore fails when the schema already exists, which is the guard against seeding twice; to redo a seed on purpose,
  # run `DROP SCHEMA parts2world CASCADE` in the VPS database (never in the target) first. Match results and the import
@@ -128,6 +152,7 @@ SQL
 }
 
 replan(){
+ refuse_production
  pull
  npm run -s enrichment:parts2world-catalog -- plan
  # Rows already started or finished on the VPS keep their state; only still-queued ones are re-ranked, new ones start queued.
@@ -156,5 +181,5 @@ case "${1:-}" in
  replan) replan ;;
  push-plan) push_plan ;;
  status) status ;;
- *) echo "Usage: sync.sh status|replan|seed" >&2; exit 1 ;;
+ *) echo "Usage: sync.sh status|push-plan|replan|seed" >&2; exit 1 ;;
 esac
