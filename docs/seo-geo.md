@@ -53,7 +53,7 @@ Kurucular `src/modules/seo/structured-data.ts` ve `src/lib/site.ts`; basım `src
 | Yardım (`/bilgi/yardim`) | `FAQPage` (görünen cevapla aynı düz metin; Accordion yok) | `src/content/faq.ts`, `faqJsonLd` |
 | Hakkımızda (`/bilgi/hakkimizda`) | `AboutPage` (`mainEntity` = Organization `@id`; Organization yeniden basılmaz) | `aboutPageJsonLd` |
 
-`Offer` yalnız sayfanın kendi bireysel KDV dahil fiyatı ve kesin stok durumu varken basılır; fiyatsız, tedarik edilemeyen veya stoku belirsiz üründe yoktur; B2B fiyatı hiç girmez. Puan/yorum ve `shippingDetails` basılmaz (ücret ve teslim süresi onayı bekliyor). Demo ürün JSON-LD basmaz.
+`Product` düğümü yalnız geçerli bir `Offer` varken basılır (#1685; Google ürün snippet'ları offers/review/aggregateRating ister): `Offer` sayfanın kendi bireysel KDV dahil fiyatı ve kesin stok durumu varken oluşur, fiyatsız, tedarik edilemeyen veya stoku belirsiz üründe `Product` hiç basılmaz; `sku` ürün kodudur, boşluk dizileri `-` ile değiştirilir; B2B fiyatı hiç girmez. Puan/yorum ve `shippingDetails` basılmaz (ücret ve teslim süresi onayı bekliyor). Demo ürün JSON-LD basmaz.
 
 ### 1.3 robots ve yapay zekâ tarayıcı politikası
 
