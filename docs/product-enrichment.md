@@ -285,6 +285,9 @@ parts2world `article-info` yanıtı makalenin TecDoc genel makale adını `data.
 **HTTP 529 (#1469).** parts2world'ün bazı makalelere verdiği 529 yanıtı engel değil makaleye özgü bir hatadır
 (`ArticleUnavailable`; 30 sn'lik istek içi yeniden deneme yok). İlk 529 `error` olarak kaydedilir ve sonraki koşuda
 yeniden sorulur; ikincisi `not_found` olur ve bir daha sorulmaz. Ürün diğer kaynaklara (spareto) açık kalır.
+Yanıt hiç alınamayan bağlantı hataları (#1656: TLS/sertifika, DNS, soket sıfırlama; son hata metni `fetch failed` vb.)
+olan satırlar da sonraki koşuda yeniden sorulur; zaman aşımları ve HTTP hataları sorulmaz. OutageGuard/canary site
+çapındaki kesintide koşuyu yine durdurur.
 
 **Kilit ve sıra.** `fetch-types`, `collect` ile aynı iki kilidi alır (`parts2world-collect` denemeli,
 `parts2world-source` bekleyerek); aynı IP'den iki istemci açılamaz. Bekleyen işçi o an koşuyorsa

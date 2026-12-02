@@ -4,11 +4,14 @@ import {articleInfoPattern} from './parts2world-adapter';
 import {SourceBlocked} from './parts2world-client';
 type Tried={outcome:string;error?:string};
 export const names529=(entry?:Tried)=>/\bHTTP 529\b/.test(entry?.error||'');
-/** A failure that got no HTTP answer at all (#1656): undici's `fetch failed`, a timeout, a socket error or a TLS/certificate
- *  error. The site said nothing about the article, so the row is asked again. An `HTTP <status>` error or a parse error is not one. */
+/** A connection-level failure that got no HTTP answer at all (#1656): undici's bare `fetch failed` (it throws that for
+ *  connect, TLS and DNS errors), a socket error code or a TLS/certificate error. The site said nothing about the
+ *  article, so the row is asked again. Not one: an `HTTP <status>` error, a redirect (an answer under `redirect:'error'`),
+ *  a parse error, and any timeout (an article that always times out must not cost a request every pass). */
 export const namesNetworkFailure=(entry?:Tried)=>{
  const text=entry?.error||'';
- return !/\bHTTP \d{3}\b/.test(text)&&/fetch failed|TimeoutError|aborted due to timeout|\bE(?:CONNRESET|CONNREFUSED|NOTFOUND|AI_AGAIN|TIMEDOUT|PIPE|HOSTUNREACH|NETUNREACH)\b|UND_ERR_|CERT_|SELF_SIGNED|certificate|UNABLE_TO_VERIFY|ERR_TLS|SSL/i.test(text);
+ if(/\bHTTP \d{3}\b|unexpected redirect/i.test(text)||/TimeoutError|aborted due to timeout|\bETIMEDOUT\b|UND_ERR_\w*TIMEOUT/.test(text))return false;
+ return /fetch failed/i.test(text)||/\bE(?:CONNRESET|CONNREFUSED|NOTFOUND|AI_AGAIN|PIPE|HOSTUNREACH|NETUNREACH)\b|UND_ERR_(?:SOCKET|CONNECT)\b|\bCERT_|SELF_SIGNED|UNABLE_TO_VERIFY|ERR_TLS|ERR_SSL_|\bSSL\b|SSL routines|\bcertificate\b/.test(text);
 };
 /** Error text of a failed request for the checkpoint: `String(error)`, plus undici's `error.cause` (the real reason behind
  *  `TypeError: fetch failed`) when there is one. The prefix stays, so `namesNetworkFailure` matches it. */
@@ -20,7 +23,7 @@ export function failureText(error:unknown):string{
  return `${String(error)} (cause: ${detail})`;
 }
 /** Whether a row still needs a request. Without retry a row is open when every checkpoint entry it has (own or the other
- *  egress's) is absent or an error that got no usable answer: an HTTP 529 or a network failure; with retry anything not
+ *  egress's) is absent or an error that got no usable answer: an HTTP 529 or a connection-level failure (timeouts and HTTP errors are not); with retry anything not
  *  yet imported is open. */
 export function openRow(own:Tried|undefined,other:Tried|undefined,retry:boolean){
  if(retry)return own?.outcome!=='imported';

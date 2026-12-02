@@ -337,7 +337,7 @@ async function collect(){
      if(result.askCanary&&!await askCanary(row.id,queue))break;
      continue;
     }
-    await record({supplierItemId:row.id,outcome:'error',error:failureText(error)},queue);console.log(`${index} ${row.code} → hata: ${error}`);
+    await record({supplierItemId:row.id,outcome:'error',error:failureText(error)},queue);console.log(`${index} ${row.code} → hata: ${failureText(error)}`);
     if(guard.otherFailure().askCanary&&!await askCanary(row.id,queue))break;
    }
   }

@@ -207,9 +207,9 @@ test('a first 529 is retried, a second is final (#1469)',()=>{
  assert.ok(openRow(fetchFailed,undefined,false));assert.ok(!seen529(fetchFailed,undefined));
  assert.ok(!openRow(undefined,final,false));assert.ok(seen529(undefined,final));
  assert.ok(openRow(err529,fetchFailed,false));
- for(const text of['TimeoutError: The operation was aborted due to timeout','Error: read ECONNRESET','TypeError: fetch failed (cause: DEPTH_ZERO_SELF_SIGNED_CERT self-signed certificate)','Error: getaddrinfo ENOTFOUND parts2world.com','UND_ERR_CONNECT_TIMEOUT'])
+ for(const text of['Error: read ECONNRESET','UND_ERR_SOCKET','TypeError: fetch failed (cause: DEPTH_ZERO_SELF_SIGNED_CERT self-signed certificate)','Error: getaddrinfo ENOTFOUND parts2world.com','UND_ERR_CONNECT_TIMEOUT'])
   assert.ok(openRow({outcome:'error',error:text},undefined,false),text);
- for(const text of['Error: HTTP 500 for /api/v2/x','SyntaxError: Unexpected token < in JSON','Error: HTTP 404 fetch failed',undefined])
+ for(const text of['Error: HTTP 500 for /api/v2/x','SyntaxError: Unexpected token < in JSON','Error: HTTP 404 fetch failed','Error: Image URL rejected: https://x/lossless.jpg','TypeError: classList is undefined','TimeoutError: The operation was aborted due to timeout','Error: connect ETIMEDOUT','UND_ERR_HEADERS_TIMEOUT','TypeError: fetch failed (cause: UND_ERR_CONNECT_TIMEOUT Connect Timeout Error)','TypeError: fetch failed (cause: unexpected redirect)',undefined])
   assert.ok(!openRow({outcome:'error',error:text},undefined,false),String(text));
  assert.ok(!openRow({outcome:'not_found',error:'TypeError: fetch failed'},undefined,false));
  assert.ok(!openRow(fetchFailed,{outcome:'not_found'},false));assert.ok(!openRow(fetchFailed,{outcome:'error',error:'Error: HTTP 500 for /x'},false));
