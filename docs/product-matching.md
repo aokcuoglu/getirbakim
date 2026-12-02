@@ -10,6 +10,19 @@ Başbuğ, Dinamik ve SETA aynı fiziksel ürünü farklı kod, marka yazımı ve
 - **Marka anahtarı:** marka alanından (Başbuğ `uk`, Dinamik `marka`) yazım farkı ve `-AV` eki atılarak üretilir. Tüm orijinal parça etiketleri (`OE-PSA`, `IOE-HYU`, `PSA ORIJINAL`, `ORJINAL`, `OPAR`, `GM`) tek `ORIJINAL` ailesine girer; orada OEM numarası belirleyicidir.
 - **Onaylı takma adlar** (`product_brand_aliases`) marka anahtarını kanonik markaya çevirir.
 
+## Marka sınıfı (`brand_tiers`, #1662)
+
+Bakım Robotu ürünü "Marka sınıfı" (Budget / Price/Performance / Premium) ile Ekonomik, Ustaların Tercihi ve Premium kademesine koyar. Sınıf şu sırayla çözülür, ilk bulunan geçerlidir: (1) yöneticinin teknik özellik düzenlemesi (`product_override_specs`), (2) ürünün kendi sınıfı (birebir parça zenginleştirmesi), (3) ana markanın elle belirlenmiş sınıfı (`brand_tiers`), (4) markanın REPXPERT çoğunluk sınıfı (sınıflı ürünlerinin çoğunun taşıdığı değer; eşitlikte alfabetik ilk). "Özelliği gizle" düzenlemesi yalnız ürünün kendi değerini düşürür, marka basamakları geçerli kalır. Marka düzeyi değerler süreç başına 10 dakika önbelleğe alınır; doldurduktan sonra dağıtım gerekmez. `brand_merge` kaynak markanın sınıfını (cascade) siler, hedefe taşımaz. Tablo seed'sizdir; doldurma tek seferlik bir veri işidir ve sahip onayı gerekir (sınıf değerleri örnektir, karar sahibindir):
+
+```sql
+WITH v(name,tier) AS (VALUES ('ELF','Price/Performance'),('MAHLE','Premium') /* … */)
+INSERT INTO brand_tiers(brand_id,tier)
+SELECT b.id,v.tier FROM v JOIN brands b ON upper(b.name)=upper(v.name)
+ON CONFLICT (brand_id) DO UPDATE SET tier=EXCLUDED.tier, updated_at=now();
+-- names that matched no master brand:
+-- SELECT v.name FROM v LEFT JOIN brands b ON upper(b.name)=upper(v.name) WHERE b.id IS NULL;
+```
+
 ## Marka çifti kararları (arşiv)
 
 Ortak parça numarası/barkod üzerinden marka çifti önerisi ve "Benzer marka önerileri" sekmesi, tüm ana markalar elle incelendikten sonra kaldırıldı (#218). Marka birleştirme artık Markalar sekmesindeki düzenleme dialog'undan yapılır. Önceden verilmiş kararlar `product_brand_pair_decisions`'ta durur ve yenilemede uygulanmaya devam eder: "muadil" kararları ortak numaralı ürünleri birbirine muadil bağlar (`product_equivalents`, kind `brand`).
