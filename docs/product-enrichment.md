@@ -174,7 +174,7 @@ Backfill sonrası yeniden kurma gerekmez: kategori listeleri `product_source_cat
 URL'den tip çıkarılamayan 86 kayıt vardı (A.B.S. `ab-s-…`, CONTINENTAL CTAM `contitech-…`); #860'tan beri bu ön ekler
 ve MAHLE'nin `mahle-original-…` ön eki `sparetoTypeFromUrl`'de markaya özel tanımlıdır.
 
-**İlk backfill'in etkisi (tek seferlik):** backfill hedef veritabanına doğrudan yazar; `imported_at` ilerler ve yalnız ana sayfadaki "son zenginleştirilen" rafını (`home.ts`, `imported_at DESC`), IndexNow parmak izlerini ve sitemap `lastmod` değerlerini etkiler (spareto ≈33,7 bin kayıt, geçici olarak raf son backfill partisinden dolar). Backfill'i izlenebilecek bir aralıkta koşun.
+**İlk backfill'in etkisi (tek seferlik):** backfill hedef veritabanına doğrudan yazar; `imported_at` ilerler ve yalnız ana sayfadaki "son zenginleştirilen" rafını (`home.ts`, `imported_at DESC`), IndexNow parmak izlerini ve sitemap `lastmod` değerlerini etkiler (spareto ≈33,7 bin kayıt, geçici olarak raf son backfill partisinden dolar). Backfill'i izlenebilecek bir aralıkta koşun. `--hold` ve `release-categories` kaldırıldı (#1650): bekletme kategorileri gizlemiyordu (listeler `product_source_categories`'i canlı okur), `release-categories` ise kaynağın tüm kategorili kayıtlarını (≈150 bin) yeniden duyuruyordu; bu yalnız kaldırılan `storefront:sync` (#1628) için gerekliydi. İnceleme adımı `--dry-run`'dır.
 
 `db:setup` boş tabloyu kurar. Birleştirmeden sonra hedef veritabanında: `learn-types` → `backfill-types --source spareto --dry-run` →
 `backfill-types --source spareto` → tekrar koşunca `changed: 0`. spareto işçisi tabloyu okuduğu için şema
@@ -254,8 +254,7 @@ kayıt 370. parts2world: eşlenen 91.236 → 94.675, küratörlü 4.125 → 7.29
 bağlanmadı: 54 ürünün hepsi motorun ilave su pompası, bu yüzden Su pompaları.
 
 **Operasyon:** Liste koddadır. Sürümden sonra hedef veritabanında:
-`check-aliases` → `backfill-types --source spareto --hold` ve `--source parts2world --hold`; yayın
-`release-categories` ile (aşağıdaki #855 bölümü).
+`check-aliases` → `backfill-types --source spareto --dry-run` ve `--source parts2world --dry-run` (`changed` sayısına bakın) → aynı komutlar `--dry-run` olmadan. `imported_at` yalnız kategorisi değişen kayıtlarda ilerler.
 
 ### parts2world parça tipleri (#852)
 
@@ -544,23 +543,6 @@ Cron (6 saatte bir):
 `npm run enrichment:parts2world-transfer -- export --dir /tmp/p2w-x` ve `… import --dir /tmp/p2w-x` (yalıtılmış şema için
 yalnız testte kullanılan `P2W_TRANSFER_SCHEMA`). Canlıdaki ilk `export --full` ve içe aktarma tamamlandı.
 `exports/` önekinde yaşam döngüsü süresi ve `PutObject` yetkisini bu önekle sınırlama getirbakim-infra#48 işleridir. AWS'te `p2w-catalog-import` zamanlaması (6 saatte bir) bu komutu koşar. Test: `npm run test:parts2world-crawl-transfer` (iki yalıtılmış şema, ortak şemaya dokunmaz).
-
-### Bekletmeli yazım: `--hold` ve `release-categories` (#855)
-
-Backfill doğrudan hedef veritabanına yazar. İlk yazım `imported_at`'i ilerletir (spareto ≈33,7 bin, parts2world ≈41–42 bin kayıt); bu, ana sayfadaki "son zenginleştirilen" rafını, IndexNow'u ve site haritası `lastmod` değerlerini oynatır. `--hold` toplu backfill sırasında bunları yerinde tutar; `release-categories` hazır olunca duyurur:
-
-1. `backfill-types --source spareto|parts2world --hold [--dry-run]`: aynı kategori ve `product_source_categories` yazımı, ama `imported_at` değişmez; raf, IndexNow ve `lastmod` hareket etmez (çıktıda `hold: true`).
-2. Hedef veritabanında kontrol edin (kategori listeleri, `changed: 0` ile tekrar koşu).
-3. `release-categories --source spareto|parts2world|all [--dry-run]`: kaynağın kategorili (`payload->'categories'` boş
-   değil) tüm kayıtlarının `imported_at` değerini `now()` yapar (kayıtları rafa, IndexNow'a ve `lastmod`'a duyurur); 5000'er satırlık ayrı işlemlerle çalışır, `--dry-run`
-   yalnız sayar. Çıktı `{source, rows, dryRun}`. Kategorisiz satırlara ve diğer kaynaklara dokunmaz. Kaynak URL ön ekleri
-   `backfill-types` ile ortaktır (`typedSourceUrlPrefix`).
-
-**`--hold` sınırları.** Bekletilen satırın `imported_at`'ini başka yeniden yazan akışlar da ilerletir (işçinin yeniden toplaması,
-`image-fill.ts`, `manual-import.ts`).
-
-**Release tekrarı.** `release-categories`'i yeniden koşmak tüm kümenin `imported_at`'ini yeniden ilerletir. Release
-ile yazan bir `backfill-types`'ı aynı anda koşmayın (kilitlenme olabilir; işlem temiz geri alınır, yeniden koşmak güvenli).
 
 ## Kategori ağacı ve görselleri
 
