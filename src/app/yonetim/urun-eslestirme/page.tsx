@@ -21,6 +21,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { candidateNames, candidateReasons, productMatchingData, type BrandSuggestion, type CandidateNames, type CandidateReason, type Offer } from "@/modules/admin/product-matching";
 import type { SuffixHints } from "@/modules/admin/product-suffix-signals";
+import { brandTierLabels } from "@/modules/admin/brand-tiers";
 import { productTabHref } from "@/modules/admin/product-tabs";
 import { money } from "@/modules/store/catalog";
 import { acceptCandidates, decideCandidate, rejectCandidates, refreshMatches, splitOffer, undoSplit } from "./actions";
@@ -33,6 +34,7 @@ const suppliers: Record<string, string> = { basbug: "Başbuğ", dinamik: "Dinami
 const brandMessages: Record<string, string> = {
   confirmed: "Ana marka onaylandı.", renamed: "Ana marka adı güncellendi.", moved: "Etiket taşındı; ürünler bir sonraki yenilemede yeni ana markaya göre gruplanır.",
   created: "Etiket ayrı ana marka oldu; ürünler bir sonraki yenilemede ayrılır.", merged: "Ana markalar birleşti; ürünler bir sonraki yenilemede birleşir.",
+  tier: "Marka sınıfı kaydedildi; Bakım Robotu'na en geç 10 dakika içinde yansır.",
 };
 const brandSuppliers = ["basbug", "dinamik", "seta", "manual"] as const;
 const matchedMessages: Record<string, string> = {
@@ -90,7 +92,7 @@ export default async function ProductMatching({ searchParams }: { searchParams: 
   if ("brands" in data) {
     const rows: BrandRow[] = data.brands.map(brand => ({ id: brand.id, key: brand.key, name: brand.name, items: number(brand.items), pending: brand.pending,
       fresh: brand.fresh, suggestion: brand.suggestion && { id: brand.suggestion.id, name: brand.suggestion.name, evidence: suggestionEvidence(brand.suggestion) },
-      logo: { logo: brand.logo, source: brand.logoSource, automatic: brand.automatic } }));
+      logo: { logo: brand.logo, source: brand.logoSource, automatic: brand.automatic }, tier: brand.tier }));
     body = <>
       <CardContent className="flex flex-col gap-4">
         {search("brands", "Marka veya etiket", [{ name: "scope", label: "Marka durumu", value: data.scope,
@@ -104,7 +106,7 @@ export default async function ProductMatching({ searchParams }: { searchParams: 
           { value: "present", label: "Logosu olanlar" },
         ] }])}
         {rows.length ? <Table server><caption className="sr-only">Ana markalar ve tedarikçi etiketleri</caption>
-          <TableHeader><TableRow><TableHead sortKey="name">Ana marka</TableHead>{brandSuppliers.map(supplier => <TableHead key={supplier}>{suppliers[supplier]}</TableHead>)}<TableHead sortKey="items" className="text-right">Kayıt</TableHead><TableHead>Logo</TableHead><TableHead>Durum</TableHead><TableHead><span className="sr-only">İşlem</span></TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead sortKey="name">Ana marka</TableHead>{brandSuppliers.map(supplier => <TableHead key={supplier}>{suppliers[supplier]}</TableHead>)}<TableHead sortKey="items" className="text-right">Kayıt</TableHead><TableHead>Sınıf</TableHead><TableHead>Logo</TableHead><TableHead>Durum</TableHead><TableHead><span className="sr-only">İşlem</span></TableHead></TableRow></TableHeader>
           <TableBody>{rows.map((brand, index) => <TableRow key={brand.id}>
             <TableCell className="max-w-56"><div className="flex min-w-0 flex-col gap-1"><span className="truncate font-medium" title={brand.name}>{brand.name}</span>
               {brand.suggestion && <span className="truncate text-muted-foreground" title={`${brand.suggestion.name}: ${brand.suggestion.evidence}`}>Benzer: {brand.suggestion.name} · {brand.suggestion.evidence}</span>}</div></TableCell>
@@ -112,10 +114,11 @@ export default async function ProductMatching({ searchParams }: { searchParams: 
               return <TableCell key={supplier}><BrandLabelList brand={brand.name} supplier={suppliers[supplier]} labels={data.brands[index].labels.filter(label => label.supplier === supplier).map(({ label, items, method }) => ({ label, items: number(items), method }))}/></TableCell>;
             })}
             <TableCell className="text-right tabular-nums">{brand.items}</TableCell>
+            <TableCell>{brand.tier ? <Badge variant="outline">{brandTierLabels[brand.tier]}</Badge> : <><span className="text-muted-foreground" aria-hidden="true">—</span><span className="sr-only">Belirlenmedi</span></>}</TableCell>
             <TableCell><div className="flex flex-wrap items-center gap-2">{brand.logo.logo && <Image src={brand.logo.logo.src} alt=""
               width={brand.logo.logo.width} height={brand.logo.logo.height} unoptimized className="h-8 w-16 object-contain"/>}<BrandLogoStatus state={brand.logo}/></div></TableCell>
             <TableCell>{brand.fresh ? <StatusBadge tone="info">Yeni marka</StatusBadge> : brand.pending ? <StatusBadge tone="warning">Otomatik</StatusBadge> : <StatusBadge tone="success">Onaylı</StatusBadge>}</TableCell>
-            <TableCell><div className="flex flex-wrap items-center gap-1">{brand.suggestion && <MergeSuggestion id={brand.id} suggestion={brand.suggestion} back={back}/>}{brand.pending && <ConfirmBrand id={brand.id} back={back}/>}<BrandDialog key={`${brand.id}|${brand.name}|${data.brands[index].labels.length}|${data.brands[index].labels.filter(label => label.method === "auto").length}`} brand={brand} back={back}/></div></TableCell>
+            <TableCell><div className="flex flex-wrap items-center gap-1">{brand.suggestion && <MergeSuggestion id={brand.id} suggestion={brand.suggestion} back={back}/>}{brand.pending && <ConfirmBrand id={brand.id} back={back}/>}<BrandDialog key={`${brand.id}|${brand.name}|${brand.tier ?? ""}|${data.brands[index].labels.length}|${data.brands[index].labels.filter(label => label.method === "auto").length}`} brand={brand} back={back}/></div></TableCell>
           </TableRow>)}</TableBody></Table> : <EmptyState title="Bu görünümde ana marka yok." icon={<Tags/>} clearHref={data.logo ? query({ logo: undefined, page: undefined }) : undefined}/>}
       </CardContent>
       {pager}
@@ -307,7 +310,7 @@ export default async function ProductMatching({ searchParams }: { searchParams: 
         ? ` ${number(Number(params.carried_oem))} tanesinde tedarikçi OEM alanı gizliliği taşındı.` : ""}${Number(params.images) > 0 ? ` ${number(Number(params.images))} görsel taşındı.` : ""}${Number(params.refs) > 0 ? ` ${number(Number(params.refs))} referans numarası taşındı.` : ""}${Number(params.specs) > 0 ? ` ${number(Number(params.specs))} teknik özellik taşındı.` : ""}${Number(params.fitments) > 0 ? ` ${number(Number(params.fitments))} araç uyumu kararı taşındı.` : ""}`)
       : params.matched === "bulk-different" ? notice(`${number(Number(params.count) || 0)} öneri farklı ürün olarak kaydedildi; tekrar önerilmezler.`)
       : matchedMessages[params.matched] && notice(`${matchedMessages[params.matched]}${params.matched === "same" && params.carried_hidden === "1" ? " Birleşen ürün mağazada gizliydi; gizlilik hedef ürüne taşındı, ürün artık mağazada görünmüyor." : ""}${params.matched === "same" && params.carried_oem === "1" ? " Tedarikçi OEM alanı gizliliği taşındı." : ""}${params.matched === "same" && params.images ? params.images === "kept" ? " Hedefte görsel olduğu için birleşen ürünün görselleri taşınmadı." : ` ${number(Number(params.images) || 0)} görsel taşındı.` : ""}${params.matched === "same" && Number(params.refs) > 0 ? ` ${number(Number(params.refs))} referans numarası taşındı.` : ""}${params.matched === "same" && Number(params.specs) > 0 ? ` ${number(Number(params.specs))} teknik özellik taşındı.` : ""}${params.matched === "same" && Number(params.fitments) > 0 ? ` ${number(Number(params.fitments))} araç uyumu kararı taşındı.` : ""}`))}
-    {params.error && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>{params.error === "refresh" ? "Eşleştirme tamamlanamadı; önceki sonuçlar korunuyor." : params.error === "brand" ? "Hedef ana marka bulunamadı; adı listede göründüğü gibi yazın." : params.error === "merge" ? "Birleştirilemedi: Dinamik ürünü zaten başka bir ürüne bağlı. Ürün sayfasından kontrol edin." : params.error === "split" ? "Ayrılamadı: kayıt artık bu grupta değil. Listeyi yenileyip tekrar deneyin." : "İşlem kaydedilemedi."}</AlertDescription></Alert>}
+    {params.error && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>{params.error === "refresh" ? "Eşleştirme tamamlanamadı; önceki sonuçlar korunuyor." : params.error === "brand" ? "Hedef ana marka bulunamadı; adı listede göründüğü gibi yazın." : params.error === "tier" ? "Marka sınıfı kaydedilemedi: ana marka bulunamadı. Sayfayı yenileyin." : params.error === "merge" ? "Birleştirilemedi: Dinamik ürünü zaten başka bir ürüne bağlı. Ürün sayfasından kontrol edin." : params.error === "split" ? "Ayrılamadı: kayıt artık bu grupta değil. Listeyi yenileyip tekrar deneyin." : "İşlem kaydedilemedi."}</AlertDescription></Alert>}
     {!stats ? <EmptyState title="Henüz eşleştirme yok" icon={<Boxes/>}/> : <>
       <Card size="sm"><CardContent>
         <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-5" aria-label="Eşleştirme özeti">{metrics.map(metric => <div key={metric.label} className="flex flex-col gap-1">

@@ -114,6 +114,7 @@
     "test:search-rank-parity": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-search-rank-parity.ts",
     "test:search-price-order": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-search-price-order.ts",
     "test:brand-logos": "node --env-file-if-exists=.env.local --conditions=react-server --experimental-test-module-mocks --import tsx --test scripts/test-brand-logos.ts",
+    "test:brand-tiers": "node --env-file-if-exists=.env.local --conditions=react-server --experimental-test-module-mocks --import tsx --test scripts/test-brand-tiers.ts",
     "test:session-cookie": "node --import tsx --test scripts/test-session-cookie.ts",
     "test:product-paths": "node --import tsx --test scripts/test-product-paths.ts",
     "test:analytics": "node --import tsx --test scripts/test-analytics.ts",
