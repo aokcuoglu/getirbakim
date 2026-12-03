@@ -12,6 +12,8 @@ import { bulkAcceptableSql, bulkCandidateReasons } from "@/modules/admin/product
 import { forgetSameProducts } from "@/modules/admin/product-matching";
 import { matchingBack, safeMatchingBack, withMatchingFlag } from "@/modules/admin/product-matching-back";
 import { invalidateListings } from "@/modules/store/listing-epoch";
+import { setBrandTier as storeBrandTier } from "@/modules/admin/brand-tier-store";
+import { brandTierInput } from "@/modules/admin/brand-tiers";
 
 export async function refreshMatches(form: FormData) {
   await requireAdmin();
@@ -252,4 +254,16 @@ export async function mergeBrand(form: FormData) {
       : (await client.query<{ id: string }>(findBrand, [data.target])).rows[0]?.id;
     return Boolean(target) && (await client.query("SELECT brand_merge($1,$2,$3) AS id", [input.data.id, target, admin.id])).rows[0].id !== null;
   });
+}
+
+// "Marka sınıfı" (#1681): the brand's curated Bakım Robotu class; "Belirlenmedi" clears it. Listings and product groups do
+// not change, so no listing invalidation: the kit's brand classes reload within their 10-minute cache.
+export async function setBrandTier(form: FormData) {
+  const admin = await requireAdmin();
+  const input = brandTierInput.extend({ back: brandBack }).safeParse(Object.fromEntries(form));
+  if (!input.success) redirect("/yonetim/urun-eslestirme?error=input");
+  const { id, tier, back } = input.data;
+  const ok = await storeBrandTier(db, id, tier || null, admin.id);
+  revalidatePath("/yonetim/urun-eslestirme");
+  redirect(withFlag(back, ok ? "brand=tier" : "error=tier"));
 }

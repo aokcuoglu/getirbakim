@@ -12,16 +12,9 @@ Başbuğ, Dinamik ve SETA aynı fiziksel ürünü farklı kod, marka yazımı ve
 
 ## Marka sınıfı (`brand_tiers`, #1662)
 
-Bakım Robotu ürünü "Marka sınıfı" (Budget / Price/Performance / Premium) ile Ekonomik, Ustaların Tercihi ve Premium kademesine koyar. Sınıf şu sırayla çözülür, ilk bulunan geçerlidir: (1) yöneticinin teknik özellik düzenlemesi (`product_override_specs`), (2) ürünün kendi sınıfı (birebir parça zenginleştirmesi), (3) ana markanın elle belirlenmiş sınıfı (`brand_tiers`), (4) markanın REPXPERT çoğunluk sınıfı (sınıflı ürünlerinin çoğunun taşıdığı değer; eşitlikte alfabetik ilk). "Özelliği gizle" düzenlemesi yalnız ürünün kendi değerini düşürür, marka basamakları geçerli kalır. Marka düzeyi değerler süreç başına 10 dakika önbelleğe alınır; doldurduktan sonra dağıtım gerekmez. `brand_merge` kaynak markanın sınıfını (cascade) siler, hedefe taşımaz. Tablo seed'sizdir; doldurma tek seferlik bir veri işidir ve sahip onayı gerekir (sınıf değerleri örnektir, karar sahibindir):
+Bakım Robotu ürünü "Marka sınıfı" (Budget / Price/Performance / Premium) ile Ekonomik, Ustaların Tercihi ve Premium kademesine koyar. Sınıf şu sırayla çözülür, ilk bulunan geçerlidir: (1) yöneticinin teknik özellik düzenlemesi (`product_override_specs`), (2) ürünün kendi sınıfı (birebir parça zenginleştirmesi), (3) ana markanın elle belirlenmiş sınıfı (`brand_tiers`), (4) markanın REPXPERT çoğunluk sınıfı (sınıflı ürünlerinin çoğunun taşıdığı değer; eşitlikte alfabetik ilk). "Özelliği gizle" düzenlemesi yalnız ürünün kendi değerini düşürür, marka basamakları geçerli kalır. Marka düzeyi değerler süreç başına 10 dakika önbelleğe alınır; değişiklik dağıtım gerektirmez, Bakım Robotu'na en geç 10 dakikada yansır.
 
-```sql
-WITH v(name,tier) AS (VALUES ('ELF','Price/Performance'),('MAHLE','Premium') /* … */)
-INSERT INTO brand_tiers(brand_id,tier)
-SELECT b.id,v.tier FROM v JOIN brands b ON upper(b.name)=upper(v.name)
-ON CONFLICT (brand_id) DO UPDATE SET tier=EXCLUDED.tier, updated_at=now();
--- names that matched no master brand:
--- SELECT v.name FROM v LEFT JOIN brands b ON upper(b.name)=upper(v.name) WHERE b.id IS NULL;
-```
+Sınıf yönetimden belirlenir (#1681): `/yonetim/urun-eslestirme` → Markalar → marka satırında "Düzenle" → "Marka sınıfı" (Ekonomik = Budget, Fiyat/Performans = Price/Performance, Premium). "Belirlenmedi" sınıfı temizler (satır silinir; marka REPXPERT çoğunluk sınıfına döner). `updated_by` / `updated_at` sınıfı kimin ve ne zaman belirlediğini tutar. Markalar tablosundaki "Sınıf" sütunu belirlenmiş sınıfı gösterir, yoksa "—". Tablo seed'sizdir; tedarikçi eşitlemesi ve zenginleştirme buraya yazmaz. `brand_merge` kaynak markanın sınıfını hedefin sınıfı yoksa hedefe taşır; hedefin kendi sınıfı varsa o kalır, kaynağınki (cascade) silinir.
 
 ## Marka çifti kararları (arşiv)
 
