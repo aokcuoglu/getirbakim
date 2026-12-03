@@ -23,7 +23,7 @@
 //                    PARTS2WORLD_INTERVAL_MS (default 1800) + up to 1 s jitter; the proxy lane goes through
 //                    SUPPLIER_EGRESS_PROXY; the vps lane runs on the egress host itself (infra/p2w-crawl) and shares the proxy lane's locks; the vps2 lane
 //                    runs there too, bound to the host's second IPv4 (P2W_LOCAL_ADDRESS), with its own locks and label (#1547). HTTP 403/429/503 stops the lane at once (exit code 3; outage/failure exit 2); 10 failed requests in a row stop it as an
-//                    outage; Ctrl-C finishes the current request. Beside a running collect worker on the same IP it
+//                    outage, and so does an unreachable site (certificate/DNS/refused, #1696) at once, charged to no vehicle; Ctrl-C finishes the current request. Beside a running collect worker on the same IP it
 //                    waits one extra interval per request. --limit is in vehicles, --retry-failed re-walks failed groups only (and never sweeps).
 //   match-catalog [--dry-run] [--enqueue]
 //                    matches the clone to open products (job status pending, not_found, partial; never complete or review) by
@@ -37,7 +37,7 @@
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {DatabaseError,Pool} from 'pg';
-import {Parts2WorldClient,SourceBlocked} from '../src/modules/enrichment/parts2world-client';
+import {Parts2WorldClient,SourceBlocked,SourceUnreachable} from '../src/modules/enrichment/parts2world-client';
 import {crawlLaneEgress,parts2worldCrawlLockNames,type Parts2WorldCrawlLane} from '../src/modules/enrichment/parts2world-locks';
 import {isIP} from 'node:net';
 import {parseEgressProxy} from '../src/modules/suppliers/egress-proxy';
@@ -142,7 +142,7 @@ async function crawl(){
      await upsertCategories(pool,groups);
      ({leaves,consumableCount}=consumablesFirst(leafGroupIds(groups)));
     }catch(error){
-     if(error instanceof SourceBlocked||connectionError(error)||error instanceof DatabaseError)throw error;
+     if(error instanceof SourceBlocked||error instanceof SourceUnreachable||connectionError(error)||error instanceof DatabaseError)throw error;
      const attempts=(await pool.query<{n:number}>('UPDATE parts2world.vehicle_crawl SET requests=requests+$2,last_error=$3,group_attempts=group_attempts+1,updated_at=now() WHERE vehicle_type_id=$1 RETURNING group_attempts AS n',[id,delta(),lastError(error)])).rows[0].n;
      console.log(`araç ${id}: grup listesi alınamadı (${attempts}. deneme: ${lastError(error)})`);
      const stopLane=guard.failure().stop;
@@ -181,6 +181,8 @@ async function crawl(){
   detail=String(error).slice(0,500);
   if(error instanceof SourceBlocked){outcome='blocked';console.error(String(error));process.exitCode=3;}
   else if(error instanceof LaneOutage){outcome='outage';console.error('Art arda 10 istek başarısız; hat durduruldu');process.exitCode=2;}
+  // The site cannot be reached at all (#1696): the claimed vehicle stays running for this lane, nothing is charged to it.
+  else if(error instanceof SourceUnreachable){outcome='outage';console.error('parts2world.com ulaşılamıyor; hat durduruldu:',String(error));process.exitCode=2;}
   else{outcome='failed';console.error(connectionError(error)?'Veritabanı bağlantısı yok:':'Hata:',String(error));process.exitCode=2;}
  }finally{
   if(invalidTotal)detail=`${detail??''}${detail?' | ':''}${invalidTotal} geçersiz makale atlandı`;
