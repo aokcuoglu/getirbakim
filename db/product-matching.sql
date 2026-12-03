@@ -88,12 +88,19 @@ DO $$ BEGIN
  END IF;
 END $$;
 -- Curated class (Budget, Price/Performance, Premium) per master brand for Bakım Robotu (#1662). It beats the REPXPERT
--- brand majority and loses to a product's own class and the admin's spec override. No seed: filled by SQL (docs/product-matching.md).
+-- brand majority and loses to a product's own class and the admin's spec override. No seed: set in /yonetim/urun-eslestirme
+-- (#1681); clearing it deletes the row.
 CREATE TABLE IF NOT EXISTS brand_tiers (
  brand_id bigint PRIMARY KEY REFERENCES brands(id) ON DELETE CASCADE,
  tier text NOT NULL CHECK (tier IN ('Budget','Price/Performance','Premium')),
  updated_at timestamptz NOT NULL DEFAULT now()
 );
+DO $$ BEGIN
+ -- Who set it (audit). The FK takes SHARE ROW EXCLUSIVE on accounts once, on the first deploy that adds the column.
+ IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='brand_tiers'::regclass AND attname='updated_by' AND NOT attisdropped) THEN
+  ALTER TABLE brand_tiers ADD COLUMN updated_by uuid REFERENCES accounts(id) ON DELETE SET NULL;
+ END IF;
+END $$;
 -- A label's spelling-insensitive key → master brand key, for brand names that are not a supplier's own label (SETA's
 -- competitor references). When labels of one key sit in different brands, the brand with more items wins.
 DO $setup$ DECLARE def text := $view$
@@ -185,6 +192,8 @@ BEGIN
  DELETE FROM brand_logos WHERE brand_id=target AND image_data IS NULL
   AND EXISTS (SELECT 1 FROM brand_logos WHERE brand_id=source AND image_data IS NOT NULL);
  UPDATE brand_logos SET brand_id=target WHERE brand_id=source AND NOT EXISTS (SELECT 1 FROM brand_logos WHERE brand_id=target);
+ -- The merged brand's class (#1681) moves along unless the target has its own; then the source's goes with the cascade.
+ UPDATE brand_tiers SET brand_id=target WHERE brand_id=source AND NOT EXISTS (SELECT 1 FROM brand_tiers WHERE brand_id=target);
  DELETE FROM brands WHERE id=source;
  UPDATE brands SET updated_at=now() WHERE id=target;
  RETURN target;
