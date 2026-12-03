@@ -48,7 +48,7 @@ import {createInterface} from 'node:readline';
 import {join,resolve} from 'node:path';
 import {Pool} from 'pg';
 import {PARTS2WORLD,articleInfoPath,articleType,articleTypeAnswer,buildData,buildVehicles,identifyBasis,imageUrl,madeBy,makerApplicability,oemBrandMakers,oemList,oemMatchedData,partCodeMakers,parseArticleInfo,parts2worldComplete,productUrl,type CatalogType,type Supplier} from '../src/modules/enrichment/parts2world-adapter';
-import {ArticleUnavailable,Parts2WorldClient,SourceBlocked} from '../src/modules/enrichment/parts2world-client';
+import {ArticleUnavailable,Parts2WorldClient,SourceBlocked,SourceUnreachable} from '../src/modules/enrichment/parts2world-client';
 import {checkpointFile,checkpointFromEnv,checkpointMode,importFailureEntry,workDir,type CheckpointEntry as Entry,type CheckpointLane} from '../src/modules/enrichment/parts2world-checkpoint';
 import {blockCooldownActive,probeOutcome,runBudget,stopSignal} from '../src/modules/enrichment/parts2world-run-budget';
 import {CANARY_PATH,OutageGuard,canaryPaths,failureText,openRow,runCanary,rowStillOpenSql,seen529,unavailableEntry,type Held} from '../src/modules/enrichment/parts2world-retry';
@@ -325,6 +325,8 @@ async function collect(){
     console.log(`${index} ${row.code} → ${info.brand} ${info.name} · kategori ${counts.categories} · OEM ${counts.oems} · muadil ${counts.crossReferences} · özellik ${counts.specifications} · araç ${vehicle.known}/${vehicle.total} katalogda · görsel ${image?'var':'yok'} · ${written}`);
    }catch(error){
     if(error instanceof SourceBlocked){if(!dryRun)await recordAttempt(pool,'parts2world',queue,row.id,'blocked');console.error(String(error));process.exitCode=2;outcome='blocked';break;}
+    // Unreachable site (#1696): no outcome is recorded for the row, it stays open for the next run.
+    if(error instanceof SourceUnreachable){console.error('parts2world.com ulaşılamıyor; koşu durduruldu:',String(error));process.exitCode=2;break;}
     if(error instanceof DatabaseUnavailable||connectionError(error)){console.error('Veritabanı bağlantısı yok:',String(error));process.exitCode=2;break;}
     if(error instanceof ArticleUnavailable){
      const seen=seen529(done.get(row.id),other.get(row.id));
@@ -428,7 +430,7 @@ async function fetchTypes(){
      if(categoriesForType(dictionary,typeSlug(type)).length)counts.mapped+=job.rows;else unmapped.set(type,(unmapped.get(type)??0)+job.rows);
     }
    }catch(error){
-    if(error instanceof SourceBlocked){console.error(String(error));process.exitCode=2;break;}
+    if(error instanceof SourceBlocked||error instanceof SourceUnreachable){console.error(String(error));process.exitCode=2;break;}
     if(connectionError(error)){console.error('Veritabanı bağlantısı yok:',String(error));process.exitCode=2;break;}
     counts.errors++;consecutiveErrors++;console.error(`${job.articleId}/${job.linkId} → hata: ${error}`);
     if(consecutiveErrors>=maxConsecutiveErrors){console.error(`Art arda ${consecutiveErrors} hata; koşu durduruldu`);process.exitCode=2;break;}
