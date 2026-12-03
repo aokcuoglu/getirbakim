@@ -1,5 +1,5 @@
 import {DatabaseError,type Pool,type PoolClient} from 'pg';
-import {SourceBlocked,type Parts2WorldClient} from './parts2world-client';
+import {SourceBlocked,SourceUnreachable,type Parts2WorldClient} from './parts2world-client';
 import {CONSUMABLE_GROUP_IDS,CONSUMABLE_RETRY_LIMIT,articleRow,failedConsumables,parseArticleList,releaseConsumableRetry,upsertArticles,type ArticleRow,type CrawlVehicle,type LaneGuard} from './parts2world-catalog';
 
 // The per-group steps of the catalog crawl (scripts/parts2world-catalog.ts), kept here so they take their collaborators
@@ -22,7 +22,7 @@ export type CrawlContext={
  budgetLeft:()=>boolean;
 };
 
-/** One group's articles request: rows, or the error (a blocked source is rethrown). */
+/** One group's articles request: rows, or the error (a blocked or unreachable source is rethrown: not this group's failure, #1696). */
 export async function fetchGroup(ctx:CrawlContext,id:number,group:number){
  try{
   const raw=await ctx.client.catalog(`/api/v2/tecdoc/articles/${id}/${group}/`);
@@ -30,7 +30,7 @@ export async function fetchGroup(ctx:CrawlContext,id:number,group:number){
   if(parsed.invalid)console.log(`araç ${id} grup ${group}: ${parsed.invalid} geçersiz makale atlandı`);
   return {rows:parsed.articles.flatMap(article=>articleRow(article,id,group)??[]) as ArticleRow[]|null,error:undefined as unknown,invalid:parsed.invalid};
  }catch(caught){
-  if(caught instanceof SourceBlocked)throw caught;
+  if(caught instanceof SourceBlocked||caught instanceof SourceUnreachable)throw caught;
   return {rows:null as ArticleRow[]|null,error:caught as unknown,invalid:0};
  }
 }

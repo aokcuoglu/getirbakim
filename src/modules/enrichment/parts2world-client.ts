@@ -4,6 +4,22 @@ import {localAddressFetch,openTunnel,proxiedFetch,type EgressProxy} from '../sup
 export class SourceBlocked extends Error {}
 /** The article answered HTTP 529 ("The website is not working properly"): a per-article failure, not a block (#1469). */
 export class ArticleUnavailable extends Error {}
+/** No connection to parts2world.com could be made at all (#1696): its certificate was rejected (2026-12-02 it served a
+ *  self-signed one), the name did not resolve, or the host refused / could not be reached. The request never reached the
+ *  site, so the failure says nothing about the asked vehicle, group or article: callers stop the run instead of charging it. */
+export class SourceUnreachable extends Error {}
+/** Connect-stage failure codes: TLS certificate verification, DNS, refused / unreachable host, a local address the host lacks.
+ *  ECONNRESET is not one: it also breaks an answer half-way, which is an ordinary failed request. */
+const UNREACHABLE_CODES=new Set(['DEPTH_ZERO_SELF_SIGNED_CERT','SELF_SIGNED_CERT_IN_CHAIN','UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+ 'UNABLE_TO_GET_ISSUER_CERT','UNABLE_TO_GET_ISSUER_CERT_LOCALLY','CERT_HAS_EXPIRED','CERT_NOT_YET_VALID','CERT_REVOKED','CERT_UNTRUSTED',
+ 'CERT_REJECTED','ERR_TLS_CERT_ALTNAME_INVALID','HOSTNAME_MISMATCH','ENOTFOUND','EAI_AGAIN','ECONNREFUSED','EHOSTUNREACH','ENETUNREACH',
+ 'EADDRNOTAVAIL','UND_ERR_CONNECT_TIMEOUT']);
+/** The connect-stage code of a failed fetch (fetch wraps it as `TypeError: fetch failed` with the code on a cause), or null. */
+export function unreachableCode(error:unknown):string|null{
+ for(let e=error as {code?:unknown;cause?:unknown}|undefined,depth=0;e&&typeof e==='object'&&depth<4;e=e.cause as typeof e,depth++)
+  if(typeof e.code==='string'&&UNREACHABLE_CODES.has(e.code))return e.code;
+ return null;
+}
 const UA='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36';
 const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
 /** Sequential, paced client for parts2world.com's public TecDoc API. The site answered HTTP 429 at about one request a
@@ -64,7 +80,9 @@ export class Parts2WorldClient {
    }catch(error){
     this.onRequest?.({path,ms:Date.now()-startedAt,error:String(error).slice(0,200)});
     // A timeout is not retried: the same slow answer would cost another full timeout.
-    if(error instanceof SourceBlocked||error instanceof ArticleUnavailable||(error as Error).name==='TimeoutError'||attempt>=this.retries)throw error;
+    if(error instanceof SourceBlocked||error instanceof ArticleUnavailable||(error as Error).name==='TimeoutError')throw error;
+    // An unreachable site gets the one retry too (a DNS hiccup passes), then is reported as such, not as this path's failure.
+    if(attempt>=this.retries){const code=unreachableCode(error);throw code?new SourceUnreachable(`parts2world.com unreachable (${code}) for ${path}`,{cause:error}):error;}
     await sleep(30000);
    }
   }
