@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, mock, test } from "node:test";
-import { brandTierInput, brandTierValues } from "../src/modules/admin/brand-tiers";
+import { brandTierInput } from "../src/modules/admin/brand-tier-store";
+import { brandTierValues } from "../src/modules/admin/brand-tiers";
 import { kitTiers } from "../src/modules/store/maintenance-kit";
 import { isolatedSchema } from "./isolated-schema";
 

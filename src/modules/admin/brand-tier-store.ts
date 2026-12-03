@@ -1,8 +1,12 @@
 import "server-only";
 import type { Pool } from "pg";
-import type { BrandTier } from "./brand-tiers";
+import { z } from "zod";
+import { brandTierValues, type BrandTier } from "./brand-tiers";
 
 type Database = Pick<Pool, "query">;
+
+/** The "Marka sınıfı" form: an empty tier clears the brand's class. */
+export const brandTierInput = z.object({ id: z.string().regex(/^\d{1,18}$/), tier: z.union([z.literal(""), z.enum(brandTierValues)]) });
 
 /**
  * Sets a master brand's curated class (db/product-matching.sql brand_tiers, #1681), or clears it with `null` (the row
