@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.53.1 — 2026-12-03
+
+Release of `dev` since v0.53.0 (1 pull request). This release:
+- stops the parts2world crawl lane and collect run as an outage when the site cannot be reached at all, instead of charging the failure to vehicles or products.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`.
+
+### Fixed
+- **Unreachable parts2world is an outage** ([#1697](https://github.com/aokcuoglu/getirbakim/pull/1697), [#1696](https://github.com/aokcuoglu/getirbakim/issues/1696)):
+  - The client reports a connect-stage failure (rejected TLS certificate, DNS, refused or unreachable host, connect timeout) as `SourceUnreachable` after its one retry; connection resets, HTTP failures and timeouts are unchanged.
+  - The catalog crawl ends the run as `outage` (exit 2) at once, without counting group attempts, adding failed groups or parking the vehicle as `partial`.
+  - `enrichment:parts2world collect` and `fetch-types` stop the run without recording an outcome for the row, so it stays open for the next run.
+  - Background: since 2026-12-02 parts2world.com serves a self-signed certificate; the VPS crawl had parked 340 vehicles (requeued by hand) and the AWS collect recorded `error` for the same rows every 30 minutes.
+
+### Deploy and operations
+- No schema change and no data step.
+- The VPS crawl already runs this code (updated from `dev` on 2026-12-03); the AWS `p2w-collect` task gets it with `release-aws`.
+
 ## v0.53.0 — 2026-12-02
 
 Release of `dev` since v0.52.0 (2 pull requests). This release:
