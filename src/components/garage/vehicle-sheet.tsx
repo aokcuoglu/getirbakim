@@ -219,7 +219,7 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, busy
               {step === "unit" && familyUnits.length > 0 && <>
                 <p className="mt-0 mb-3 text-xs leading-5 text-muted-foreground">Ön silecek aynı nesilde kasa tipine ve motora göre değişmez; nesli seçmen yeterli.</p>
                 {rows(familyUnits.map(u => ({ key: u.slug, label: u.label, href: u.href, detail: [u.years, u.modelIds.length > 1 && `${u.modelIds.length} kasa tipi`].filter(Boolean).join(" · ") })))}
-                <Button type="button" className={cn(storeButton({ intent: "outline", size: "lg" }), "mt-5 h-auto w-full whitespace-normal text-center")}
+                <Button type="button" className={cn(storeButton({ intent: "outline", size: "lg" }), "mt-5 w-full whitespace-normal text-center")}
                   onClick={() => { if (family?.models.length === 1) { setModelId(family.models[0].id); setFuel(""); go("fuel"); } else go("model"); }}>Motorunu seçip aracını garajına kaydet</Button>
                 <p className="mt-3 mb-0 text-xs leading-5 text-muted-foreground">Arka silecek kasa tipine göre değişebilir; ürünlerdeki “Yalnız: …” etiketine dikkat et.</p>
               </>}
