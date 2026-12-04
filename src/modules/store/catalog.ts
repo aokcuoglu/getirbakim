@@ -369,8 +369,12 @@ async function categoryListingIds(selected:StoreCategory,all:StoreCategory[]){
  const ids=await categoryProductIds(legacy,descendants);
  return descendants.includes(engineOilCategoryId)?[...new Set([...ids,...await engineOilIds()])]:ids;
 }
-/** The picker's reads are optional: past this the sheet keeps its series list and the cards go without notes. */
-const categoryReadTimeoutMs=3000;
+/**
+ * The picker's reads are optional: past these the sheet keeps its series list and the cards go without notes. The unit
+ * read is cached per make × category and the sheet shows its loading state meanwhile, so it gets room for a cold read
+ * (4.3 s measured on dev RDS, #1702); the card read runs inside the page render and stays short.
+ */
+const categoryUnitsTimeoutMs=8000,categoryReadTimeoutMs=3000;
 /**
  * The series of a make that have a listed product of a category (#1702), read like getListedModelGroups with the fits
  * limited to the category's products (the catalog view is read by an id array: joined to the fit ids it was read whole,
@@ -390,7 +394,7 @@ export async function getListedCategoryModelIds(brandId:string,category:StoreCat
     ids AS MATERIALIZED (SELECT array_agg(DISTINCT id) AS arr FROM fits),
     listed AS MATERIALIZED (SELECT catalog.id FROM (SELECT e.* FROM storefront_catalog_entries e
       WHERE e.id=ANY((SELECT arr FROM ids)::uuid[]) AND (e.source='store' OR e.company=ANY($1::text[]))) catalog WHERE ${listedOnly})
-    SELECT DISTINCT fits.model_id::text AS id FROM fits JOIN listed ON listed.id=fits.id`,[company(),modelIds,productIds],categoryReadTimeoutMs))).rows.map(row=>row.id);
+    SELECT DISTINCT fits.model_id::text AS id FROM fits JOIN listed ON listed.id=fits.id`,[company(),modelIds,productIds],categoryUnitsTimeoutMs))).rows.map(row=>row.id);
  }));
 }
 /**
