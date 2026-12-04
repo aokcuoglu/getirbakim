@@ -1,0 +1,31 @@
+// Generation pick for the wiper category (#1702). Pure and client-safe: the garage sheet and the listing share these rules.
+import {legacyCategoryIds,type StoreCategory} from "./category-tree";
+import {vehicleSeriesLabel} from "./vehicle-label";
+
+/**
+ * Categories whose vehicle sheet offers generation units instead of series, engine and fuel: front wipers do not change
+ * with body type or engine within a generation. Only the blade category (607 and its children): the arms, motors,
+ * linkage and pumps below the parent (606) are body, side or engine specific.
+ */
+export const generationPickCategoryIds:number[]=[legacyCategoryIds.silecek];
+
+/** True for the generation-pick categories and their descendants (the path holds the ancestors' ids). */
+export const generationPickCategory=(category:Pick<StoreCategory,"path">)=>category.path.some(id=>generationPickCategoryIds.includes(id));
+
+const withoutCodes=(label:string)=>label.replace(/\s*\([^)]*\)?/g," ").replace(/\s+/g," ").trim();
+
+/**
+ * "Yalnız: <series>" for a product whose fits cover only some of the unit's series (a rear wiper of one body type), so
+ * an owner of another body type does not order it. Null for a product without fits here, one covering every series, or
+ * a unit of a single series. Bracketed chassis codes are dropped unless that leaves two series with the same name.
+ */
+export function partialSeriesNote(series:{id:string;name:string}[],fitted:ReadonlySet<string>):string|null{
+ if(series.length<2||!fitted.size)return null;
+ const fittedSeries=series.filter(item=>fitted.has(item.id));
+ if(!fittedSeries.length||fittedSeries.length===series.length)return null;
+ const labels=series.map(item=>vehicleSeriesLabel(item.name));
+ const stripped=labels.map(withoutCodes);
+ const unique=new Set(stripped).size===stripped.length;
+ const names=fittedSeries.map(item=>{const index=series.indexOf(item);return unique?stripped[index]:labels[index];});
+ return `Yalnız: ${names.slice(0,2).join(", ")}${names.length>2?` +${names.length-2}`:""}`;
+}

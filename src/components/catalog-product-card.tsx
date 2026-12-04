@@ -31,6 +31,7 @@ export function CatalogProductCard({model:m}:{model:ListingCardModel}){
    <span className="product-card-code" title={m.code}>Kod: {m.code}</span>
   </div>
  </div>
+ {m.seriesNote&&<p className="product-card-series">{m.seriesNote}</p>}
  <CardSpecifications card={m.card}/>
  <div className="product-card-buy">
   <div className={cn("product-card-price",m.priceMuted&&"text-base leading-6 text-muted-foreground max-[600px]:text-base")}>{m.price}{m.regular!==undefined&&<s className="ml-2 text-sm font-normal text-muted-foreground"><span className="sr-only">Önceki fiyat: </span>{m.regular}</s>}</div>

@@ -49,4 +49,6 @@
   .product-card-fit { @apply inline-flex h-auto w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-[3px] border-0 border-transparent px-1.5 py-0.5 text-[11px] leading-4 font-medium whitespace-nowrap transition-all focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50; }
   .product-card-fit-match { @apply bg-[#dcf2e6] text-[#1e5e3e] hover:bg-[#cdebdb]; }
   .product-card-fit-vehicle { @apply bg-[#dfe3e8] text-foreground hover:bg-[#d3d8de]; }
+  /* "Yalnız: …" note (#1702): the same neutral grey as the vehicle-list badge, wrapping inside the card. */
+  .product-card-series { @apply m-0 w-fit max-w-full rounded-[3px] bg-[#dfe3e8] px-1.5 py-0.5 text-[11px] leading-4 font-medium text-foreground wrap-anywhere; }
 }

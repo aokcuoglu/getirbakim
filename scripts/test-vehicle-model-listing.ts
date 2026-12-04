@@ -520,6 +520,44 @@ test("loadAllVehicleModelGroups returns the same units as the per-make read (#77
   for (const brandId of brands) assert.deepEqual(all.get(brandId) ?? [], await groups.getVehicleModelGroups(brandId));
 });
 
+test("the series a category lists for a make agree with the model × category pages' 404s (#1702)", () => inRequest(async () => {
+  const nodes = await (await import("../src/modules/store/categories")).getStoreCategories();
+  const unitsOf = async (slug: string) => {
+    const category = nodes.find(node => node.slug === slug)!;
+    const listedIds = await catalog.getListedCategoryModelIds("1", category);
+    return { listedIds, linked: (await groups.getVehicleModelGroups("1")).filter(group => group.models.some(member => listedIds.has(member.id))).map(group => group.slug).sort() };
+  };
+  for (const category of ["fren", "filtre", "aydinlatma-200", "yedek-parca"]) {
+    const { linked } = await unitsOf(category);
+    for (const group of await groups.getVehicleModelGroups("1")) {
+      assert.equal(linked.includes(group.slug), (await load.findListing({ category, make: "vw", model: group.slug, search: {} })) !== null, `${category}/${group.slug}`);
+    }
+  }
+  // Fren: Golf 7's two series (g11 is on the Variant) and Polo; Filtre: g4 through its secondary offer on the Variant, g12 on the Golf.
+  assert.deepEqual([...(await unitsOf("fren")).listedIds].sort(), ["10", "11", "20"]);
+  assert.deepEqual([...(await unitsOf("filtre")).listedIds].sort(), ["10", "11"]);
+  assert.deepEqual([...(await unitsOf("aydinlatma-200")).listedIds], []);
+  // Passat's fits are an item an admin hid and a secondary offer's own row: it lists nothing even in the root category.
+  assert.deepEqual([...(await unitsOf("yedek-parca")).listedIds].sort(), ["10", "11", "20"]);
+}));
+
+test("cardSeriesFits reads which of a unit's series each product fits (#1702)", async () => {
+  await item("gb");
+  await fit("storefront_model_fits", 10, "gb");
+  await fit("product_model_fitments", 11, "gb");
+  const asObject = (fits: Map<string, Set<string>>) => Object.fromEntries([...fits].map(([id, set]) => [id, [...set].sort()]));
+  const fits = await catalog.cardSeriesFits([ids.gb, ids.g1, ids.g4, ids.g11, ids.g4s, ids.p1], ["10", "11"]);
+  // g4 is fitted through its secondary offer g4s's description: the primary carries the fit, g4s itself does not.
+  assert.deepEqual(asObject(fits), { [ids.gb]: ["10", "11"], [ids.g1]: ["10"], [ids.g4]: ["11"], [ids.g11]: ["11"] });
+  assert.deepEqual(asObject(await catalog.cardSeriesFits([ids.gb, ids.g1], ["11", "20"])), { [ids.gb]: ["11"] });
+  // A single series or no cards never reads.
+  assert.equal((await catalog.cardSeriesFits([ids.gb], ["10"])).size, 0);
+  assert.equal((await catalog.cardSeriesFits([], ["10", "11"])).size, 0);
+  await schema.pool.query("DELETE FROM storefront_model_fits WHERE supplier_item_id=$1", [ids.gb]);
+  await schema.pool.query("DELETE FROM product_model_fitments WHERE supplier_item_id=$1", [ids.gb]);
+  await schema.pool.query("DELETE FROM supplier_items WHERE id=$1", [ids.gb]);
+});
+
 test("hidden description models and a vehicle decision (#661, #583) leave the make, model and category pages and the model sitemaps", () => inRequest(async () => {
   const { invalidateListings } = await import("../src/modules/store/listing-epoch");
   // The test codes are too short for the automatic grouping: products made by hand, as an admin's split does.

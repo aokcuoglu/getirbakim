@@ -1,5 +1,7 @@
 import { getCatalogVehicle, getVehicleBrands, getVehicleModels, getModelVehicles, searchVehicleCatalog } from "@/modules/store/vehicle-catalog.server";
 import { vehicleMakeLabel, vehicleSeriesLabel } from "@/modules/store/vehicle-label";
+import { generationUnits } from "@/modules/store/generation-pick.server";
+import { slugPattern } from "@/modules/seo/paths";
 
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
@@ -21,7 +23,11 @@ export async function GET(request: Request) {
     }
     if (brandId) {
       const models = await getVehicleModels(brandId);
-      return models ? Response.json({ models: models.map(model => ({ ...model, label: vehicleSeriesLabel(model.name) })) }) : Response.json({ error: "Marka bulunamadı." }, { status: 404 });
+      if (!models) return Response.json({ error: "Marka bulunamadı." }, { status: 404 });
+      // The wiper category's picker (#1702) also asks for the make's generation units; any other value is ignored.
+      const category = params.get("category");
+      const units = category && slugPattern.test(category) ? await generationUnits(brandId, category) : undefined;
+      return Response.json({ models: models.map(model => ({ ...model, label: vehicleSeriesLabel(model.name) })), ...(units ? { units } : {}) });
     }
     return Response.json({ brands: (await getVehicleBrands()).map(brand => ({ ...brand, label: vehicleMakeLabel(brand.name) })) });
   } catch (error) {
