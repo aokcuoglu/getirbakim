@@ -29,7 +29,7 @@ test("the chassis code stays when dropping it would make two series read the sam
   assert.equal(partialSeriesNote(golf, new Set(["2"])), "Yalnız: Golf VII (BQ1)");
 });
 
-test("more than two series are capped with a count", () => {
+test("every fitted series is named, however many", () => {
   const many = ["A", "B", "C", "D", "E"].map((name, index) => ({ id: String(index), name: `SERIE ${name}` }));
-  assert.equal(partialSeriesNote(many, new Set(["0", "1", "2", "3"])), "Yalnız: Serie A, Serie B +2");
+  assert.equal(partialSeriesNote(many, new Set(["0", "1", "2", "3"])), "Yalnız: Serie A, Serie B, Serie C, Serie D");
 });

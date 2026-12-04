@@ -369,9 +369,12 @@ async function categoryListingIds(selected:StoreCategory,all:StoreCategory[]){
  const ids=await categoryProductIds(legacy,descendants);
  return descendants.includes(engineOilCategoryId)?[...new Set([...ids,...await engineOilIds()])]:ids;
 }
+/** The picker's reads are optional: past this the sheet keeps its series list and the cards go without notes. */
+const categoryReadTimeoutMs=3000;
 /**
  * The series of a make that have a listed product of a category (#1702), read like getListedModelGroups with the fits
- * limited to the category's products: the generation picker links only units with one, so a link never ends in the
+ * limited to the category's products (the catalog view is read by an id array: joined to the fit ids it was read whole,
+ * 6-24 s instead of ~0.4 s for a make × wiper category): the generation picker links only units with one, so a link never ends in the
  * empty model × category page's 404. Per process only: it is keyed by category as well and cheap to reload.
  */
 const cachedListedCategoryModels=staleCache<string[]>(10*60*1000,300, {name:"listed-category-models",...fitListings,weigh:weighStrings,maxWeight:4*mebibyte,...boundedWait});
@@ -384,10 +387,10 @@ export async function getListedCategoryModelIds(brandId:string,category:StoreCat
    `WITH fits AS MATERIALIZED (SELECT model_id,supplier_item_id AS id FROM storefront_model_fits WHERE model_id=ANY($2::int[]) AND supplier_item_id=ANY($3::uuid[])
      UNION SELECT f.model_id,COALESCE(o.primary_id,f.supplier_item_id) FROM storefront_description_fits f LEFT JOIN product_offers o ON o.item_id=f.supplier_item_id
      WHERE f.model_id=ANY($2::int[]) AND COALESCE(o.primary_id,f.supplier_item_id)=ANY($3::uuid[])),
-    ids AS MATERIALIZED (SELECT DISTINCT id FROM fits),
-    listed AS MATERIALIZED (SELECT catalog.id FROM (SELECT e.* FROM storefront_catalog_entries e JOIN ids ON ids.id=e.id
-      WHERE e.source='store' OR e.company=ANY($1::text[])) catalog WHERE ${listedOnly})
-    SELECT DISTINCT fits.model_id::text AS id FROM fits JOIN listed ON listed.id=fits.id`,[company(),modelIds,productIds]))).rows.map(row=>row.id);
+    ids AS MATERIALIZED (SELECT array_agg(DISTINCT id) AS arr FROM fits),
+    listed AS MATERIALIZED (SELECT catalog.id FROM (SELECT e.* FROM storefront_catalog_entries e
+      WHERE e.id=ANY((SELECT arr FROM ids)::uuid[]) AND (e.source='store' OR e.company=ANY($1::text[]))) catalog WHERE ${listedOnly})
+    SELECT DISTINCT fits.model_id::text AS id FROM fits JOIN listed ON listed.id=fits.id`,[company(),modelIds,productIds],categoryReadTimeoutMs))).rows.map(row=>row.id);
  }));
 }
 /**
@@ -398,7 +401,7 @@ export async function cardSeriesFits(ids:string[],modelIds:string[]):Promise<Map
  const fitted=new Map<string,Set<string>>();
  if(!ids.length||modelIds.length<2)return fitted;
  const rows=(await foregroundLoad(()=>boundedQuery<{id:string;model_id:string}>(`catalog.cardSeriesFits cards=${ids.length} models=${modelIds.length}`,
-  `SELECT DISTINCT id::text,model_id::text FROM (${modelFitsSql}) fits WHERE model_id=ANY($2::int[]) AND id=ANY($1::uuid[])`,[ids,modelIds]))).rows;
+  `SELECT DISTINCT id::text,model_id::text FROM (${modelFitsSql}) fits WHERE model_id=ANY($2::int[]) AND id=ANY($1::uuid[])`,[ids,modelIds],categoryReadTimeoutMs))).rows;
  for(const row of rows){
   const set=fitted.get(row.id);
   if(set)set.add(row.model_id);else fitted.set(row.id,new Set([row.model_id]));

@@ -543,6 +543,7 @@ test("the series a category lists for a make agree with the model × category pa
 
 test("cardSeriesFits reads which of a unit's series each product fits (#1702)", async () => {
   await item("gb");
+  try {
   await fit("storefront_model_fits", 10, "gb");
   await fit("product_model_fitments", 11, "gb");
   const asObject = (fits: Map<string, Set<string>>) => Object.fromEntries([...fits].map(([id, set]) => [id, [...set].sort()]));
@@ -553,9 +554,11 @@ test("cardSeriesFits reads which of a unit's series each product fits (#1702)", 
   // A single series or no cards never reads.
   assert.equal((await catalog.cardSeriesFits([ids.gb], ["10"])).size, 0);
   assert.equal((await catalog.cardSeriesFits([], ["10", "11"])).size, 0);
-  await schema.pool.query("DELETE FROM storefront_model_fits WHERE supplier_item_id=$1", [ids.gb]);
-  await schema.pool.query("DELETE FROM product_model_fitments WHERE supplier_item_id=$1", [ids.gb]);
-  await schema.pool.query("DELETE FROM supplier_items WHERE id=$1", [ids.gb]);
+  } finally {
+    await schema.pool.query("DELETE FROM storefront_model_fits WHERE supplier_item_id=$1", [ids.gb]);
+    await schema.pool.query("DELETE FROM product_model_fitments WHERE supplier_item_id=$1", [ids.gb]);
+    await schema.pool.query("DELETE FROM supplier_items WHERE id=$1", [ids.gb]);
+  }
 });
 
 test("hidden description models and a vehicle decision (#661, #583) leave the make, model and category pages and the model sitemaps", () => inRequest(async () => {

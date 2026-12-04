@@ -26,7 +26,12 @@ export async function GET(request: Request) {
       if (!models) return Response.json({ error: "Marka bulunamadı." }, { status: 404 });
       // The wiper category's picker (#1702) also asks for the make's generation units; any other value is ignored.
       const category = params.get("category");
-      const units = category && slugPattern.test(category) ? await generationUnits(brandId, category) : undefined;
+      let units: Awaited<ReturnType<typeof generationUnits>>;
+      if (category && slugPattern.test(category)) {
+        // An optional extra: a failing or slow read leaves the series list as it is.
+        try { units = await generationUnits(brandId, category); }
+        catch (error) { console.error("Generation units could not be loaded", error); }
+      }
       return Response.json({ models: models.map(model => ({ ...model, label: vehicleSeriesLabel(model.name) })), ...(units ? { units } : {}) });
     }
     return Response.json({ brands: (await getVehicleBrands()).map(brand => ({ ...brand, label: vehicleMakeLabel(brand.name) })) });

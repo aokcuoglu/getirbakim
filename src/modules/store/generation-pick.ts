@@ -17,7 +17,8 @@ const withoutCodes=(label:string)=>label.replace(/\s*\([^)]*\)?/g," ").replace(/
 /**
  * "Yalnız: <series>" for a product whose fits cover only some of the unit's series (a rear wiper of one body type), so
  * an owner of another body type does not order it. Null for a product without fits here, one covering every series, or
- * a unit of a single series. Bracketed chassis codes are dropped unless that leaves two series with the same name.
+ * a unit of a single series. Every fitted series is named, so an owner can find theirs; bracketed chassis codes are
+ * dropped unless that leaves two series with the same name.
  */
 export function partialSeriesNote(series:{id:string;name:string}[],fitted:ReadonlySet<string>):string|null{
  if(series.length<2||!fitted.size)return null;
@@ -27,5 +28,5 @@ export function partialSeriesNote(series:{id:string;name:string}[],fitted:Readon
  const stripped=labels.map(withoutCodes);
  const unique=new Set(stripped).size===stripped.length;
  const names=fittedSeries.map(item=>{const index=series.indexOf(item);return unique?stripped[index]:labels[index];});
- return `Yalnız: ${names.slice(0,2).join(", ")}${names.length>2?` +${names.length-2}`:""}`;
+ return `Yalnız: ${names.join(", ")}`;
 }

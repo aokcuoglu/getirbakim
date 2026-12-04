@@ -216,14 +216,14 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, busy
                 if (unitsOf(f).length) { setModelId(""); go("unit"); }
                 else if (f.models.length === 1) { setModelId(f.models[0].id); go("fuel"); } else { setModelId(""); go("model"); }
               }, detail: `${f.models.length > 1 ? `${unitsOf(f).length ? `${unitsOf(f).length} nesil` : `${f.models.length} kasa / nesil`} · ` : ""}${vehicleProductionDates(f.dateFrom, f.dateTo)}` })))}
-              {step === "unit" && <>
-                <p className="mt-0 mb-3 text-xs leading-5 text-muted-foreground">Ön silecekler aynı nesilde kasa tipine ve motora göre değişmez; nesli seçmen yeterli.</p>
+              {step === "unit" && familyUnits.length > 0 && <>
+                <p className="mt-0 mb-3 text-xs leading-5 text-muted-foreground">Ön silecek aynı nesilde kasa tipine ve motora göre değişmez; nesli seçmen yeterli.</p>
                 {rows(familyUnits.map(u => ({ key: u.slug, label: u.label, href: u.href, detail: [u.years, u.modelIds.length > 1 && `${u.modelIds.length} kasa tipi`].filter(Boolean).join(" · ") })))}
-                <Button type="button" className={cn(storeButton({ intent: "outline", size: "lg" }), "mt-5 w-full")}
+                <Button type="button" className={cn(storeButton({ intent: "outline", size: "lg" }), "mt-5 h-auto w-full whitespace-normal text-center")}
                   onClick={() => { if (family?.models.length === 1) { setModelId(family.models[0].id); setFuel(""); go("fuel"); } else go("model"); }}>Motorunu seçip aracını garajına kaydet</Button>
-                <p className="mt-3 mb-0 text-xs leading-5 text-muted-foreground">Arka silecek kasa tipine göre değişebilir; listede “Yalnız: …” etiketine bak.</p>
+                <p className="mt-3 mb-0 text-xs leading-5 text-muted-foreground">Arka silecek kasa tipine göre değişebilir; ürünlerdeki “Yalnız: …” etiketine dikkat et.</p>
               </>}
-              {step === "model" && rows((family?.models ?? []).map(m => ({ key: m.id, label: m.label ?? m.name, action: () => { setModelId(m.id); setFuel(""); go("fuel"); }, detail: vehicleProductionDates(m.dateFrom, m.dateTo) })))}
+              {(step === "model" || (step === "unit" && !familyUnits.length)) && rows((family?.models ?? []).map(m => ({ key: m.id, label: m.label ?? m.name, action: () => { setModelId(m.id); setFuel(""); go("fuel"); }, detail: vehicleProductionDates(m.dateFrom, m.dateTo) })))}
               {step === "fuel" && rows([...new Set(variants.map(v => v.fuel))].map(name => ({ key: name, label: name, action: () => { setFuel(name); go("engine"); } })))}
               {step === "engine" && rows(variants.filter(v => v.fuel === fuel).map(v => ({ key: v.id, label: v.engine, action: () => pick(v), detail: `${v.power}${v.cc ? ` · ${v.cc} cm³` : ""} · ${vehicleProductionDates(v.dateFrom, v.dateTo)}` })))}
               {step === "confirm" && selected && <div>
