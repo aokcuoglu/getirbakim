@@ -20,9 +20,9 @@ import { useVehicleCatalog } from "./use-vehicle-catalog";
 import { catalogPath } from "@/modules/seo/paths";
 import { storeButton } from "@/components/store-button";
 
-type Step = "brand" | "family" | "model" | "fuel" | "engine" | "confirm";
+type Step = "brand" | "family" | "unit" | "model" | "fuel" | "engine" | "confirm";
 type Tab = "search" | "garage";
-const titles: Record<Step, string> = { brand: "Marka seç", family: "Model seç", model: "Kasa / nesil seç", fuel: "Yakıt türü seç", engine: "Motor seç", confirm: "Aracını onayla" };
+const titles: Record<Step, string> = { brand: "Marka seç", family: "Model seç", unit: "Nesil seç", model: "Kasa / nesil seç", fuel: "Yakıt türü seç", engine: "Motor seç", confirm: "Aracını onayla" };
 
 const summaryBox = "mb-[22px] overflow-hidden rounded-[5px] border border-border bg-white [&>div]:border-t [&>div]:border-border [&>div]:px-[18px] [&>div]:py-3.5 [&_strong]:block [&_strong]:text-base [&_strong]:leading-6 [&_strong]:font-semibold [&_p]:my-0.5 [&_p]:text-[13px] [&_p]:leading-5 [&_small]:block [&_small]:text-xs [&_small]:leading-5 [&_small]:text-muted-foreground";
 // The saved vehicle's technical data, REPXPERT's where it has the type; missing values leave their row out.
@@ -43,7 +43,7 @@ function vehicleSpecRows(vehicle: CatalogVehicle): [string, string][] {
 
 const emptyBox = "py-9 text-center text-muted-foreground [&>svg]:mx-auto [&>svg]:mb-4 [&>p]:mt-0 [&>p]:mb-2 [&>p]:text-sm [&>p]:leading-[22px] [&>p]:text-foreground [&>small]:text-xs [&>small]:leading-5";
 
-export function VehicleSheet({ open, vehicle, onClose, initialTab = "search", finalFocus }: { open: boolean; vehicle: ShownVehicle | null; onClose: () => void; initialTab?: Tab; finalFocus?: RefObject<HTMLElement | null> }) {
+export function VehicleSheet({ open, vehicle, onClose, initialTab = "search", finalFocus, unitCategory }: { open: boolean; vehicle: ShownVehicle | null; onClose: () => void; initialTab?: Tab; finalFocus?: RefObject<HTMLElement | null>; unitCategory?: string }) {
   const busyRef = useRef(false);
   const id = useId();
   return <Sheet open={open} onOpenChange={next => { if (!next && !busyRef.current) onClose(); }}>
@@ -51,13 +51,13 @@ export function VehicleSheet({ open, vehicle, onClose, initialTab = "search", fi
       <SheetOverlay className="bg-[rgba(33,43,54,.5)] supports-backdrop-filter:backdrop-blur-none" />
       <SheetPrimitive.Popup finalFocus={finalFocus} aria-labelledby={`${id}-title`}
         className="fixed inset-y-0 right-0 z-50 flex h-dvh max-h-dvh w-[420px] max-w-[100vw] flex-col overflow-hidden bg-white text-sm leading-5 text-foreground shadow-[-8px_0_32px_#212b3614] outline-none transition-transform duration-[220ms] ease-out data-ending-style:translate-x-full data-starting-style:translate-x-full max-[600px]:w-full pr-[env(safe-area-inset-right)] max-[600px]:pl-[env(safe-area-inset-left)] motion-reduce:transition-none">
-        <VehicleSheetBody id={id} vehicle={vehicle} initialTab={initialTab} onClose={onClose} busyRef={busyRef} />
+        <VehicleSheetBody id={id} vehicle={vehicle} initialTab={initialTab} unitCategory={unitCategory} onClose={onClose} busyRef={busyRef} />
       </SheetPrimitive.Popup>
     </SheetPortal>
   </Sheet>;
 }
 
-function VehicleSheetBody({ id, vehicle, onClose, initialTab, busyRef }: { id: string; vehicle: ShownVehicle | null; onClose: () => void; initialTab: Tab; busyRef: RefObject<boolean> }) {
+function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, busyRef }: { id: string; vehicle: ShownVehicle | null; onClose: () => void; initialTab: Tab; unitCategory?: string; busyRef: RefObject<boolean> }) {
   const content = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [tab, setTab] = useState<Tab>(initialTab);
@@ -74,7 +74,7 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, busyRef }: { id: s
   const [pending, startTransition] = useTransition();
   const [garage, setGarage] = useState<{ signedIn: boolean; vehicles: ShownGarageEntry[]; activeKey: string | null } | null>(null);
   const brandsRequest = useVehicleCatalog("/api/vehicles");
-  const modelsRequest = useVehicleCatalog(brandId ? `/api/vehicles?brandId=${encodeURIComponent(brandId)}` : null);
+  const modelsRequest = useVehicleCatalog(brandId ? `/api/vehicles?brandId=${encodeURIComponent(brandId)}${unitCategory ? `&category=${encodeURIComponent(unitCategory)}` : ""}` : null);
   const typesRequest = useVehicleCatalog(modelId ? `/api/vehicles?modelId=${encodeURIComponent(modelId)}` : null);
   const tooShort = searchTooShort(query);
   const searchRequest = useVehicleCatalog(query.trim() && !tooShort ? `/api/vehicles?q=${encodeURIComponent(query.trim())}&offset=${searchOffset}` : null, 250);
@@ -90,11 +90,17 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, busyRef }: { id: s
   const variants = typesRequest.data?.vehicles ?? [];
   const families = useMemo(() => vehicleModelFamilies(modelsRequest.data?.models ?? []), [modelsRequest.data]);
   const family = families.find(f => f.key === familyKey);
+  // The wiper category (#1702): the family's generation units that list products, linked instead of asking series, fuel and engine.
+  const units = modelsRequest.data?.units;
+  const unitsOf = (f: { models: { id: string }[] }) => units?.filter(u => u.modelIds.some(modelId => f.models.some(m => m.id === modelId))) ?? [];
+  const familyUnits = family ? unitsOf(family) : [];
+  // Where the series list, or for a single-series family the family list, sits relative to the unit step.
+  const beforeSeries: Step = familyUnits.length ? "unit" : "family";
   const brand = vehicleBrands.find(b => b.id === brandId);
   const model = vehicleModels.find(m => m.id === modelId);
   const searchResults = searchRequest.data?.vehicles ?? [];
   const searchTotal = searchRequest.data?.total ?? 0;
-  const activeRequest = query.trim() ? searchRequest : step === "brand" ? brandsRequest : step === "family" || step === "model" ? modelsRequest : typesRequest;
+  const activeRequest = query.trim() ? searchRequest : step === "brand" ? brandsRequest : step === "family" || step === "unit" || step === "model" ? modelsRequest : typesRequest;
 
   useEffect(() => { busyRef.current = pending; }, [busyRef, pending]);
   const firstStep = useRef(true);
@@ -131,7 +137,7 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, busyRef }: { id: s
   }
   function back() {
     // A family with a single series skipped the series list, so going back skips it too.
-    const previous: Record<Step, Step> = { brand: "brand", family: "brand", model: "family", fuel: family?.models.length === 1 ? "family" : "model", engine: "fuel", confirm: "engine" };
+    const previous: Record<Step, Step> = { brand: "brand", family: "brand", unit: "family", model: beforeSeries, fuel: family?.models.length === 1 ? beforeSeries : "model", engine: "fuel", confirm: "engine" };
     go(previous[step]);
   }
   function save() {
@@ -147,13 +153,16 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, busyRef }: { id: s
       catch { setError("Araç kaldırılamadı. Lütfen tekrar dene."); }
     });
   }
-  function rows(items: { key: string; label: string; action: () => void; detail?: string }[]) {
+  function rows(items: { key: string; label: string; action?: () => void; href?: string; detail?: string }[]) {
     const detailed = items.some(item => item.detail);
-    return <ul className="m-0 list-none p-0">{items.map(({ key, label, action, detail }) => <li key={key} className={detailed ? "border-b border-[#f1f3f5]" : undefined}>
-      <Button type="button" onClick={action} className={cn(storeButton({ intent: "ghost", size: "md" }), "-mx-2 w-full justify-between gap-3 px-2 text-left font-normal whitespace-normal [&>svg]:shrink-0")}>
-        <span>{label}{detail && <small className="mt-[3px] block text-xs leading-[18px] text-muted-foreground">{detail}</small>}</span><ChevronRight size={14} aria-hidden="true" />
-      </Button>
-    </li>)}</ul>;
+    const rowClass = cn(storeButton({ intent: "ghost", size: "md" }), "-mx-2 w-full justify-between gap-3 px-2 text-left font-normal whitespace-normal [&>svg]:shrink-0");
+    return <ul className="m-0 list-none p-0">{items.map(({ key, label, action, href, detail }) => {
+      const content = <><span>{label}{detail && <small className="mt-[3px] block text-xs leading-[18px] text-muted-foreground">{detail}</small>}</span><ChevronRight size={14} aria-hidden="true" /></>;
+      return <li key={key} className={detailed ? "border-b border-[#f1f3f5]" : undefined}>
+        {href ? <Button nativeButton={false} render={<Link href={href} onClick={onClose} />} className={rowClass}>{content}</Button>
+          : <Button type="button" onClick={action} className={rowClass}>{content}</Button>}
+      </li>;
+    })}</ul>;
   }
   const stepHeading = "m-0 text-base leading-6 font-semibold outline-none";
 
@@ -182,7 +191,7 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, busyRef }: { id: s
           {!query.trim() && step !== "brand" && <nav className="mb-[22px] flex flex-wrap items-center gap-x-1.5 gap-y-0 text-muted-foreground" aria-label="Araç seçim adımları">
             <Button type="button" className={cn(storeButton({ intent: "link", size: "md" }), "max-w-full px-0 text-left whitespace-normal")} onClick={() => go("brand")}>{brand?.label ?? brand?.name}</Button>
             {family && step !== "family" && <><ChevronRight size={12} /><Button type="button" className={cn(storeButton({ intent: "link", size: "md" }), "max-w-full px-0 text-left whitespace-normal")} onClick={() => go("family")}>{family.label}</Button></>}
-            {model && !["family", "model"].includes(step) && <><ChevronRight size={12} /><Button type="button" className={cn(storeButton({ intent: "link", size: "md" }), "max-w-full px-0 text-left whitespace-normal")} onClick={() => go(family?.models.length === 1 ? "family" : "model")}>{model.label ?? model.name}</Button></>}
+            {model && !["family", "unit", "model"].includes(step) && <><ChevronRight size={12} /><Button type="button" className={cn(storeButton({ intent: "link", size: "md" }), "max-w-full px-0 text-left whitespace-normal")} onClick={() => go(family?.models.length === 1 ? beforeSeries : "model")}>{model.label ?? model.name}</Button></>}
             {fuel && ["engine", "confirm"].includes(step) && <><ChevronRight size={12} /><Button type="button" className={cn(storeButton({ intent: "link", size: "md" }), "max-w-full px-0 text-left whitespace-normal")} onClick={() => go("fuel")}>{fuel}</Button></>}
           </nav>}
           {query.trim() && tooShort ? <p className="mt-0 mb-3 text-xs text-muted-foreground" role="status">Aramak için en az {minSearchLength} harf veya rakam yaz.</p>
@@ -204,9 +213,17 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, busyRef }: { id: s
               </div>)}
               {step === "family" && rows(families.map(f => ({ key: f.key, label: f.label, action: () => {
                 setFamilyKey(f.key); setFuel("");
-                if (f.models.length === 1) { setModelId(f.models[0].id); go("fuel"); } else { setModelId(""); go("model"); }
-              }, detail: `${f.models.length > 1 ? `${f.models.length} kasa / nesil · ` : ""}${vehicleProductionDates(f.dateFrom, f.dateTo)}` })))}
-              {step === "model" && rows((family?.models ?? []).map(m => ({ key: m.id, label: m.label ?? m.name, action: () => { setModelId(m.id); setFuel(""); go("fuel"); }, detail: vehicleProductionDates(m.dateFrom, m.dateTo) })))}
+                if (unitsOf(f).length) { setModelId(""); go("unit"); }
+                else if (f.models.length === 1) { setModelId(f.models[0].id); go("fuel"); } else { setModelId(""); go("model"); }
+              }, detail: `${f.models.length > 1 ? `${unitsOf(f).length ? `${unitsOf(f).length} nesil` : `${f.models.length} kasa / nesil`} · ` : ""}${vehicleProductionDates(f.dateFrom, f.dateTo)}` })))}
+              {step === "unit" && familyUnits.length > 0 && <>
+                <p className="mt-0 mb-3 text-xs leading-5 text-muted-foreground">Ön silecek aynı nesilde kasa tipine ve motora göre değişmez; nesli seçmen yeterli.</p>
+                {rows(familyUnits.map(u => ({ key: u.slug, label: u.label, href: u.href, detail: [u.years, u.modelIds.length > 1 && `${u.modelIds.length} kasa tipi`].filter(Boolean).join(" · ") })))}
+                <Button type="button" className={cn(storeButton({ intent: "outline", size: "lg" }), "mt-5 w-full whitespace-normal text-center")}
+                  onClick={() => { if (family?.models.length === 1) { setModelId(family.models[0].id); setFuel(""); go("fuel"); } else go("model"); }}>Motorunu seçip aracını garajına kaydet</Button>
+                <p className="mt-3 mb-0 text-xs leading-5 text-muted-foreground">Arka silecek kasa tipine göre değişebilir; ürünlerdeki “Yalnız: …” etiketine dikkat et.</p>
+              </>}
+              {(step === "model" || (step === "unit" && !familyUnits.length)) && rows((family?.models ?? []).map(m => ({ key: m.id, label: m.label ?? m.name, action: () => { setModelId(m.id); setFuel(""); go("fuel"); }, detail: vehicleProductionDates(m.dateFrom, m.dateTo) })))}
               {step === "fuel" && rows([...new Set(variants.map(v => v.fuel))].map(name => ({ key: name, label: name, action: () => { setFuel(name); go("engine"); } })))}
               {step === "engine" && rows(variants.filter(v => v.fuel === fuel).map(v => ({ key: v.id, label: v.engine, action: () => pick(v), detail: `${v.power}${v.cc ? ` · ${v.cc} cm³` : ""} · ${vehicleProductionDates(v.dateFrom, v.dateTo)}` })))}
               {step === "confirm" && selected && <div>
