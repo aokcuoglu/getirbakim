@@ -87,7 +87,7 @@ async function warmCategoryModels(deadlineMs = 90_000) {
     } catch { failed++; }
   }
   const ids = (list: number[]) => list.length ? ` (${list.join(", ")})` : "";
-  console.log(`Storefront warm-up: category models ${loaded}/${list.length} in ${Math.round((Date.now() - started) / 1000)} s, ${failed} failed, ${timedOut.length} timed out${ids(timedOut)}, ${empty.length} empty${ids(empty)}, ${skipped} skipped`);
+  console.log(`Storefront warm-up: category models ${loaded}/${list.length} in ${Math.round((Date.now() - started) / 1000)} s, ${failed} failed, ${timedOut.length} not loaded here (timed out, shed or adopted empty)${ids(timedOut)}, ${empty.length} empty${ids(empty)}, ${skipped} skipped`);
 }
 
 /** Waits until the server answers its health check (register() runs before it listens). */
