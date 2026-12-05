@@ -58,11 +58,23 @@ export type ProductJsonLdInput = {
   available: boolean; stockLabel: string; unavailable?: boolean;
   pricingSnapshot?: Record<string, unknown> | null;
   vehicleModels?: string[];
+  /**
+   * What delivering this one item costs (KDV included): the store's shipping rule (shippingFee in store/orders.ts) on
+   * the product's own price, so it is 0 where the fee is 0 or the price reaches the free-shipping threshold.
+   */
+  shippingKurus: number;
 };
 
 export const maxStructuredVehicles = 20;
 /** From the delivery and return text (teslimat-ve-iade): 14 days without a reason, no return fee with the named carrier. */
 export const returnPolicy = { days: 14, country: "TR" } as const;
+/**
+ * The delivery terms of the Merchant Center account (docs/merchant-feed.md, set by the owner on 1 Dec 2026): orders
+ * placed by 14:00 Istanbul time are handled in 1-2 business days (Monday to Saturday) and carried in 1-3 days, within
+ * Turkey. Change both together.
+ */
+export const deliveryTerms = { country: "TR", cutoff: "14:00:00+03:00", handlingDays: [1, 2], transitDays: [1, 3],
+  businessDays: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] } as const;
 
 /** The stock labels of db/commerce.sql the markup depends on (a test ties both to the SQL). */
 export const outOfStockLabel = "Stokta yok";
@@ -84,6 +96,20 @@ export function offerAvailability(input: Pick<ProductJsonLdInput, "priceKurus" |
   return input.available ? "in_stock" : "out_of_stock";
 }
 
+function days([min, max]: readonly [number, number]): JsonLdNode {
+  return { "@type": "QuantitativeValue", minValue: min, maxValue: max, unitCode: "DAY" };
+}
+
+/** The Offer's shipping (Google merchant listings): the item's own shipping cost and the account's delivery terms. */
+export function offerShippingDetails(shippingKurus: number): JsonLdNode {
+  return { "@type": "OfferShippingDetails",
+    shippingRate: { "@type": "MonetaryAmount", value: (shippingKurus / 100).toFixed(2), currency: "TRY" },
+    shippingDestination: { "@type": "DefinedRegion", addressCountry: deliveryTerms.country },
+    deliveryTime: { "@type": "ShippingDeliveryTime", cutoffTime: deliveryTerms.cutoff,
+      businessDays: { "@type": "OpeningHoursSpecification", dayOfWeek: deliveryTerms.businessDays.map(day => `https://schema.org/${day}`) },
+      handlingTime: days(deliveryTerms.handlingDays), transitTime: days(deliveryTerms.transitDays) } };
+}
+
 /** The Offer, only where the page itself states price and stock: no price, no supply, or an unknown stock gives none. */
 export function productOffer(input: ProductJsonLdInput, base: string, now = new Date()): JsonLdNode | null {
   const availability = offerAvailability(input);
@@ -96,6 +122,7 @@ export function productOffer(input: ProductJsonLdInput, base: string, now = new 
     availability: availability === "in_stock" ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
     itemCondition: "https://schema.org/NewCondition",
     seller: { "@type": "Organization", "@id": organizationId, name: "Getirbakim", url: base },
+    shippingDetails: offerShippingDetails(input.shippingKurus),
     hasMerchantReturnPolicy: { "@type": "MerchantReturnPolicy", applicableCountry: returnPolicy.country,
       returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow", merchantReturnDays: returnPolicy.days,
       returnMethod: "https://schema.org/ReturnByMail", returnFees: "https://schema.org/FreeReturn" },
@@ -110,6 +137,8 @@ export function structuredSku(code: string): string {
 /**
  * The Product; null for the synthetic demo products (not indexed) and for products without a valid Offer:
  * Google's Product snippets need one of offers/review/aggregateRating, so an offer-less node is an invalid item.
+ * review/aggregateRating are never printed: the store has no customer reviews, and marking up reviews the page does
+ * not show breaks Google's structured-data policy (Search Console lists them as optional, non-critical fields).
  */
 export function productJsonLd(input: ProductJsonLdInput, base: string, now = new Date()): JsonLdNode | null {
   if (input.supplier === "demo") return null;
