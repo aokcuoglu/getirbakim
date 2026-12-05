@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/modules/auth/session";
 import { sortOrder } from "@/lib/table-sort";
+import { queueReviewRejectedEmail } from "@/modules/store/order-email-queue";
 import type { ReviewStatus } from "@/modules/store/review-text";
 
 // Moderation queue of verified-purchase reviews (#1716). Nothing is published until an admin approves it here.
@@ -47,22 +48,25 @@ export async function reviewPendingCount() {
 
 /**
  * Approves or rejects a review (an approved one may still be rejected later, a rejected one approved). The caller is the
- * admin action, which has checked the session and passes the admin's id. False when the review is missing or already has
+ * admin action, which has checked the session and passes the admin's id. Null when the review is missing or already has
  * this decision, or when the buyer changed it since the admin loaded the list (`version` is the row's updated_at as shown);
- * the history records who decided and why.
+ * the history records who decided and why. A rejection queues the buyer's email (#1721) in the same transaction and
+ * marks the review as not yet reported; the caller sends it after the response. Returns the review's order id.
  */
-export async function moderateReview(id: string, decision: "approved" | "rejected", reason: string | null, adminId: string, version: string) {
+export async function moderateReview(id: string, decision: "approved" | "rejected", reason: string | null, adminId: string, version: string): Promise<{ orderId: string } | null> {
   const client = await db.connect();
   try {
     await client.query("BEGIN");
-    const changed = await client.query(
-      `UPDATE product_reviews SET status=$2,reject_reason=$3,moderated_by=$4,moderated_at=now(),updated_at=now()
-       WHERE id=$1 AND status<>$2 AND updated_at::text=$5 RETURNING id`, [id, decision, decision === "rejected" ? reason : null, adminId, version]);
-    if (!changed.rowCount) { await client.query("ROLLBACK"); return false; }
+    const changed = (await client.query<{ orderId: string }>(
+      `UPDATE product_reviews SET status=$2,reject_reason=$3,moderated_by=$4,moderated_at=now(),updated_at=now(),reject_notified_at=NULL
+       WHERE id=$1 AND status<>$2 AND updated_at::text=$5 RETURNING order_id::text AS "orderId"`,
+      [id, decision, decision === "rejected" ? reason : null, adminId, version])).rows[0];
+    if (!changed) { await client.query("ROLLBACK"); return null; }
     await client.query("INSERT INTO product_review_events(review_id,action,actor,reason) VALUES($1,$2,$3,$4)",
       [id, decision === "approved" ? "approved" : "rejected", adminId, decision === "rejected" ? reason : null]);
+    if (decision === "rejected") await queueReviewRejectedEmail(client, changed.orderId);
     await client.query("COMMIT");
-    return true;
+    return { orderId: changed.orderId };
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
     throw error;

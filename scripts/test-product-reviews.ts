@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, mock, test } from "node:test";
 import { maskReviewerName, reviewableOrder, reviewInput, reviewNoticeText, reviewStatusLabel } from "../src/modules/store/review-rules";
+import { readFile } from "node:fs/promises";
 import { REVIEW_PURGE_BATCH, pruneAllUnpublishedReviews, pruneUnpublishedReviews } from "../src/modules/store/review-retention";
+import { orderLinkSecretEnv, verifyOrderLink } from "../src/modules/store/order-link";
+import type { MailMessage, MailResult } from "../src/lib/mail";
 import { isolatedSchema } from "./isolated-schema";
 
 // Verified-purchase reviews (#1716): the pure rules (name masking, input, eligibility) and the database behaviour of
@@ -153,6 +156,15 @@ describe("product reviews in the database", () => {
   let adminId = "";
   let denyAdmin = false;
   let removeAction: (form: FormData) => Promise<void>;
+  let rejectAction: (form: FormData) => Promise<void>;
+  let email: typeof import("../src/modules/store/order-email");
+  let queue: typeof import("../src/modules/store/order-email-queue");
+  let siteUrl = "";
+  // Callbacks the actions hand to after() (#1721); not run here, delivery is driven by the tests themselves.
+  const scheduled: (() => unknown)[] = [];
+  const originalSite = process.env.SITE_URL;
+  const originalLinkSecret = process.env[orderLinkSecretEnv];
+  const linkSecret = "r".repeat(32);
 
   /** A one-line order; returns the order and its line key. */
   async function order(status: string, payment: string, { owner = "account", name = "Ahmet Yılmaz" } = {}) {
@@ -165,6 +177,13 @@ describe("product reviews in the database", () => {
       VALUES($1,$2,'REV-1','Review part','demo',1,1000,'{}')`, [id, productId]);
     return { id, productId };
   }
+  /** Another line on the same order. */
+  async function line(orderId: string, code: string, name: string) {
+    const productId = randomUUID();
+    await schema.pool.query(`INSERT INTO commerce_order_items(order_id,product_id,code,name,supplier,quantity,unit_price_kurus,pricing_snapshot)
+      VALUES($1,$2,$3,$4,'demo',1,1000,'{}')`, [orderId, productId, code, name]);
+    return { id: orderId, productId };
+  }
   const input = (o: { id: string; productId: string }, over: Partial<{ rating: number; title: string; body: string; showFirstName: boolean }> = {}) =>
     ({ orderId: o.id, productId: o.productId, rating: 5, title: "Güzel", body: "Tam uydu", showFirstName: false, ...over });
   const row = async (o: { id: string; productId: string }) => (await schema.pool.query(
@@ -176,18 +195,28 @@ describe("product reviews in the database", () => {
      WHERE r.order_id=$1 AND r.product_id=$2 ORDER BY e.id`, [o.id, o.productId])).rows;
 
   before(async () => {
+    process.env.SITE_URL = "https://shop.example.invalid";
+    delete process.env[orderLinkSecretEnv];
     schema = await isolatedSchema("product_reviews_test");
     adminId = (await schema.pool.query<{ id: string }>(`INSERT INTO accounts(name,email,password_hash,role,approved)
       VALUES('A','reviews@example.invalid','x','admin',true) RETURNING id`)).rows[0].id;
     mock.module("../src/modules/auth/session.ts", { namedExports: { requireAdmin: async () => { if (denyAdmin) throw new Error("forbidden"); return { id: adminId }; } } });
     mock.module("next/cache", { namedExports: { revalidatePath: () => undefined } });
     mock.module("next/navigation", { namedExports: { redirect: (url: string) => { throw new Error(`redirect:${url}`); } } });
+    mock.module("next/server", { namedExports: { after: (callback: () => unknown) => { scheduled.push(callback); } } });
     const [{ db }, store, adminModule] = await Promise.all([import("../src/lib/db"), import("../src/modules/store/reviews"), import("../src/modules/admin/reviews")]);
     reviews = store; admin = adminModule;
-    removeAction = (await import("../src/modules/admin/review-actions")).deleteReviewAction;
+    ({ deleteReviewAction: removeAction, rejectReviewAction: rejectAction } = await import("../src/modules/admin/review-actions"));
+    email = await import("../src/modules/store/order-email");
+    queue = await import("../src/modules/store/order-email-queue");
+    siteUrl = (await import("../src/lib/site")).siteUrl;
     closeDb = () => db.end();
   });
-  after(async () => { await closeDb?.(); await schema?.drop(); });
+  after(async () => {
+    await closeDb?.(); await schema?.drop();
+    if (originalSite === undefined) delete process.env.SITE_URL; else process.env.SITE_URL = originalSite;
+    if (originalLinkSecret === undefined) delete process.env[orderLinkSecretEnv]; else process.env[orderLinkSecretEnv] = originalLinkSecret;
+  });
 
   test("a delivered line gets a pending review with the masked name and a submitted event", async () => {
     const o = await order("delivered", "paid");
@@ -237,7 +266,7 @@ describe("product reviews in the database", () => {
   test("an approved review is frozen", async () => {
     const o = await order("delivered", "paid");
     await reviews.saveReview(input(o));
-    assert.equal(await admin.moderateReview((await row(o)).id, "approved", null, adminId, await ver(o)), true);
+    assert.deepEqual(await admin.moderateReview((await row(o)).id, "approved", null, adminId, await ver(o)), { orderId: o.id });
     assert.equal(await reviews.saveReview(input(o, { rating: 1, body: "Değişti" })), "locked");
     const review = await row(o);
     assert.deepEqual([review.status, review.rating, review.body], ["approved", 5, "Tam uydu"]);
@@ -264,16 +293,16 @@ describe("product reviews in the database", () => {
     const o = await order("delivered", "paid");
     await reviews.saveReview(input(o));
     const id = (await row(o)).id;
-    assert.equal(await admin.moderateReview(id, "approved", null, adminId, await ver(o)), true);
+    assert.deepEqual(await admin.moderateReview(id, "approved", null, adminId, await ver(o)), { orderId: o.id });
     const approved = await row(o);
     assert.deepEqual([approved.status, approved.moderated_by, approved.reject_reason], ["approved", adminId, null]);
     assert.ok(approved.moderated_at instanceof Date);
-    assert.equal(await admin.moderateReview(id, "approved", null, adminId, await ver(o)), false);
+    assert.equal(await admin.moderateReview(id, "approved", null, adminId, await ver(o)), null);
     // Approved reviews can still be rejected later.
-    assert.equal(await admin.moderateReview(id, "rejected", "Sonradan kaldırıldı", adminId, await ver(o)), true);
+    assert.deepEqual(await admin.moderateReview(id, "rejected", "Sonradan kaldırıldı", adminId, await ver(o)), { orderId: o.id });
     assert.deepEqual((await events(o)).map(event => [event.action, event.actor, event.reason]),
       [["submitted", null, null], ["approved", adminId, null], ["rejected", adminId, "Sonradan kaldırıldı"]]);
-    assert.equal(await admin.moderateReview(randomUUID(), "approved", null, adminId, "x"), false);
+    assert.equal(await admin.moderateReview(randomUUID(), "approved", null, adminId, "x"), null);
   });
   test("the lines of an order list each review state", async () => {
     const o = await order("delivered", "paid");
@@ -301,9 +330,9 @@ describe("product reviews in the database", () => {
     const seen = await ver(o);
     // The buyer edits after the admin loaded the list: the old version no longer approves.
     await reviews.saveReview(input(o, { body: "Sonradan değişti" }));
-    assert.equal(await admin.moderateReview(id, "approved", null, adminId, seen), false);
+    assert.equal(await admin.moderateReview(id, "approved", null, adminId, seen), null);
     assert.equal((await row(o)).status, "pending");
-    assert.equal(await admin.moderateReview(id, "approved", null, adminId, await ver(o)), true);
+    assert.deepEqual(await admin.moderateReview(id, "approved", null, adminId, await ver(o)), { orderId: o.id });
     assert.deepEqual((await events(o)).map(event => event.action), ["submitted", "edited", "approved"]);
   });
   test("resubmitting identical content changes nothing", async () => {
@@ -387,5 +416,216 @@ describe("product reviews in the database", () => {
     assert.equal(await pruneAllUnpublishedReviews(schema.pool, 2), 5);
     for (const o of olds) assert.equal(await row(o), undefined);
     assert.equal(await pruneAllUnpublishedReviews(schema.pool, 2), 0);
+  });
+
+  // Review rejection email (#1721).
+  const outbox = async (orderId: string) => (await schema.pool.query<{ status: string; last_error: string | null; message_id: string | null; claimed_at: Date | null }>(
+    "SELECT status,last_error,message_id,claimed_at FROM commerce_order_emails WHERE order_id=$1 AND kind='review_rejected'", [orderId])).rows;
+  const recorder = (during?: (message: MailMessage) => Promise<unknown>) => {
+    const sent: MailMessage[] = [];
+    return { sent, send: async (message: MailMessage): Promise<MailResult> => { sent.push(message); await during?.(message); return { status: "sent", messageId: message.messageId ?? "" }; } };
+  };
+  const reject = async (o: { id: string; productId: string }, reason: string) =>
+    admin.moderateReview((await row(o)).id, "rejected", reason, adminId, await ver(o));
+  const reviewed = async (status = "delivered", options: { owner?: string } = {}) => {
+    const o = await order(status, "paid", options);
+    await reviews.saveReview(input(o));
+    return o;
+  };
+
+  test("a rejection queues one email and delivery sends the reason with a link to the review form", async () => {
+    const o = await reviewed();
+    assert.deepEqual(await reject(o, "Telefon numarası içeriyor"), { orderId: o.id });
+    assert.deepEqual((await outbox(o.id)).map(r => r.status), ["pending"]);
+    const { sent, send } = recorder();
+    assert.deepEqual(await email.deliverOrderEmails({ orderId: o.id, send }), { sent: 1, skipped: 0, failed: 0 });
+    assert.equal(sent.length, 1);
+    const [message] = sent;
+    assert.equal(message.to, "t@example.invalid");
+    assert.equal(message.subject, `Değerlendirmen yayınlanmadı — #${(await schema.pool.query("SELECT number::text FROM commerce_orders WHERE id=$1", [o.id])).rows[0].number}`);
+    assert.ok(message.text.includes("Review part (REV-1)\nNeden: Telefon numarası içeriyor"));
+    assert.ok(message.text.includes(`Değerlendirmeni düzenle: ${siteUrl}/siparis/${o.id}/degerlendirme\n`), "account order: plain link");
+    assert.doesNotMatch(message.text, /Tam uydu/, "the review text is not repeated");
+    assert.match(message.messageId ?? "", new RegExp(`^<order-${o.id}-review_rejected-m\\d+@`));
+    assert.deepEqual((await outbox(o.id)).map(r => r.status), ["sent"]);
+  });
+  test("a guest's rejection email carries the signed link to the review form", async () => {
+    process.env[orderLinkSecretEnv] = linkSecret;
+    try {
+      const o = await reviewed("delivered", { owner: "guest" });
+      await reject(o, "Neden");
+      const { sent, send } = recorder();
+      await email.deliverOrderEmails({ orderId: o.id, send });
+      const token = new RegExp(`/siparis/${o.id}/erisim\\?t=([0-9]+\\.[A-Za-z0-9_-]+)&sayfa=degerlendirme\n`).exec(sent[0].text)?.[1];
+      assert.ok(token, "signed review link");
+      assert.equal(verifyOrderLink(o.id, token, linkSecret), true);
+    } finally {
+      delete process.env[orderLinkSecretEnv];
+    }
+  });
+  test("sending marks the review as told and leaves its version alone", async () => {
+    const o = await reviewed();
+    await reject(o, "Neden");
+    const version = await ver(o);
+    assert.equal((await row(o)).reject_notified_at, null);
+    await email.deliverOrderEmails({ orderId: o.id, send: recorder().send });
+    assert.ok((await row(o)).reject_notified_at instanceof Date);
+    assert.equal(await ver(o), version, "the moderation list's version is unchanged");
+  });
+  test("repeating the rejection queues nothing new", async () => {
+    const o = await reviewed();
+    await reject(o, "Neden");
+    await email.deliverOrderEmails({ orderId: o.id, send: recorder().send });
+    assert.equal(await reject(o, "Neden"), null);
+    assert.deepEqual((await outbox(o.id)).map(r => r.status), ["sent"]);
+    const { sent, send } = recorder();
+    assert.deepEqual(await email.deliverOrderEmails({ orderId: o.id, send }), { sent: 0, skipped: 0, failed: 0 });
+    assert.equal(sent.length, 0);
+  });
+  test("an edited review rejected again is mailed again with a new Message-ID", async () => {
+    const o = await reviewed();
+    await reject(o, "İlk neden");
+    const first = recorder();
+    await email.deliverOrderEmails({ orderId: o.id, send: first.send });
+    assert.equal(await reviews.saveReview(input(o, { body: "Yeni metin" })), "saved");
+    assert.equal((await row(o)).status, "pending");
+    assert.deepEqual(await reject(o, "İkinci neden"), { orderId: o.id });
+    assert.deepEqual((await outbox(o.id)).map(r => [r.status, r.last_error]), [["pending", null]]);
+    const second = recorder();
+    assert.equal((await email.deliverOrderEmails({ orderId: o.id, send: second.send })).sent, 1);
+    assert.ok(second.sent[0].text.includes("Neden: İkinci neden"));
+    assert.doesNotMatch(second.sent[0].text, /İlk neden/);
+    assert.notEqual(second.sent[0].messageId, first.sent[0].messageId);
+  });
+  test("a rejection approved, edited or deleted before the send is skipped as nothing to report", async () => {
+    const approved = await reviewed();
+    await reject(approved, "Neden");
+    assert.deepEqual(await admin.moderateReview((await row(approved)).id, "approved", null, adminId, await ver(approved)), { orderId: approved.id });
+    const edited = await reviewed();
+    await reject(edited, "Neden");
+    await reviews.saveReview(input(edited, { body: "Düzeltildi" }));
+    const deleted = await reviewed();
+    await reject(deleted, "Neden");
+    await admin.deleteReview((await row(deleted)).id);
+    for (const o of [approved, edited, deleted]) {
+      const { sent, send } = recorder();
+      assert.deepEqual(await email.deliverOrderEmails({ orderId: o.id, send }), { sent: 0, skipped: 1, failed: 0 });
+      assert.equal(sent.length, 0);
+      assert.deepEqual((await outbox(o.id)).map(r => [r.status, r.last_error]), [["skipped", "no rejected review"]]);
+    }
+  });
+  test("two rejections of one order go out in one email; a later one is mailed alone", async () => {
+    const a = await order("delivered", "paid");
+    const b = await line(a.id, "REV-2", "Second part"), c = await line(a.id, "REV-3", "Third part");
+    for (const o of [a, b, c]) await reviews.saveReview(input(o));
+    await reject(a, "Birinci neden");
+    await reject(b, "İkinci neden");
+    assert.equal((await outbox(a.id)).length, 1);
+    const first = recorder();
+    assert.equal((await email.deliverOrderEmails({ orderId: a.id, send: first.send })).sent, 1);
+    assert.equal(first.sent.length, 1);
+    assert.ok(first.sent[0].text.includes("Yayınlanmayan değerlendirmeler\nReview part (REV-1)\nNeden: Birinci neden\n\nSecond part (REV-2)\nNeden: İkinci neden"));
+    await reject(c, "Üçüncü neden");
+    const second = recorder();
+    assert.equal((await email.deliverOrderEmails({ orderId: a.id, send: second.send })).sent, 1);
+    assert.ok(second.sent[0].text.includes("Yayınlanmayan değerlendirme\nThird part (REV-3)\nNeden: Üçüncü neden"));
+    assert.doesNotMatch(second.sent[0].text, /REV-1|REV-2/);
+  });
+  test("a partner order's rejection queues no email", async () => {
+    const o = await order("delivered", "on_account", { owner: "partner" });
+    await schema.pool.query("INSERT INTO product_reviews(order_id,product_id,rating,display_name) VALUES($1,$2,4,'A***')", [o.id, o.productId]);
+    assert.deepEqual(await reject(o, "Neden"), { orderId: o.id });
+    assert.deepEqual(await outbox(o.id), []);
+  });
+  test("a rejection arriving while a send is in flight is not marked sent; it goes out next", async () => {
+    const a = await order("delivered", "paid");
+    const b = await line(a.id, "REV-2", "Second part");
+    for (const o of [a, b]) await reviews.saveReview(input(o));
+    await reject(a, "Birinci neden");
+    // The second rejection commits between the claim and the sent mark.
+    const first = recorder(async () => { await reject(b, "İkinci neden"); });
+    assert.equal((await email.deliverOrderEmails({ orderId: a.id, send: first.send })).sent, 1);
+    assert.doesNotMatch(first.sent[0].text, /İkinci neden/);
+    assert.deepEqual((await outbox(a.id)).map(r => [r.status, r.claimed_at]), [["pending", null]]);
+    assert.ok((await row(a)).reject_notified_at instanceof Date, "the first review was told");
+    assert.equal((await row(b)).reject_notified_at, null);
+    const second = recorder();
+    assert.equal((await email.deliverOrderEmails({ orderId: a.id, send: second.send })).sent, 1);
+    assert.ok(second.sent[0].text.includes("Second part (REV-2)\nNeden: İkinci neden"));
+    assert.doesNotMatch(second.sent[0].text, /REV-1/);
+    assert.deepEqual((await outbox(a.id)).map(r => r.status), ["sent"]);
+  });
+  test("a re-queue inside the send itself also keeps the row pending", async () => {
+    const o = await reviewed();
+    await reject(o, "Neden");
+    const { send } = recorder(async () => { await queue.queueReviewRejectedEmail(schema.pool, o.id); });
+    await email.deliverOrderEmails({ orderId: o.id, send });
+    assert.deepEqual((await outbox(o.id)).map(r => r.status), ["pending"]);
+    // Nothing new was rejected, so the next round finds nothing to report.
+    assert.deepEqual(await email.deliverOrderEmails({ orderId: o.id, send: recorder().send }), { sent: 0, skipped: 1, failed: 0 });
+  });
+  test("an admin's resend repeats the reviews still rejected", async () => {
+    const o = await reviewed();
+    await reject(o, "Neden");
+    const first = recorder();
+    await email.deliverOrderEmails({ orderId: o.id, send: first.send });
+    await schema.pool.query("UPDATE commerce_order_emails SET sent_at=now()-interval '2 minutes' WHERE order_id=$1", [o.id]);
+    assert.ok(await email.requeueOrderEmail(o.id, "review_rejected", adminId));
+    const second = recorder();
+    assert.equal((await email.deliverOrderEmails({ orderId: o.id, send: second.send })).sent, 1);
+    assert.ok(second.sent[0].text.includes("Neden: Neden"));
+    assert.match(second.sent[0].messageId ?? "", /-r\d+@/);
+    assert.notEqual(second.sent[0].messageId, first.sent[0].messageId);
+  });
+  test("rejectReviewAction checks the admin first and schedules the delivery only for a rejection that changed the review", async () => {
+    const o = await reviewed();
+    const form = () => { const data = new FormData(); data.set("status", "pending"); data.set("reason", "Reklam"); return data; };
+    const filled = async () => { const data = form(); data.set("id", (await row(o)).id); data.set("version", await ver(o)); return data; };
+    scheduled.length = 0;
+    denyAdmin = true;
+    await assert.rejects(rejectAction(await filled()), /forbidden/);
+    denyAdmin = false;
+    assert.equal((await row(o)).status, "pending");
+    assert.equal(scheduled.length, 0);
+    await assert.rejects(rejectAction(await filled()), /redirect:.*saved=rejected/);
+    assert.equal(scheduled.length, 1);
+    await assert.rejects(rejectAction(await filled()), /redirect:.*error=1/);
+    assert.equal(scheduled.length, 1, "a repeated rejection schedules nothing");
+    scheduled.length = 0;
+  });
+
+  test("a failed sent mark leaves the reviews untold, so the row is retried rather than skipped", async () => {
+    const o = await reviewed();
+    await reject(o, "Neden");
+    // The sent mark fails after the mail went out (a check that refuses 'sent', added only for this send).
+    const { sent, send } = recorder(() => schema.pool.query(
+      "ALTER TABLE commerce_order_emails ADD CONSTRAINT review_test_no_sent CHECK (status<>'sent') NOT VALID"));
+    try {
+      const result = await email.deliverOrderEmails({ orderId: o.id, send });
+      assert.deepEqual(result, { sent: 0, skipped: 0, failed: 0 });
+    } finally {
+      await schema.pool.query("ALTER TABLE commerce_order_emails DROP CONSTRAINT IF EXISTS review_test_no_sent");
+    }
+    assert.equal(sent.length, 1);
+    assert.equal((await row(o)).reject_notified_at, null, "rolled back with the sent mark");
+    const [state] = await outbox(o.id);
+    assert.equal(state.status, "pending");
+    assert.match((await schema.pool.query("SELECT last_error FROM commerce_order_emails WHERE order_id=$1", [o.id])).rows[0].last_error, /review_test_no_sent/);
+  });
+  test("the column is added once on an existing table, marking earlier rejections as told (#1721)", async () => {
+    const o = await reviewed(), p = await reviewed();
+    await reject(o, "Eski ret");
+    await schema.pool.query("ALTER TABLE product_reviews DROP COLUMN reject_notified_at");
+    const file = await readFile("db/product-reviews.sql", "utf8");
+    await schema.pool.query(file);
+    const told = async (x: { id: string; productId: string }) => (await schema.pool.query<{ notified: Date | null; same: boolean | null }>(
+      "SELECT reject_notified_at AS notified,reject_notified_at=moderated_at AS same FROM product_reviews WHERE order_id=$1 AND product_id=$2",
+      [x.id, x.productId])).rows[0];
+    assert.equal((await told(o)).same, true, "a rejection from before is marked told");
+    assert.equal((await told(p)).notified, null, "a pending review is left alone");
+    // A second run finds the column and changes nothing, even where the value was cleared since.
+    await schema.pool.query("UPDATE product_reviews SET reject_notified_at=NULL WHERE order_id=$1", [o.id]);
+    await schema.pool.query(file);
+    assert.equal((await told(o)).notified, null);
   });
 });

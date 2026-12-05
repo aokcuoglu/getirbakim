@@ -14,11 +14,22 @@ CREATE TABLE IF NOT EXISTS product_reviews (
  reject_reason text CHECK(char_length(reject_reason)<=500),
  moderated_by uuid REFERENCES accounts(id) ON DELETE SET NULL,
  moderated_at timestamptz,
+ -- Set when the rejection e-mail (#1721) went out; NULL on a rejected row = the buyer has not been told yet. Never
+ -- touches updated_at (the moderation version check).
+ reject_notified_at timestamptz,
  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
  UNIQUE(order_id,product_id),
  FOREIGN KEY(order_id,product_id) REFERENCES commerce_order_items(order_id,product_id),
  CHECK((status='pending')=(moderated_at IS NULL))
 );
+-- reject_notified_at on a table created before #1721: added only when missing (ADD COLUMN IF NOT EXISTS locks the table
+-- even as a no-op). Rejections made before it are marked as told once, so they are never mailed retroactively.
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='product_reviews'::regclass AND attname='reject_notified_at' AND NOT attisdropped) THEN
+  ALTER TABLE product_reviews ADD COLUMN reject_notified_at timestamptz;
+  UPDATE product_reviews SET reject_notified_at=moderated_at WHERE status='rejected';
+ END IF;
+END $$;
 -- Submission and moderation history; actor NULL = the buyer.
 CREATE TABLE IF NOT EXISTS product_review_events (
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

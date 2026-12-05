@@ -1,8 +1,10 @@
 'use server';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { after } from 'next/server';
 import { z } from 'zod';
 import { requireAdmin } from '@/modules/auth/session';
+import { deliverOrderEmailsSafely } from '@/modules/store/order-email';
 import { deleteReview, moderateReview } from './reviews';
 
 const page = '/yonetim/degerlendirmeler';
@@ -32,6 +34,8 @@ async function decide(form: FormData, decision: 'approved' | 'rejected') {
   }).safeParse({ id: raw.id, version: raw.version, reason: decision === 'rejected' ? raw.reason : undefined });
   if (!input.success) redirect(listUrl(origin, 'error=1'));
   const changed = await moderateReview(input.data.id, decision, input.data.reason ?? null, admin.id, input.data.version);
+  // The buyer's rejection email (#1721), queued with the decision, goes out after the response.
+  if (changed && decision === 'rejected') after(() => deliverOrderEmailsSafely({ orderId: changed.orderId }));
   revalidatePath('/yonetim', 'layout');
   redirect(listUrl(origin, changed ? `saved=${decision}` : 'error=1'));
 }

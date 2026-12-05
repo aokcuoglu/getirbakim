@@ -2,7 +2,7 @@ import type { StatusTone } from "@/modules/suppliers/run-status";
 
 // Order email state shared by delivery (order-email.ts) and /yonetim/siparisler (#1035); no database access here.
 
-export const orderEmailKinds = ["confirmation", "shipped", "cancelled", "refunded"] as const;
+export const orderEmailKinds = ["confirmation", "shipped", "cancelled", "refunded", "review_rejected"] as const;
 export type OrderEmailKind = (typeof orderEmailKinds)[number];
 export type OrderEmailStatus = "pending" | "sent" | "skipped" | "failed";
 /** A claim older than this is not in flight any more (a send takes seconds; the SMTP timeouts are 10–15 s). */
@@ -16,6 +16,7 @@ export type AdminOrderEmail = {
 
 export const orderEmailKindLabel: Record<OrderEmailKind, string> = {
   confirmation: "Sipariş onay e-postası", shipped: "Kargoya verildi e-postası", cancelled: "Sipariş iptal e-postası", refunded: "Ödeme iadesi e-postası",
+  review_rejected: "Değerlendirme ret e-postası",
 };
 export const orderEmailStatusLook: Record<OrderEmailStatus, { tone: StatusTone; label: string }> = {
   sent: { tone: "success", label: "Gönderildi" },
@@ -28,6 +29,7 @@ export const orderEmailStatusLook: Record<OrderEmailStatus, { tone: StatusTone; 
 export function orderEmailErrorLabel(lastError: string): string {
   if (lastError === "stale") return "Bir gün içinde gönderilemedi";
   if (lastError === "order no longer pending") return "Sipariş durumu değişti; bu e-posta artık gönderilmez";
+  if (lastError === "no rejected review") return "Bildirilecek reddedilmiş değerlendirme kalmadı (müşteri düzenledi, onaylandı ya da silindi)";
   if (/^(MAIL_|SMTP_|unknown MAIL_TRANSPORT)/.test(lastError)) return "E-posta gönderimi ayarlı değil";
   const stale = /^stale after (\d+) attempts: ([\s\S]*)$/.exec(lastError);
   if (stale) return `${stale[1]} denemeden sonra bırakıldı: ${stale[2]}`;
@@ -43,6 +45,8 @@ export const orderEmailDue: Record<OrderEmailKind, (order: OrderState) => boolea
   shipped: order => order.status === "shipped",
   cancelled: order => order.status === "cancelled",
   refunded: order => order.payment_status === "refunded",
+  // Reviews (#1721) exist only on delivered orders; which rejections are still untold is checked at send time.
+  review_rejected: order => order.status === "delivered",
 };
 
 /** Why the admin cannot resend an email whose order no longer wants it (orderEmailDue false). */
@@ -51,6 +55,7 @@ export const orderEmailNotDueLabel: Record<OrderEmailKind, string> = {
   shipped: "Sipariş artık kargoda değil; bu e-posta yeniden gönderilmez.",
   cancelled: "Sipariş iptal durumunda değil; bu e-posta yeniden gönderilmez.",
   refunded: "Siparişin iadesi tamamlanmış durumda değil; bu e-posta yeniden gönderilmez.",
+  review_rejected: "Sipariş teslim edilmiş durumda değil; bu e-posta yeniden gönderilmez.",
 };
 
 /** An admin may put the email back in the queue unless a send is under way or the order no longer wants it. */
