@@ -27,7 +27,9 @@ import { catalogPath, makePath, makesPath, manufacturerPath } from "@/modules/se
  * directly instead, in turn: a cold category costs one heavy-lane statement, plus the engine-oil id read first for a
  * category whose subtree holds the oil category (an unbounded cold scan whose result this load does not use). The loop is
  * sequential only for cold or non-adoptable rows: a stored row 10-60 minutes old is adopted at once and refreshes in the
- * background on the background cap. Without the shared listing cache nothing would reach visitors, so it does not run.
+ * background on the background cap. The categories load before the page workers start, still inside whileWarming:
+ * beside them each statement passed its 8 s limit on the small dev DB (QA: 7 of 21 categories loaded in 92 s, a restart
+ * no faster, the pages' own warm-up 1165 s with manufacturer reads timing out at 30 s) and nothing was stored. Without the shared listing cache nothing would reach visitors, so it does not run.
  * Instrumentation is bundled apart from the route handlers,
  * so this fills its own copy's memory and writes the storefront_listing_cache row, which a visitor's first read in the
  * route bundle adopts. A second task of a rolling deploy adopts the fresh row and only does primary key reads.
@@ -65,8 +67,9 @@ async function warmPages(origin: string, options: { concurrency?: number; timeou
       } catch { failed++; }
     }
   };
-  const workers = Array.from({ length: Math.max(1, concurrency) }, worker);
-  await Promise.all([...workers, warmCategoryModels().catch(error => console.error("Storefront warm-up: category models failed", error))]);
+  // The categories go first, on a quiet pool: run beside the page workers, each statement passed its 8 s limit on dev.
+  await warmCategoryModels().catch(error => console.error("Storefront warm-up: category models failed", error));
+  await Promise.all(Array.from({ length: Math.max(1, concurrency) }, worker));
   console.log(`Storefront warm-up: ${paths.length + 1} pages in ${Math.round((Date.now() - started) / 1000)} s, ${failed} failed`);
 }
 
@@ -76,18 +79,18 @@ async function warmCategoryModels(deadlineMs = 90_000) {
   const started = Date.now();
   const all = await loadStoreCategories();
   const list = categoryModelWarmList(all);
-  let loaded = 0, failed = 0, skipped = 0;
-  const timedOut: number[] = [], empty: number[] = [];
+  let failed = 0, skipped = 0;
+  const loaded: number[] = [], timedOut: number[] = [], empty: number[] = [];
   for (const category of list) {
     if (Date.now() - started > deadlineMs) { skipped++; continue; }
     try {
       const { count, ran } = await warmListedCategoryModels(category, all);
-      if (count > 0) loaded++;
+      if (count > 0) loaded.push(category.id);
       else (ran ? empty : timedOut).push(category.id);
     } catch { failed++; }
   }
   const ids = (list: number[]) => list.length ? ` (${list.join(", ")})` : "";
-  console.log(`Storefront warm-up: category models ${loaded}/${list.length} in ${Math.round((Date.now() - started) / 1000)} s, ${failed} failed, ${timedOut.length} not loaded here (timed out, shed or adopted empty)${ids(timedOut)}, ${empty.length} empty${ids(empty)}, ${skipped} skipped`);
+  console.log(`Storefront warm-up: category models ${loaded.length}/${list.length}${ids(loaded)} in ${Math.round((Date.now() - started) / 1000)} s, ${failed} failed, ${timedOut.length} not loaded here (timed out, shed or adopted empty)${ids(timedOut)}, ${empty.length} empty${ids(empty)}, ${skipped} skipped`);
 }
 
 /** Waits until the server answers its health check (register() runs before it listens). */
