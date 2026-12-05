@@ -130,8 +130,8 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
   model&&make&&category&&unitCategory?listingSeriesNotes(cards,model,make.id,category):new Map<string,string>(),
   // On a make or model listing only the categories holding its products are linked: an empty one would be a 404 (#673).
   make?scopeCategoryCounts({make:params.make,model:params.model}):undefined,
-  // A make × wiper-category page lists the make's generations with a product in it (#1706); other categories' reads are not measured yet.
-  make&&category&&unitCategory&&!model&&!params.q&&!filtered&&askedFirstPage?categoryModelSections(make,makeName!,category,parts!):[]]);
+  // A make × category page lists the make's generations with a product in it (#1706); the read is per category and persisted (#1709), the root guard is in categoryModelSections.
+  make&&category&&!model&&!params.q&&!filtered&&askedFirstPage?categoryModelSections(make,makeName!,category,parts!):[]]);
  const shownCategories=scopeCounts?categories.filter(node=>scopeCounts.has(node.id)):categories;
  // On a make or model listing the root "Yedek parçalar" (legacy id 3) would repeat the make or model page itself: the
  // sidebar's "Üst kategori" of its children leads back to that page instead (parent null → listingPath without category).
@@ -232,7 +232,7 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
     <a href="#urunler" className="absolute size-px overflow-hidden whitespace-nowrap [clip-path:inset(50%)] focus:static focus:mb-4 focus:inline-block focus:size-auto focus:self-start focus:overflow-visible focus:rounded-md focus:border focus:border-border focus:bg-white focus:px-4 focus:py-3 focus:font-medium focus:text-primary focus:[clip-path:none] focus-visible:outline-2 focus-visible:outline-ring">Ürünlere geç</a>
     {!params.q&&<div className="mb-4 pb-[26px] max-[768px]:order-2 max-[768px]:pb-4"><h2 className="mb-3 text-[23px] leading-[29px] font-semibold tracking-[-.5px] max-[768px]:text-xl max-[768px]:leading-[26px]">{manufacturerCopy?manufacturerCopy.heading:modelName&&parts?vehicleCategoryHeading(modelName,parts,"model"):makeName&&parts&&!model?vehicleCategoryHeading(makeName,parts,"make"):modelName?`${modelName} için yedek parçaları keşfet`:make&&!category?`${makeName} araçlar için yedek parçaları keşfet`:category?.id===269?"Aracın için ön ve arka fren disklerini keşfet":category?category.name+" ürünlerini keşfet":"Aracına uygun yedek parçayı bul"}</h2><p className="text-[13px] leading-[18px]">{intro}</p>{model&&modelName&&!category&&<VehicleModelSummary name={modelName} model={model} vehicle={shown}/>}</div>}
     {make&&!model&&!category&&!params.q&&!filtered&&<VehicleModelList brandId={make.id} makeName={makeName!} makeSlug={params.make!}/>}
-    {categoryModels.length>0&&<VehicleModelListView makeSlug={params.make!} categorySlug={category!.slug} sections={categoryModels} className="max-[768px]:order-2"/>}
+    {categoryModels.length>0&&unitCategory&&<VehicleModelListView makeSlug={params.make!} categorySlug={category!.slug} sections={categoryModels} className="max-[768px]:order-2"/>}
     {!params.q&&!make&&<section className="mb-8 max-[768px]:order-2 max-[768px]:mb-6" aria-label="Popüler araç markaları"><h2 className="mb-[15px] text-xl leading-7 font-medium tracking-[-.4px]">Popüler araç markaları</h2><ul className="flex flex-wrap gap-x-[3px]">{popularMakes.map(make=><li key={make.id} className="make-list-item"><Link prefetch={false} className="hover:underline" href={makePath(vehicleBrandSlug(make.name))}>{vehicleMakeLabel(make.name)}</Link></li>)}</ul></section>}
     <div id="urunler" tabIndex={-1} className="grid scroll-mt-4 grid-cols-[304px_minmax(0,1fr)] items-start gap-8 outline-none max-[768px]:order-1 max-[768px]:mb-8 max-[768px]:grid-cols-1 max-[768px]:gap-5">
      <CatalogSidebar branch={manufacturer?null:sidebarBranch} listed={scopeCounts&&[...scopeCounts.keys()]} brands={facetData.brands} facets={facetData.attributes} params={params}/>
@@ -247,6 +247,8 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
      </CatalogResults>
      </div>
     </div>
+    {/* Other categories' generation list: collapsed below the products and the pagination (the links stay in the HTML), so it neither pushes the products down nor buries the footer on phones (#1709). */}
+    {categoryModels.length>0&&!unitCategory&&<VehicleModelListView collapsed makeSlug={params.make!} categorySlug={category!.slug} sections={categoryModels} className="mt-8 mb-0 max-[768px]:order-3 max-[768px]:mt-0"/>}
    </section>
    {guideNote&&<CategoryGuideNote note={guideNote.note} guides={guideNote.guides}/>}
    <section className="py-10"><div className="mx-auto grid max-w-[1350px] grid-cols-3 gap-8 px-[15px] max-[768px]:grid-cols-1 max-[768px]:gap-6">

@@ -62,17 +62,25 @@ export async function listingSeriesNotes(cards:{id:string}[],group:VehicleModelG
 }
 
 /**
- * The generation list of a make × category page (#1706): the make's units with a listed product in the category, as the
- * sections of the make page, linking to the unit × category pages. Empty for the root category (it would repeat the make
+ * The generation list of a make × category page (#1706, every category but the root since #1709): the make's units with a
+ * listed product in the category, as the sections of the make page, linking to the unit × category pages. Empty for the root category (it would repeat the make
  * page) and when the read takes longer than `categoryModelsBudgetMs` or fails: the page renders without it, and a slow
- * read keeps filling the cache for the next visit.
+ * read keeps filling the cache for the next visit (a timed-out or shed read is remembered as empty for a minute, #1709).
+ * A generation-pick category's title keeps the "<make> modeline göre <parts>" frame; the other categories' blocks are
+ * collapsed below the products and read "<Parts> için <make> modelini seç" (category names like "Isıtma ve havalandırma"
+ * or "Diğer anahtarlar" do not fit the first frame).
  */
 export async function categoryModelSections(make:{id:string},makeName:string,category:StoreCategory,parts:string):Promise<VehicleModelSection[]>{
  if(category.id===legacyCategoryIds["yedek-parca"])return [];
+ // A pick category's list opens above the products and names the make first; every other one is a collapsed block below them.
+ const upper=(text:string)=>text.charAt(0).toLocaleUpperCase("tr")+text.slice(1);
+ const titles=generationPickCategory(category)
+  ?{cars:`${makeName} modeline göre ${parts}`,motorcycles:`${makeName} motosiklet modeline göre ${parts}`}
+  :{cars:upper(`${parts} için ${makeName} modelini seç`),motorcycles:upper(`${parts} için ${makeName} motosiklet modelini seç`)};
  const load=(async()=>{
   const [groups,listed,motorcycles]=await Promise.all([getVehicleModelGroups(make.id),getListedCategoryModelIds(make.id,category),getMotorcycleModelIds(make.id)]);
   return vehicleModelSections(makeName,groups.filter(group=>group.models.some(member=>listed.has(member.id))),motorcycles,
-   {cars:`${makeName} modeline göre ${parts}`,motorcycles:`${makeName} motosiklet modeline göre ${parts}`});
+   titles);
  })();
  return withinBudget(load,categoryModelsBudgetMs,[],reason=>{
   if(reason instanceof BudgetExceeded)console.warn(`Category models over budget: make=${make.id} category=${category.slug}`);
