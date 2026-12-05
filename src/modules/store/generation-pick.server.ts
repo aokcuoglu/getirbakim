@@ -32,7 +32,7 @@ export async function generationUnits(brandId:string,categorySlug:string):Promis
 
 /**
  * "Yalnız: <series>" notes (#1702) for the cards of a unit's category page: product id to its note, for a product fitting
- * only some of the unit's series that have products in the category (a series without wiper data must not make every
+ * only some of the unit's series that have products in the category (a series without data in the category must not make every
  * card partial). A series' body type (#1704) names it when known and unique among all of the unit's series; a failed body read keeps the series names, a failed
  * fits read leaves the cards without notes.
  */

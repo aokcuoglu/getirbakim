@@ -1,16 +1,42 @@
-// Generation pick for the wiper category (#1702). Pure and client-safe: the garage sheet and the listing share these rules.
+// Generation pick for the wiper blade, cabin filter and bulb categories (#1702, #1705). Pure and client-safe: the garage sheet and the listing share these rules.
 import {legacyCategoryIds,type StoreCategory} from "./category-tree";
 import {vehicleSeriesLabel} from "./vehicle-label";
 
+/** The vehicle sheet's copy above and below the generation units of a category. */
+export type GenerationPickNotes={lead:string;caution?:string};
+
 /**
- * Categories whose vehicle sheet offers generation units instead of series, engine and fuel: front wipers do not change
- * with body type or engine within a generation. Only the blade category (607 and its children): the arms, motors,
- * linkage and pumps below the parent (606) are body, side or engine specific.
+ * Categories whose vehicle sheet offers generation units instead of series, engine and fuel, each with its sheet copy:
+ * wiper blades (607 and children, #1702), cabin filters (246) and bulbs (1074 and its subtree, #1705). The measured
+ * share of products fitting only some series of a unit and the engine coverage of the fits decided the list; the
+ * parents (606 wiper system, 895 lighting, 1142) stay out because their arms, motors, lamps and pumps are body, side or
+ * engine specific.
  */
-export const generationPickCategoryIds:number[]=[legacyCategoryIds.silecek];
+export const generationPickCategories:Record<number,GenerationPickNotes>={
+ [legacyCategoryIds.silecek]:{
+  lead:"Ön silecek aynı nesilde kasa tipine ve motora göre değişmez; nesli seçmen yeterli.",
+  caution:"Arka silecek kasa tipine göre değişebilir; ürünlerdeki “Yalnız: …” etiketine dikkat et.",
+ },
+ 246:{
+  lead:"Polen filtresi aynı nesilde çoğunlukla kasa tipine ve motora göre değişmez; nesli seçmen yeterli.",
+  caution:"Bazı filtreler yalnız belirli kasa tiplerine uyar; ürünlerdeki “Yalnız: …” etiketine ve ölçülere dikkat et.",
+ },
+ 1074:{
+  lead:"Ampul tipi aynı nesilde motora göre değişmez; nesli seçmen yeterli.",
+  caution:"Far donanımına (halojen, xenon, LED) göre ampul tipi değişebilir; mevcut ampulünün tipini (H7, H4…) kontrol et.",
+ },
+};
+
+export const generationPickCategoryIds:number[]=Object.keys(generationPickCategories).map(Number);
 
 /** True for the generation-pick categories and their descendants (the path holds the ancestors' ids). */
 export const generationPickCategory=(category:Pick<StoreCategory,"path">)=>category.path.some(id=>generationPickCategoryIds.includes(id));
+
+/** The sheet copy of the deepest generation-pick category on the path. */
+export const generationPickNotes=(category:Pick<StoreCategory,"path">):GenerationPickNotes|undefined=>{
+ for(let index=category.path.length-1;index>=0;index--){const notes=generationPickCategories[category.path[index]];if(notes)return notes;}
+ return undefined;
+};
 
 const withoutCodes=(label:string)=>label.replace(/\s*\([^)]*\)?/g," ").replace(/\s+/g," ").trim();
 
