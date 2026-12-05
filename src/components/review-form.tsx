@@ -18,11 +18,13 @@ const initialState:ReviewState={status:"idle",message:""};
  * Verified-purchase review of one order line (#1716). The server computes both masked names and passes them in, so the
  * full customer name never reaches the browser; the checkbox only chooses which one the preview shows and which is stored.
  */
-export function ReviewForm({orderId,productId,productName,saved,maskedDefault,maskedFirstName}:{
+export function ReviewForm({orderId,productId,productName,saved,maskedDefault,maskedFirstName,rulesHref}:{
   orderId:string;productId:string;productName:string;
   /** The buyer's earlier pending or rejected review, for editing. */
   saved:{rating:number;title:string;body:string;showFirstName:boolean}|null;
   maskedDefault:string;maskedFirstName:string;
+  /** Link to the terms' review section, computed on the server so the legal text stays out of the client bundle. */
+  rulesHref:string;
 }) {
   const [state,action,pending]=useActionState(submitReview,initialState);
   const [rating,setRating]=useState(saved?.rating??0);
@@ -54,7 +56,10 @@ export function ReviewForm({orderId,productId,productName,saved,maskedDefault,ma
     <label className="flex min-h-11 items-start gap-2 text-[13px] leading-5"><Checkbox name="showFirstName" value="on" checked={showFirstName} onCheckedChange={checked=>setShowFirstName(checked===true)} className="mt-0.5"/><span>Adım görünsün (ör. Ahmet Y***)</span></label>
     <p className="text-[13px] leading-5 text-muted-foreground" aria-live="polite">Görünecek ad: <strong className="font-semibold text-foreground">{showFirstName?maskedFirstName:maskedDefault}</strong></p>
     <p className="text-[13px] leading-5 text-muted-foreground">{reviewNoticeText}</p>
-    <p className="text-[13px] leading-5 text-muted-foreground">Ayrıntılar: <Link href="/uyelik-ve-kullanim-kosullari" className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline">Değerlendirme kuralları</Link> · <Link href="/kvkk-aydinlatma-metni" className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline">KVKK Aydınlatma Metni</Link></p>
+    <div className="flex flex-wrap gap-x-4">
+      <Button nativeButton={false} className={cn(storeButton({intent:"link",size:"md"}),"px-0 underline")} render={<Link href={rulesHref}/>}>Değerlendirme kuralları</Button>
+      <Button nativeButton={false} className={cn(storeButton({intent:"link",size:"md"}),"px-0 underline")} render={<Link href="/kvkk-aydinlatma-metni"/>}>KVKK Aydınlatma Metni</Button>
+    </div>
     <div><Button type="submit" disabled={pending} className={cn(storeButton({intent:"primary",size:"lg"}),"max-[600px]:w-full disabled:cursor-wait")}>{saved?"Değerlendirmeyi güncelle":"Değerlendirmeyi gönder"}</Button></div>
     <p className="sr-only" role="status" aria-live="polite">{pending?"Değerlendirmen gönderiliyor…":""}</p>
     {state.status==="success"&&<p className="rounded-[4px] bg-[#e8f4ec] px-3 py-2.5 text-[13px] leading-5 text-[#1e5e3e]" role="status">{state.message}</p>}

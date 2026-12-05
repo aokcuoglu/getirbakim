@@ -23,6 +23,13 @@ export const legalLinks = [
   { slug: "cerez-politikasi", title: "Çerez Politikası" },
 ] as const;
 
+/** `/slug#bolum-N` of a section, numbered as LegalPage numbers them (position + 1). Throws when the page or section is gone. */
+export function legalSectionHref(slug: string, sectionTitle: string) {
+  const index = legalDocument(slug)?.sections.findIndex(section => section.title === sectionTitle) ?? -1;
+  if (index < 0) throw new Error(`Legal section missing: ${slug} / ${sectionTitle}`);
+  return `/${slug}#bolum-${index + 1}`;
+}
+
 export function legalDocument(slug: string): LegalDocument | undefined {
   if (!Object.hasOwn(importedPages, slug)) return undefined;
   return importedPages[slug as keyof typeof importedPages];

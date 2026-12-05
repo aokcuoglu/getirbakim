@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, mock, test } from "node:test";
 import { maskReviewerName, reviewableOrder, reviewInput, reviewNoticeText, reviewStatusLabel } from "../src/modules/store/review-rules";
-import { REVIEW_PURGE_BATCH, pruneUnpublishedReviews } from "../src/modules/store/review-retention";
+import { REVIEW_PURGE_BATCH, pruneAllUnpublishedReviews, pruneUnpublishedReviews } from "../src/modules/store/review-retention";
 import { isolatedSchema } from "./isolated-schema";
 
 // Verified-purchase reviews (#1716): the pure rules (name masking, input, eligibility) and the database behaviour of
@@ -375,5 +375,17 @@ describe("product reviews in the database", () => {
     assert.ok(await row(b.o));
     assert.equal(await pruneUnpublishedReviews(schema.pool), 1);
     assert.equal(await pruneUnpublishedReviews(schema.pool), 0);
+  });
+  test("pruneAllUnpublishedReviews drains every batch (#1719)", async () => {
+    const olds = [];
+    for (let n = 0; n < 5; n++) {
+      const o = await order("delivered", "paid");
+      await reviews.saveReview(input(o));
+      await schema.pool.query("UPDATE product_reviews SET updated_at=now() - interval '8 months' WHERE order_id=$1", [o.id]);
+      olds.push(o);
+    }
+    assert.equal(await pruneAllUnpublishedReviews(schema.pool, 2), 5);
+    for (const o of olds) assert.equal(await row(o), undefined);
+    assert.equal(await pruneAllUnpublishedReviews(schema.pool, 2), 0);
   });
 });

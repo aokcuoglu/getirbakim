@@ -102,7 +102,7 @@ export default async function Reviews({ searchParams }: { searchParams: Promise<
                 </div>}
             </TableCell>
             <TableCell>
-              <div className="flex justify-end gap-2">
+              <div className="flex flex-wrap justify-end gap-2">
                 {row.status !== "approved" && <form action={approveReviewAction}>
                   <input type="hidden" name="id" value={row.id}/>
                   <input type="hidden" name="version" value={row.version}/>

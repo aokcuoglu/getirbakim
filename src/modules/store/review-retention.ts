@@ -20,3 +20,10 @@ export async function pruneUnpublishedReviews(pool: Pick<Pool, "query">, limit: 
     [REVIEW_UNPUBLISHED_KEEP_MONTHS, limit]);
   return deleted.rowCount ?? 0;
 }
+
+/** Drains every expired pending/rejected review in batches of `batch`; returns the total deleted. */
+export async function pruneAllUnpublishedReviews(pool: Pick<Pool, "query">, batch: number = REVIEW_PURGE_BATCH) {
+  let total = 0;
+  for (let deleted = batch; deleted === batch;) { deleted = await pruneUnpublishedReviews(pool, batch); total += deleted; }
+  return total;
+}
