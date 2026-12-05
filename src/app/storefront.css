@@ -236,20 +236,6 @@
   .model-family-list { @apply text-[13px] leading-[18px]; }
 }
 
-/* iOS Safari zooms the page when a focused field is under 16px (#879). Unlayered so it beats size utilities; scoped like the storefront typography defaults, so /yonetim (.admin-app, portals included) keeps its sizes. */
-@media (max-width: 767.98px) {
-  html:not(:has(.admin-app)) :is(input:not([type=checkbox], [type=radio], [type=range], [type=hidden], [type=file], [type=button], [type=submit], [type=reset], [type=color]), select, textarea) {
-    font-size: 16px;
-  }
-}
-
-/* The phone header comes back over the page on the way up (#1089): anchor and focus scrolling stop below its rows. */
-@media (max-width: 599.98px) {
-  html:not(:has(.admin-app)) {
-    scroll-padding-top: calc(var(--header-pin-h, 116px) + 8px);
-  }
-}
-
 /* Rating stars (#1717): five stars from one mask, filled to --rating (0-5) by a gradient; the aria-label is the meaning. */
 @layer components {
   .rating-stars {
@@ -262,4 +248,18 @@
     mask: var(--star) 0 0 / var(--s) repeat-x;
   }
   .rating-stars-sm { --s: 16px; }
+}
+
+/* iOS Safari zooms the page when a focused field is under 16px (#879). Unlayered so it beats size utilities; scoped like the storefront typography defaults, so /yonetim (.admin-app, portals included) keeps its sizes. */
+@media (max-width: 767.98px) {
+  html:not(:has(.admin-app)) :is(input:not([type=checkbox], [type=radio], [type=range], [type=hidden], [type=file], [type=button], [type=submit], [type=reset], [type=color]), select, textarea) {
+    font-size: 16px;
+  }
+}
+
+/* The phone header comes back over the page on the way up (#1089): anchor and focus scrolling stop below its rows. */
+@media (max-width: 599.98px) {
+  html:not(:has(.admin-app)) {
+    scroll-padding-top: calc(var(--header-pin-h, 116px) + 8px);
+  }
 }
