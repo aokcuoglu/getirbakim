@@ -51,6 +51,7 @@ import {siteUrl} from "@/lib/site";
 import {TrackItemList} from "@/components/privacy/track-events";
 import {catalogItem} from "@/modules/analytics/events";
 import {legacyCategoryIds} from "@/modules/store/category-tree";
+import {bulbCategory,bulbTypeFromSpecifications} from "@/modules/store/bulb-type";
 import {generationPickCategory,generationPickNotes,type GenerationPickNotes} from "@/modules/store/generation-pick";
 import {categoryModelSections,listingSeriesNotes} from "@/modules/store/generation-pick.server";
 import {listingViewIndexable,manufacturerTexts,manufacturerTrail} from "@/modules/store/manufacturers";
@@ -122,6 +123,7 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
  const category=categories.find(c=>c.slug===params.category);
  // The generation-pick categories' (wiper blades, cabin filters, bulbs) vehicle sheet lists generation units (#1702); a unit's page marks the cards fitting only some of its series.
  const unitCategory=category&&generationPickCategory(category)?category.slug:undefined;
+ const bulbPage=Boolean(category&&bulbCategory(category));
  const unitNotes=category?generationPickNotes(category):undefined;
  const makeName=make&&vehicleMakeLabel(make.name);
  const filtered=Boolean(params.q || params.brand || params.brands || params.attributes || params.availability || params.fits || params.oil);
@@ -159,7 +161,7 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
  const fitFilter=vehicleTypeId&&!params.fits&&!leadProducts.length&&fitCount>0&&fitCount<result.total&&<div className="mb-4 flex flex-wrap items-center gap-2.5 rounded-[5px] border border-[#cfe8d9] bg-[#f3faf6] px-3.5 py-2.5 text-[13px] leading-[18px] text-[#1e5e3e] [&>p]:m-0 [&>p]:min-w-[220px] [&>p]:flex-1 [&>p]:text-foreground" role="status"><StoreIcon name="circle-check" size={18}/>
   <p>Bu listede garajındaki <strong>{vehicleName}</strong> aracına bağlı {fitCount.toLocaleString("tr-TR")} ürün var.</p>
   <Link className="font-semibold whitespace-nowrap text-primary hover:underline" href={fitsHref("vehicle")} scroll={false}>Yalnızca aracıma uyanları göster</Link></div>;
- const card=(product:(typeof cards)[number])=><CatalogProduct key={product.id} product={product} details={details.get(product.id)} image={images.get(product.id)} logo={logos.get(product.display_brand)} account={account} fitsVehicle={fitting.has(product.id)} vehicleChecked={Boolean(vehicleTypeId)} seriesNote={seriesNotes.get(product.id)}/>;
+ const card=(product:(typeof cards)[number])=><CatalogProduct key={product.id} product={product} details={details.get(product.id)} image={images.get(product.id)} logo={logos.get(product.display_brand)} account={account} fitsVehicle={fitting.has(product.id)} vehicleChecked={Boolean(vehicleTypeId)} seriesNote={seriesNotes.get(product.id)} bulbType={bulbPage?bulbTypeFromSpecifications(details.get(product.id)?.specifications??[])??undefined:undefined}/>;
  // The vehicle's fits before the results (#884): one sideways-scrolling row on phones and tablets, two columns from 769px and
  // one row of three from 993px (the fourth card hidden there when the link leads to it); always grid cards (its own
  // `group/listing`), whatever view the results take. Then "Tüm sonuçlar" with its toolbar and chips (CatalogResults).

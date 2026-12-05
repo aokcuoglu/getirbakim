@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import Image from "next/image";
-import {Gauge,BellRing,Info} from "lucide-react";
+import {Gauge,BellRing,Info,Lightbulb} from "lucide-react";
 import {PartArtImage} from "@/components/part-art-image";
 import {PurchaseForm} from "@/components/purchase-form";
 import {ManufacturerBadge} from "@/components/manufacturer-badge";
@@ -31,7 +31,10 @@ export function CatalogProductCard({model:m}:{model:ListingCardModel}){
    <span className="product-card-code" title={m.code}>Kod: {m.code}</span>
   </div>
  </div>
- {m.seriesNote&&<p className="product-card-series"><Info size={12} className="mt-0.5 shrink-0" aria-hidden="true"/>{m.seriesNote}</p>}
+ {(m.bulbType||m.seriesNote)&&<div className="flex flex-col items-start gap-1">
+  {m.bulbType&&<p className="product-card-series"><Lightbulb size={12} className="mt-0.5 shrink-0" aria-hidden="true"/>Lamba tipi: {m.bulbType}</p>}
+  {m.seriesNote&&<p className="product-card-series"><Info size={12} className="mt-0.5 shrink-0" aria-hidden="true"/>{m.seriesNote}</p>}
+ </div>}
  <CardSpecifications card={m.card}/>
  <div className="product-card-buy">
   <div className={cn("product-card-price",m.priceMuted&&"text-base leading-6 text-muted-foreground max-[600px]:text-base")}>{m.price}{m.regular!==undefined&&<s className="ml-2 text-sm font-normal text-muted-foreground"><span className="sr-only">Önceki fiyat: </span>{m.regular}</s>}</div>
