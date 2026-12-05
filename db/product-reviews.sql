@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS product_reviews (
  -- Set when the rejection e-mail (#1721) went out; NULL on a rejected row = the buyer has not been told yet. Never
  -- touches updated_at (the moderation version check).
  reject_notified_at timestamptz,
+ -- The item's master product at approval (#1728); see the header and the guarded block below.
+ master_product_id uuid,
  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
  UNIQUE(order_id,product_id),
  FOREIGN KEY(order_id,product_id) REFERENCES commerce_order_items(order_id,product_id),

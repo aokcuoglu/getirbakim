@@ -32,7 +32,7 @@ export function DiscontinuedProduct({ title, brand, partNumber, images, art, tra
         {trail.map((crumb, index) => index === trail.length - 1
           ? <BreadcrumbItem key={crumb.path} className="max-[750px]:shrink-0"><BreadcrumbPage className="text-inherit max-[750px]:block max-[750px]:max-w-[60vw] max-[750px]:truncate">{crumb.name}</BreadcrumbPage></BreadcrumbItem>
           : <Fragment key={crumb.path}><BreadcrumbItem className="max-[750px]:shrink-0"><BreadcrumbLink className={crumbLink} render={<Link href={crumb.path}/>}>{crumb.name}</BreadcrumbLink></BreadcrumbItem>
-            <BreadcrumbSeparator className="max-[750px]:shrink-0 [&>svg]:size-[13px]"><StoreIcon name="chevron-right"/></BreadcrumbSeparator></Fragment>)}
+            <BreadcrumbSeparator className="max-[750px]:shrink-0 [&>svg]:size-[13px]"><StoreIcon name="chevron-right" aria-hidden="true"/></BreadcrumbSeparator></Fragment>)}
       </BreadcrumbList>
     </Breadcrumb>
     <div className="grid grid-cols-2 items-start gap-4 max-[750px]:grid-cols-1 max-[750px]:gap-3">
@@ -48,11 +48,11 @@ export function DiscontinuedProduct({ title, brand, partNumber, images, art, tra
           {partNumber && <div className="flex min-w-0 items-center gap-2"><dt className="text-[#53677d]">Ürün kodu</dt><dd className="m-0 flex min-w-0 items-center gap-1"><span className="min-w-0 rounded-lg border border-border bg-[#f7f8fa] px-2.5 py-1 font-mono text-sm font-semibold wrap-anywhere">{partNumber}</span><CopyCodeButton code={partNumber}/></dd></div>}
         </dl>
         <div className="my-5 flex items-start gap-3 rounded-[5px] border border-border bg-[#f8fafc] px-4 py-4">
-          <StoreIcon name="info" size={20} className="mt-0.5 shrink-0 text-[#2e78c7]"/>
+          <StoreIcon name="info" size={20} aria-hidden="true" className="mt-0.5 shrink-0 text-[#2e78c7]"/>
           <div><h2 className="text-base leading-6 font-semibold">Bu ürün artık satılmıyor</h2>
-            <p className="mt-1 text-[#53677d]">Bu ürünü artık satışa sunmuyoruz. Daha önce satın alan müşterilerimizin değerlendirmeleri aşağıda yer alıyor.</p></div>
+            <p className="mt-1 text-[#53677d]">Bu ürünü artık satışa sunmuyoruz.{reviews?.total ? " Daha önce satın alan müşterilerimizin değerlendirmelerini aşağıda okuyabilirsin." : ""}</p></div>
         </div>
-        <Button nativeButton={false} className={cn(storeButton({ intent: "primary" }), "max-[750px]:w-full")} render={<Link href={similar.href}/>}>{similar.label}<StoreIcon name="chevron-right" size={16}/></Button>
+        <Button nativeButton={false} className={cn(storeButton({ intent: "primary" }), "max-[750px]:w-full")} render={<Link href={similar.href}/>}>{similar.label}<StoreIcon name="chevron-right" size={16} aria-hidden="true"/></Button>
       </div>
     </div>
   </section>

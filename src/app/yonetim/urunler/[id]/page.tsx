@@ -57,7 +57,8 @@ export default async function MasterProduct({ params, searchParams }: { params: 
   const batch = query.toplu && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(query.toplu) ? query.toplu : null;
   // The history page "Ayrıntı" was opened from (`?geri=`): "Tüm geçmişe dön" goes back to it.
   const backPage = batch && /^[1-9]\d{0,5}$/.test(query.geri ?? "") ? query.geri : undefined;
-  // Approved reviews younger than a year (#1728): hiding the product keeps its store page open for them.
+  // Approved reviews younger than a year (#1728): hiding the product keeps its store page open for them (the hidden
+  // warning says so; a visible product gets an info alert).
   const [merge, equivalentSearch, storeCategories, history, recentReviews] = await Promise.all([
     tab === "eslestirme" ? findMergeTargets(id, query.merge_q) : null,
     tab === "eslestirme" ? findEquivalentTargets(id, query.eq_q) : null,
@@ -134,11 +135,10 @@ export default async function MasterProduct({ params, searchParams }: { params: 
     {merged && <Alert variant="info"><Info aria-hidden="true"/><AlertTitle>Bu ürün birleştirildi</AlertTitle>
       <AlertDescription>Kayıtları <Link className="underline underline-offset-4" href={`/yonetim/urunler/${merged.id}`}>{fitmentSourceLabel(merged.brand_label, merged.code)}</Link> ürününe taşındı (marka eşleştirme kararı).</AlertDescription></Alert>}
     {edit?.hidden && <Alert variant="warning"><TriangleAlert aria-hidden="true"/><AlertTitle>Mağazada gizli</AlertTitle>
-      <AlertDescription>Ürün mağazada, sepette, bayi API&apos;sinde ve bakım setlerinde görünmez; kaynaklar satışa kapalı görünür.</AlertDescription></Alert>}
-    {recentReviews > 0 && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertTitle>Yayındaki değerlendirmeler</AlertTitle>
-      <AlertDescription>{edit?.hidden
-        ? `Ürün gizli; son bir yılda onaylanmış ${formatNumber(recentReviews)} değerlendirmesi olduğu için sayfası “Bu ürün artık satılmıyor” notuyla açık kalıyor.`
-        : `Bu ürünün son bir yılda onaylanmış ${formatNumber(recentReviews)} değerlendirmesi var. Ürünü gizlerseniz satışa kapanır; ürün sayfası “Bu ürün artık satılmıyor” notu ve değerlendirmelerle, arama motorlarına kapalı olarak açık kalır (mevzuat gereği en az bir yıl).`}</AlertDescription></Alert>}
+      <AlertDescription>Ürün mağazada, sepette, bayi API&apos;sinde ve bakım setlerinde görünmez; kaynaklar satışa kapalı görünür.{recentReviews > 0
+        && ` Son bir yılda onaylanmış ${formatNumber(recentReviews)} değerlendirmesi olduğu için ürün sayfası, “Bu ürün artık satılmıyor” notu ve değerlendirmelerle açık kalır; satın alınamaz ve arama motorlarında görünmez.`}</AlertDescription></Alert>}
+    {!edit?.hidden && recentReviews > 0 && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertTitle>Yayındaki değerlendirmeler</AlertTitle>
+      <AlertDescription>Bu ürünün son bir yılda onaylanmış {formatNumber(recentReviews)} değerlendirmesi var. Gizlerseniz ürün satışa kapanır; sayfası yalnızca değerlendirmelerle açık kalır, çünkü onaylı değerlendirmeler en az bir yıl yayında kalmalıdır.</AlertDescription></Alert>}
 
     <Tabs value={tab}><ScrollArea className="w-full pb-2">
       <TabsList variant="line" aria-label="Ürün bölümleri">{visibleProductTabs(Boolean(merged)).map(item =>

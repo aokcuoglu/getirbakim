@@ -388,6 +388,16 @@ describe("source rules", () => {
     assert.match(detail, /if \(!gone\) notFound\(\);\s*if \("redirectId" in gone\) \{[^}]*redirect\(withQuery\(/);
     assert.match(detail, /getProductReviews\(id, reviewPageFrom\(query\.yorumlar\)\)/);
   });
+  test("the discontinued note promises reviews below only when there are some (#1728)", async () => {
+    const source = await readFile("src/components/discontinued-product.tsx", "utf8");
+    assert.match(source, /\{reviews\?\.total \? " Daha önce satın alan müşterilerimizin değerlendirmelerini aşağıda okuyabilirsin\." : ""\}/);
+  });
+  test("a hidden product with recent reviews gets one warning, not a contradicting info alert (#1728)", async () => {
+    const page = await readFile("src/app/yonetim/urunler/[id]/page.tsx", "utf8");
+    assert.match(page, /\{!edit\?\.hidden && recentReviews > 0 && <Alert variant="info"/);
+    const hidden = page.slice(page.indexOf("{edit?.hidden && <Alert variant=\"warning\">"));
+    assert.match(hidden.slice(0, hidden.indexOf("</Alert>")), /recentReviews > 0[\s\S]*açık kalır; satın alınamaz ve arama motorlarında görünmez\./);
+  });
   test("the admin's recent review count checks the session first (#1728)", async () => {
     const source = await readFile("src/modules/admin/reviews.ts", "utf8");
     const body = source.slice(source.indexOf("export async function recentApprovedReviewCount"));
