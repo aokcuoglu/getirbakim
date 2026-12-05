@@ -2524,7 +2524,7 @@
     "title": "Üyelik ve Kullanım Koşulları",
     "sourceUrl": "https://getirbakim.com/uyelik-ve-kullanim-kosullari",
     "importedAt": "2026-10-03",
-    "updatedAt": "2026-11-22",
+    "updatedAt": "2026-12-05",
     "description": "Site kullanımı, bireysel üyelik, servis hesapları, içerik hakları ve tarafların sorumluluklarına ilişkin koşullar.",
     "sections": [
       {
@@ -2641,6 +2641,80 @@
             "attrs": {},
             "children": [
               "OEM kodu ve araç özelliklerinin karşılaştırılması uygun ürün seçimini kolaylaştırır. Bu öneri, ürün hakkında doğru bilgi verme yükümlülüğünü veya ayıplı mala ilişkin hakları ortadan kaldırmaz."
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Ürün Değerlendirmeleri",
+        "blocks": [
+          {
+            "tag": "p",
+            "attrs": {},
+            "children": [
+              "Ürün değerlendirmesi yalnızca ürünü Getirbakim’den satın alan ve siparişi teslim edilen müşteriler tarafından, sipariş sayfasındaki formla yapılabilir; üyelik gerekmez. Her sipariş kalemi için bir değerlendirme yapılabilir."
+            ]
+          },
+          {
+            "tag": "p",
+            "attrs": {},
+            "children": [
+              "Değerlendirmeler yayınlanmadan önce incelenir ve olumlu ya da olumsuz olmasına bakılmaksızın, tarih veya puan gibi objektif bir ölçüte göre sıralanarak ürün sayfasında yayınlanır. Yalnızca aşağıdaki içerikleri barındıran değerlendirmeler yayınlanmaz:"
+            ]
+          },
+          {
+            "tag": "ul",
+            "attrs": {},
+            "children": [
+              {
+                "tag": "li",
+                "attrs": {},
+                "children": [
+                  "Sana veya başkasına ait kişisel veri (ad ve soyad, telefon, e-posta, adres, plaka, kimlik numarası gibi)."
+                ]
+              },
+              {
+                "tag": "li",
+                "attrs": {},
+                "children": [
+                  "Reklam, tanıtım, bağlantı veya başka bir satıcıya yönlendirme."
+                ]
+              },
+              {
+                "tag": "li",
+                "attrs": {},
+                "children": [
+                  "Hakaret, küfür, tehdit, ayrımcı veya genel ahlaka aykırı ifadeler."
+                ]
+              },
+              {
+                "tag": "li",
+                "attrs": {},
+                "children": [
+                  "Ürünle ya da ürünün satın alınması, teslimatı veya kullanımıyla ilgisi olmayan içerik."
+                ]
+              },
+              {
+                "tag": "li",
+                "attrs": {},
+                "children": [
+                  "Hukuka aykırı, gerçeğe aykırı veya üçüncü kişilerin haklarını ihlal eden içerik ile mevzuata aykırı sağlık beyanları."
+                ]
+              }
+            ]
+          },
+          {
+            "tag": "p",
+            "attrs": {},
+            "children": [
+              "Yayınlanmasına izin verilmeyen değerlendirmenin nedeni sipariş sayfasında gösterilir; değerlendirmeni düzenleyip yeniden gönderebilirsin. Onaylanıp yayınlanan değerlendirme sonradan düzenlenemez. Yayınlanmış bir değerlendirme, bu kurallara aykırı olduğu sonradan anlaşılırsa yayından kaldırılabilir. Bir değerlendirmenin olumsuz olması, reddedilmesi veya kaldırılması için gerekçe değildir. Değerlendirme karşılığında ödeme, indirim veya başka bir menfaat sağlanmaz."
+            ]
+          },
+          {
+            "tag": "p",
+            "attrs": {},
+            "children": [
+              "Değerlendirmenin yanında adın maskelenerek gösterilir (ör. A*** Y***; istersen Ahmet Y***). Değerlendirmeni göndermekle puanının ve yazdıklarının Getirbakim sitesinde yayınlanmasına izin vermiş olursun. Değerlendirmenin silinmesini iletişim sayfasındaki kanallardan dilediğin zaman isteyebilirsin. Kişisel verilerinin işlenmesine ilişkin ayrıntılar KVKK Aydınlatma Metni’ndedir."
             ]
           }
         ]
@@ -2962,7 +3036,7 @@
     "title": "Gizlilik Politikası",
     "sourceUrl": "https://getirbakim.com/gizlilik-politikasi",
     "importedAt": "2026-10-03",
-    "updatedAt": "2026-11-22",
+    "updatedAt": "2026-12-05",
     "description": "Mevcut site hizmetlerinde kişisel verilerin kullanılması, güvenliği ve başvuru hakları.",
     "sections": [
       {
@@ -3040,7 +3114,7 @@
             "tag": "p",
             "attrs": {},
             "children": [
-              "Sipariş verildiğinde ad, e-posta, telefon, teslimat ve fatura bilgileri siparişin alınması, ödemesi, teslimi ve faturalanması için işlenir. Pazarlama amaçlı e-posta gönderimi yapılmaz."
+              "Sipariş verildiğinde ad, e-posta, telefon, teslimat ve fatura bilgileri siparişin alınması, ödemesi, teslimi ve faturalanması için işlenir. Teslim edilen siparişin için gönderdiğin ürün değerlendirmesi, incelendikten sonra adın maskelenerek ürün sayfasında yayınlanır. Pazarlama amaçlı e-posta gönderimi yapılmaz."
             ]
           }
         ]
@@ -3192,6 +3266,13 @@
                 "tag": "li",
                 "attrs": {},
                 "children": [
+                  "Ürün değerlendirmesi: verdiğin puan, varsa başlık ve yorum, siparişteki ad ve soyadından üretilen maskeli görünen ad ile adının görünmesine ilişkin tercihin, değerlendirmenin bağlı olduğu sipariş ve ürün, değerlendirmenin durumu, gönderim ve güncelleme zamanları ile inceleme kayıtları (onay veya ret kararı, ret nedeni, kararı veren yönetici ve karar zamanı)."
+                ]
+              },
+              {
+                "tag": "li",
+                "attrs": {},
+                "children": [
                   "Hesapların adres defteri: kaydedilen adreslerdeki alıcı adı, telefon ve adres bilgileri."
                 ]
               }
@@ -3201,7 +3282,7 @@
             "tag": "p",
             "attrs": {},
             "children": [
-              "Üyeliğe ilişkin ayrıntılar aşağıdaki “Bireysel Üyelik” bölümünde; siparişe, ödemeye, teslimata ve faturaya ilişkin ayrıntılar “Sipariş, Ödeme, Teslimat ve Fatura Verileri” ve “Adres Defteri” bölümlerindedir. Yeni bir veri işleme faaliyeti başladığında, bu faaliyete ilişkin aydınlatma veri elde edilmeden önce ayrıca yapılmalıdır."
+              "Üyeliğe ilişkin ayrıntılar aşağıdaki “Bireysel Üyelik” bölümünde; siparişe, ödemeye, teslimata ve faturaya ilişkin ayrıntılar “Sipariş, Ödeme, Teslimat ve Fatura Verileri” ve “Adres Defteri” bölümlerindedir; ürün değerlendirmelerine ilişkin ayrıntılar “Ürün Değerlendirmeleri” bölümündedir. Yeni bir veri işleme faaliyeti başladığında, bu faaliyete ilişkin aydınlatma veri elde edilmeden önce ayrıca yapılmalıdır."
             ]
           }
         ]
@@ -3337,13 +3418,60 @@
         ]
       },
       {
+        "title": "Ürün Değerlendirmeleri",
+        "blocks": [
+          {
+            "tag": "p",
+            "attrs": {},
+            "children": [
+              "Teslim edilen siparişindeki ürünleri sipariş sayfandaki formla değerlendirebilirsin. Değerlendirme isteğe bağlıdır; yalnızca ürünü satın alan kişi, hesabıyla veya sipariş e-postasındaki bağlantıyla değerlendirme yapabilir. Verdiğin puan (1–5) ile yazmayı tercih edersen başlık ve yorum kaydedilir; değerlendirme siparişine ve ilgili ürüne bağlı olarak saklanır."
+            ]
+          },
+          {
+            "tag": "p",
+            "attrs": {},
+            "children": [
+              "Değerlendirmenin yanında gösterilecek ad, siparişteki ad ve soyadından gönderim anında üretilir. Varsayılan olarak adının ve soyadının yalnızca ilk harfi görünür (ör. A*** Y***); formdaki “Adım görünsün” kutusunu işaretlersen adın açık, soyadın yine yalnızca ilk harfiyle görünür (ör. Ahmet Y***). Soyadın, e-posta adresin, telefon numaran ve adresin hiçbir durumda yayınlanmaz. Görünen ad değerlendirmeyle birlikte saklanır; adın sonradan değişse de yayınlanan değerlendirme değişmez."
+            ]
+          },
+          {
+            "tag": "p",
+            "attrs": {},
+            "children": [
+              "Değerlendirmeler yayınlanmadan önce yetkili çalışanlarımızca incelenir. Onaylanan değerlendirmenin puanı, başlığı, yorumu, maskeli görünen adı ve tarihi ürün sayfasında herkese açık olarak yayınlanır; siteyi ziyaret eden herkes ve arama motorları bu bilgileri görebilir. Yayınlanmasına izin verilmeyen değerlendirmenin durumu ve ret nedeni sipariş sayfanda sana gösterilir; değerlendirmeni düzenleyip yeniden gönderebilirsin. Yayınlanmayan değerlendirmelere ve inceleme kayıtlarına yalnızca yetkili çalışanlarımız erişir. Yorumuna kendine veya başkasına ait kişisel veri (telefon, adres, plaka, kimlik numarası gibi) yazmamalısın; bu tür içerik barındıran değerlendirmeler yayınlanmaz."
+            ]
+          },
+          {
+            "tag": "p",
+            "attrs": {},
+            "children": [
+              "Bu veriler; değerlendirmenin ürünü gerçekten satın alan kişiden geldiğinin doğrulanması, yayın öncesinde incelenmesi, ürün sayfasında yayınlanarak diğer müşterilerin bilgilendirilmesi ve değerlendirmeye ilişkin taleplerinin karşılanması amacıyla işlenir. Satın alımın doğrulanması, yayın öncesi inceleme ve yayınlanmayan değerlendirme hakkında bilgi verilmesi, Ticari Reklam ve Haksız Ticari Uygulamalar Yönetmeliği madde 28/B’deki hukuki yükümlülüklere (KVKK madde 5/2(ç)); onaylanan değerlendirmenin maskeli adla yayınlanması ise, temel hak ve özgürlüklerine zarar vermemek kaydıyla, müşterilere doğrulanmış alıcı deneyimlerini sunmaya ilişkin meşru menfaate (KVKK madde 5/2(f)) dayanır. Bu işleme açık rızaya dayanmaz; değerlendirme göndermen açık rıza olarak kaydedilmez."
+            ]
+          },
+          {
+            "tag": "p",
+            "attrs": {},
+            "children": [
+              "Onaylanan değerlendirme, mevzuat uyarınca en az bir yıl ve ürün sitede yer aldığı sürece yayında kalır; silinmesini istersen bu süre dolmadan da silinir. Onay bekleyen veya yayınlanmasına izin verilmeyen değerlendirmeler, son güncellenmelerinden 6 ay sonra inceleme kayıtlarıyla birlikte otomatik olarak silinir. Değerlendirmenin silinmesini iletişim sayfasındaki kanallardan dilediğin zaman, gerekçe göstermeden isteyebilirsin; talebin üzerine değerlendirme inceleme kayıtlarıyla birlikte kalıcı olarak silinir ve yayından kalkar."
+            ]
+          },
+          {
+            "tag": "p",
+            "attrs": {},
+            "children": [
+              "Siparişin teslim edildikten sonra, ürünleri değerlendirebilmen için sana yalnızca bir kez değerlendirme daveti e-postası gönderilebilir. Bu e-posta sipariş bildirimleriyle aynı yoldan gönderilir, reklam içermez ve tekrarlanmaz; meşru menfaate (KVKK madde 5/2(f)) dayanır."
+            ]
+          }
+        ]
+      },
+      {
         "title": "Verilerin Toplanma Yöntemi",
         "blocks": [
           {
             "tag": "p",
             "attrs": {},
             "children": [
-              "Bireysel üyelik bilgileri kayıt formundan, servis hesabı bilgileri servis başvuru formundan veya yetkili yönetici tarafından hesap oluşturulurken elde edilir. Üyelik kaydı onayına ilişkin IP adresi ve tarayıcı bilgisi, form gönderilirken istekten otomatik olarak elde edilir. Giriş bilgileri giriş formu üzerinden, sepet bilgileri sepet işlemleriyle, araç tercihi garaj formuyla ve çerez tercihi tercih ekranıyla elektronik ortamda elde edilir. Sipariş, teslimat ve fatura bilgileri sipariş formundan, adres defteri bilgileri hesap sayfasındaki adres formundan; ödeme sonucu ve gönderi durumu ise ödeme kuruluşundan ve kargo hizmetinden elektronik ortamda elde edilir."
+              "Bireysel üyelik bilgileri kayıt formundan, servis hesabı bilgileri servis başvuru formundan veya yetkili yönetici tarafından hesap oluşturulurken elde edilir. Üyelik kaydı onayına ilişkin IP adresi ve tarayıcı bilgisi, form gönderilirken istekten otomatik olarak elde edilir. Giriş bilgileri giriş formu üzerinden, sepet bilgileri sepet işlemleriyle, araç tercihi garaj formuyla ve çerez tercihi tercih ekranıyla elektronik ortamda elde edilir. Sipariş, teslimat ve fatura bilgileri sipariş formundan, adres defteri bilgileri hesap sayfasındaki adres formundan; ödeme sonucu ve gönderi durumu ise ödeme kuruluşundan ve kargo hizmetinden elektronik ortamda elde edilir. Ürün değerlendirmeleri sipariş sayfasındaki değerlendirme formundan elde edilir; görünen ad siparişteki ad ve soyaddan otomatik olarak üretilir."
             ]
           },
           {
@@ -3401,6 +3529,13 @@
                 "tag": "li",
                 "attrs": {},
                 "children": [
+                  "Ürün değerlendirmelerinde satın alımın doğrulanması, yayın öncesi inceleme ve yayınlanmayan değerlendirme hakkında bilgi verilmesi: Ticari Reklam ve Haksız Ticari Uygulamalar Yönetmeliği madde 28/B’deki hukuki yükümlülüklerin yerine getirilmesi için zorunlu olduğu ölçüde KVKK madde 5/2(ç). Onaylanan değerlendirmenin maskeli adla ürün sayfasında yayınlanması ve teslimattan sonra bir kez değerlendirme daveti gönderilmesi: temel hak ve özgürlüklerinize zarar vermemek kaydıyla meşru menfaat için zorunlu olduğu ölçüde KVKK madde 5/2(f)."
+                ]
+              },
+              {
+                "tag": "li",
+                "attrs": {},
+                "children": [
                   "Giriş, kayıt ve başvuru denemelerinin sınırlandırılması, yetkisiz erişimin önlenmesi ve güvenli oturum: temel hak ve özgürlüklerinize zarar vermemek kaydıyla bilgi güvenliğine ilişkin meşru menfaat için zorunlu olduğu ölçüde KVKK madde 5/2(f)."
                 ]
               },
@@ -3450,7 +3585,7 @@
             "tag": "p",
             "attrs": {},
             "children": [
-              "Kişisel veriler, yalnızca siparişin ödenmesi ve teslimi için gerekli olduğu ölçüde paylaşılır: ödeme kuruluşu TAMI ile ödeme tutarı, ödeme referansı ve telefon numarası; Geliver gönderi hizmeti aracılığıyla Yurtiçi Kargo ile alıcı adı, e-posta, telefon, teslimat adresi, ürün adları ve adetleri, sipariş numarası ve tutarı. Sipariş bildirimleri ile e-posta doğrulama ve şifre yenileme bağlantıları gibi işlem e-postaları, sitenin barındırıldığı Amazon Web Services’in e-posta gönderim hizmeti (Amazon SES) üzerinden gönderilir; bu kapsamda ad, e-posta adresi ve e-posta içeriği veri işleyen sıfatıyla AWS tarafından işlenir. Bunun dışında üçüncü kişilere aktarılmaz ve satılmaz."
+              "Kişisel veriler, yalnızca siparişin ödenmesi ve teslimi için gerekli olduğu ölçüde paylaşılır: ödeme kuruluşu TAMI ile ödeme tutarı, ödeme referansı ve telefon numarası; Geliver gönderi hizmeti aracılığıyla Yurtiçi Kargo ile alıcı adı, e-posta, telefon, teslimat adresi, ürün adları ve adetleri, sipariş numarası ve tutarı. Sipariş bildirimleri, teslimat sonrası değerlendirme daveti ile e-posta doğrulama ve şifre yenileme bağlantıları gibi işlem e-postaları, sitenin barındırıldığı Amazon Web Services’in e-posta gönderim hizmeti (Amazon SES) üzerinden gönderilir; bu kapsamda ad, e-posta adresi ve e-posta içeriği veri işleyen sıfatıyla AWS tarafından işlenir. Onaylanan ürün değerlendirmeleri (puan, başlık, yorum, maskeli görünen ad ve tarih) ürün sayfasında herkese açık olarak yayınlanır. Bunun dışında üçüncü kişilere aktarılmaz ve satılmaz."
             ]
           },
           {
@@ -3531,6 +3666,13 @@
             "attrs": {},
             "children": [
               "Sipariş, fatura, ödeme, sözleşme kopyası ve kargo kayıtları için sunucuda henüz otomatik bir silme veya anonimleştirme işlemi çalışmamaktadır. Bu kayıtlar, 213 sayılı Vergi Usul Kanunu madde 253 ve 6102 sayılı Türk Ticaret Kanunu madde 82 uyarınca ilgili takvim yılının sonundan itibaren 10 yıl saklanır; süre dolduğunda silinir veya anonim hâle getirilir. Adres defteri kayıtları hesap sahibi tarafından silinebilir; hesap kaydı silindiğinde birlikte silinir."
+            ]
+          },
+          {
+            "tag": "p",
+            "attrs": {},
+            "children": [
+              "Onaylanan ürün değerlendirmeleri, mevzuat uyarınca en az bir yıl ve ürün sitede yer aldığı sürece saklanır ve yayında kalır; silinmesi istenirse bu süre dolmadan da silinir. Onay bekleyen veya yayınlanmasına izin verilmeyen değerlendirmeler, son güncellenmelerinden 6 ay sonra inceleme kayıtlarıyla birlikte otomatik olarak silinir. Silinmesi istenen değerlendirme, inceleme kayıtlarıyla birlikte kalıcı olarak silinir."
             ]
           }
         ]
@@ -3882,7 +4024,7 @@
     "title": "KVKK Aydınlatma Metni",
     "sourceUrl": "https://getirbakim.com/kvkk-aydinlatma-metni",
     "importedAt": "2026-10-03",
-    "updatedAt": "2026-11-22",
+    "updatedAt": "2026-12-05",
     "description": "Mevcut site hizmetlerinde işlenen kişisel veriler, işleme amaçları ve hukuki sebepler ile ilgili kişi hakları.",
     "sections": [
       {
@@ -4048,6 +4190,13 @@
                 "tag": "li",
                 "attrs": {},
                 "children": [
+                  "Ürün değerlendirmesi: verdiğin puan, varsa başlık ve yorum, siparişteki ad ve soyadından üretilen maskeli görünen ad ile adının görünmesine ilişkin tercihin, değerlendirmenin bağlı olduğu sipariş ve ürün, değerlendirmenin durumu, gönderim ve güncelleme zamanları ile inceleme kayıtları (onay veya ret kararı, ret nedeni, kararı veren yönetici ve karar zamanı)."
+                ]
+              },
+              {
+                "tag": "li",
+                "attrs": {},
+                "children": [
                   "Hesapların adres defteri: kaydedilen adreslerdeki alıcı adı, telefon ve adres bilgileri."
                 ]
               }
@@ -4057,7 +4206,7 @@
             "tag": "p",
             "attrs": {},
             "children": [
-              "Üyeliğe ilişkin ayrıntılar aşağıdaki “Bireysel Üyelik” bölümünde; siparişe, ödemeye, teslimata ve faturaya ilişkin ayrıntılar “Sipariş, Ödeme, Teslimat ve Fatura Verileri” ve “Adres Defteri” bölümlerindedir. Yeni bir veri işleme faaliyeti başladığında, bu faaliyete ilişkin aydınlatma veri elde edilmeden önce ayrıca yapılmalıdır."
+              "Üyeliğe ilişkin ayrıntılar aşağıdaki “Bireysel Üyelik” bölümünde; siparişe, ödemeye, teslimata ve faturaya ilişkin ayrıntılar “Sipariş, Ödeme, Teslimat ve Fatura Verileri” ve “Adres Defteri” bölümlerindedir; ürün değerlendirmelerine ilişkin ayrıntılar “Ürün Değerlendirmeleri” bölümündedir. Yeni bir veri işleme faaliyeti başladığında, bu faaliyete ilişkin aydınlatma veri elde edilmeden önce ayrıca yapılmalıdır."
             ]
           }
         ]
@@ -4193,6 +4342,53 @@
         ]
       },
       {
+        "title": "Ürün Değerlendirmeleri",
+        "blocks": [
+          {
+            "tag": "p",
+            "attrs": {},
+            "children": [
+              "Teslim edilen siparişindeki ürünleri sipariş sayfandaki formla değerlendirebilirsin. Değerlendirme isteğe bağlıdır; yalnızca ürünü satın alan kişi, hesabıyla veya sipariş e-postasındaki bağlantıyla değerlendirme yapabilir. Verdiğin puan (1–5) ile yazmayı tercih edersen başlık ve yorum kaydedilir; değerlendirme siparişine ve ilgili ürüne bağlı olarak saklanır."
+            ]
+          },
+          {
+            "tag": "p",
+            "attrs": {},
+            "children": [
+              "Değerlendirmenin yanında gösterilecek ad, siparişteki ad ve soyadından gönderim anında üretilir. Varsayılan olarak adının ve soyadının yalnızca ilk harfi görünür (ör. A*** Y***); formdaki “Adım görünsün” kutusunu işaretlersen adın açık, soyadın yine yalnızca ilk harfiyle görünür (ör. Ahmet Y***). Soyadın, e-posta adresin, telefon numaran ve adresin hiçbir durumda yayınlanmaz. Görünen ad değerlendirmeyle birlikte saklanır; adın sonradan değişse de yayınlanan değerlendirme değişmez."
+            ]
+          },
+          {
+            "tag": "p",
+            "attrs": {},
+            "children": [
+              "Değerlendirmeler yayınlanmadan önce yetkili çalışanlarımızca incelenir. Onaylanan değerlendirmenin puanı, başlığı, yorumu, maskeli görünen adı ve tarihi ürün sayfasında herkese açık olarak yayınlanır; siteyi ziyaret eden herkes ve arama motorları bu bilgileri görebilir. Yayınlanmasına izin verilmeyen değerlendirmenin durumu ve ret nedeni sipariş sayfanda sana gösterilir; değerlendirmeni düzenleyip yeniden gönderebilirsin. Yayınlanmayan değerlendirmelere ve inceleme kayıtlarına yalnızca yetkili çalışanlarımız erişir. Yorumuna kendine veya başkasına ait kişisel veri (telefon, adres, plaka, kimlik numarası gibi) yazmamalısın; bu tür içerik barındıran değerlendirmeler yayınlanmaz."
+            ]
+          },
+          {
+            "tag": "p",
+            "attrs": {},
+            "children": [
+              "Bu veriler; değerlendirmenin ürünü gerçekten satın alan kişiden geldiğinin doğrulanması, yayın öncesinde incelenmesi, ürün sayfasında yayınlanarak diğer müşterilerin bilgilendirilmesi ve değerlendirmeye ilişkin taleplerinin karşılanması amacıyla işlenir. Satın alımın doğrulanması, yayın öncesi inceleme ve yayınlanmayan değerlendirme hakkında bilgi verilmesi, Ticari Reklam ve Haksız Ticari Uygulamalar Yönetmeliği madde 28/B’deki hukuki yükümlülüklere (KVKK madde 5/2(ç)); onaylanan değerlendirmenin maskeli adla yayınlanması ise, temel hak ve özgürlüklerine zarar vermemek kaydıyla, müşterilere doğrulanmış alıcı deneyimlerini sunmaya ilişkin meşru menfaate (KVKK madde 5/2(f)) dayanır. Bu işleme açık rızaya dayanmaz; değerlendirme göndermen açık rıza olarak kaydedilmez."
+            ]
+          },
+          {
+            "tag": "p",
+            "attrs": {},
+            "children": [
+              "Onaylanan değerlendirme, mevzuat uyarınca en az bir yıl ve ürün sitede yer aldığı sürece yayında kalır; silinmesini istersen bu süre dolmadan da silinir. Onay bekleyen veya yayınlanmasına izin verilmeyen değerlendirmeler, son güncellenmelerinden 6 ay sonra inceleme kayıtlarıyla birlikte otomatik olarak silinir. Değerlendirmenin silinmesini iletişim sayfasındaki kanallardan dilediğin zaman, gerekçe göstermeden isteyebilirsin; talebin üzerine değerlendirme inceleme kayıtlarıyla birlikte kalıcı olarak silinir ve yayından kalkar."
+            ]
+          },
+          {
+            "tag": "p",
+            "attrs": {},
+            "children": [
+              "Siparişin teslim edildikten sonra, ürünleri değerlendirebilmen için sana yalnızca bir kez değerlendirme daveti e-postası gönderilebilir. Bu e-posta sipariş bildirimleriyle aynı yoldan gönderilir, reklam içermez ve tekrarlanmaz; meşru menfaate (KVKK madde 5/2(f)) dayanır."
+            ]
+          }
+        ]
+      },
+      {
         "title": "Bülten Abonelik Talepleri",
         "blocks": [
           {
@@ -4244,7 +4440,7 @@
             "tag": "p",
             "attrs": {},
             "children": [
-              "Bireysel üyelik bilgileri kayıt formundan, servis hesabı bilgileri servis başvuru formundan veya yetkili yönetici tarafından hesap oluşturulurken elde edilir. Üyelik kaydı onayına ilişkin IP adresi ve tarayıcı bilgisi, form gönderilirken istekten otomatik olarak elde edilir. Giriş bilgileri giriş formu üzerinden, sepet bilgileri sepet işlemleriyle, araç tercihi garaj formuyla ve çerez tercihi tercih ekranıyla elektronik ortamda elde edilir. Sipariş, teslimat ve fatura bilgileri sipariş formundan, adres defteri bilgileri hesap sayfasındaki adres formundan; ödeme sonucu ve gönderi durumu ise ödeme kuruluşundan ve kargo hizmetinden elektronik ortamda elde edilir."
+              "Bireysel üyelik bilgileri kayıt formundan, servis hesabı bilgileri servis başvuru formundan veya yetkili yönetici tarafından hesap oluşturulurken elde edilir. Üyelik kaydı onayına ilişkin IP adresi ve tarayıcı bilgisi, form gönderilirken istekten otomatik olarak elde edilir. Giriş bilgileri giriş formu üzerinden, sepet bilgileri sepet işlemleriyle, araç tercihi garaj formuyla ve çerez tercihi tercih ekranıyla elektronik ortamda elde edilir. Sipariş, teslimat ve fatura bilgileri sipariş formundan, adres defteri bilgileri hesap sayfasındaki adres formundan; ödeme sonucu ve gönderi durumu ise ödeme kuruluşundan ve kargo hizmetinden elektronik ortamda elde edilir. Ürün değerlendirmeleri sipariş sayfasındaki değerlendirme formundan elde edilir; görünen ad siparişteki ad ve soyaddan otomatik olarak üretilir."
             ]
           },
           {
@@ -4302,6 +4498,13 @@
                 "tag": "li",
                 "attrs": {},
                 "children": [
+                  "Ürün değerlendirmelerinde satın alımın doğrulanması, yayın öncesi inceleme ve yayınlanmayan değerlendirme hakkında bilgi verilmesi: Ticari Reklam ve Haksız Ticari Uygulamalar Yönetmeliği madde 28/B’deki hukuki yükümlülüklerin yerine getirilmesi için zorunlu olduğu ölçüde KVKK madde 5/2(ç). Onaylanan değerlendirmenin maskeli adla ürün sayfasında yayınlanması ve teslimattan sonra bir kez değerlendirme daveti gönderilmesi: temel hak ve özgürlüklerinize zarar vermemek kaydıyla meşru menfaat için zorunlu olduğu ölçüde KVKK madde 5/2(f)."
+                ]
+              },
+              {
+                "tag": "li",
+                "attrs": {},
+                "children": [
                   "Giriş, kayıt ve başvuru denemelerinin sınırlandırılması, yetkisiz erişimin önlenmesi ve güvenli oturum: temel hak ve özgürlüklerinize zarar vermemek kaydıyla bilgi güvenliğine ilişkin meşru menfaat için zorunlu olduğu ölçüde KVKK madde 5/2(f)."
                 ]
               },
@@ -4351,7 +4554,7 @@
             "tag": "p",
             "attrs": {},
             "children": [
-              "Kişisel veriler, yalnızca siparişin ödenmesi ve teslimi için gerekli olduğu ölçüde paylaşılır: ödeme kuruluşu TAMI ile ödeme tutarı, ödeme referansı ve telefon numarası; Geliver gönderi hizmeti aracılığıyla Yurtiçi Kargo ile alıcı adı, e-posta, telefon, teslimat adresi, ürün adları ve adetleri, sipariş numarası ve tutarı. Sipariş bildirimleri ile e-posta doğrulama ve şifre yenileme bağlantıları gibi işlem e-postaları, sitenin barındırıldığı Amazon Web Services’in e-posta gönderim hizmeti (Amazon SES) üzerinden gönderilir; bu kapsamda ad, e-posta adresi ve e-posta içeriği veri işleyen sıfatıyla AWS tarafından işlenir. Bunun dışında üçüncü kişilere aktarılmaz ve satılmaz."
+              "Kişisel veriler, yalnızca siparişin ödenmesi ve teslimi için gerekli olduğu ölçüde paylaşılır: ödeme kuruluşu TAMI ile ödeme tutarı, ödeme referansı ve telefon numarası; Geliver gönderi hizmeti aracılığıyla Yurtiçi Kargo ile alıcı adı, e-posta, telefon, teslimat adresi, ürün adları ve adetleri, sipariş numarası ve tutarı. Sipariş bildirimleri, teslimat sonrası değerlendirme daveti ile e-posta doğrulama ve şifre yenileme bağlantıları gibi işlem e-postaları, sitenin barındırıldığı Amazon Web Services’in e-posta gönderim hizmeti (Amazon SES) üzerinden gönderilir; bu kapsamda ad, e-posta adresi ve e-posta içeriği veri işleyen sıfatıyla AWS tarafından işlenir. Onaylanan ürün değerlendirmeleri (puan, başlık, yorum, maskeli görünen ad ve tarih) ürün sayfasında herkese açık olarak yayınlanır. Bunun dışında üçüncü kişilere aktarılmaz ve satılmaz."
             ]
           },
           {
@@ -4432,6 +4635,13 @@
             "attrs": {},
             "children": [
               "Sipariş, fatura, ödeme, sözleşme kopyası ve kargo kayıtları için sunucuda henüz otomatik bir silme veya anonimleştirme işlemi çalışmamaktadır. Bu kayıtlar, 213 sayılı Vergi Usul Kanunu madde 253 ve 6102 sayılı Türk Ticaret Kanunu madde 82 uyarınca ilgili takvim yılının sonundan itibaren 10 yıl saklanır; süre dolduğunda silinir veya anonim hâle getirilir. Adres defteri kayıtları hesap sahibi tarafından silinebilir; hesap kaydı silindiğinde birlikte silinir."
+            ]
+          },
+          {
+            "tag": "p",
+            "attrs": {},
+            "children": [
+              "Onaylanan ürün değerlendirmeleri, mevzuat uyarınca en az bir yıl ve ürün sitede yer aldığı sürece saklanır ve yayında kalır; silinmesi istenirse bu süre dolmadan da silinir. Onay bekleyen veya yayınlanmasına izin verilmeyen değerlendirmeler, son güncellenmelerinden 6 ay sonra inceleme kayıtlarıyla birlikte otomatik olarak silinir. Silinmesi istenen değerlendirme, inceleme kayıtlarıyla birlikte kalıcı olarak silinir."
             ]
           }
         ]

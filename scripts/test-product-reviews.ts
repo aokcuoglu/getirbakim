@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, mock, test } from "node:test";
 import { maskReviewerName, reviewableOrder, reviewInput, reviewNoticeText, reviewStatusLabel } from "../src/modules/store/review-rules";
+import { REVIEW_PURGE_BATCH, pruneAllUnpublishedReviews, pruneUnpublishedReviews } from "../src/modules/store/review-retention";
 import { isolatedSchema } from "./isolated-schema";
 
 // Verified-purchase reviews (#1716): the pure rules (name masking, input, eligibility) and the database behaviour of
@@ -70,18 +71,20 @@ describe("reviewInput", () => {
 });
 
 describe("reviewableOrder", () => {
-  const order = (status: string, payment_status: string, owner_kind = "account") => ({ status, payment_status, owner_kind });
-  test("only delivered, non-partner, non-refunded orders qualify", () => {
+  const order = (status: string, _payment_status: string, owner_kind = "account") => ({ status, owner_kind });
+  test("only delivered, non-partner orders qualify; a refund after delivery does not matter (#1719)", () => {
     assert.equal(reviewableOrder(order("delivered", "paid")), true);
     assert.equal(reviewableOrder(order("delivered", "none", "guest")), true);
     assert.equal(reviewableOrder(order("delivered", "on_account", "guest")), true);
     for (const status of ["pending", "confirmed", "shipped", "cancelled", "awaiting_payment"]) assert.equal(reviewableOrder(order(status, "paid")), false, status);
-    for (const payment of ["refunded", "refund_required"]) assert.equal(reviewableOrder(order("delivered", payment)), false, payment);
+    for (const payment of ["refunded", "refund_required"]) assert.equal(reviewableOrder(order("delivered", payment)), true, payment);
+    for (const payment of ["refunded", "refund_required", "cancelled"]) assert.equal(reviewableOrder(order("cancelled", payment)), false, payment);
     assert.equal(reviewableOrder(order("delivered", "on_account", "partner")), false);
   });
   test("labels and notice are Turkish", () => {
     assert.deepEqual(reviewStatusLabel, { pending: "Onay bekliyor", approved: "Yayında", rejected: "Yayınlanmadı" });
     assert.match(reviewNoticeText, /maskelenerek yayınlanır/);
+    assert.match(reviewNoticeText, /iletişim kanallarımızdan/);
   });
 });
 
@@ -148,6 +151,8 @@ describe("product reviews in the database", () => {
   let admin: typeof import("../src/modules/admin/reviews");
   let closeDb: () => Promise<void>;
   let adminId = "";
+  let denyAdmin = false;
+  let removeAction: (form: FormData) => Promise<void>;
 
   /** A one-line order; returns the order and its line key. */
   async function order(status: string, payment: string, { owner = "account", name = "Ahmet Yılmaz" } = {}) {
@@ -174,9 +179,12 @@ describe("product reviews in the database", () => {
     schema = await isolatedSchema("product_reviews_test");
     adminId = (await schema.pool.query<{ id: string }>(`INSERT INTO accounts(name,email,password_hash,role,approved)
       VALUES('A','reviews@example.invalid','x','admin',true) RETURNING id`)).rows[0].id;
-    mock.module("../src/modules/auth/session.ts", { namedExports: { requireAdmin: async () => ({ id: adminId }) } });
+    mock.module("../src/modules/auth/session.ts", { namedExports: { requireAdmin: async () => { if (denyAdmin) throw new Error("forbidden"); return { id: adminId }; } } });
+    mock.module("next/cache", { namedExports: { revalidatePath: () => undefined } });
+    mock.module("next/navigation", { namedExports: { redirect: (url: string) => { throw new Error(`redirect:${url}`); } } });
     const [{ db }, store, adminModule] = await Promise.all([import("../src/lib/db"), import("../src/modules/store/reviews"), import("../src/modules/admin/reviews")]);
     reviews = store; admin = adminModule;
+    removeAction = (await import("../src/modules/admin/review-actions")).deleteReviewAction;
     closeDb = () => db.end();
   });
   after(async () => { await closeDb?.(); await schema?.drop(); });
@@ -194,12 +202,19 @@ describe("product reviews in the database", () => {
     await reviews.saveReview(input(o, { showFirstName: true }));
     assert.equal((await row(o)).display_name, "Ahmet Y***");
   });
-  test("lines of orders that are not delivered, are refunded or belong to a partner get no review", async () => {
-    const cases = [await order("shipped", "paid"), await order("cancelled", "cancelled"), await order("delivered", "refunded"),
-      await order("delivered", "refund_required"), await order("delivered", "on_account", { owner: "partner" })];
+  test("lines of orders that are not delivered or belong to a partner get no review", async () => {
+    const cases = [await order("shipped", "paid"), await order("cancelled", "cancelled"), await order("cancelled", "refunded"),
+      await order("cancelled", "refund_required"), await order("delivered", "on_account", { owner: "partner" })];
     for (const o of cases) {
       assert.equal(await reviews.saveReview(input(o)), "ineligible");
       assert.equal(await row(o), undefined);
+    }
+  });
+  test("a delivered order refunded afterwards can still be reviewed (#1719)", async () => {
+    for (const payment of ["refunded", "refund_required"]) {
+      const o = await order("delivered", payment);
+      assert.equal(await reviews.saveReview(input(o)), "saved", payment);
+      assert.equal((await row(o)).status, "pending", payment);
     }
   });
   test("a product that is not on the order is refused", async () => {
@@ -306,5 +321,71 @@ describe("product reviews in the database", () => {
   test("the database refuses a review of a line that is not on the order", async () => {
     const o = await order("delivered", "paid");
     await assert.rejects(schema.pool.query("INSERT INTO product_reviews(order_id,product_id,rating,display_name) VALUES($1,$2,5,'A***')", [o.id, randomUUID()]), /foreign key/);
+  });
+  test("deleteReview removes the review and its history, reports the order and status, and a second call finds nothing (#1719)", async () => {
+    const o = await order("delivered", "paid");
+    await reviews.saveReview(input(o));
+    const id = (await row(o)).id;
+    await admin.moderateReview(id, "rejected", "Neden", adminId, await ver(o));
+    assert.deepEqual(await admin.deleteReview(id), { orderId: o.id, status: "rejected" });
+    assert.equal(await row(o), undefined);
+    assert.equal((await schema.pool.query("SELECT 1 FROM product_review_events WHERE review_id=$1", [id])).rowCount, 0);
+    assert.equal(await admin.deleteReview(id), null);
+    assert.equal(await reviews.saveReview(input(o)), "saved");
+    const fresh = await row(o);
+    assert.notEqual(fresh.id, id);
+    assert.equal(fresh.status, "pending");
+    assert.deepEqual((await events(o)).map(event => event.action), ["submitted"]);
+  });
+  test("deleteReviewAction checks the admin first and never deletes without one", async () => {
+    const o = await order("delivered", "paid");
+    await reviews.saveReview(input(o));
+    const id = (await row(o)).id;
+    const form = new FormData(); form.set("id", id); form.set("status", "pending");
+    denyAdmin = true;
+    await assert.rejects(removeAction(form), /forbidden/);
+    assert.ok(await row(o));
+    denyAdmin = false;
+    await assert.rejects(removeAction(form), /redirect:\/yonetim\/degerlendirmeler\?status=pending&saved=deleted/);
+    assert.equal(await row(o), undefined);
+    await assert.rejects(removeAction(form), /redirect:.*error=delete/);
+  });
+  test("pruneUnpublishedReviews deletes old pending and rejected reviews with their events and nothing else (#1719)", async () => {
+    const make = async (state: "pending" | "approved" | "rejected", age: string) => {
+      const o = await order("delivered", "paid");
+      await reviews.saveReview(input(o));
+      const id = (await row(o)).id;
+      if (state !== "pending") await admin.moderateReview(id, state, state === "rejected" ? "Neden" : null, adminId, await ver(o));
+      await schema.pool.query(`UPDATE product_reviews SET updated_at=now() - interval '${age}' WHERE id=$1`, [id]);
+      return { o, id };
+    };
+    const oldPending = await make("pending", "7 months"), oldRejected = await make("rejected", "7 months");
+    const oldApproved = await make("approved", "7 months"), youngRejected = await make("rejected", "5 months"), freshPending = await make("pending", "1 minute");
+    assert.equal(REVIEW_PURGE_BATCH, 500);
+    assert.equal(await pruneUnpublishedReviews(schema.pool), 2);
+    for (const gone of [oldPending, oldRejected]) {
+      assert.equal(await row(gone.o), undefined);
+      assert.equal((await schema.pool.query("SELECT 1 FROM product_review_events WHERE review_id=$1", [gone.id])).rowCount, 0);
+    }
+    for (const kept of [oldApproved, youngRejected, freshPending]) assert.ok(await row(kept.o));
+    assert.equal(await pruneUnpublishedReviews(schema.pool), 0);
+    const a = await make("pending", "9 months"), b = await make("pending", "8 months");
+    assert.equal(await pruneUnpublishedReviews(schema.pool, 1), 1);
+    assert.equal(await row(a.o), undefined);
+    assert.ok(await row(b.o));
+    assert.equal(await pruneUnpublishedReviews(schema.pool), 1);
+    assert.equal(await pruneUnpublishedReviews(schema.pool), 0);
+  });
+  test("pruneAllUnpublishedReviews drains every batch (#1719)", async () => {
+    const olds = [];
+    for (let n = 0; n < 5; n++) {
+      const o = await order("delivered", "paid");
+      await reviews.saveReview(input(o));
+      await schema.pool.query("UPDATE product_reviews SET updated_at=now() - interval '8 months' WHERE order_id=$1", [o.id]);
+      olds.push(o);
+    }
+    assert.equal(await pruneAllUnpublishedReviews(schema.pool, 2), 5);
+    for (const o of olds) assert.equal(await row(o), undefined);
+    assert.equal(await pruneAllUnpublishedReviews(schema.pool, 2), 0);
   });
 });

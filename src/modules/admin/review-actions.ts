@@ -3,7 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { requireAdmin } from '@/modules/auth/session';
-import { moderateReview } from './reviews';
+import { deleteReview, moderateReview } from './reviews';
 
 const page = '/yonetim/degerlendirmeler';
 // The list the admin came from: the filter, header sort and page travel with the form.
@@ -38,3 +38,19 @@ async function decide(form: FormData, decision: 'approved' | 'rejected') {
 
 export async function approveReviewAction(form: FormData) { await decide(form, 'approved'); }
 export async function rejectReviewAction(form: FormData) { await decide(form, 'rejected'); }
+
+/** Permanent deletion on the customer's request (#1719): the review and its history go; only ids are logged, no personal data. */
+export async function deleteReviewAction(form: FormData) {
+  const admin = await requireAdmin();
+  const raw = Object.fromEntries(form);
+  const origin = back.parse(raw);
+  const input = z.object({ id: z.uuid() }).safeParse({ id: raw.id });
+  if (!input.success) redirect(listUrl(origin, 'error=delete'));
+  const deleted = await deleteReview(input.data.id);
+  if (deleted) {
+    console.info('Review deleted', { reviewId: input.data.id, status: deleted.status, adminId: admin.id });
+    revalidatePath('/yonetim', 'layout');
+    revalidatePath(`/siparis/${deleted.orderId}`, 'layout');
+  }
+  redirect(listUrl(origin, deleted ? 'saved=deleted' : 'error=delete'));
+}

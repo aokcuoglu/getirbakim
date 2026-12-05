@@ -19,7 +19,7 @@ const reviewMessages = {
 /**
  * A verified-purchase review of one order line (#1716). Only the order's own browser/account, or the browser that opened
  * the order through its signed e-mail link, may review; an admin viewing someone else's order may not. Eligibility
- * (delivered, not refunded) is decided in saveReview, in the same statement that writes.
+ * (delivered, not a partner order) is decided in saveReview, in the same statement that writes.
  */
 export async function submitReview(_previous: ReviewState, form: FormData): Promise<ReviewState> {
   const input = reviewInput.safeParse(Object.fromEntries(form));

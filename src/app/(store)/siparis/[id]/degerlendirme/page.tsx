@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ReviewForm } from "@/components/review-form";
 import { Alert } from "@/components/ui/alert";
+import { legalSectionHref } from "@/content/legal";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { privatePageRobots } from "@/modules/seo/crawlers";
@@ -26,6 +27,7 @@ export default async function OrderReviews({ params }: { params: Promise<{ id: s
   const orderLink = <Link href={`/siparis/${order.id}`} className={back}>← Siparişe dön</Link>;
   const canReview = (access === "owner" || access === "link") && reviewableOrder(order);
   const lines = canReview ? await orderReviewLines(order.id) : [];
+  const rulesHref = legalSectionHref("uyelik-ve-kullanim-kosullari", "Ürün Değerlendirmeleri");
   const maskedDefault = maskReviewerName(order.customer_name, false);
   const maskedFirstName = maskReviewerName(order.customer_name, true);
   return <section className="mx-auto min-h-[55vh] w-full max-w-[900px] px-8 pt-7 pb-14 max-[600px]:px-5 max-[600px]:pt-6 max-[600px]:pb-10">
@@ -51,7 +53,7 @@ export default async function OrderReviews({ params }: { params: Promise<{ id: s
               <p className={muted}>Görünen ad: {review.display_name} · Yayınlanan değerlendirme değiştirilemez.</p>
             </div> : <ReviewForm orderId={order.id} productId={line.product_id} productName={line.name}
               saved={review ? { rating: review.rating, title: review.title, body: review.body, showFirstName: review.show_first_name } : null}
-              maskedDefault={maskedDefault} maskedFirstName={maskedFirstName}/>}
+              maskedDefault={maskedDefault} maskedFirstName={maskedFirstName} rulesHref={rulesHref}/>}
           </Card>;
         })}
       </div>

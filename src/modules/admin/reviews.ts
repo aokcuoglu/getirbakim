@@ -70,3 +70,14 @@ export async function moderateReview(id: string, decision: "approved" | "rejecte
     client.release();
   }
 }
+
+/**
+ * Permanently deletes a review and its history (cascade) on the customer's erasure request (#1719). No version check:
+ * erasure wins over a concurrent edit. Returns the order id and the status it had, or null when it no longer exists.
+ * The admin action has checked the session.
+ */
+export async function deleteReview(id: string) {
+  const { rows } = await db.query<{ orderId: string; status: ReviewStatus }>(
+    'DELETE FROM product_reviews WHERE id=$1 RETURNING order_id::text AS "orderId", status', [id]);
+  return rows[0] ?? null;
+}
