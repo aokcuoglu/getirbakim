@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { legalDocument, type LegalNode } from "../src/content/legal";
 import { faqGroups } from "../src/content/faq";
-import { aboutPageJsonLd, articleJsonLd, breadcrumbJsonLd, catalogTrail, collectionJsonLd, deliveryTerms, faqJsonLd, maxStructuredVehicles, outOfStockLabel, guideTrail, pageTrail, productJsonLd, productOffer, productTrail, returnPolicy,
+import { aboutPageJsonLd, articleJsonLd, breadcrumbJsonLd, catalogTrail, collectionJsonLd, deliveryTerms, faqJsonLd, maxStructuredReviews, maxStructuredVehicles, outOfStockLabel, guideTrail, pageTrail, productJsonLd, productOffer, productTrail, returnPolicy,
   serializeJsonLd, unconfirmedStockLabel, type JsonLdNode, type ProductJsonLdInput } from "../src/modules/seo/structured-data";
 import { listingPath, makePath } from "../src/modules/seo/paths";
 import { listingViewIndexable } from "../src/modules/store/manufacturers";
@@ -46,9 +46,54 @@ test("the page's shipping cost is the cart's rule on the item's own price", () =
   assert.match(page, /shippingKurus: shippingFee\(product\.price_kurus \?\? 0, 1, shipping\)\.fee/);
 });
 
-test("no review or aggregateRating is printed (the store has no customer reviews)", () => {
-  const json = JSON.stringify(product({}));
-  assert.equal(/review|aggregateRating/i.test(json), false);
+const review = (n: number, over: Partial<{ author: string; rating: number; title: string; body: string }> = {}) =>
+  ({ author: `A*** Y${n}`, rating: 5 - (n % 5), title: `Başlık ${n}`, body: `Metin ${n}`, published: new Date(`2026-11-0${n}T21:30:00Z`), ...over });
+const rated = (shown = [review(1), review(2)], count = 5, average = 4.64) => ({ count, average, shown });
+const keys = (node: JsonLdNode | null) => Object.keys(node ?? {});
+
+test("no, null or empty reviews print no review or aggregateRating", () => {
+  for (const reviews of [undefined, null, { count: 0, average: 0, shown: [] }]) {
+    const node = product({ reviews });
+    assert.equal(keys(node).includes("review") || keys(node).includes("aggregateRating"), false);
+    assert.ok(offers(node));
+  }
+});
+
+test("reviews: aggregateRating covers all of them, one decimal on a 1-5 scale", () => {
+  const node = product({ reviews: rated() }) as { aggregateRating: Record<string, unknown> };
+  assert.deepEqual(node.aggregateRating, { "@type": "AggregateRating", ratingValue: "4.6", ratingCount: 5, bestRating: 5, worstRating: 1 });
+  assert.ok(offers(product({ reviews: rated() })));
+});
+
+test("reviews: at most three Review nodes, in order, masked author, Istanbul publication day", () => {
+  const node = product({ reviews: rated([1, 2, 3, 4, 5].map(n => review(n))) }) as { review: Record<string, unknown>[] };
+  assert.equal(maxStructuredReviews, 3);
+  assert.equal(node.review.length, 3);
+  assert.deepEqual(node.review.map(item => item.name), ["Başlık 1", "Başlık 2", "Başlık 3"]);
+  assert.deepEqual(node.review[0], { "@type": "Review", author: { "@type": "Person", name: "A*** Y1" }, datePublished: "2026-11-02",
+    reviewRating: { "@type": "Rating", ratingValue: 4, bestRating: 5, worstRating: 1 }, name: "Başlık 1", reviewBody: "Metin 1" });
+});
+
+test("reviews: an empty title or body is omitted and `<` is escaped", () => {
+  const node = product({ reviews: rated([review(1, { title: "", body: "" }), review(2, { body: "</script><b>" })]) }) as { review: Record<string, unknown>[] };
+  assert.equal("name" in node.review[0] || "reviewBody" in node.review[0], false);
+  const printed = serializeJsonLd(node);
+  assert.equal(printed.includes("</script>"), false);
+  assert.match(printed, /\\u003c\/script>/);
+});
+
+test("reviews without a valid Offer print a Product without offers", () => {
+  const cases = [{ priceKurus: null }, { unavailable: true }, { available: true, stockLabel: unconfirmedStockLabel }];
+  for (const change of cases) {
+    const node = product({ ...change, reviews: rated() });
+    assert.ok(node, JSON.stringify(change));
+    assert.equal("offers" in node!, false);
+    assert.ok(keys(node).includes("aggregateRating") && keys(node).includes("review"));
+  }
+});
+
+test("a demo product stays without markup even with reviews", () => {
+  assert.equal(product({ supplier: "demo", reviews: rated() }), null);
 });
 
 test("out of stock only with the page's \"Stokta yok\"", () => {
@@ -171,7 +216,7 @@ test("the return policy constant matches the legal text", () => {
   assert.match(text, /iade gideri alınmaz/);
 });
 
-test("no rating or review is ever published", () => {
+test("no rating or review is published without approved reviews", () => {
   const json = JSON.stringify([product({}), product({ available: false, stockLabel: "Stokta yok" }), product({ priceKurus: null })]);
   assert.equal(/aggregateRating|"review"/.test(json), false);
 });

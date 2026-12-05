@@ -37,6 +37,8 @@ async function decide(form: FormData, decision: 'approved' | 'rejected') {
   // The buyer's rejection email (#1721), queued with the decision, goes out after the response.
   if (changed && decision === 'rejected') after(() => deliverOrderEmailsSafely({ orderId: changed.orderId }));
   revalidatePath('/yonetim', 'layout');
+  // The product pages print the approved reviews (#1717): an approval or a withdrawal changes them.
+  if (changed) revalidatePath('/(store)/urun/[id]', 'page');
   redirect(listUrl(origin, changed ? `saved=${decision}` : 'error=1'));
 }
 
@@ -55,6 +57,7 @@ export async function deleteReviewAction(form: FormData) {
     console.info('Review deleted', { reviewId: input.data.id, status: deleted.status, adminId: admin.id });
     revalidatePath('/yonetim', 'layout');
     revalidatePath(`/siparis/${deleted.orderId}`, 'layout');
+    revalidatePath('/(store)/urun/[id]', 'page');
   }
   redirect(listUrl(origin, deleted ? 'saved=deleted' : 'error=delete'));
 }

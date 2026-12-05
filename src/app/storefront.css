@@ -236,6 +236,20 @@
   .model-family-list { @apply text-[13px] leading-[18px]; }
 }
 
+/* Rating stars (#1717): five stars from one mask, filled to --rating (0-5) by a gradient; the aria-label is the meaning. */
+@layer components {
+  .rating-stars {
+    --s: 20px;
+    @apply inline-block align-middle;
+    width: calc(var(--s) * 5);
+    height: var(--s);
+    background: linear-gradient(90deg, var(--primary) calc(var(--rating) / 5 * 100%), var(--border) 0);
+    --star: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21.1 7 14.2 2 9.3l6.9-1z'/%3E%3C/svg%3E");
+    mask: var(--star) 0 0 / var(--s) repeat-x;
+  }
+  .rating-stars-sm { --s: 16px; }
+}
+
 /* iOS Safari zooms the page when a focused field is under 16px (#879). Unlayered so it beats size utilities; scoped like the storefront typography defaults, so /yonetim (.admin-app, portals included) keeps its sizes. */
 @media (max-width: 767.98px) {
   html:not(:has(.admin-app)) :is(input:not([type=checkbox], [type=radio], [type=range], [type=hidden], [type=file], [type=button], [type=submit], [type=reset], [type=color]), select, textarea) {
