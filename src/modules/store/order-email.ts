@@ -243,11 +243,13 @@ export function buildReviewRejected(data: StatusData & { reviews: RejectedReview
     { text: plural
       ? "Aşağıdaki ürünler için yazdığın değerlendirmeleri inceledik; bu hâlleriyle yayınlayamıyoruz."
       : "Aşağıdaki ürün için yazdığın değerlendirmeyi inceledik; bu hâliyle yayınlayamıyoruz." },
-    { text: "Değerlendirmeni düzenleyip yeniden gönderebilirsin; yeniden inceleriz. Değerlendirmenin olumsuz olması yayınlanmamasının nedeni değildir." },
+    { text: "Değerlendirmeni düzenleyip yeniden gönderebilirsin; yeniden inceleriz. Değerlendirmenin olumsuz olması, yayınlanmamasının nedeni değildir." },
   ];
-  // A blank line between reviews keeps each product and its reason together.
+  // A blank line between reviews keeps each product and its reason together. Without a recorded reason the buyer is
+  // pointed to us rather than left without one.
   const lines = reviews.flatMap((review, index) => [
-    ...(index ? [""] : []), `${review.name} (${review.code})`, ...(review.reason ? [`Neden: ${review.reason}`] : []),
+    ...(index ? [""] : []), `${review.name} (${review.code})`,
+    `Neden: ${review.reason?.trim() || "Ayrıntı için bizimle iletişime geçebilirsin."}`,
   ]);
   return statusEmail(data, `Değerlendirmen yayınlanmadı — #${order.number}`, "Değerlendirmen yayınlanmadı", paragraphs,
     { heading: plural ? "Yayınlanmayan değerlendirmeler" : "Yayınlanmayan değerlendirme", lines },
@@ -290,8 +292,12 @@ const rejectedReviewsSql = `SELECT r.id::text,i.name,i.code,r.reject_reason AS r
   ORDER BY i.code,i.product_id`;
 type RejectedReviewRow = RejectedReview & { id: string; moderated: string; round: string };
 
-/** What delivery sends for one row: nothing (with the reason to record) or a message, and what to do once it is sent. */
-type BuiltMessage = { number: string; message: MailMessage | null; skip?: string; afterSent?: () => Promise<unknown> };
+type Queryable = Pick<PoolClient, "query">;
+/**
+ * What delivery sends for one row: nothing (with the reason to record) or a message, and what to record once it is sent
+ * (`afterSent`, run on the sent mark's transaction).
+ */
+type BuiltMessage = { number: string; message: MailMessage | null; skip?: string; afterSent?: (client: Queryable) => Promise<unknown> };
 
 /** Builds the email for `kind`, or null when the order no longer wants it (orderEmailDue) or has nothing to report. */
 async function orderMessage(orderId: string, kind: OrderEmailKind, requeuedAt: Date | null): Promise<BuiltMessage> {
@@ -312,7 +318,7 @@ async function orderMessage(orderId: string, kind: OrderEmailKind, requeuedAt: D
       number: row.number,
       message: { ...content, to: row.email, messageId: `<order-${orderId}-review_rejected-m${reviews[0].round}${resend}@${host}>` },
       // Leaves updated_at alone: it is the version the moderation list checks.
-      afterSent: () => db.query(`UPDATE product_reviews r SET reject_notified_at=now() FROM unnest($1::uuid[],$2::text[]) s(id,m)
+      afterSent: client => client.query(`UPDATE product_reviews r SET reject_notified_at=now() FROM unnest($1::uuid[],$2::text[]) s(id,m)
         WHERE r.id=s.id AND r.status='rejected' AND r.moderated_at=s.m::timestamptz`,
       [reviews.map(review => review.id), reviews.map(review => review.moderated)]),
     };
@@ -334,6 +340,29 @@ async function orderMessage(orderId: string, kind: OrderEmailKind, requeuedAt: D
     content = buildOrderRefunded({ ...status, refundKurus: total > 0 && refund.complete ? total : null, card: total > 0 });
   }
   return { number: row.number, message: { ...content, to: row.email, messageId: `<order-${orderId}-${kind}${resend}@${host}>` } };
+}
+
+/**
+ * The sent mark, and with it what the message reported (afterSent) in one transaction, so a crash between the two can
+ * neither leave the reviews told on a row that is still pending (a later claim would skip it as "no rejected review",
+ * although the mail went out) nor the reverse. The reported reviews are recorded even when the mark matches no row (a
+ * rejection re-queued the row while the send was in flight): they were mailed, and the re-queued round then reports
+ * only the new rejection.
+ */
+async function markSent(sql: string, params: unknown[], afterSent?: (client: Queryable) => Promise<unknown>) {
+  if (!afterSent) { await db.query(sql, params); return; }
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    await afterSent(client);
+    await client.query(sql, params);
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 /**
@@ -380,9 +409,8 @@ export async function deliverOrderEmails({ orderId, limit = 10, send = message =
       }
       const outcome = await send(built.message);
       if (outcome.status === "sent") {
-        await built.afterSent?.();
-        await db.query(`UPDATE commerce_order_emails SET status='sent',sent_at=now(),message_id=$3,last_error=NULL WHERE order_id=$1 AND kind=$2 ${mine}`,
-          [row.order_id, row.kind, outcome.messageId, row.claim]);
+        await markSent(`UPDATE commerce_order_emails SET status='sent',sent_at=now(),message_id=$3,last_error=NULL WHERE order_id=$1 AND kind=$2 ${mine}`,
+          [row.order_id, row.kind, outcome.messageId, row.claim], built.afterSent);
         result.sent++;
       } else {
         await skip(outcome.reason.slice(0, 500));

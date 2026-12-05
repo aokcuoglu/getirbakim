@@ -869,7 +869,7 @@ test("the review rejection email names the product and reason and links to the r
   const content = reviewRejected();
   assert.equal(content.subject, "Değerlendirmen yayınlanmadı — #1042");
   has(content, "Merhaba Ayşe Yılmaz,", "Aşağıdaki ürün için yazdığın değerlendirmeyi inceledik; bu hâliyle yayınlayamıyoruz.",
-    "Değerlendirmeni düzenleyip yeniden gönderebilirsin; yeniden inceleriz. Değerlendirmenin olumsuz olması yayınlanmamasının nedeni değildir.",
+    "Değerlendirmeni düzenleyip yeniden gönderebilirsin; yeniden inceleriz. Değerlendirmenin olumsuz olması, yayınlanmamasının nedeni değildir.",
     "Yayınlanmayan değerlendirme\nFren Diski (BOSCH 0986)\nNeden: Kişisel bilgi içeriyor",
     `Değerlendirmeni düzenle: https://shop.example.invalid/siparis/${statusOrder.id}/degerlendirme\n`, "Sipariş no: #1042", "hey@getirbakim.com");
   assert.ok(content.html.includes(`href="https://shop.example.invalid/siparis/${statusOrder.id}/degerlendirme"`));
@@ -877,8 +877,12 @@ test("the review rejection email names the product and reason and links to the r
   for (const part of [content.text, content.html]) {
     assert.doesNotMatch(part, /Siparişini görüntüle|erisim|sozlesme|Mesafeli satış/);
   }
-  // No reason recorded: no "Neden:" line.
-  assert.doesNotMatch(reviewRejected([{ ...rejectedReview, reason: null }]).text, /Neden:/);
+  // No reason recorded: the buyer is pointed to us instead.
+  for (const reason of [null, "", "  "]) {
+    const content = reviewRejected([{ ...rejectedReview, reason }]);
+    has(content, "Fren Diski (BOSCH 0986)\nNeden: Ayrıntı için bizimle iletişime geçebilirsin.");
+    assert.ok(content.html.includes("Neden: Ayrıntı için bizimle iletişime geçebilirsin."));
+  }
 });
 
 test("several rejected reviews of one order come in one email with plural wording", () => {

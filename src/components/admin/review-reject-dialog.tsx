@@ -15,7 +15,7 @@ export function ReviewRejectDialog({ reviewId, version, product, back }: { revie
     <AlertDialogContent>
       <AlertDialogHeader>
         <AlertDialogTitle>Değerlendirme reddedilsin mi?</AlertDialogTitle>
-        <AlertDialogDescription>Değerlendirme mağazada yayınlanmaz. Müşteriye nedeni e-postayla bildirilir; sipariş sayfasında da görür ve değerlendirmeyi düzenleyip yeniden gönderebilir.</AlertDialogDescription>
+        <AlertDialogDescription>Değerlendirme mağazada yayınlanmaz. Müşteriye ret nedeni e-postayla bildirilir; müşteri nedeni sipariş sayfasında da görür ve değerlendirmeyi düzenleyip yeniden gönderebilir.</AlertDialogDescription>
       </AlertDialogHeader>
       <form action={rejectReviewAction} className="flex flex-col gap-4">
         <input type="hidden" name="id" value={reviewId}/>

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, mock, test } from "node:test";
 import { maskReviewerName, reviewableOrder, reviewInput, reviewNoticeText, reviewStatusLabel } from "../src/modules/store/review-rules";
+import { readFile } from "node:fs/promises";
 import { REVIEW_PURGE_BATCH, pruneAllUnpublishedReviews, pruneUnpublishedReviews } from "../src/modules/store/review-retention";
 import { orderLinkSecretEnv, verifyOrderLink } from "../src/modules/store/order-link";
 import type { MailMessage, MailResult } from "../src/lib/mail";
@@ -591,5 +592,40 @@ describe("product reviews in the database", () => {
     await assert.rejects(rejectAction(await filled()), /redirect:.*error=1/);
     assert.equal(scheduled.length, 1, "a repeated rejection schedules nothing");
     scheduled.length = 0;
+  });
+
+  test("a failed sent mark leaves the reviews untold, so the row is retried rather than skipped", async () => {
+    const o = await reviewed();
+    await reject(o, "Neden");
+    // The sent mark fails after the mail went out (a check that refuses 'sent', added only for this send).
+    const { sent, send } = recorder(() => schema.pool.query(
+      "ALTER TABLE commerce_order_emails ADD CONSTRAINT review_test_no_sent CHECK (status<>'sent') NOT VALID"));
+    try {
+      const result = await email.deliverOrderEmails({ orderId: o.id, send });
+      assert.deepEqual(result, { sent: 0, skipped: 0, failed: 0 });
+    } finally {
+      await schema.pool.query("ALTER TABLE commerce_order_emails DROP CONSTRAINT IF EXISTS review_test_no_sent");
+    }
+    assert.equal(sent.length, 1);
+    assert.equal((await row(o)).reject_notified_at, null, "rolled back with the sent mark");
+    const [state] = await outbox(o.id);
+    assert.equal(state.status, "pending");
+    assert.match((await schema.pool.query("SELECT last_error FROM commerce_order_emails WHERE order_id=$1", [o.id])).rows[0].last_error, /review_test_no_sent/);
+  });
+  test("the column is added once on an existing table, marking earlier rejections as told (#1721)", async () => {
+    const o = await reviewed(), p = await reviewed();
+    await reject(o, "Eski ret");
+    await schema.pool.query("ALTER TABLE product_reviews DROP COLUMN reject_notified_at");
+    const file = await readFile("db/product-reviews.sql", "utf8");
+    await schema.pool.query(file);
+    const told = async (x: { id: string; productId: string }) => (await schema.pool.query<{ notified: Date | null; same: boolean | null }>(
+      "SELECT reject_notified_at AS notified,reject_notified_at=moderated_at AS same FROM product_reviews WHERE order_id=$1 AND product_id=$2",
+      [x.id, x.productId])).rows[0];
+    assert.equal((await told(o)).same, true, "a rejection from before is marked told");
+    assert.equal((await told(p)).notified, null, "a pending review is left alone");
+    // A second run finds the column and changes nothing, even where the value was cleared since.
+    await schema.pool.query("UPDATE product_reviews SET reject_notified_at=NULL WHERE order_id=$1", [o.id]);
+    await schema.pool.query(file);
+    assert.equal((await told(o)).notified, null);
   });
 });
