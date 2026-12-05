@@ -6,7 +6,7 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { Pool, type PoolClient } from "pg";
 import type { MailMessage, MailResult } from "../src/lib/mail";
-import type { ConfirmationData, StatusOrder } from "../src/modules/store/order-email";
+import type { ConfirmationData, RejectedReview, StatusOrder } from "../src/modules/store/order-email";
 import { canResendOrderEmail, orderEmailDue, orderEmailErrorLabel, orderEmailKinds, orderEmailNotDueLabel } from "../src/modules/store/order-email-state";
 import { ORDER_LINK_COOKIE, ORDER_LINK_DAYS, orderLinkGrant, orderLinkOutcome, orderLinkPath, orderLinkSecret, orderLinkSecretEnv, orderLinkStatus, orderLinkToken, signOrderLink, verifyOrderLink } from "../src/modules/store/order-link";
 
@@ -124,6 +124,7 @@ test("order links need a secret of 32+ characters and last 90 days", () => {
   assert.equal(verifyOrderLink(linkOrder, link.token, linkSecret, new Date(linkNow.getTime() + 90 * 86_400_000)), false);
   assert.equal(orderLinkPath(linkOrder, link.token), `/siparis/${linkOrder}/erisim?t=${link.token}`);
   assert.equal(orderLinkPath(linkOrder, link.token, "sozlesme"), `/siparis/${linkOrder}/erisim?t=${link.token}&sayfa=sozlesme`);
+  assert.equal(orderLinkPath(linkOrder, link.token, "degerlendirme"), `/siparis/${linkOrder}/erisim?t=${link.token}&sayfa=degerlendirme`);
 });
 
 test("the erisim grant: clean target from the site URL, a path-scoped cookie only for a valid link", () => {
@@ -136,6 +137,9 @@ test("the erisim grant: clean target from the site URL, a path-scoped cookie onl
     options: { httpOnly: true, secure: true, sameSite: "lax", path: `/siparis/${linkOrder}`, maxAge: 3600 } });
   assert.equal(orderLinkGrant({ ...base, production: false }).cookie?.options.secure, false);
   assert.equal(orderLinkGrant({ ...base, page: "sozlesme" }).target, `https://shop.example.invalid/siparis/${linkOrder}/sozlesme`);
+  assert.equal(orderLinkGrant({ ...base, page: "degerlendirme" }).target, `https://shop.example.invalid/siparis/${linkOrder}/degerlendirme`);
+  // The review page lies under the cookie's path, so the same cookie opens it.
+  assert.equal(orderLinkGrant({ ...base, page: "degerlendirme" }).cookie?.options.path, `/siparis/${linkOrder}`);
   for (const denied of [{ token: undefined }, { token: `${token}x` }, { secret: null }, { secret: "t".repeat(32) }, { orderId: "11111111-2222-4333-8444-555555555556" }, { now: exp }]) {
     const result = orderLinkGrant({ ...base, ...denied });
     assert.equal(result.cookie, null, `no cookie for ${JSON.stringify(denied)}`);
@@ -608,6 +612,7 @@ test("admin labels and the resend rule", () => {
   }
   assert.equal(orderEmailErrorLabel("stale after 7 attempts: 421 try later"), "7 denemeden sonra bırakıldı: 421 try later");
   assert.equal(orderEmailErrorLabel("421 try later"), "Son hata: 421 try later");
+  assert.equal(orderEmailErrorLabel("no rejected review"), "Bildirilecek reddedilmiş değerlendirme kalmadı (müşteri düzenledi, onaylandı ya da silindi)");
   const waiting = { status: "pending", payment_status: "paid" };
   assert.equal(orderEmailDue.confirmation(waiting), true);
   for (const order of [{ status: "confirmed", payment_status: "paid" }, { status: "pending", payment_status: "unpaid" }, { status: "cancelled", payment_status: "refunded" }]) {
@@ -851,6 +856,50 @@ test("every kind has a due rule, an admin label and a not-due reason", () => {
   assert.equal(orderEmailDue.cancelled({ status: "cancelled", payment_status: "refunded" }), true);
   assert.equal(orderEmailDue.refunded({ status: "cancelled", payment_status: "refunded" }), true);
   assert.equal(orderEmailDue.refunded({ status: "cancelled", payment_status: "refund_required" }), false);
+  assert.equal(orderEmailDue.review_rejected({ status: "delivered", payment_status: "paid" }), true);
+  assert.equal(orderEmailDue.review_rejected({ status: "cancelled", payment_status: "refunded" }), false);
+});
+
+// Review rejection email (#1721).
+const rejectedReview: RejectedReview = { name: "Fren Diski", code: "BOSCH 0986", reason: "Kişisel bilgi içeriyor" };
+const reviewRejected = (reviews = [rejectedReview], extra: { guestLink?: { token: string; expiresAt: Date } } = {}) =>
+  email.buildReviewRejected({ order: statusOrder, baseUrl: statusBase, reviews, ...extra });
+
+test("the review rejection email names the product and reason and links to the review form", () => {
+  const content = reviewRejected();
+  assert.equal(content.subject, "Değerlendirmen yayınlanmadı — #1042");
+  has(content, "Merhaba Ayşe Yılmaz,", "Aşağıdaki ürün için yazdığın değerlendirmeyi inceledik; bu hâliyle yayınlayamıyoruz.",
+    "Değerlendirmeni düzenleyip yeniden gönderebilirsin; yeniden inceleriz. Değerlendirmenin olumsuz olması yayınlanmamasının nedeni değildir.",
+    "Yayınlanmayan değerlendirme\nFren Diski (BOSCH 0986)\nNeden: Kişisel bilgi içeriyor",
+    `Değerlendirmeni düzenle: https://shop.example.invalid/siparis/${statusOrder.id}/degerlendirme\n`, "Sipariş no: #1042", "hey@getirbakim.com");
+  assert.ok(content.html.includes(`href="https://shop.example.invalid/siparis/${statusOrder.id}/degerlendirme"`));
+  assert.ok(content.html.includes("Değerlendirmen yayınlanmadı"));
+  for (const part of [content.text, content.html]) {
+    assert.doesNotMatch(part, /Siparişini görüntüle|erisim|sozlesme|Mesafeli satış/);
+  }
+  // No reason recorded: no "Neden:" line.
+  assert.doesNotMatch(reviewRejected([{ ...rejectedReview, reason: null }]).text, /Neden:/);
+});
+
+test("several rejected reviews of one order come in one email with plural wording", () => {
+  const content = reviewRejected([rejectedReview, { name: "Fren Balatası", code: "TRW GDB1", reason: "Reklam içeriyor" }]);
+  has(content, "Aşağıdaki ürünler için yazdığın değerlendirmeleri inceledik; bu hâlleriyle yayınlayamıyoruz.",
+    "Yayınlanmayan değerlendirmeler\nFren Diski (BOSCH 0986)\nNeden: Kişisel bilgi içeriyor\n\nFren Balatası (TRW GDB1)\nNeden: Reklam içeriyor");
+  assert.doesNotMatch(content.text, /Yayınlanmayan değerlendirme\n/);
+});
+
+test("the review rejection email escapes the reason and product, and a guest gets the signed review link", () => {
+  const attack = "<script>alert(1)</script>";
+  const content = reviewRejected([{ name: `Disk ${attack}`, code: "<b>X</b>", reason: `Neden ${attack}` }]);
+  assert.doesNotMatch(content.html, /<script|<b>X/);
+  assert.ok(content.html.includes("Neden: Neden &lt;script&gt;alert(1)&lt;/script&gt;"));
+  const expiresAt = new Date("2027-02-19T10:00:00Z");
+  const guestLink = { token: signOrderLink(linkOrder, expiresAt, linkSecret), expiresAt };
+  const guest = reviewRejected([rejectedReview], { guestLink });
+  const access = `https://shop.example.invalid/siparis/${linkOrder}/erisim?t=${guestLink.token}&sayfa=degerlendirme`;
+  assert.ok(guest.text.includes(`Değerlendirmeni düzenle: ${access}\n`));
+  assert.ok(guest.html.includes(`href="${access.replace("&", "&amp;")}"`));
+  assert.ok(guest.text.includes("Bu bağlantı 19 Şubat 2027 tarihine kadar her cihazda açılır."));
 });
 
 async function capture(orderId: string) {

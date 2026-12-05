@@ -73,8 +73,12 @@ export function orderLinkToken(orderId: string, now = new Date(), env: Record<st
   return { token: signOrderLink(orderId, expiresAt, secret), expiresAt };
 }
 
-/** Site-relative path of the link that opens the order (or its agreement copy) with `token`. */
-export function orderLinkPath(orderId: string, token: string, page?: "sozlesme") {
+/** Order sub-pages a signed link may land on: the agreement copy and the review form (#1721). */
+export const orderLinkPages = ["sozlesme", "degerlendirme"] as const;
+export type OrderLinkPage = (typeof orderLinkPages)[number];
+
+/** Site-relative path of the link that opens the order (or one of its sub-pages) with `token`. */
+export function orderLinkPath(orderId: string, token: string, page?: OrderLinkPage) {
   const query = new URLSearchParams({ t: token });
   if (page) query.set("sayfa", page);
   return `/siparis/${orderId}/erisim?${query.toString()}`;
@@ -93,7 +97,7 @@ export type OrderLinkGrant = {
 
 /** What /siparis/<id>/erisim answers for `token`: always the clean target, a cookie only for a valid link. */
 export function orderLinkGrant({ orderId, token, page, siteUrl, secret, now = new Date(), production }: {
-  orderId: string; token: string | undefined; page: "sozlesme" | undefined; siteUrl: string; secret: string | null; now?: Date; production: boolean;
+  orderId: string; token: string | undefined; page: OrderLinkPage | undefined; siteUrl: string; secret: string | null; now?: Date; production: boolean;
 }): OrderLinkGrant {
   const path = `/siparis/${orderId}`;
   const target = new URL(page ? `${path}/${page}` : path, siteUrl).toString();
