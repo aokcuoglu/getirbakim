@@ -1,18 +1,31 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { Pool, type PoolClient, type QueryResult, type QueryResultRow } from "pg";
+import { Pool, type PoolClient, type PoolConfig, type QueryResult, type QueryResultRow } from "pg";
 import { isStatementTimeout } from "./db-errors";
 const globalDb = globalThis as unknown as { getirbakimPool?: Pool; getirbakimCancelPool?: Pool; getirbakimHealthPool?: Pool; getirbakimCheckIntervalWarned?: boolean };
-// One catalog render runs 9+ queries in parallel and every product image takes a client,
-// so a 5-client pool with a 3 s acquire timeout failed pages with 500 under light load.
 /** DATABASE_CLIENT_CHECK_INTERVAL_MS: blank or invalid 1000, 0 off (client_connection_check_interval, PostgreSQL 14+). */
 export function databaseClientCheckIntervalMs(env: string | undefined = process.env.DATABASE_CLIENT_CHECK_INTERVAL_MS) {
   const setting = env?.trim();
   const value = setting ? Number(setting) : 1_000;
   return Number.isInteger(value) && value >= 0 ? value : 1_000;
 }
+function warnCheckIntervalOnce(error: unknown) {
+  if (globalDb.getirbakimCheckIntervalWarned) return;
+  globalDb.getirbakimCheckIntervalWarned = true;
+  console.warn("Database client_connection_check_interval was not set", error instanceof Error ? error.message : error);
+}
+// pg-pool awaits `onConnect` before it hands a new client out (pg-pool 3.14); @types/pg does not declare it yet.
+type PoolOptions = PoolConfig & { onConnect?: (client: PoolClient) => Promise<void> };
+// One catalog render runs 9+ queries in parallel and every product image takes a client,
+// so a 5-client pool with a 3 s acquire timeout failed pages with 500 under light load.
 const createPool = () => {
-  const pool = new Pool({
+  // The server cancels a running statement once its client is gone (#1734): a killed or exited process leaves no scan
+  // running until its statement_timeout. This holds for every importer of this module, so a killed script's running
+  // autocommit write is cancelled and rolled back too. A SET after connecting, not a startup option: a server without the
+  // setting's support (non-Linux) rejects a non-zero value; the failure is warned about once per process and swallowed
+  // (a rejected hook would fail the connection).
+  const checkMs = databaseClientCheckIntervalMs();
+  const options: PoolOptions = {
     connectionString: process.env.DATABASE_URL,
     max: Number(process.env.DATABASE_POOL_MAX) || 15,
     connectionTimeoutMillis: Number(process.env.DATABASE_POOL_ACQUIRE_TIMEOUT_MS) || 10_000,
@@ -21,23 +34,11 @@ const createPool = () => {
     // tasks, and the scripts and in-process imports that import it too; PGAPPNAME or an application_name URL parameter
     // wins, so a script can name its own.
     fallback_application_name: "getirbakim-web",
-  });
+    onConnect: checkMs > 0 ? client => client.query(`SET client_connection_check_interval = ${checkMs}`).then(() => {}, warnCheckIntervalOnce) : undefined,
+  };
+  const pool = new Pool(options);
   // Without a listener, an error on an idle client is an unhandled 'error' event and kills the process.
   pool.on("error", error => console.error("Idle database client error", error.message));
-  // The server cancels a running statement once its client is gone (#1734): a killed or exited process leaves no scan
-  // running until its statement_timeout. This holds for every importer of this module, so a killed script's running
-  // autocommit write is cancelled and rolled back too. A SET after connecting, not a startup option: a server without the
-  // setting's support (non-Linux) rejects a non-zero value; the failure is warned about once per process and swallowed.
-  const checkMs = databaseClientCheckIntervalMs();
-  if (checkMs > 0) {
-    pool.on("connect", client => {
-      void client.query(`SET client_connection_check_interval = ${checkMs}`).catch(error => {
-        if (globalDb.getirbakimCheckIntervalWarned) return;
-        globalDb.getirbakimCheckIntervalWarned = true;
-        console.warn("Database client_connection_check_interval was not set", error instanceof Error ? error.message : error);
-      });
-    });
-  }
   return pool;
 };
 // One pool per process, in production too. `next start` loads this module twice: in the instrumentation bundle (the
