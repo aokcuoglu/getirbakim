@@ -105,6 +105,8 @@ try {
    await apply("storefront-make-fits");
    await apply("newsletter");
    await apply("indexnow");
+  // Product reviews (#1716): reads commerce_order_items and accounts.
+  await apply("product-reviews");
    // Partner webhook outbox (#1002), last: its table and trigger read commerce_orders, partner_return_requests and accounts.
    await apply("partner");
    // The matcher / state sync lock is (20261001,5) in public; other schemas derive their own key (#792). Both functions

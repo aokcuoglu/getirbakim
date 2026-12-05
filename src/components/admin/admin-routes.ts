@@ -1,16 +1,18 @@
-import { BadgePercent, BellRing, Building2, Droplets, GitCompareArrows, Handshake, Images, LayoutDashboard, Layers3, Package, PlugZap, ReceiptText, Search, type LucideIcon } from "lucide-react";
+import { BadgePercent, BellRing, Building2, Droplets, GitCompareArrows, Handshake, Images, LayoutDashboard, Layers3, Package, PlugZap, ReceiptText, Search, Star, type LucideIcon } from "lucide-react";
 
 export type AdminNavStatus = {
   orders: number; services: number; enrichment: number; brands: number;
   /** Restock requests whose product can be ordered again ("Bildirilecek", #475). */
   restock: number;
+  /** Verified-purchase reviews waiting for moderation (#1716). */
+  reviews: number;
   basbug: "success" | "warning" | "danger" | "neutral";
   dinamik: "success" | "warning" | "danger" | "neutral";
   seta: "success" | "warning" | "danger" | "neutral";
 };
 export type AdminRoute = {
   href: string; label: string; icon?: LucideIcon;
-  count?: keyof Pick<AdminNavStatus, "orders" | "services" | "enrichment" | "brands" | "restock">;
+  count?: keyof Pick<AdminNavStatus, "orders" | "services" | "enrichment" | "brands" | "restock" | "reviews">;
   dot?: "basbug" | "dinamik" | "seta"; exact?: boolean; children?: AdminRoute[];
 };
 
@@ -22,6 +24,7 @@ export const adminSections: { title: string; items: AdminRoute[] }[] = [
     { href: "/yonetim/servisler", label: "B2B servisler", icon: Building2, count: "services" },
     { href: "/yonetim/partnerler", label: "Partnerler", icon: Handshake },
     { href: "/yonetim/stok-bildirimleri", label: "Stok bildirimleri", icon: BellRing, count: "restock" },
+    { href: "/yonetim/degerlendirmeler?status=pending", label: "Değerlendirmeler", icon: Star, count: "reviews" },
     { href: "/yonetim/fiyatlandirma", label: "Fiyatlandırma", icon: BadgePercent },
   ] },
   { title: "Katalog", items: [

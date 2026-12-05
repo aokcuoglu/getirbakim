@@ -1,0 +1,39 @@
+'use server';
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { z } from 'zod';
+import { requireAdmin } from '@/modules/auth/session';
+import { moderateReview } from './reviews';
+
+const page = '/yonetim/degerlendirmeler';
+// The list the admin came from: the filter, header sort and page travel with the form.
+const back = z.object({
+  status: z.enum(['pending', 'approved', 'rejected', 'all']).catch('all'),
+  sort: z.enum(['created', 'rating']).optional().catch(undefined),
+  dir: z.enum(['asc', 'desc']).optional().catch(undefined),
+  page: z.coerce.number().int().min(1).max(100000).optional().catch(undefined),
+});
+const listUrl = (input: z.infer<typeof back>, outcome: string) => {
+  const query = new URLSearchParams({ status: input.status });
+  if (input.sort) query.set('sort', input.sort);
+  if (input.dir) query.set('dir', input.dir);
+  if (input.page) query.set('page', String(input.page));
+  return `${page}?${query}&${outcome}`;
+};
+
+async function decide(form: FormData, decision: 'approved' | 'rejected') {
+  const admin = await requireAdmin();
+  const raw = Object.fromEntries(form);
+  const origin = back.parse(raw);
+  const input = z.object({
+    id: z.uuid(),
+    reason: decision === 'rejected' ? z.string().trim().min(1).max(500) : z.undefined(),
+  }).safeParse({ id: raw.id, reason: decision === 'rejected' ? raw.reason : undefined });
+  if (!input.success) redirect(listUrl(origin, 'error=1'));
+  const changed = await moderateReview(input.data.id, decision, input.data.reason ?? null, admin.id);
+  revalidatePath('/yonetim', 'layout');
+  redirect(listUrl(origin, changed ? `saved=${decision}` : 'error=1'));
+}
+
+export async function approveReviewAction(form: FormData) { await decide(form, 'approved'); }
+export async function rejectReviewAction(form: FormData) { await decide(form, 'rejected'); }
