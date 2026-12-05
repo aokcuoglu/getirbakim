@@ -107,6 +107,15 @@ test("VehicleModelListView renders the families and links to the model pages", (
   assert.ok(html.includes(">Passat B8</a>"));
 });
 
+test("VehicleModelListView with a category links to the model x category pages and carries the className (#1706)", () => {
+  const html = renderToStaticMarkup(<VehicleModelListView makeSlug="volkswagen" categorySlug="silecek" className="max-[768px]:order-2" sections={[{ id: "vehicle-models", title: "Volkswagen modeline göre Silecek", families: [
+    ["Golf", [["golf-8", "Golf VIII", "2019–günümüz"], ["golf-7", "Golf VII", "2012–2020"]]],
+  ] }]} />);
+  assert.deepEqual([...html.matchAll(/href="([^"]*)"/g)].map((match) => match[1]),
+    ["/kategori/silecek/volkswagen/golf-8", "/kategori/silecek/volkswagen/golf-7"]);
+  assert.ok(html.includes("max-[768px]:order-2") && html.includes("mb-8"));
+});
+
 test("the listing views are client components and their server adapters render no markup of their own", () => {
   for (const file of ["vehicle-model-list-view", "catalog-product-card", "home-product-card-view"]) {
     assert.ok(source(`../src/components/${file}.tsx`).startsWith('"use client";'), `${file}.tsx must start with "use client"`);

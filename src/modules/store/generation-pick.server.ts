@@ -1,12 +1,13 @@
 import "server-only";
-import {cardSeriesFits,getListedCategoryModelIds} from "./catalog";
+import {cardSeriesFits,categoryModelsBudgetMs,getListedCategoryModelIds} from "./catalog";
 import {getStoreCategories} from "./categories";
-import type {StoreCategory} from "./category-tree";
+import {legacyCategoryIds,type StoreCategory} from "./category-tree";
 import {generationPickCategory,partialSeriesNote} from "./generation-pick";
 import {vehicleBrandSlug,type VehicleUnitLink} from "./vehicle-catalog";
+import {vehicleModelSections,type VehicleModelSection} from "./vehicle-model-sections";
 import {getVehicleBrands} from "./vehicle-catalog.server";
 import {vehicleModelGroupYears,vehicleModelLabels,type VehicleModelGroup} from "./vehicle-model-groups";
-import {getVehicleModelGroups} from "./vehicle-model-groups.server";
+import {getMotorcycleModelIds,getVehicleModelGroups} from "./vehicle-model-groups.server";
 import {listingPath} from "@/modules/seo/paths";
 
 /**
@@ -49,4 +50,30 @@ export async function listingSeriesNotes(cards:{id:string}[],group:VehicleModelG
   console.error("Series notes could not be loaded",error);
  }
  return notes;
+}
+
+/**
+ * The generation list of a make × category page (#1706): the make's units with a listed product in the category, as the
+ * sections of the make page, linking to the unit × category pages. Empty for the root category (it would repeat the make
+ * page) and when the read takes longer than `categoryModelsBudgetMs` or fails: the page renders without it, and a slow
+ * read keeps filling the cache for the next visit.
+ */
+export async function categoryModelSections(make:{id:string},makeName:string,category:StoreCategory,parts:string):Promise<VehicleModelSection[]>{
+ if(category.id===legacyCategoryIds["yedek-parca"])return [];
+ const load=(async()=>{
+  const [groups,listed,motorcycles]=await Promise.all([getVehicleModelGroups(make.id),getListedCategoryModelIds(make.id,category),getMotorcycleModelIds(make.id)]);
+  return vehicleModelSections(makeName,groups.filter(group=>group.models.some(member=>listed.has(member.id))),motorcycles,
+   {cars:`${makeName} modeline göre ${parts}`,motorcycles:`${makeName} motosiklet modeline göre ${parts}`});
+ })();
+ // The load outlives a lost race: its rejection is handled here, so a late failure is not an unhandled rejection.
+ load.catch(()=>undefined);
+ let timer:ReturnType<typeof setTimeout>|undefined;
+ try{
+  return await Promise.race([load,new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error(`Category models took over ${categoryModelsBudgetMs} ms`)),categoryModelsBudgetMs);})]);
+ }catch(error){
+  console.error("Category models could not be loaded",error);
+  return [];
+ }finally{
+  clearTimeout(timer);
+ }
 }
