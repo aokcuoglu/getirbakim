@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {cardFitBadge,defaultListingView,homeCardModel,listingCardModel,stockLabelParts} from "../src/modules/store/listing-card";
+import {bulbCategory,bulbTypeFromSpecifications} from "../src/modules/store/bulb-type";
 import {unconfirmedStockLabel} from "../src/modules/seo/structured-data";
 import {money} from "../src/modules/store/money";
 import {campaignEndText} from "../src/modules/store/best-offer";
@@ -130,4 +131,27 @@ test("a series note passes through and is absent without one (#1702)", () => {
  assert.equal(listingCardModel({product:product(),seriesNote:"Yalnız: Clio IV Grandtour"}).seriesNote,"Yalnız: Clio IV Grandtour");
  assert.equal("seriesNote" in listingCardModel({product:product()}),false);
  assert.equal("seriesNote" in listingCardModel({product:product(),seriesNote:undefined}),false);
+});
+
+test("the bulb type comes from the spec only and stays strict", () => {
+  const lamp=(value:string,key="Lamp Type"):[string,string][]=>[[key,value]];
+  assert.equal(bulbTypeFromSpecifications(lamp("H7")),"H7");
+  assert.equal(bulbTypeFromSpecifications(lamp("h4")),"H4");
+  assert.equal(bulbTypeFromSpecifications(lamp("H7 (PX26d)")),"H7");
+  assert.equal(bulbTypeFromSpecifications(lamp("H4, H7","bulb type")),"H4 / H7");
+  assert.equal(bulbTypeFromSpecifications(lamp("H7/H7")),"H7");
+  assert.equal(bulbTypeFromSpecifications(lamp("W21/5W")),"W21/5W");
+  assert.equal(bulbTypeFromSpecifications(lamp("P21/5W; W5W")),"P21/5W / W5W");
+  assert.equal(bulbTypeFromSpecifications(lamp("H7, XYZ")),null);
+  assert.equal(bulbTypeFromSpecifications(lamp("Halogen")),null);
+  assert.equal(bulbTypeFromSpecifications(lamp("H7","Socket")),null);
+  assert.equal(bulbTypeFromSpecifications([]),null);
+  assert.equal(bulbTypeFromSpecifications(lamp("H1, H4, H7")),null);
+  assert.equal(bulbCategory({path:[895,1074]}),true);
+  assert.equal(bulbCategory({path:[895]}),false);
+});
+
+test("the bulb type is on the card model only when given", () => {
+  assert.equal(listingCardModel({product:product(),bulbType:"H7"}).bulbType,"H7");
+  assert.equal("bulbType" in listingCardModel({product:product()}),false);
 });

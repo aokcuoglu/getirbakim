@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import Image from "next/image";
-import {Gauge,BellRing,Info} from "lucide-react";
+import {Gauge,BellRing,Info,Lightbulb} from "lucide-react";
 import {PartArtImage} from "@/components/part-art-image";
 import {PurchaseForm} from "@/components/purchase-form";
 import {ManufacturerBadge} from "@/components/manufacturer-badge";
@@ -31,6 +31,7 @@ export function CatalogProductCard({model:m}:{model:ListingCardModel}){
    <span className="product-card-code" title={m.code}>Kod: {m.code}</span>
   </div>
  </div>
+ {m.bulbType&&<p className="product-card-series"><Lightbulb size={12} className="mt-0.5 shrink-0" aria-hidden="true"/>Ampul tipi: {m.bulbType}</p>}
  {m.seriesNote&&<p className="product-card-series"><Info size={12} className="mt-0.5 shrink-0" aria-hidden="true"/>{m.seriesNote}</p>}
  <CardSpecifications card={m.card}/>
  <div className="product-card-buy">
