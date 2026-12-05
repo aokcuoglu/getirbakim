@@ -83,6 +83,9 @@ jobs:
       - run: npm run test:listing-bump
       - run: npm run test:stale-cache
       - run: npm run test:warmup-abort
+      - run: npm run test:db-check-interval
+        env:
+          DATABASE_URL: ${{ env.CI_DATABASE_URL }}
       - run: npm run test:home-reads
         env:
           DATABASE_URL: ${{ env.CI_DATABASE_URL }}

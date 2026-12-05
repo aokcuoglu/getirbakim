@@ -7,7 +7,8 @@
 //   --phase pages  SIGTERM once the log says "Storefront warm-up: requesting <n> pages" (page workers are running)
 // The database comes from DATABASE_URL: the shell, else --env-file (default .env.development.local, written by
 // `npm run db:tunnel:dev -- --write-env`; open the tunnel first). Exit 0 pass, 1 fail, 2 bad usage / port 3000 / busy port.
-// The server's process group is always killed at the end, on this script's own signals and at --deadline-ms.
+// The server's process group is always killed at the end, on this script's own signals and at --deadline-ms (the deadline
+// starts after --build; the marker wait itself is bounded at 180 s).
 // A symlinked node_modules (worktrees) cannot be built by Turbopack (docs/harness/README.md): --webpack is used then.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { closeSync, existsSync, lstatSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
@@ -53,7 +54,8 @@ const webpack = lstatSync("node_modules").isSymbolicLink();
 let server;
 const stop = () => { if (server?.pid) try { process.kill(-server.pid, "SIGKILL"); } catch { /* already gone */ } server = undefined; };
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => (stop(), process.exit(130)));
-const deadline = setTimeout(() => { console.error(`Deadline of ${deadlineMs} ms reached: killing the server.`); stop(); process.exit(1); }, deadlineMs);
+let deadline;
+const armDeadline = () => { deadline = setTimeout(() => { console.error(`Deadline of ${deadlineMs} ms reached: killing the server.`); stop(); process.exit(1); }, deadlineMs); };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const listening = () => new Promise((resolve) => {
@@ -80,6 +82,7 @@ async function main() {
     const result = spawnSync("node", [...next, "build", ...(webpack ? ["--webpack"] : [])], { env, stdio: ["ignore", "inherit", "inherit"] });
     if (result.status !== 0) { console.error("next build failed"); return 1; }
   } else if (!existsSync(".next/BUILD_ID")) fail("No production build: run with --build first.");
+  armDeadline();
   const logDir = mkdtempSync(join(tmpdir(), "sigterm-start-")), logFile = join(logDir, "start.log"), log = openSync(logFile, "w");
   server = spawn("node", [...next, "start", "-p", String(port)], { env, detached: true, stdio: ["ignore", log, log] });
   closeSync(log);
@@ -96,7 +99,7 @@ async function main() {
     return false;
   };
   if (!(await wait(() => fetch(`http://127.0.0.1:${port}/api/health`).then((r) => r.ok, () => false), "/api/health", 60_000))) return 1;
-  if (!(await wait(() => marker.test(tail()), `the log line ${marker}`, 120_000))) return 1;
+  if (!(await wait(() => marker.test(tail()), `the log line ${marker}`, 180_000))) return 1;
   await sleep(settleMs);
   if (exit) { console.error("Server exited before SIGTERM."); return 1; }
 
