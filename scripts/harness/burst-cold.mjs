@@ -4,7 +4,7 @@
 //   price bursts /kategori/<cat>/<make>?sort=price-asc|price-desc. --page <n> appends &page=<n> (a deep page reaches the stored price order).
 //   --warm <n> (#1485): n plain /kategori/<cat>/<make> URLs outside the burst slice are fetched once before the burst and then
 //   re-requested round-robin during it (10 s timeout); their answers are a separate `Warm statuses:` histogram, so an admission
-//   503 on an already cached page shows as a false positive. --warm-cookie sends `cookie: gb_consent=4.0.0.<now>` with them
+//   503 on an already cached page shows as a false positive. --warm-cookie sends `cookie: gb_consent=5.0.0.<now>` with them
 //   (a personal cookie: always admitted).
 // Cold-burst repro (#1479): fires `--count` distinct /kategori/<category>/<make> URLs evenly over `--over-ms`, each client
 // giving up after `--abort-ms` (a scraper that disconnects, as CloudFront status 000 did on 28 Nov), while /api/health is

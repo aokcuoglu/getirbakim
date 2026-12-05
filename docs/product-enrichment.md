@@ -57,7 +57,7 @@ Yönetim takibi: `/yonetim/urun-verileri` (yönetici girişi gerekir).
 
 ## Yedekleme
 
-Görseller S3 kovasındadır; yedekleme/sürümleme kova düzeyindedir (infra reposu). Veritabanı yedeği tek başına görselleri içermez.
+Görseller S3 kovasındadır; yedekleme/sürümleme kova düzeyindedir (infra reposu). Veritabanı yedeği tek başına görselleri içermez. VPS tarama veritabanının yedeği ve geri yüklemesi için "Yedek ve geri yükleme (#1545, #1648)" maddesine bakın.
 
 ## Medya temizliği
 
@@ -174,7 +174,7 @@ Backfill sonrası yeniden kurma gerekmez: kategori listeleri `product_source_cat
 URL'den tip çıkarılamayan 86 kayıt vardı (A.B.S. `ab-s-…`, CONTINENTAL CTAM `contitech-…`); #860'tan beri bu ön ekler
 ve MAHLE'nin `mahle-original-…` ön eki `sparetoTypeFromUrl`'de markaya özel tanımlıdır.
 
-**İlk backfill'in etkisi (tek seferlik):** backfill hedef veritabanına doğrudan yazar; `imported_at` ilerler ve yalnız ana sayfadaki "son zenginleştirilen" rafını (`home.ts`, `imported_at DESC`), IndexNow parmak izlerini ve sitemap `lastmod` değerlerini etkiler (spareto ≈33,7 bin kayıt, geçici olarak raf son backfill partisinden dolar). Backfill'i izlenebilecek bir aralıkta koşun.
+**İlk backfill'in etkisi (tek seferlik):** backfill hedef veritabanına doğrudan yazar; `imported_at` ilerler ve yalnız ana sayfadaki "son zenginleştirilen" rafını (`home.ts`, `imported_at DESC`), IndexNow parmak izlerini ve sitemap `lastmod` değerlerini etkiler (spareto ≈33,7 bin kayıt, geçici olarak raf son backfill partisinden dolar). Backfill'i izlenebilecek bir aralıkta koşun. `--hold` ve `release-categories` kaldırıldı (#1650): bekletme kategorileri gizlemiyordu (listeler `product_source_categories`'i canlı okur), `release-categories` ise kaynağın tüm kategorili kayıtlarını (≈150 bin) yeniden duyuruyordu; bu yalnız kaldırılan `storefront:sync` (#1628) için gerekliydi. İnceleme adımı `--dry-run`'dır.
 
 `db:setup` boş tabloyu kurar. Birleştirmeden sonra hedef veritabanında: `learn-types` → `backfill-types --source spareto --dry-run` →
 `backfill-types --source spareto` → tekrar koşunca `changed: 0`. spareto işçisi tabloyu okuduğu için şema
@@ -254,8 +254,7 @@ kayıt 370. parts2world: eşlenen 91.236 → 94.675, küratörlü 4.125 → 7.29
 bağlanmadı: 54 ürünün hepsi motorun ilave su pompası, bu yüzden Su pompaları.
 
 **Operasyon:** Liste koddadır. Sürümden sonra hedef veritabanında:
-`check-aliases` → `backfill-types --source spareto --hold` ve `--source parts2world --hold`; yayın
-`release-categories` ile (aşağıdaki #855 bölümü).
+`check-aliases` → `backfill-types --source spareto --dry-run` ve `--source parts2world --dry-run` (`changed` sayısına bakın) → aynı komutlar `--dry-run` olmadan. `imported_at` yalnız kategorisi değişen kayıtlarda ilerler.
 
 ### parts2world parça tipleri (#852)
 
@@ -285,6 +284,9 @@ parts2world `article-info` yanıtı makalenin TecDoc genel makale adını `data.
 **HTTP 529 (#1469).** parts2world'ün bazı makalelere verdiği 529 yanıtı engel değil makaleye özgü bir hatadır
 (`ArticleUnavailable`; 30 sn'lik istek içi yeniden deneme yok). İlk 529 `error` olarak kaydedilir ve sonraki koşuda
 yeniden sorulur; ikincisi `not_found` olur ve bir daha sorulmaz. Ürün diğer kaynaklara (spareto) açık kalır.
+Yanıt hiç alınamayan bağlantı hataları (#1656: TLS/sertifika, DNS, soket sıfırlama; son hata metni `fetch failed` vb.)
+olan satırlar da sonraki koşuda yeniden sorulur; zaman aşımları ve HTTP hataları sorulmaz. OutageGuard/canary site
+çapındaki kesintide koşuyu yine durdurur.
 
 **Kilit ve sıra.** `fetch-types`, `collect` ile aynı iki kilidi alır (`parts2world-collect` denemeli,
 `parts2world-source` bekleyerek); aynı IP'den iki istemci açılamaz. Bekleyen işçi o an koşuyorsa
@@ -428,6 +430,7 @@ Tarama, Mac'in uyumasına ve IP paylaşımına bağlı kalmasın diye VPS'te ken
 aradaki vekil yoktur, IP `proxy` hattıyla aynıdır, bu yüzden kilit adları ve `crawl_runs.lane` etiketi `proxy` ile aynıdır.
 Tarama durumunun kaynağı VPS veritabanıdır; AWS'teki `parts2world` tabloları #1569 aktarımıyla dolar ("VPS → AWS aktarımı (#1569)") ve eşleştirme (`match-catalog`) AWS'te koşar. VPS veritabanında araç kataloğu yoktur: `plan` / `crawl --replan`
 orada "no vehicle catalog" hatası verir; planı hedef veritabanında yapıp `replan` ile itin.
+`sync.sh replan` ve `seed` üretim hedefini reddeder (`DATABASE_URL` portu 15432 ya da hedefte dev yöneticisi hesabı `yonetim@dev.getirbakim.invalid` yoksa; `accounts` tablosu olmayan test veritabanı geçer); bilerek geçmek için `P2W_ALLOW_PRODUCTION=1`.
 
 Kurulum (VPS'te; `<vps>` yerine ana makine adı):
 
@@ -453,21 +456,44 @@ $C up -d crawler && $C logs -f --tail 50 crawler
   sütunları yok sayar), sonra `$C build crawler && $C up -d crawler`. Ters sırada yeni kod eski şemada her alımda hata verir
   (çıkış 2, 30 dk bekleme). `crawl_runs.vehicles_done` sarf geçişini bitiren araçları da sayar.
   Sütun listesi kuralı: `sync.sh` başındaki `*_cols` listeleri ile `parts2world-crawl-transfer.ts` içindeki `VEHICLE_CRAWL_COLUMNS` / `CRAWL_RUNS_COLUMNS` eşit kalmalıdır (`npm run test:parts2world-crawl-transfer` ayrışmayı yakalar): önce VPS şemasına, sonra hedef veritabanına uygulanır.
-- **Yardımcı betik (`sync.sh`):** `P2W_VPS_SSH=root@<vps> npm run enrichment:parts2world-vps -- <status|pull|replan>`. `P2W_VPS_SSH` ve `DATABASE_URL` ortamda ya da `.env.local`'de yoksa betik hata verip çıkar; yerelde `psql` (≥ 11) gerekir (`pg_dump` yalnız `seed` için). Betiğin Mac dönemine ait kipleri #1647'de izlenir.
-- **`pull`** / **`replan`** (`sync.sh`): `parts2world` şemasını (`replan` için araç kataloğunu da) tutan bir `DATABASE_URL` gerektirir; örneğin geliştirme RDS'i `npm run db:tunnel:dev` ile. Canlıya rutin aktarım AWS'teki `p2w-catalog-import` zamanlamasıdır, bu yüzden `pull` rutin akışın parçası değildir. `pull` VPS'ten yeni makaleleri, `vehicle_categories`, kategori ağacı, `article_categories` ve `vehicle_crawl` / `crawl_runs` durumunu hedefe yazar (makale silinmez, `article_matches`'e dokunulmaz); `replan` bunun ardından planı hedefte yapıp VPS'e yalnız `queued` satırların faz/sıra/yoğunluğunu yazar.
-  Kaybolan VPS veritabanı, `parts2world` şemasını tutan bir `DATABASE_URL`'den `seed` ile yeniden kurulabilir (`npm run enrichment:parts2world-vps -- seed`; şema varsa ikinci koşu hata verir, korumadır). Sunucu dışı yedek eksikliği #1648'de izlenir.
+- **Yardımcı betik (`sync.sh`):** `P2W_VPS_SSH=root@<vps> npm run enrichment:parts2world-vps -- <status|replan|seed>`. `P2W_VPS_SSH` her kipte gerekir; `DATABASE_URL` yalnız `replan` ve `seed` için (ortamda ya da `.env.local`'de yoksa betik hata verip çıkar). `psql` (≥ 11) gerekir; `pg_dump` yalnız `seed` için. `pull` ve `backup-pull` kipleri #1647'de kaldırıldı: canlıya aktarım `p2w-catalog-import` zamanlamasıdır ("VPS → AWS aktarımı (#1569)"), sunucu dışı yedek kopyası tutulmaz.
+- **`replan`** (`sync.sh`): `parts2world` şemasını ve araç kataloğunu tutan bir `DATABASE_URL` gerektirir; örneğin geliştirme RDS'i `npm run db:tunnel:dev` ile. Önce VPS durumunu hedefe yansıtır: yeni makaleler, `vehicle_categories`, kategori ağacı, `article_categories` ve `vehicle_crawl` / `crawl_runs` (makale silinmez, `article_matches`'e dokunulmaz). Ardından planı orada yapıp VPS'e yalnız `queued` satırların faz/sıra/yoğunluğunu yazar. Yeni plan canlıya olağan dışa aktarım → `p2w-catalog-import` yansısıyla ulaşır; canlıya yazmak gerekmez.
+  Kaybolan VPS veritabanı, `parts2world` şemasını tutan bir `DATABASE_URL`'den `seed` ile yeniden kurulabilir (`npm run enrichment:parts2world-vps -- seed`; şema varsa ikinci koşu hata verir, korumadır). `crawl_imports` ve `article_matches` satırları taşınmaz; yerel `pg_dump` kaynak sunucudan eski olmamalıdır. Sunucu dışı kopya S3 dışa aktarımlarıdır; ana geri yükleme yolu `restore.sh`'tir ("Yedek ve geri yükleme" maddesi), `seed` yalnız ikinci yoldur.
 - **`status`**: VPS'te faz başına ilerleme (`consumables_pending`, `consumables_done`, `full_queued`, `full_done`, `partial`,
   `running`, `consumables_retried`), faz × durum × hat sayıları ve son 3 `crawl_runs`.
 - **Kaldırma:** `$C down` (veri kalır); veriyi de silmek için yalnızca bilerek `down -v`.
-- **Yedek (#1545):** VPS veritabanı tek doğru kaynak olduğu için her gece `infra/p2w-crawl/backup.sh` (VPS cron, 03:30
-  Europe/Berlin) `pg_dump -Fc` alır, `pg_restore --list` ile okunabildiğini denetleyip `/opt/p2w-crawl/backups/p2w-<zaman>.dump`
-  olarak yazar ve en yeni 7 dosyayı tutar (yaşa değil sayıya göre; art arda başarısız geceler son iyi yedekleri silmez).
-  Cron satırı (`crontab -e`, root):
-  `30 3 * * * /opt/p2w-crawl/repo/infra/p2w-crawl/backup.sh >> /var/log/p2w-backup.log 2>&1`.
-  Sunucu dışı kopya tutulmaz (1 Aralık 2026, sahip kararı); AWS'teki `parts2world` tabloları aktarılan makaleleri ve tarama durumunu taşır.
-  Geri yükleme (yalnız VPS veritabanı kaybolduğunda; önce `$C stop crawler` ve `$C --profile ip2 stop crawler-ip2`):
-  `docker exec -i p2w-crawl-postgres-1 pg_restore -U p2w -d p2w --clean --if-exists --no-owner --exit-on-error < <dosya>`,
-  sonra `$C up -d crawler && $C --profile ip2 up -d crawler-ip2`. Yedekten sonra taranan istekler yeniden yapılır (imleç yedeğin anındaki yerine döner).
+- **Yedek ve geri yükleme (#1545, #1648):**
+  *Neyin kaybolabileceği:* VPS veritabanındaki her şey (kuyruk, imleçler, makaleler, kategoriler) dışa aktarımlarla AWS'e gider ve
+  oradan geri alınabilir; yalnız son dışa aktarımdan sonraki en çok ~6 saatlik tarama ile `articles.last_seen_at` tazelemeleri VPS'e özgüdür.
+  Ham sayfa ya da kontrol noktası dosyası yoktur (tek birim `pgdata`). Sıfırdan yeniden tarama yaklaşık 16 milyon istek, iki hatta ~9 ay sürer.
+  Boyut: 1 Aralık'ta 145 bin makale ≈ 280 MB, gecelik döküm ≈ 15 MB; 1–3 milyon makalede 1–3 GB öngörülür.
+  *İki katman:*
+  1. **Sunucuda, her gece:** `infra/p2w-crawl/backup.sh` (VPS cron, 03:30 Europe/Berlin) `pg_dump -Fc` alır, `pg_restore --list` ile
+     okunabildiğini denetleyip `/opt/p2w-crawl/backups/p2w-<zaman>.dump` olarak yazar ve en yeni 7 dosyayı tutar (yaşa değil sayıya göre).
+     Mantıksal hasara (kötü bir göç, yanlış `DELETE`) karşı hızlı yoldur. Cron (`crontab -e`, root):
+     `30 3 * * * /opt/p2w-crawl/repo/infra/p2w-crawl/backup.sh >> /var/log/p2w-backup.log 2>&1`.
+  2. **Sunucu dışı, S3 dışa aktarımları:** `p2w-crawl/exports/` öneki 14 gün saklanır; 6 saatlik artımlı dışa aktarımlara ek olarak
+     **pazar ve çarşamba 03:00** tam dışa aktarım ("VPS kurulumu" cron satırları) en az bir tam kopyanın S3'te kalmasını sağlar
+     (haftalık tek koşu, bir kaçırılan koşuda tam kopyasız bırakırdı). Tam dışa aktarım canlıya da her seferinde uygulanır; bu içe aktarma boşluklarını da onarır.
+     Yaşlanmayı `status` komutu izler (#1672; infra zamanlamasına bağlanana dek elle koşulur, bkz. "Tazelik denetimi"): en yeni dışa aktarım 24 saatten, en yeni tam dışa aktarım 8 günden eskiyse çıkış 1 olur
+     (14 günlük süre dolumuna yaklaşık 6 gün pay kalır). Uyarıda VPS cron'unu ve `/opt/p2w-crawl/export.log` dosyasını denetleyin, sonra VPS'te `export --full` koşun.
+  *Geri yükleme* (VPS veritabanı ya da sunucu kaybolduğunda; geri yükleme noktası son dışa aktarımdır):
+  1. Tarayıcıları durdurun: `$C stop crawler` ve `$C --profile ip2 stop crawler-ip2`. Sunucu kayıpsa önce "Kurulum" bloğunu
+     (depo klonu, `P2W_DB_PASSWORD` içeren `/opt/p2w-crawl/.env`, `$C build crawler`; `exporter` imajı yerelden kullanır, `pull_policy: never`)
+     ve "VPS kurulumu"ndaki dışa aktarım `.env` anahtarlarını (`P2W_EXPORT_*`, yeni yazma anahtarı; eskisi silinir), cron satırlarını ve
+     `p2w-second-ip.service`'i yineleyin. `$C build crawler && $C up -d postgres` ile durun: geri yükleme bitmeden `up -d crawler` YAPMAYIN.
+  2. Boş birimde `$C up -d postgres`.
+  3. Operatör makinesinde (kovayı okuyabilen AWS kimliğiyle; önce `status` ile en yeni dışa aktarımın ne kadar eski olduğuna bakın; `P2W_TRANSFER_BUCKET` (ya da `INBOUND_BUCKET`), `S3_REGION` ve `AWS_PROFILE` gerekir): `P2W_EXPORT_BUCKET=<kova> P2W_VPS_SSH=root@<vps> infra/p2w-crawl/restore.sh fetch`.
+     En yeni tam dışa aktarımı ve sonrakileri S3'ten doğrudan VPS'te `/opt/p2w-crawl/restore/` altına akıtır; bu makinenin diskine yazılmaz.
+  4. VPS'te: `infra/p2w-crawl/restore.sh apply /opt/p2w-crawl/restore`. Şemayı kurar, sonra tam dışa aktarımı ve her artımlıyı sırayla içe
+     aktarır (sha256 ve satır sayıları içe aktarıcıca denetlenir) ve altı tablonun satır sayılarını yazar. `parts2world.articles` doluysa ve içe aktarma kaydı yoksa durur; başarısız bir artımlıdan sonra aynı komutu yeniden koşmak kaldığı yerden devam eder.
+     İçe aktarılan her dışa aktarım `crawl_imports` satırı bırakır (kısmi geri yüklemenin devam edebilmesi bunadır); başarıyla biten `apply` en sonda bu tabloyu boşaltır, böylece sonradan yanlışlıkla koşulan `apply` reddedilir.
+  5. `$C up -d crawler && $C --profile ip2 up -d crawler-ip2`, `sync.sh status` ile denetleyin, `/opt/p2w-crawl/restore` dizinini silin.
+  6. VPS ~71 saatten uzun kapalı kaldıysa sonraki AWS içe aktarımı çıkış 2 (boşluk) verir: VPS'te bir tam dışa aktarım koşun.
+  *Tatbikat:* `restore.sh fetch`, sonra `P2W_RESTORE_SCHEMA=restore_drill restore.sh apply /opt/p2w-crawl/restore`; satır sayılarını
+  `parts2world` ile karşılaştırın, ardından `DROP SCHEMA restore_drill CASCADE` ve geri yükleme dizinini silin.
+  *Son çare* (S3'te tam dışa aktarım kalmadıysa, yani VPS 14 günden uzun kapalıysa): canlı `parts2world` şemasından akıtılan
+  `pg_dump -n parts2world … | ssh … pg_restore`; ayrı sahip onayı gerekir. Yedekten sonra taranan istekler yeniden yapılır (imleç dışa aktarımın anındaki yerine döner).
 - **İkinci IP hattı (#1547):** site sınırı IP başınadır; VPS'in ikinci IPv4'ü `eth0`'a ikincil adres olarak eklenir ve
   `crawler-ip2` servisi (`--profile ip2`) aynı imajla `crawl --lane vps2` koşar. Hat istekleri `P2W_LOCAL_ADDRESS`
   adresinden çıkar (undici `Agent({localAddress})`), kendi kilidi (`parts2world-crawl:vps2`) ve etiketi
@@ -521,7 +547,7 @@ tek `REPEATABLE READ READ ONLY` işlemdedir; `manifest.json` olmayan önek (yar�
 | `crawl_runs` | her zaman tümü (açık sütun listesi) | `id` ile ayna; ardından dizi `max(id)` üstüne taşınır |
 | `article_matches`, `crawl_imports` | hiçbir zaman | dokunulmaz (`crawl_imports` AWS'in içe aktarma günlüğüdür) |
 
-`sync.sh pull` ile farklar: pencere VPS saatinden (`--since-hours`, varsayılan 72) hesaplanır, hedef veritabanının en son `first_seen_at`
+Eski `sync.sh pull` yolundan farklar (#1647'de kaldırıldı): pencere VPS saatinden (`--since-hours`, varsayılan 72) hesaplanır, hedef veritabanının en son `first_seen_at`
 değerinden değil; `vehicle_categories` ölçütü `queued` satırları dışlamaz (VPS'te yerel `replan` yoktur).
 
 **İçe aktarma kuralları.** Tek işlem, `pg_try_advisory_xact_lock` (tutuluyorsa `{"skipped":"locked"}`); aynı ya da eski dışa aktarım
@@ -532,35 +558,29 @@ sayısı uyuşmazlığı hata verir (çıkış 1) ve hiçbir şey yazılmaz. `im
 
 **VPS kurulumu.** `/opt/p2w-crawl/.env` anahtarları: `P2W_EXPORT_BUCKET`, `P2W_EXPORT_REGION` (varsayılan `eu-central-1`),
 `P2W_EXPORT_ACCESS_KEY_ID`, `P2W_EXPORT_SECRET_ACCESS_KEY` (kimlik getirbakim-infra#48'den). `exporter` taramanın imajını (`p2w-crawl-crawler`) kullanır: `$C build crawler` onu da günceller
-(`C` yukarıdaki komut öneki). `flock` üst üste binmeyi, `timeout 2h` takılmayı önler; S3 isteklerinin kendi zaman aşımı da vardır. Elle: `$C --profile export run --rm --no-deps exporter` (artımlı) ya da sonuna `export --full`.
-Cron (6 saatte bir):
+(`C` yukarıdaki komut öneki). `flock` üst üste binmeyi, `timeout 2h` takılmayı önler; S3 isteklerinin kendi zaman aşımı da vardır. Elle: `$C --profile export run --rm --no-deps exporter` (artımlı); tam dışa aktarım için `run` bağımsız değişkenleri servis komutunun
+yerine geçtiğinden komut tam yazılır (`exporter node --conditions=react-server --import tsx scripts/parts2world-crawl-transfer.ts export --full`).
+Cron (6 saatte bir artımlı; pazar ve çarşamba 03:00 tam, `flock -w 3600` koşan artımlıyı en çok 1 saat bekler):
 
 ```
 0 */6 * * * flock -n /opt/p2w-crawl/export.lock timeout 2h docker compose -p p2w-crawl --env-file /opt/p2w-crawl/.env -f /opt/p2w-crawl/repo/infra/p2w-crawl/compose.yml --profile export run --rm -T --no-deps exporter >> /opt/p2w-crawl/export.log 2>&1
+0 3 * * 0,3 flock -w 3600 /opt/p2w-crawl/export.lock timeout 2h docker compose -p p2w-crawl --env-file /opt/p2w-crawl/.env -f /opt/p2w-crawl/repo/infra/p2w-crawl/compose.yml --profile export run --rm -T --no-deps exporter node --conditions=react-server --import tsx scripts/parts2world-crawl-transfer.ts export --full >> /opt/p2w-crawl/export.log 2>&1
 ```
 
 **AWS (ECS operasyon görevi).** `node --conditions=react-server --import tsx scripts/parts2world-crawl-transfer.ts import`
 (kova: `P2W_TRANSFER_BUCKET`, yoksa `INBOUND_BUCKET`; `db:setup` `crawl_imports` tablosunu kurmuş olmalı). Prova (geliştirme veritabanında):
 `npm run enrichment:parts2world-transfer -- export --dir /tmp/p2w-x` ve `… import --dir /tmp/p2w-x` (yalıtılmış şema için
 yalnız testte kullanılan `P2W_TRANSFER_SCHEMA`). Canlıdaki ilk `export --full` ve içe aktarma tamamlandı.
-`exports/` önekinde yaşam döngüsü süresi ve `PutObject` yetkisini bu önekle sınırlama getirbakim-infra#48 işleridir. AWS'te `p2w-catalog-import` zamanlaması (6 saatte bir) bu komutu koşar. Test: `npm run test:parts2world-crawl-transfer` (iki yalıtılmış şema, ortak şemaya dokunmaz).
+`exports/` önekinde yaşam döngüsü süresi ve `PutObject` yetkisini bu önekle sınırlama getirbakim-infra#48 işleridir. AWS'te `p2w-catalog-import` zamanlaması (6 saatte bir) bu komutu koşar.
 
-### Bekletmeli yazım: `--hold` ve `release-categories` (#855)
-
-Backfill doğrudan hedef veritabanına yazar. İlk yazım `imported_at`'i ilerletir (spareto ≈33,7 bin, parts2world ≈41–42 bin kayıt); bu, ana sayfadaki "son zenginleştirilen" rafını, IndexNow'u ve site haritası `lastmod` değerlerini oynatır. `--hold` toplu backfill sırasında bunları yerinde tutar; `release-categories` hazır olunca duyurur:
-
-1. `backfill-types --source spareto|parts2world --hold [--dry-run]`: aynı kategori ve `product_source_categories` yazımı, ama `imported_at` değişmez; raf, IndexNow ve `lastmod` hareket etmez (çıktıda `hold: true`).
-2. Hedef veritabanında kontrol edin (kategori listeleri, `changed: 0` ile tekrar koşu).
-3. `release-categories --source spareto|parts2world|all [--dry-run]`: kaynağın kategorili (`payload->'categories'` boş
-   değil) tüm kayıtlarının `imported_at` değerini `now()` yapar (kayıtları rafa, IndexNow'a ve `lastmod`'a duyurur); 5000'er satırlık ayrı işlemlerle çalışır, `--dry-run`
-   yalnız sayar. Çıktı `{source, rows, dryRun}`. Kategorisiz satırlara ve diğer kaynaklara dokunmaz. Kaynak URL ön ekleri
-   `backfill-types` ile ortaktır (`typedSourceUrlPrefix`).
-
-**`--hold` sınırları.** Bekletilen satırın `imported_at`'ini başka yeniden yazan akışlar da ilerletir (işçinin yeniden toplaması,
-`image-fill.ts`, `manual-import.ts`).
-
-**Release tekrarı.** `release-categories`'i yeniden koşmak tüm kümenin `imported_at`'ini yeniden ilerletir. Release
-ile yazan bir `backfill-types`'ı aynı anda koşmayın (kilitlenme olabilir; işlem temiz geri alınır, yeniden koşmak güvenli).
+**Tazelik denetimi (#1672).** `node --conditions=react-server --import tsx scripts/parts2world-crawl-transfer.ts status [--dir <path>]` veritabanına bağlanmaz;
+yalnız S3'teki manifestoları okur. Çıktı tek satır JSON: `status` (`ok` | `stale`), `problems` (`no-export`, `export-stale`, `no-full-export`,
+`full-export-stale`), `newest` ve `newestFull` (`exportId`, `kind`, `snapshotAt`, `ageHours` / `ageDays`) ve `thresholds`. Sınırlar
+`P2W_EXPORT_MAX_AGE_HOURS` (varsayılan 24) ve `P2W_FULL_EXPORT_MAX_AGE_DAYS` (varsayılan 8) ile değişir; yalnız sınırın **üstü** bayat sayılır. Bayatsa stderr'e
+`{"level":"warn","event":"p2w_export_stale",…}` yazılır ve çıkış 1 olur. Çıkış 1 = alarm (operasyon görevinin sıfır olmayan çıkışı infra FailedTaskRule'u tetikler).
+Denetim `import` içine konmadı: canlıda komut `import && match-catalog --enqueue` biçimindedir, bayat çıkışı eşleştirmeyi de atlatırdı; üstelik geri yükleme
+(`restore.sh apply`) tasarım gereği günler öncesinin dışa aktarımlarını içe aktarır. Canlıda denetim, infra'daki `p2w-catalog-import` komutu `status` çağıracak şekilde
+genişletilince çalışır (infra takip işi); o zamana dek yalnız elle koşulur. Test: `npm run test:parts2world-crawl-transfer` (iki yalıtılmış şema, ortak şemaya dokunmaz).
 
 ## Kategori ağacı ve görselleri
 
@@ -631,6 +651,7 @@ Dinamik'in yalnız fiyat listesinde olan, stok listesinde satırı olmayan (`sto
 - **spareto:** yalnız `enrichment_price_only_brands` tablosunda açılmış markaların satırlarını, spareto'nun henüz `found`/`not_found` demediklerini arar; parts2world arşivinde eşleşen satırlar sona kalır (onları parts2world alır), sonra ters hash sırası. Sıra `supplier_items_brand_label_idx` üzerinden okunur (yerelde 5 marka, ~70 bin satır: ~0,6–0,8 sn).
 - **parts2world:** marka listesine bakmaz; arşiv makalesiyle eşleşmiş (`parts2world_job_articles`) tüm uygun satırları alır (yerelde ~42 bin satır, ~0,8 sn).
 - **Pay:** iki işçi de bekleyen turunda `--price-only-share F` ya da `ENRICHMENT_PRICE_ONLY_SHARE` kadarını bu kademeye verir (0–1 arası, varsayılan 0: kapalı). 0,2'de her beşinci arama fiyat listesi kodudur; mağaza sırası korunur ve bir taraf bitince diğeri devam eder. Hız ve bekleme aralıkları değişmez.
+- **Canlıdaki değer (#1652, 2 Ara 2026):** AWS toplayıcı görevleri (spareto-collect, enrichment-fallback, p2w-collect) `ENRICHMENT_PRICE_ONLY_SHARE` vermez; etkin değer 0'dır, yani bu kademe canlıda kapalıdır. Mac döneminde 0,3 ile üretilen kartlar yerinde durur. Açmak için önce #1567'nin gözlem süresi kapanmalı ve satılabilir bekleyen kuyruk küçülmeli; sonra 0,2 ile başlanır. Bu, infra'da `PRODUCTION_*` ortam değişkeni ve sahip onaylı App dağıtımı gerektirir; ölçüm aşağıdaki gibi yapılır.
 - **Kayıt ve sayaç:** bu aramalar `enrichment_source_attempts.queue='price_only'` ile yazılır. spareto'nun marka isabet oranları (`brandRateSql`) bunları saymaz; parts2world turu ilerlemesi bekleyen turda bunları da sayar. Açık markaların kapsam / aranan / zenginleşen / yayında / kalan sayıları `npm run enrichment:price-only -- status` ile görülür (panel kartı kaldırıldı). `/yonetim/urun-verileri` → Kaynaklar sekmesi bunun yerine iki tablo gösterir: "Verinin kaynağı" (verisi yazılan ürünler kaynağa göre; bir dakika önbellekli) ve "Markalara göre zenginleştirme" (ürünler sayfasındaki ana ürünler marka başına; 5 dakika önbellekli).
 
 ```bash

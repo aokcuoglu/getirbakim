@@ -103,6 +103,7 @@ export default async function Partners({ searchParams }: { searchParams: Promise
               <TableCell className="whitespace-normal"><div className="flex flex-col items-start gap-1">
                 <span className="font-medium">{p.code}</span>
                 {!p.configured && <StatusBadge tone="warning">API anahtarı yok</StatusBadge>}
+                {p.customerRefRequired && <StatusBadge tone="info">Müşteri başlığı zorunlu</StatusBadge>}
                 {p.intakePausedAt && <>
                   <StatusBadge tone="warning" icon={CirclePause}>Durduruldu</StatusBadge>
                   <span className="text-muted-foreground tabular-nums">Sipariş alımı durduruldu · {formatDateTime(p.intakePausedAt, { year: true })} · {p.intakePausedBy ?? "—"}</span>

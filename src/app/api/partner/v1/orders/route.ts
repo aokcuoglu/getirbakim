@@ -9,7 +9,8 @@ const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
  * `POST /api/partner/v1/orders` (#426, docs/partner-order-contract.md): places an order on account from a quote.
  * `Idempotency-Key` (UUID) is required: the same key and body return the original order (200), the same key with
  * another body is IDEMPOTENCY_CONFLICT (409); a new order is 201. `X-Partner-Customer-Id` (#1207) must name the
- * customer the quote was made for and is part of the request the key stands for.
+ * customer the quote was made for and is part of the request the key stands for;
+ * mandatory when operations require it for the partner (#1537; a replay of an earlier order still answers).
  */
 export async function POST(request: NextRequest) {
   const guard = partnerGuard(request, partnerOrderLimiters);

@@ -50,6 +50,8 @@ import {siteUrl} from "@/lib/site";
 import {TrackItemList} from "@/components/privacy/track-events";
 import {catalogItem} from "@/modules/analytics/events";
 import {legacyCategoryIds} from "@/modules/store/category-tree";
+import {generationPickCategory} from "@/modules/store/generation-pick";
+import {listingSeriesNotes} from "@/modules/store/generation-pick.server";
 import {listingViewIndexable,manufacturerTexts,manufacturerTrail} from "@/modules/store/manufacturers";
 import {scopeCategoryCounts} from "@/modules/store/listing-categories.server";
 import { storeButton } from "@/components/store-button";
@@ -67,7 +69,7 @@ const benefits=[
 // OEM code search plus the garage picker; `compact` is the smaller copy inside the sticky finder. On a phone the hero shows
 // only the garage picker: the header's search has the OEM / code mode (#878). From 600 to 767px the hero's copy stacks: the
 // box takes the full width (its placeholder unclipped) and the garage picker goes under it; 768px up is unchanged.
-function CatalogFinder({compact,home,query,vehicle}:{compact:boolean;home:string;query?:string;vehicle:ShownVehicle|null}){
+function CatalogFinder({compact,home,query,vehicle,unitCategory}:{compact:boolean;home:string;query?:string;vehicle:ShownVehicle|null;unitCategory?:string}){
  return <div className={cn("flex items-center justify-center py-1 max-[600px]:mx-auto max-[600px]:max-w-[400px] max-[600px]:flex-wrap",compact?"h-20 px-[15px] py-4":"min-[600px]:max-[768px]:mx-auto min-[600px]:max-[768px]:max-w-[560px] min-[600px]:max-[768px]:flex-wrap")}>
   <form action={home} className={cn("flex min-w-0 gap-2.5 max-[600px]:w-full",!compact&&"max-[600px]:hidden min-[600px]:max-[768px]:w-full")} role="search" aria-label="OEM numarasıyla parça ara">
    <label className={cn("flex h-14 w-[296px] overflow-hidden rounded-md border border-white bg-white min-[600px]:max-[850px]:w-60 max-[600px]:w-auto max-[600px]:min-w-0 max-[600px]:flex-1",compact?"h-12 w-[245px]":"min-[600px]:max-[768px]:w-auto! min-[600px]:max-[768px]:flex-1")}>
@@ -80,7 +82,7 @@ function CatalogFinder({compact,home,query,vehicle}:{compact:boolean;home:string
   </form>
   <span className={cn("relative mx-[25px] w-4 py-[18px] text-center text-xs font-medium whitespace-nowrap text-white/75 uppercase before:absolute before:top-0 before:left-1/2 before:h-[17px] before:w-px before:bg-[#e6e9ec33] after:absolute after:bottom-0 after:left-1/2 after:h-[17px] after:w-px after:bg-[#e6e9ec33] max-[850px]:mx-4 max-[600px]:hidden",!compact&&"min-[600px]:max-[768px]:hidden")}>veya</span>
   {/* GarageButton belongs to the site chrome; only its size in this slot is set here. */}
-  <div className={cn("contents [&>button]:h-14 [&>button]:min-h-14 [&>button]:w-[320px] max-[850px]:[&>button]:w-[280px] max-[850px]:[&>button]:text-sm min-[600px]:max-[850px]:[&>button]:w-60 [&>button]:min-w-0 max-[600px]:[&>button]:w-full",compact?"[&>button]:h-12 [&>button]:min-h-12 [&>button]:text-sm":"min-[600px]:max-[768px]:[&>button]:mt-3 min-[600px]:max-[768px]:[&>button]:w-full!")}><GarageButton vehicle={vehicle} variant="catalog"/></div>
+  <div className={cn("contents [&>button]:h-14 [&>button]:min-h-14 [&>button]:w-[320px] max-[850px]:[&>button]:w-[280px] max-[850px]:[&>button]:text-sm min-[600px]:max-[850px]:[&>button]:w-60 [&>button]:min-w-0 max-[600px]:[&>button]:w-full",compact?"[&>button]:h-12 [&>button]:min-h-12 [&>button]:text-sm":"min-[600px]:max-[768px]:[&>button]:mt-3 min-[600px]:max-[768px]:[&>button]:w-full!")}><GarageButton vehicle={vehicle} variant="catalog" unitCategory={unitCategory}/></div>
  </div>;
 }
 // Shared by /katalog, /kategori/{category}[/{make}[/{model}]] and /yedek-parca/{make}[/{model}]; `make` is the brand
@@ -115,10 +117,14 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
   // search ran the corrected query.
   if(!crawler&&!prefetch)after(()=>recordSearch({query:params.q!,mode,total:result.total,correctedQuery:result.correctedQuery,typeNameFirstPage:typeNameFirstPage(result.correctedQuery??params.q!,mode,result.items)}));
  }
- const [images,logos,details,fitting]=await Promise.all([getCatalogProductImages(cards),getManufacturerLogos(cards.map(product=>product.display_brand)),getCatalogProductDetails(cards),vehicleTypeId?productsFittingVehicle(cards.map(product=>product.id),vehicleTypeId):new Set<string>()]);
- // On a make or model listing only the categories holding its products are linked: an empty one would be a 404 (#673).
- const [categories,scopeCounts]=await Promise.all([getStoreCategories(),make?scopeCategoryCounts({make:params.make,model:params.model}):undefined]);
+ const categories=await getStoreCategories();
  const category=categories.find(c=>c.slug===params.category);
+ // The wiper category's vehicle sheet lists generation units (#1702); a unit's page marks the cards fitting only some of its series.
+ const unitCategory=category&&generationPickCategory(category)?category.slug:undefined;
+ const [images,logos,details,fitting,seriesNotes,scopeCounts]=await Promise.all([getCatalogProductImages(cards),getManufacturerLogos(cards.map(product=>product.display_brand)),getCatalogProductDetails(cards),vehicleTypeId?productsFittingVehicle(cards.map(product=>product.id),vehicleTypeId):new Set<string>(),
+  model&&make&&category&&unitCategory?listingSeriesNotes(cards,model,make.id,category):new Map<string,string>(),
+  // On a make or model listing only the categories holding its products are linked: an empty one would be a 404 (#673).
+  make?scopeCategoryCounts({make:params.make,model:params.model}):undefined]);
  const shownCategories=scopeCounts?categories.filter(node=>scopeCounts.has(node.id)):categories;
  // On a make or model listing the root "Yedek parçalar" (legacy id 3) would repeat the make or model page itself: the
  // sidebar's "Üst kategori" of its children leads back to that page instead (parent null → listingPath without category).
@@ -147,7 +153,7 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
  const fitFilter=vehicleTypeId&&!params.fits&&!leadProducts.length&&fitCount>0&&fitCount<result.total&&<div className="mb-4 flex flex-wrap items-center gap-2.5 rounded-[5px] border border-[#cfe8d9] bg-[#f3faf6] px-3.5 py-2.5 text-[13px] leading-[18px] text-[#1e5e3e] [&>p]:m-0 [&>p]:min-w-[220px] [&>p]:flex-1 [&>p]:text-foreground" role="status"><StoreIcon name="circle-check" size={18}/>
   <p>Bu listede garajındaki <strong>{vehicleName}</strong> aracına bağlı {fitCount.toLocaleString("tr-TR")} ürün var.</p>
   <Link className="font-semibold whitespace-nowrap text-primary hover:underline" href={fitsHref("vehicle")} scroll={false}>Yalnızca aracıma uyanları göster</Link></div>;
- const card=(product:(typeof cards)[number])=><CatalogProduct key={product.id} product={product} details={details.get(product.id)} image={images.get(product.id)} logo={logos.get(product.display_brand)} account={account} fitsVehicle={fitting.has(product.id)} vehicleChecked={Boolean(vehicleTypeId)}/>;
+ const card=(product:(typeof cards)[number])=><CatalogProduct key={product.id} product={product} details={details.get(product.id)} image={images.get(product.id)} logo={logos.get(product.display_brand)} account={account} fitsVehicle={fitting.has(product.id)} vehicleChecked={Boolean(vehicleTypeId)} seriesNote={seriesNotes.get(product.id)}/>;
  // The vehicle's fits before the results (#884): one sideways-scrolling row on phones and tablets, two columns from 769px and
  // one row of three from 993px (the fourth card hidden there when the link leads to it); always grid cards (its own
  // `group/listing`), whatever view the results take. Then "Tüm sonuçlar" with its toolbar and chips (CatalogResults).
@@ -189,7 +195,7 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
   const collection=listingViewIndexable(params,{plainTotal,manufacturer:manufacturer&&{slug:manufacturer.slug,total:manufacturerTotal??0}})&&products.length>0
   ?collectionJsonLd({name:title,description:intro,path:listingPath({makeSlug:params.make,modelSlug,categorySlug:category?.slug,manufacturerSlug}),items:products.map(product=>({path:productPath(product),name:catalogCardTitle(product,details.get(product.id)?.partNumber)}))},siteUrl):null;
  // The OEM box repeats only a code search; a name search belongs to the header's box.
- const finder=(compact:boolean)=><CatalogFinder compact={compact} home={home} query={params.searchBy==="code"?params.q:undefined} vehicle={shown}/>;
+ const finder=(compact:boolean)=><CatalogFinder compact={compact} home={home} query={params.searchBy==="code"?params.q:undefined} vehicle={shown} unitCategory={unitCategory}/>;
  const crumbLink="min-h-0 transition-colors hover:text-primary hover:underline underline-offset-4";
  const crumbSeparator=<BreadcrumbSeparator className="[&>svg]:size-2.5"><StoreIcon name="chevron-right"/></BreadcrumbSeparator>;
  return (

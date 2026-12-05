@@ -45,6 +45,8 @@ export type ListingCardModel={
  /** The REPXPERT brand class (Premium, Budget, …) and its Turkish label. */
  brandClass?:string;brandClassLabel?:string;
  fit:"match"|"listed"|null;
+ /** "Yalnız: <series>" when the product fits only some of a model page unit's series (#1702). */
+ seriesNote?:string;
  card:CardSpecification[];
  /** The formatted price, or the reason there is none. */
  price:string;priceMuted:boolean;
@@ -65,9 +67,9 @@ type CardDetails={specifications:[string,string][];card:CardSpecification[];vehi
  * The card of a listing row. `discountPercent` is set only for an approved service account (its prices; 0 still marks
  * the price as the service's own). `art` is the category's drawing when there is no image.
  */
-export function listingCardModel({product:p,details,image,logo,discountPercent,art,fitsVehicle=false,vehicleChecked=false}:{
+export function listingCardModel({product:p,details,image,logo,discountPercent,art,fitsVehicle=false,vehicleChecked=false,seriesNote}:{
  product:CatalogProduct;details?:CardDetails;image?:CatalogProductImage;logo?:ManufacturerLogo;discountPercent?:number;art?:string;
- fitsVehicle?:boolean;vehicleChecked?:boolean;
+ fitsVehicle?:boolean;vehicleChecked?:boolean;seriesNote?:string;
 }):ListingCardModel{
  const discounted=discountPercent!==undefined,discount=discountPercent??0;
  const specifications=details?.specifications??([["Üretici",p.display_brand],...(p.oem?[["OEM",p.oem]]:[])] as [string,string][]);
@@ -87,6 +89,7 @@ export function listingCardModel({product:p,details,image,logo,discountPercent,a
   ...(logo&&{logo}),...(image&&{image:image.src}),...(art&&{art}),
   ...(brandClass&&{brandClass,brandClassLabel:translateSpecificationValue(brandClass)}),
   fit:cardFitBadge({fitsVehicle,vehicleSpecific:Boolean(details?.vehicleSpecific),vehicleChecked}),
+  ...(seriesNote&&{seriesNote}),
   card,price,priceMuted,
   ...(regular!==null&&{regular:money(servicePrice(regular,discount))}),
   hasPrice:p.price_kurus!==null,discounted,

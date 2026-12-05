@@ -16,6 +16,7 @@ Değer JSON'dur (`runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-24.04"') }}`
 - Apple Silicon Mac, Docker Desktop açık (CI, Postgres 16'yı `docker run` ile başlatır).
 - `gh` sahibin hesabıyla oturum açmış (`gh auth status`); runner kayıt token'ı depo yöneticisi ister.
 - `docker` ve `git` betiğin çalıştırıldığı kabuğun `PATH`'inde (servis bu `PATH`'i saklar).
+- `shellcheck` (`brew install shellcheck`): CI `infra/p2w-crawl/*.sh` betiklerini denetler.
 
 CI'nın Postgres'i yerel veritabanına (5432), tünellere (54323, 15432) ve `localhost:3000` dev sunucusuna dokunmaz: konteyner `getirbakim-ci-pg-<run_id>-<attempt>` adıyla, Docker'ın seçtiği boş bir `127.0.0.1` portunda açılır ve iş bitince (hata ya da iptal dahil) silinir. Konteyner runner adıyla da etiketlenir (`getirbakim-ci.runner=<runner adı>`); bir iş başlarken yalnız **kendi runner'ının** yarıda kalmış konteynerlerini siler, diğer runner'ın o an kullandığı veritabanına dokunmaz. Elle temizlik: `docker ps -a --filter label=getirbakim-ci` ile bulunup `docker rm -f` ile silinir (yalnız iki runner da boştayken).
 

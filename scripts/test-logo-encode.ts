@@ -127,6 +127,24 @@ test("an over-budget PNG becomes a palette PNG of the same size that readLogoPng
   assert(again.bytes.equals(out.bytes));
 });
 
+test("an over-budget palette PNG that stays over the budget converges in one run (#1691)", async () => {
+  // A small gradient logo with soft shapes: quantized again, it keeps shrinking ≥10% while still over the budget.
+  const circles = Array.from({ length: 25 }, (_, i) => `<circle cx="${(i * 37) % 114}" cy="${(i * 53) % 100}" r="${6 + (i % 9)}" fill="url(#r)"/>`).join("");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="114" height="100"><defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a3d91"/><stop offset="1" stop-color="#e8f0ff"/></linearGradient>
+    <radialGradient id="r"><stop offset="0" stop-color="#ffcc00"/><stop offset="1" stop-color="#c0392b" stop-opacity="0.2"/></radialGradient>
+  </defs><rect width="114" height="100" fill="url(#g)" rx="12"/>${circles}</svg>`;
+  const input = await sharp(Buffer.from(svg)).png({ palette: true, colours: 256 }).toBuffer();
+  assert(input.length > logoByteBudget);
+  const out = await budgetLogo(input, box, "png");
+  assert.equal(out.changed, true);
+  assert(out.bytes.length > logoByteBudget, "the fixture must stay over the budget to cover the repeated pass");
+  assert.equal(readLogoPng(out.bytes).sha256, out.sha256);
+  const again = await budgetLogo(out.bytes, box, "png");
+  assert.equal(again.changed, false);
+  assert(again.bytes.equals(out.bytes));
+});
+
 test("budgetLogo fits, then compacts; a second run changes nothing", async () => {
   const input = await noiseRgb(480, 200).png().toBuffer();
   const out = await budgetLogo(input, box, "png");

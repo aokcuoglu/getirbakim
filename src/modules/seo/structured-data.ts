@@ -102,20 +102,30 @@ export function productOffer(input: ProductJsonLdInput, base: string, now = new 
   };
 }
 
-/** The Product; null for the synthetic demo products, which are not indexed. */
+/** A SKU without whitespace: runs of whitespace become "-" ("BREMBO P23177" -> "BREMBO-P23177"). */
+export function structuredSku(code: string): string {
+  return code.trim().replace(/\s+/g, "-");
+}
+
+/**
+ * The Product; null for the synthetic demo products (not indexed) and for products without a valid Offer:
+ * Google's Product snippets need one of offers/review/aggregateRating, so an offer-less node is an invalid item.
+ */
 export function productJsonLd(input: ProductJsonLdInput, base: string, now = new Date()): JsonLdNode | null {
   if (input.supplier === "demo") return null;
   const offer = productOffer(input, base, now);
+  if (!offer) return null;
   const vehicles = [...new Set(input.vehicleModels ?? [])].slice(0, maxStructuredVehicles);
+  const sku = structuredSku(input.sku);
   return { "@context": "https://schema.org", "@type": "Product", name: input.name,
-    sku: input.sku, mpn: input.mpn, brand: { "@type": "Brand", name: input.brand },
+    ...sku ? { sku } : {}, mpn: input.mpn, brand: { "@type": "Brand", name: input.brand },
     ...input.description ? { description: input.description } : {},
     ...input.category ? { category: input.category } : {},
     ...input.images.length ? { image: input.images.map(image => absoluteUrl(base, image)) } : {},
     url: absoluteUrl(base, input.path),
     ...input.gtin ? { [input.gtin.property]: input.gtin.value } : {},
     ...vehicles.length ? { isAccessoryOrSparePartFor: vehicles.map(name => ({ "@type": "Vehicle", name })) } : {},
-    ...offer ? { offers: offer } : {} };
+    offers: offer };
 }
 
 export function collectionJsonLd(input: { name: string; description?: string; path: string; items: { path: string; name: string }[] }, base: string): JsonLdNode {

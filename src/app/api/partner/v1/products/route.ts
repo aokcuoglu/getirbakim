@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { clampPartnerLimit, partnerMinQueryLength, searchPartnerProducts } from "@/modules/partner/catalog";
+import { cachedCustomerRefRequired } from "@/modules/partner/customer-required";
 import { cachedCustomerDiscount } from "@/modules/partner/customers";
 import { partnerCustomer, partnerError, partnerGuard, partnerNoStore, partnerSearchFailure } from "@/modules/partner/guard";
 import { partnerDiscountEnv, resolvePartnerDiscountBps } from "@/modules/partner/pricing";
@@ -23,7 +24,8 @@ function parseVehicleTypeId(raw: string | null): number | null | undefined {
  * `?partNo=` exact manufacturer part number, `?oem=` exact OEM number, otherwise `?q=` free text; `?limit=` 1-30.
  * `?vehicleTypeId=` never filters: it puts the parts fitting that vehicle first and reports `exactFitment` and
  * `fitmentLevel` (#1093). Prices are kuruş, VAT excluded, and `lastSyncedAt` is part of the contract: this endpoint
- * does not promise live stock. `X-Partner-Customer-Id` (#1207) prices them with that customer's discount.
+ * does not promise live stock. `X-Partner-Customer-Id` (#1207) prices them with that customer's discount
+ * and is mandatory when operations require it for the partner (#1537, 400 VALIDATION_ERROR without it).
  */
 export async function GET(request: NextRequest) {
   const guard = partnerGuard(request, limiters);
@@ -36,6 +38,8 @@ export async function GET(request: NextRequest) {
   const vehicleTypeId = parseVehicleTypeId(params.get("vehicleTypeId"));
   if (vehicleTypeId === undefined) return partnerError(400, "VALIDATION_ERROR", "Invalid vehicleTypeId.");
   try {
+    // Operations can make the header mandatory per partner (#1537); a failed lookup is a search failure (fail closed).
+    if (customer.customerRef == null && await cachedCustomerRefRequired(partner.code)) return partnerError(400, "VALIDATION_ERROR", "X-Partner-Customer-Id is required.");
     const { products, source } = await searchPartnerProducts({
       q: params.get("q"), oem: params.get("oem"), partNo: params.get("partNo"),
       limit: clampPartnerLimit(params.get("limit")), vehicleTypeId,

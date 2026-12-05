@@ -81,7 +81,10 @@ export function feedOfferSkipReason(source: Omit<FeedSource, "image" | "gtin" | 
   return availability === "in_stock" ? null : "notAvailable";
 }
 
-/** Why a row stays out of the feed, or null when it goes in. Only rows the page offers as in stock, with an image, enter. */
+/**
+ * Why a row stays out of the feed, or null when it goes in. Only rows the page offers as in stock, with an image, enter.
+ * The image is already the feed's (feed-image-rules.ts): a row whose every image is excluded arrives without one.
+ */
 export function feedSkipReason(source: FeedSource): FeedSkipReason | null {
   const offer = feedOfferSkipReason(source);
   if (offer) return offer;
@@ -172,6 +175,8 @@ export type FeedSkipCounters = Record<FeedSkipReason, number>;
 export type MerchantFeedManifest = {
   generatedAt: string; items: number; checked: number; skipped: FeedSkipCounters; checkoutMode: FeedCheckoutMode;
   bytes: number; ms: number; note?: string;
+  /** Rows the feed image rules moved to a later image / left without an image they would otherwise have had (absent in manifests written before #1670). */
+  imageRule?: { replaced: number; dropped: number };
 };
 
 export function parseManifest(text: string | null): MerchantFeedManifest | null {

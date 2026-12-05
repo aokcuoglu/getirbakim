@@ -276,7 +276,7 @@ const reportOnly = (response: Response) => response.headers.get("content-securit
 const token = "a".repeat(64);
 // One request per personal cookie, each with a value the store would really hold.
 const personalCookies: Record<(typeof PERSONAL_COOKIES)[number], string> = {
-  gb_session: `gb_session=${token}`, gb_vehicle: "gb_vehicle=none", gb_garage: "gb_garage=%5B%5D", gb_cart: `gb_cart=${token}`, gb_consent: "gb_consent=4.0.0.1700000000",
+  gb_session: `gb_session=${token}`, gb_vehicle: "gb_vehicle=none", gb_garage: "gb_garage=%5B%5D", gb_cart: `gb_cart=${token}`, gb_consent: "gb_consent=5.0.0.1700000000",
 };
 
 test("the proxy puts a fresh nonce on documents and hands it to the renderer", () => {
@@ -587,7 +587,7 @@ test("policyNonce reads the nonce back from the request policy (#1290)", () => {
   // The edge-cached home (#1349): StoreTags reads the nonce-free policy, so the Plausible tag is the same for everyone;
   // a personal request still gets its own nonce on the tag.
   assert.equal(policyNonce(reportOnly(proxy(proxyRequest("/", browser)))), null);
-  assert.ok(policyNonce(reportOnly(proxy(proxyRequest("/", { ...browser, cookie: "gb_consent=4.0.0.1700000000" })))));
+  assert.ok(policyNonce(reportOnly(proxy(proxyRequest("/", { ...browser, cookie: "gb_consent=5.0.0.1700000000" })))));
 });
 
 // Admission (#1485): a saturated gate lane answers listing documents with a 503 from the proxy.

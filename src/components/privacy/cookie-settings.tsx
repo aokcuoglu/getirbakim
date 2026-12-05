@@ -20,8 +20,8 @@ const optionTexts = {
   },
   marketing: {
     title: "Reklam ve kişiselleştirme çerezleri",
-    text: (names: string[]) => `Reklamların etkisini ölçmek için ${names.join(" ve ")} kullanılır. Yalnızca izin verirsen yüklenir.`,
-    idle: "Reklamların etkisini ölçmek içindir. Şu anda reklam hizmeti kullanılmıyor.",
+    text: (names: string[]) => `Reklamların etkisini ölçmek ve siteyi ziyaret edenlere ürünlerimizi reklamlarda yeniden göstermek için ${names.join(" ve ")} kullanılır. Yalnızca izin verirsen yüklenir.`,
+    idle: "Reklamların etkisini ölçmek ve ürünlerimizi reklamlarda yeniden göstermek içindir. Şu anda reklam hizmeti kullanılmıyor.",
   },
 };
 

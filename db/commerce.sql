@@ -971,6 +971,7 @@ END $$;
 -- only overrides the PARTNER_ORDER_LIMIT_KURUS fallback. A partner with neither cannot order (503 ORDER_LIMIT_UNAVAILABLE).
 -- order_intake_paused_at (#1009) pauses the partner's new quotes and orders (503 ORDER_INTAKE_PAUSED) until it is cleared;
 -- reads, cancels and replays of existing orders keep working. NULL = open. discount_bps (#1130) is the partner's B2B discount.
+-- customer_ref_required (#1537) makes the X-Partner-Customer-Id header mandatory for the partner.
 CREATE TABLE IF NOT EXISTS partner_settings(
  partner_code text PRIMARY KEY,
  order_limit_kurus bigint CHECK(order_limit_kurus > 0),
@@ -995,6 +996,18 @@ DO $$ BEGIN
  -- that adds it takes ACCESS EXCLUSIVE on partner_settings (a few rows) once; later runs take no lock.
  IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='partner_settings'::regclass AND attname='payment_term_days' AND NOT attisdropped) THEN
   ALTER TABLE partner_settings ADD COLUMN payment_term_days integer CHECK(payment_term_days BETWEEN 0 AND 365);
+ END IF;
+ -- X-Partner-Customer-Id mandatory for this partner (#1537): products, order-quotes and orders answer 400 VALIDATION_ERROR
+ -- without it. false = optional, as before. _at/_by = last change (audit). The first deploy that adds the columns takes
+ -- ACCESS EXCLUSIVE on partner_settings (a few rows) once, the FK also SHARE ROW EXCLUSIVE on accounts; later runs take no lock.
+ IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='partner_settings'::regclass AND attname='customer_ref_required' AND NOT attisdropped) THEN
+  ALTER TABLE partner_settings ADD COLUMN customer_ref_required boolean NOT NULL DEFAULT false;
+ END IF;
+ IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='partner_settings'::regclass AND attname='customer_ref_required_at' AND NOT attisdropped) THEN
+  ALTER TABLE partner_settings ADD COLUMN customer_ref_required_at timestamptz;
+ END IF;
+ IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='partner_settings'::regclass AND attname='customer_ref_required_by' AND NOT attisdropped) THEN
+  ALTER TABLE partner_settings ADD COLUMN customer_ref_required_by uuid REFERENCES accounts(id);
  END IF;
 END $$;
 -- Every change of a partner's panel discount (#1130): old and new value (NULL = fallback), who and when.

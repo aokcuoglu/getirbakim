@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {fileCheckpoint,importFailureEntry} from '../src/modules/enrichment/parts2world-checkpoint';
 import {blockCooldownActive,probeOutcome,runBudget} from '../src/modules/enrichment/parts2world-run-budget';
 import {articleIdsFromUrl,articleInfoPath,articleInfoPattern,articleType,articleTypeAnswer,buildData,buildVehicles,identify,identifyBasis,imageUrl,madeBy,makerApplicability,oemBrandMakers,oemList,oemMatchedData,partCodeMakers,type SourceVehicle,parseArticleInfo,parts2worldComplete,productUrl,type CatalogType} from '../src/modules/enrichment/parts2world-adapter';
-import {CANARY_PATH,OUTAGE_STREAK,OutageGuard,canaryPaths,canaryPathFromUrl,names529,openRow,runCanary,seen529,unavailableEntry} from '../src/modules/enrichment/parts2world-retry';
+import {CANARY_PATH,OUTAGE_STREAK,OutageGuard,canaryPaths,canaryPathFromUrl,failureText,names529,openRow,runCanary,seen529,unavailableEntry} from '../src/modules/enrichment/parts2world-retry';
 import {ArticleUnavailable,SourceBlocked} from '../src/modules/enrichment/parts2world-client';
 import {createFitmentMatcher} from '../src/modules/store/fitment-matcher';
 import {enrichmentImportSchema,manufacturerBrandKey,matchesEnrichment,matchesSupplierPart} from '../src/modules/store/enrichment-contract';
@@ -204,9 +204,17 @@ test('a first 529 is retried, a second is final (#1469)',()=>{
  assert.ok(openRow(undefined,undefined,false));
  assert.ok(openRow(err529,undefined,false));assert.ok(seen529(err529,undefined));
  assert.ok(openRow(err529,err529,false));assert.ok(seen529(err529,err529));
- assert.ok(!openRow(fetchFailed,undefined,false));assert.ok(!seen529(fetchFailed,undefined));
+ assert.ok(openRow(fetchFailed,undefined,false));assert.ok(!seen529(fetchFailed,undefined));
  assert.ok(!openRow(undefined,final,false));assert.ok(seen529(undefined,final));
- assert.ok(!openRow(err529,fetchFailed,false));
+ assert.ok(openRow(err529,fetchFailed,false));
+ for(const text of['Error: read ECONNRESET','UND_ERR_SOCKET','TypeError: fetch failed (cause: DEPTH_ZERO_SELF_SIGNED_CERT self-signed certificate)','Error: getaddrinfo ENOTFOUND parts2world.com'])
+  assert.ok(openRow({outcome:'error',error:text},undefined,false),text);
+ for(const text of['Error: HTTP 500 for /api/v2/x','SyntaxError: Unexpected token < in JSON','Error: HTTP 404 fetch failed','Error: Image URL rejected: https://x/lossless.jpg','TypeError: classList is undefined','TimeoutError: The operation was aborted due to timeout','Error: connect ETIMEDOUT','UND_ERR_HEADERS_TIMEOUT','TypeError: fetch failed (cause: UND_ERR_CONNECT_TIMEOUT Connect Timeout Error)','TypeError: fetch failed (cause: unexpected redirect)',undefined])
+  assert.ok(!openRow({outcome:'error',error:text},undefined,false),String(text));
+ assert.ok(!openRow({outcome:'not_found',error:'TypeError: fetch failed'},undefined,false));
+ assert.ok(!openRow(fetchFailed,{outcome:'not_found'},false));assert.ok(!openRow(fetchFailed,{outcome:'error',error:'Error: HTTP 500 for /x'},false));
+ assert.equal(failureText(new TypeError('fetch failed',{cause:Object.assign(new Error('self-signed certificate'),{code:'DEPTH_ZERO_SELF_SIGNED_CERT'})})),'TypeError: fetch failed (cause: DEPTH_ZERO_SELF_SIGNED_CERT self-signed certificate)');
+ assert.equal(failureText(new Error('boom')),'Error: boom');
  for(const outcome of['collected','imported','skipped','not_found'])assert.ok(!openRow({outcome},undefined,false)&&!openRow(undefined,{outcome},false));
  assert.ok(openRow({outcome:'collected'},undefined,true));assert.ok(openRow(final,undefined,true));assert.ok(!openRow({outcome:'imported'},undefined,true));
 });

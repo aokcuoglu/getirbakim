@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { kitContentLine, kitCountLabel, kitDefaultCandidateId, kitImageHref, kitImageLayout, kitImageSize, kitKindLabel, kitName, kitPackages, kitSlots, kitTierPicks, matchingPackage,
+import { kitBrandClassNote, kitContentLine, kitCountLabel, kitDefaultCandidateId, kitImageHref, kitImageLayout, kitImageSize, kitKindLabel, kitName, kitPackages, kitSlots, kitTierPicks, matchingPackage, resolveKitBrandClass,
   maxKitImageItems, oilPackLitres, oilPackQuantity, orderSlotKeys, type KitSlotKey } from "../src/modules/store/maintenance-kit";
+import type { SpecOverride } from "../src/modules/store/product-spec-display";
 
 test("count labels follow vowel harmony and upper-case for the headline", () => {
   assert.equal(kitCountLabel(2), "2'li");
@@ -142,4 +143,31 @@ test("the default is the choice pick, else the first tier, else nothing", () => 
   assert.equal(kitDefaultCandidateId(kitTierPicks([offer("a", 100), offer("b", 200), offer("c", 300)])), "b");
   assert.equal(kitDefaultCandidateId(kitTierPicks([offer("a", 100)])), "a");
   assert.equal(kitDefaultCandidateId([]), null);
+});
+
+test("a brand-class note shows only when the class belongs to another tier", () => {
+  assert.equal(kitBrandClassNote("premium", "Premium"), null);
+  assert.equal(kitBrandClassNote("choice", "Price/Performance"), null);
+  assert.equal(kitBrandClassNote("economy", "Budget"), null);
+  assert.equal(kitBrandClassNote("choice", "Budget"), "Marka sınıfı: Ekonomik");
+  assert.equal(kitBrandClassNote("premium", "Price/Performance"), "Marka sınıfı: Fiyat/Performans");
+  assert.equal(kitBrandClassNote("economy", "Premium"), "Marka sınıfı: Premium");
+  assert.equal(kitBrandClassNote("choice", null), null);
+  assert.equal(kitBrandClassNote("choice", "Unknown"), null);
+});
+
+test("the brand class resolves override, own, curated tier, brand majority in that order", () => {
+  const set: SpecOverride[] = [{ action: "set", key: "Brand class", value: "Budget" }];
+  const hide: SpecOverride[] = [{ action: "hide", key: "Brand class", value: null }];
+  const resolve = (own: string | null, overrides: SpecOverride[], curated: string | null, majority: string | null) => resolveKitBrandClass({ own, overrides, curated, majority });
+  assert.equal(resolve("Premium", set, "Premium", "Premium"), "Budget");
+  assert.equal(resolve("Premium", [], "Budget", "Budget"), "Premium");
+  assert.equal(resolve(null, [], "Price/Performance", "Premium"), "Price/Performance");
+  assert.equal(resolve(null, [], null, "Premium"), "Premium");
+  assert.equal(resolve(null, [], null, null), null);
+  assert.equal(resolve("Premium", hide, "Budget", "Premium"), "Budget");
+  assert.equal(resolve("Premium", hide, null, "Budget"), "Budget");
+  assert.equal(resolve("Premium", hide, null, null), null);
+  assert.equal(resolve("Unknown", [], "Budget", "Premium"), "Budget", "an own value no tier knows places nothing");
+  assert.equal(resolve("Premium", [{ action: "set", key: "Brand class", value: "Fancy" }], null, "Budget"), "Budget", "so does an admin value no tier knows");
 });

@@ -1,13 +1,16 @@
 import Link from "next/link";
-import { ArrowLeft, CircleCheck, Search, TriangleAlert, Users } from "lucide-react";
+import { ArrowLeft, CircleAlert, CircleCheck, Search, ShieldOff, TriangleAlert, Users } from "lucide-react";
 import { adminPartnerCustomers } from "@/modules/admin/partner-customers";
 import { customerRateFilters, partnerCustomerListKeys, partnerCustomersHref, percentText } from "@/modules/admin/partner-input";
 import { formatDateTime, formatNumber } from "@/modules/admin/format";
 import { normalizeSearchParams, type SearchParams } from "@/lib/search-params";
+import { setPartnerCustomerRequired } from "@/modules/admin/partner-actions";
 import { requireAdmin } from "@/modules/auth/session";
 import { customerRefPattern } from "@/modules/partner/customer-ref";
 import { partnerDiscountTtlMs } from "@/modules/partner/discounts";
+import { PartnerCustomerRequiredDialog } from "@/components/admin/partner-customer-required-dialog";
 import { PartnerCustomerDialog } from "@/components/admin/partner-customer-dialog";
+import { SubmitButton } from "@/components/admin/submit-button";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { SupplierPagination } from "@/components/admin/supplier-pagination";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -34,6 +37,8 @@ export default async function PartnerCustomers({ searchParams }: { searchParams:
   // The list's own params, carried by the search form, the dialogs and the pager.
   const list: Record<string, string | undefined> = { partner: partner ?? undefined, q: filters.q, rate: filters.rate, sort: params.sort, dir: params.dir };
   const saved = params.saved && customerRefPattern.test(params.saved) ? params.saved : null;
+  const requiredSwitch = params.required === "on" || params.required === "off" ? params.required : null;
+  const { required } = data;
   const atCap = summary.registered >= summary.cap;
   const filtered = Boolean(filters.q || filters.rate);
 
@@ -53,8 +58,34 @@ export default async function PartnerCustomers({ searchParams }: { searchParams:
     </ScrollArea></Tabs>}
 
     {saved && partner && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{saved} kaydedildi; teklifler ve siparişler hemen, ürün fiyatları en geç {partnerDiscountTtlMs / 1000} saniye içinde bu oranla hesaplanır.</AlertDescription></Alert>}
+    {requiredSwitch === "on" && partner && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{partner} için müşteri başlığı zorunlu; başlıksız istekler 400 hatasıyla reddedilir (ürün aramasında en geç {partnerDiscountTtlMs / 1000} saniye içinde).</AlertDescription></Alert>}
+    {requiredSwitch === "off" && partner && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{partner} için müşteri başlığı artık isteğe bağlı (ürün aramasında en geç {partnerDiscountTtlMs / 1000} saniye içinde).</AlertDescription></Alert>}
+    {params.error === "required" && <Alert variant="destructive"><CircleAlert aria-hidden="true"/><AlertDescription>Ayar kaydedilemedi. Sayfayı yenileyip yeniden deneyin.</AlertDescription></Alert>}
     {summary.unregisteredRefs > 0 && <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>{formatNumber(summary.unregisteredOrders)} sipariş, kayıtlı olmayan {formatNumber(summary.unregisteredRefs)} müşteri referansı taşıyor. Bu müşteriler {formatNumber(summary.cap)} müşteri sınırı dolduğu için kaydedilmedi ve partnerin oranıyla fiyatlandırıldı; listede görünmezler.</AlertDescription></Alert>}
     {atCap && summary.unregisteredRefs === 0 && <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>Müşteri sınırına ulaşıldı ({formatNumber(summary.cap)}). Yeni referanslar kaydedilmez ve partnerin oranıyla fiyatlanır.</AlertDescription></Alert>}
+
+    {partner && <Card size="sm">
+      <CardHeader>
+        <CardTitle>Müşteri başlığı zorunluluğu</CardTitle>
+        <CardDescription>Açıkken <code>X-Partner-Customer-Id</code> göndermeyen ürün, teklif ve sipariş istekleri 400 VALIDATION_ERROR ile reddedilir; hiçbir sipariş yanlışlıkla partner oranıyla fiyatlanmaz. Kapalıyken başlık isteğe bağlıdır.</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-wrap items-center justify-between gap-2">
+        {required.on ? <>
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge tone="info">Zorunlu</StatusBadge>
+            <span className="text-muted-foreground tabular-nums">{required.at ? formatDateTime(required.at, { year: true }) : "—"} · {required.by ?? "—"}</span>
+          </div>
+          <form action={setPartnerCustomerRequired}>
+            <input type="hidden" name="partner" value={partner}/>
+            <input type="hidden" name="required" value="0"/>
+            <SubmitButton variant="outline" icon={<ShieldOff data-icon="inline-start" aria-hidden="true"/>}>Zorunluluğu kaldır</SubmitButton>
+          </form>
+        </> : <>
+          <div className="flex flex-wrap items-center gap-2"><StatusBadge tone="neutral">İsteğe bağlı</StatusBadge></div>
+          <PartnerCustomerRequiredDialog partner={partner}/>
+        </>}
+      </CardContent>
+    </Card>}
 
     {partner ? <Card>
       <CardHeader>
