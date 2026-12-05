@@ -5,6 +5,12 @@ import { isStatementTimeout } from "./db-errors";
 const globalDb = globalThis as unknown as { getirbakimPool?: Pool; getirbakimCancelPool?: Pool; getirbakimHealthPool?: Pool };
 // One catalog render runs 9+ queries in parallel and every product image takes a client,
 // so a 5-client pool with a 3 s acquire timeout failed pages with 500 under light load.
+/** DATABASE_CLIENT_CHECK_INTERVAL_MS: blank or invalid 1000, 0 off (client_connection_check_interval, PostgreSQL 14+). */
+function databaseClientCheckIntervalMs() {
+  const setting = process.env.DATABASE_CLIENT_CHECK_INTERVAL_MS?.trim();
+  const value = setting ? Number(setting) : 1_000;
+  return Number.isInteger(value) && value >= 0 ? value : 1_000;
+}
 const createPool = () => {
   const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
@@ -18,6 +24,11 @@ const createPool = () => {
   });
   // Without a listener, an error on an idle client is an unhandled 'error' event and kills the process.
   pool.on("error", error => console.error("Idle database client error", error.message));
+  // The server cancels a running statement once its client is gone (#1734): a killed or exited process leaves no scan
+  // running until its statement_timeout. A SET after connecting, not a startup option: a server without the setting's
+  // support (non-Linux) rejects a non-zero value, and the failure must not fail the connection.
+  const checkMs = databaseClientCheckIntervalMs();
+  if (checkMs > 0) pool.on("connect", client => { void client.query(`SET client_connection_check_interval = ${checkMs}`).catch(() => {}); });
   return pool;
 };
 // One pool per process, in production too. `next start` loads this module twice: in the instrumentation bundle (the
