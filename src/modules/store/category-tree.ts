@@ -32,11 +32,16 @@ const categoryLink=(nodes:StoreCategory[],node:StoreCategory):CategoryLink=>({id
 export function headerCategoryLinks(nodes:StoreCategory[]):CategoryLink[]{
  return featuredCategoryIds.flatMap(id=>nodes.filter(n=>n.id===id).map(n=>categoryLink(nodes,n)));
 }
+/** The top level the storefront lists: the children of "yedek-parca" first, then the other roots. */
+export function topLevelCategories(nodes:StoreCategory[]):StoreCategory[]{
+ const root=legacyCategoryIds['yedek-parca'];
+ return [...nodes.filter(n=>n.parentId===root),...nodes.filter(n=>n.parentId===null&&n.id!==root)];
+}
 export type SidebarCategoryBranch={parent:{name:string;slug:string}|null;nodes:CategoryLink[]};
 /** The catalog sidebar's list: children of the selected category (the top level without one), its siblings for a leaf. */
 export function sidebarCategoryBranch(nodes:StoreCategory[],selectedSlug?:string):SidebarCategoryBranch{
  const active=nodes.find(n=>n.slug===selectedSlug);
- const branch=active?nodes.filter(n=>n.parentId===active.id):[...nodes.filter(n=>n.parentId===3),...nodes.filter(n=>n.parentId===null&&n.id!==3)];
+ const branch=active?nodes.filter(n=>n.parentId===active.id):topLevelCategories(nodes);
  const shown=branch.length?branch:nodes.filter(n=>n.parentId===active?.parentId);
  const parent=nodes.find(n=>n.id===active?.parentId);
  return {parent:parent?{name:parent.name,slug:parent.slug}:null,nodes:shown.map(n=>categoryLink(nodes,n))};

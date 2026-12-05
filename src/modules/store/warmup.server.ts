@@ -1,5 +1,8 @@
 import "server-only";
 import { whileWarming } from "./listing-wait";
+import { warmListedCategoryModels } from "./catalog";
+import { loadStoreCategories } from "./categories";
+import { categoryModelWarmList } from "./generation-pick";
 import { buildManufacturerDirectory, manufacturerWarmSlugs } from "./manufacturers";
 import { manufacturerRows } from "./manufacturers.server";
 import { popularVehicleMakes, vehicleBrandSlug } from "./vehicle-catalog";
@@ -17,6 +20,12 @@ import { catalogPath, makePath, makesPath, manufacturerPath } from "@/modules/se
  * (whileWarming): with the 250 ms bound each request would return before its scans end, and the next ones would pile up
  * on the database pool. The health check does not wait for it: the load balancer would mark a slow-starting task unhealthy, and since #1471 it
  * has its own database connection, so a busy pool cannot fail it either.
+ * The make × category pages' generation lists (#1725) are not requested over HTTP: a page renders a whole listing and
+ * returns after its 1.5 s budget, before the 2-4.5 s category read ends, and a timed-out warm-up must not leave the
+ * route bundle's cache with the empty fallback. warmCategoryModels loads the top-level and generation-pick categories
+ * directly instead, one heavy-lane statement each, in turn. Instrumentation is bundled apart from the route handlers,
+ * so this fills its own copy's memory and writes the storefront_listing_cache row, which a visitor's first read in the
+ * route bundle adopts. A second task of a rolling deploy adopts the fresh row and only does primary key reads.
  */
 export function warmStorefront(origin: string, options: { concurrency?: number; timeoutMs?: number } = {}) {
   return whileWarming(() => warmPages(origin, options));
@@ -51,8 +60,24 @@ async function warmPages(origin: string, options: { concurrency?: number; timeou
       } catch { failed++; }
     }
   };
-  await Promise.all(Array.from({ length: Math.max(1, concurrency) }, worker));
+  const workers = Array.from({ length: Math.max(1, concurrency) }, worker);
+  await Promise.all([...workers, warmCategoryModels().catch(error => console.error("Storefront warm-up: category models failed", error))]);
   console.log(`Storefront warm-up: ${paths.length + 1} pages in ${Math.round((Date.now() - started) / 1000)} s, ${failed} failed`);
+}
+
+/** Loads the listed model ids of the warm list's categories one after another; stops once past the deadline. */
+export async function warmCategoryModels(deadlineMs = 90_000) {
+  const started = Date.now();
+  const all = await loadStoreCategories();
+  const list = categoryModelWarmList(all);
+  let loaded = 0, failed = 0, skipped = 0;
+  for (const category of list) {
+    if (Date.now() - started > deadlineMs) { skipped++; continue; }
+    try {
+      if (await warmListedCategoryModels(category, all) > 0) loaded++;
+    } catch { failed++; }
+  }
+  console.log(`Storefront warm-up: category models ${loaded}/${list.length} in ${Math.round((Date.now() - started) / 1000)} s, ${failed} failed, ${skipped} skipped`);
 }
 
 /** Waits until the server answers its health check (register() runs before it listens). */

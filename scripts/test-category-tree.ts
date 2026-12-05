@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { headerCategoryLinks, packCategoryTree, searchCategories, sidebarCategoryBranch, unpackCategoryTree, type StoreCategory } from "../src/modules/store/category-tree";
+import { categoryModelWarmList } from "../src/modules/store/generation-pick";
+import { headerCategoryLinks, packCategoryTree, searchCategories, sidebarCategoryBranch, topLevelCategories, unpackCategoryTree, type StoreCategory } from "../src/modules/store/category-tree";
 
 // The category tree the header menu and sidebar load from /api/categories instead of every page's HTML (#642).
 
@@ -58,4 +59,19 @@ test("the sidebar search offers only a make or model listing's categories when g
   assert.deepEqual(searchCategories(nodes, "fren", [3, 252, 269]).map(node => node.id), [252, 269]);
   assert.deepEqual(searchCategories(nodes, "bisiklet gidon", [3, 252, 269]), []);
   assert.deepEqual(searchCategories(nodes, "fren", []), []);
+});
+
+test("the top level lists the children of 3 first, then the other roots, never 3 itself (#1725)", () => {
+  assert.deepEqual(topLevelCategories(tree).map(n => n.id), [252, 606, 956]);
+  assert.deepEqual(sidebarCategoryBranch(tree).nodes.map(n => n.id), [252, 606, 956], "the sidebar's top level is unchanged");
+});
+
+test("the warm list is the top level plus the generation-pick categories, without duplicates or root 3, capped (#1725)", () => {
+  const full = [...tree, node(607, 606, [3, 606, 607], 7), node(246, 3, [3, 246], 8), node(1074, 895, [3, 895, 1074], 9), node(1075, 1074, [3, 895, 1074, 1075], 10)];
+  const ids = categoryModelWarmList(full).map(n => n.id);
+  assert.deepEqual(ids, [252, 606, 246, 956, 607, 1074]);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.ok(!ids.includes(3));
+  assert.deepEqual(categoryModelWarmList(full, 2).map(n => n.id), [252, 606]);
+  assert.deepEqual(categoryModelWarmList(tree).map(n => n.id), [252, 606, 956], "absent pick categories are skipped");
 });

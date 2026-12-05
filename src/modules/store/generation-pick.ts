@@ -1,5 +1,5 @@
 // Generation pick for the wiper blade, cabin filter and bulb categories (#1702, #1705). Pure and client-safe: the garage sheet and the listing share these rules.
-import {legacyCategoryIds,type StoreCategory} from "./category-tree";
+import {legacyCategoryIds,topLevelCategories,type StoreCategory} from "./category-tree";
 import {vehicleSeriesLabel} from "./vehicle-label";
 
 /** The vehicle sheet's copy above and below the generation units of a category. */
@@ -28,6 +28,12 @@ export const generationPickCategories:Record<number,GenerationPickNotes>={
 };
 
 export const generationPickCategoryIds:number[]=Object.keys(generationPickCategories).map(Number);
+
+/** The categories whose make listings the container start warms (#1725): the top level and the generation-pick categories, root 3 excluded, at most `limit`. */
+export function categoryModelWarmList(nodes:StoreCategory[],limit=30):StoreCategory[]{
+ const wanted=[...topLevelCategories(nodes),...nodes.filter(n=>generationPickCategoryIds.includes(n.id))];
+ return [...new Map(wanted.filter(n=>n.id!==legacyCategoryIds["yedek-parca"]).map(n=>[n.id,n])).values()].slice(0,limit);
+}
 
 /** True for the generation-pick categories and their descendants (the path holds the ancestors' ids). */
 export const generationPickCategory=(category:Pick<StoreCategory,"path">)=>category.path.some(id=>generationPickCategoryIds.includes(id));

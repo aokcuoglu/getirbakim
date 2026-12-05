@@ -396,11 +396,9 @@ const cachedListedCategoryModels=staleCache<number[]>(10*60*1000,600,{name:"list
  // A read that timed out or was shed is an empty list for a minute (not stored), so a crawler sweep over a slow category does not retry it on every view (#1709).
  fallbackOnError:{value:[],ttlMs:60*1000,when:error=>isStatementTimeout(error)||isLoadShed(error)},
  store:listingCacheStore<number[]>("listed-category-models",1)});
-export async function getListedCategoryModelIds(brandId:string,category:StoreCategory):Promise<Set<string>>{
- const modelIds=(await getVehicleModelGroups(brandId)).flatMap(group=>group.models.map(member=>member.id));
- if(!modelIds.length)return new Set();
- const ids=await cachedListedCategoryModels(String(category.id),async()=>{
-  const {descendants,legacy}=categoryScope(category,await getStoreCategories());
+const listedCategoryModels=(category:StoreCategory,tree:()=>Promise<StoreCategory[]>=getStoreCategories)=>
+ cachedListedCategoryModels(String(category.id),async()=>{
+  const {descendants,legacy}=categoryScope(category,await tree());
   const oil=descendants.includes(engineOilCategoryId)?await engineOilIds():[];
   // The heavy lane (3 slots) keeps these 1-4.5 s reads, which no page waits for past its budget, off the listing lane's six slots.
   return (await foregroundLoad(()=>boundedQuery<{id:number}>(`catalog.listedCategoryModels category=${category.id}`,
@@ -416,6 +414,14 @@ export async function getListedCategoryModelIds(brandId:string,category:StoreCat
        UNION ALL SELECT listed.id WHERE NOT EXISTS (SELECT 1 FROM product_offers o WHERE o.item_id=listed.id)) src ON true
       JOIN storefront_description_fits f ON f.supplier_item_id=src.item_id) models`,[legacy,descendants,company(),oil],categoryUnitsTimeoutMs),{lane:"heavy"})).rows.map(row=>row.id);
  });
+/** Loads one category's listed model ids into the caches outside a request (the container warm-up, #1725); returns how many. */
+export async function warmListedCategoryModels(category:StoreCategory,all:StoreCategory[]):Promise<number>{
+ return (await listedCategoryModels(category,async()=>all)).length;
+}
+export async function getListedCategoryModelIds(brandId:string,category:StoreCategory):Promise<Set<string>>{
+ const modelIds=(await getVehicleModelGroups(brandId)).flatMap(group=>group.models.map(member=>member.id));
+ if(!modelIds.length)return new Set();
+ const ids=await listedCategoryModels(category);
  const listed=new Set(ids);
  return new Set(modelIds.filter(id=>listed.has(Number(id))));
 }
