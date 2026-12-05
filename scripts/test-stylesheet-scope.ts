@@ -4,8 +4,9 @@ import path from "node:path";
 import test from "node:test";
 import tailwind from "@tailwindcss/postcss";
 import postcss from "postcss";
+import { boundary, declarations, stripComments, usedUiExports } from "./harness/css-unused.mjs";
 import { adminSentinel, compileCss } from "./harness/measure-css.mjs";
-import { allImports, chain, reach, resolve, sourceFiles } from "./test-helpers/import-graph";
+import { allImports, chain, reach, sourceFiles } from "./test-helpers/import-graph";
 
 // The storefront stylesheet (globals.css) scans only storefront sources; the /yonetim workspace adds admin.css, a full
 // scan that is a superset of the storefront utilities (#1027). These checks keep the two in step with the import graph.
@@ -124,8 +125,6 @@ const inlineLists = [...globals.matchAll(/@source not inline\("([^"]+)"\);/g)].m
 assert.equal(inlineLists.length, 3, "globals.css has three @source not inline lists: dark:, unused ui exports, stray words");
 const [, uiExportList, strayWords] = inlineLists;
 const selectorOf = (name: string) => `.${name.replace(/[^A-Za-z0-9_-]/g, "\\$&")}`;
-const boundary = (name: string) =>
-  new RegExp(`(?<![A-Za-z0-9_\\-:/\\[\\].!])${name.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&")}(?![A-Za-z0-9_\\-:/\\[\\]])`);
 
 const cssSources = ["src/app/storefront.css", "src/app/catalog-card.css", "src/app/theme.css"];
 const nonAdminSources = [...sourceFiles("src/app"), ...sourceFiles("src/components"), ...sourceFiles("src/content")].filter(file => !isAdmin(file));
@@ -170,57 +169,10 @@ test("no storefront source uses a class left out as an unused ui export", () => 
   assert.deepEqual(found, [], "remove the class from the second @source not inline list in globals.css");
 });
 
-/** Top-level `function`/`const` declarations of a ui file, each with the text up to the next declaration. */
-function declarations(text: string) {
-  const starts = [...text.matchAll(/^(?:export\s+)?(?:function|const)\s+([A-Za-z0-9_]+)/gm)];
-  return starts.map((match, index) => ({ name: match[1], text: text.slice(match.index, starts[index + 1]?.index ?? text.length) }));
-}
-
-/** Named value imports of a ui file (`import { A, B as C } from "<specifier>"`). */
-function namedImports(text: string) {
-  const found: { specifier: string; names: string[] }[] = [];
-  for (const [, names, specifier] of text.matchAll(/^import\s*\{([^}]*)\}\s*from\s*["']([^"']+)["']/gm)) {
-    found.push({ specifier, names: names.split(",").map(part => part.trim().replace(/^type\s+.*/, "").split(/\s+as\s+/)[0]).filter(Boolean) });
-  }
-  return found;
-}
-
 test("excluded ui classes sit only in exports the storefront does not import", () => {
-  const chunks = new Map<string, { file: string; name: string; text: string }>();
-  for (const file of scannedUi) for (const chunk of declarations(read(file))) chunks.set(`${file}#${chunk.name}`, { file, ...chunk });
-
-  const used = new Map<string, string>();
-  const queue: string[] = [];
-  const mark = (key: string, by: string) => {
-    if (chunks.has(key) && !used.has(key)) {
-      used.set(key, by);
-      queue.push(key);
-    }
-  };
-
-  const wholeModule: string[] = [];
-  for (const file of sourceFiles("src").filter(file => !isAdmin(file) && !file.startsWith("src/components/ui/"))) {
-    const text = read(file);
-    if (/import\s*\*\s*as\s+\w+\s+from\s*["']@\/components\/ui\//.test(text) || /import\(\s*["']@\/components\/ui\//.test(text)) wholeModule.push(file);
-    for (const { specifier, names } of namedImports(text)) {
-      const target = specifier.startsWith("@/components/ui/") ? resolve(file, specifier) : undefined;
-      if (target) for (const name of names) mark(`${target}#${name}`, file);
-    }
-  }
+  const files = sourceFiles("src").filter(file => !isAdmin(file) && !file.startsWith("src/components/ui/"));
+  const { chunks, used, wholeModule } = usedUiExports({ files, uiFiles: scannedUi, read });
   assert.deepEqual(wholeModule, [], "import ui exports by name so unused ones can be left out of the storefront sheet");
-
-  while (queue.length) {
-    const key = queue.shift() as string;
-    const chunk = chunks.get(key) as { file: string; name: string; text: string };
-    const importer = used.get(key) as string;
-    for (const other of chunks.values()) {
-      if (other.file === chunk.file && other.name !== chunk.name && new RegExp(`\\b${other.name}\\b`).test(chunk.text)) mark(`${other.file}#${other.name}`, importer);
-    }
-    for (const { specifier, names } of namedImports(read(chunk.file))) {
-      const target = specifier.startsWith("@/components/ui/") ? resolve(chunk.file, specifier) : undefined;
-      if (target) for (const name of names) if (new RegExp(`\\b${name}\\b`).test(chunk.text)) mark(`${target}#${name}`, importer);
-    }
-  }
 
   const problems: string[] = [];
   for (const name of uiExportList) {
@@ -236,9 +188,6 @@ test("excluded ui classes sit only in exports the storefront does not import", (
   }
   assert.deepEqual(problems, [], "remove these from the second @source not inline list in globals.css");
 });
-
-/** `text` without block and line comments (a `//` after `:` or a quote is kept: URLs). */
-const stripComments = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
 
 const literalPattern = /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`/g;
 const literalsOf = (text: string) => [...text.matchAll(literalPattern)].map(match => match[0].slice(1, -1));

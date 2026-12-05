@@ -2,6 +2,40 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.54.0 — 2026-12-05
+
+Release of `dev` since v0.53.1 (5 pull requests). This release:
+- lets admins set and clear a master brand's Bakım Robotu class in /yonetim;
+- lets shoppers pick a vehicle by generation in the wiper-blade category;
+- adds shipping details to the product Offer JSON-LD (Search Console merchant listings);
+- trims the storefront home bundle.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`.
+
+### Added
+- **Brand tiers in /yonetim** ([#1701](https://github.com/aokcuoglu/getirbakim/pull/1701), [#1681](https://github.com/aokcuoglu/getirbakim/issues/1681)):
+  - The Markalar list (`/yonetim/urun-eslestirme`) shows a read-only **Sınıf** column; the Düzenle dialog sets or clears it (Belirlenmedi / Ekonomik / Fiyat/Performans / Premium).
+  - `brand_tiers.updated_by` (FK to accounts, `ON DELETE SET NULL`) records who set it; clearing deletes the row.
+  - `brand_merge` moves the source brand's tier to the target when the target has none.
+- **Generation picker in the wiper category** ([#1703](https://github.com/aokcuoglu/getirbakim/pull/1703), [#1702](https://github.com/aokcuoglu/getirbakim/issues/1702)):
+  - On `/kategori/silecek` the garage sheet lists the model family's generations after the family and links straight to the model × category page; the series → fuel → engine flow stays available for saving to the garage.
+  - Cards whose fitment covers only some of a generation's series show a "Yalnız: …" chip.
+  - New bounded reads `catalog.listedCategoryModels` (cached 10 min, 8 s limit) and `catalog.cardSeriesFits` (3 s); both degrade silently.
+
+### Fixed
+- **`shippingDetails` in the product Offer** ([#1708](https://github.com/aokcuoglu/getirbakim/pull/1708), [#1707](https://github.com/aokcuoglu/getirbakim/issues/1707)):
+  - Search Console flagged merchant listings for a missing `shippingDetails`. The Offer now carries the cart's shipping rule on the item's own list price (free in production), destination TR, and the Merchant Center delivery terms (14:00 cutoff, 1–2 business days handling Mon–Sat, 1–3 days transit).
+  - `review` / `aggregateRating` stay out on purpose: the store has no customer reviews.
+
+### Changed
+- **Lighter home bundle** ([#1665](https://github.com/aokcuoglu/getirbakim/pull/1665), [#1640](https://github.com/aokcuoglu/getirbakim/issues/1640)): the newsletter consent checkbox and the phone footer groups are plain HTML instead of Base UI Checkbox/Collapsible; `/` gzip JS 213.8 → 207.5 KB.
+- **`harness:css -- --unused`** ([#1664](https://github.com/aokcuoglu/getirbakim/pull/1664), [#1642](https://github.com/aokcuoglu/getirbakim/issues/1642)): lists unreferenced class selectors in the built storefront stylesheets (developer tooling only).
+
+### Deploy and operations
+- `db:setup` adds `brand_tiers.updated_by` (guarded; the FK takes a one-time short SHARE ROW EXCLUSIVE lock on `accounts`) and replaces `brand_merge`. No backfill, no data step.
+- After release, watch the logs for `boundedQuery timeout: catalog.listedCategoryModels` / `catalog.cardSeriesFits`.
+- After release, use "Validate fix" on the Search Console merchant listings report.
+
 ## v0.53.1 — 2026-12-03
 
 Release of `dev` since v0.53.0 (1 pull request). This release:

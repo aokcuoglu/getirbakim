@@ -10,10 +10,10 @@ type Details={specifications:[string,string][];card:CardSpecification[];vehicleS
 /**
  * A listing card: prices (an approved service account's discount included), titles and texts are finished here and the
  * client card renders them (#1212). `fitsVehicle`: linked to the garage vehicle's engine type; `vehicleChecked`: the
- * garage vehicle has an engine type to check against.
+ * garage vehicle has an engine type to check against. `seriesNote`: "Yalnız: …" for a product fitting only some of a unit's series (#1702).
  */
-export function CatalogProduct({product,image,logo,account,details,fitsVehicle=false,vehicleChecked=false}:{product:CatalogEntry;image?:CatalogProductImage;logo?:ManufacturerLogo;account:Account|null;details?:Details;fitsVehicle?:boolean;vehicleChecked?:boolean}){
+export function CatalogProduct({product,image,logo,account,details,fitsVehicle=false,vehicleChecked=false,seriesNote}:{product:CatalogEntry;image?:CatalogProductImage;logo?:ManufacturerLogo;account:Account|null;details?:Details;fitsVehicle?:boolean;vehicleChecked?:boolean;seriesNote?:string}){
  const discountPercent=account?.approved&&account.role==="service"?account.discount_percent:undefined;
  const art=categories.find(c=>c.slug===product.category)?.art;
- return <CatalogProductCard model={listingCardModel({product,details,image,logo,discountPercent,art,fitsVehicle,vehicleChecked})}/>;
+ return <CatalogProductCard model={listingCardModel({product,details,image,logo,discountPercent,art,fitsVehicle,vehicleChecked,seriesNote})}/>;
 }

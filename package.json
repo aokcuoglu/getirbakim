@@ -1,6 +1,6 @@
 {
   "name": "getirbakim",
-  "version": "0.53.1",
+  "version": "0.54.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -39,6 +39,7 @@
     "test:response-headers": "node --import tsx --test scripts/test-response-headers.ts",
     "test:image-config": "node --import tsx --test scripts/test-image-config.ts",
     "test:category-tree": "node --import tsx --test scripts/test-category-tree.ts",
+    "test:generation-pick": "node --import tsx --test scripts/test-generation-pick.ts",
     "test:product-overrides": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-product-overrides.ts scripts/test-listing-cache.ts",
     "test:remote-image": "node --conditions=react-server --experimental-test-module-mocks --import tsx --test scripts/test-remote-image.ts",
     "test:setup-locks": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-setup-locks.ts",
@@ -114,6 +115,7 @@
     "test:search-rank-parity": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-search-rank-parity.ts",
     "test:search-price-order": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-search-price-order.ts",
     "test:brand-logos": "node --env-file-if-exists=.env.local --conditions=react-server --experimental-test-module-mocks --import tsx --test scripts/test-brand-logos.ts",
+    "test:brand-tiers": "node --env-file-if-exists=.env.local --conditions=react-server --experimental-test-module-mocks --import tsx --test scripts/test-brand-tiers.ts",
     "test:session-cookie": "node --import tsx --test scripts/test-session-cookie.ts",
     "test:product-paths": "node --import tsx --test scripts/test-product-paths.ts",
     "test:analytics": "node --import tsx --test scripts/test-analytics.ts",

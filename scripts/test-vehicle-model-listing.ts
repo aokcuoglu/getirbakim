@@ -295,6 +295,11 @@ test("a model page unit's body types and engine codes, most common first (#674)"
   assert.deepEqual(await groups.getModelGroupFacts(["20"]), { bodies: [], engineCodes: [] });
 });
 
+test("a series' body type is its single distinct specified one; mixed or unspecified series are absent (#1704)", async () => {
+  assert.deepEqual([...(await groups.getSeriesBodyTypes(["10", "11", "51", "52"]))].sort(), [["10", "Hatchback"], ["11", "Station wagon"]]);
+  assert.equal((await groups.getSeriesBodyTypes([])).size, 0);
+});
+
 test("a price-sorted make listing serves the cached order's pages like the live query; beyond the window it reads live (#674)", async () => {
   // The live price order, as the uncached query sorts it.
   const live = (await schema.pool.query<{ id: string }>(`SELECT id::text FROM storefront_catalog catalog
@@ -519,6 +524,74 @@ test("loadAllVehicleModelGroups returns the same units as the per-make read (#77
   assert.ok(brands.length >= 3);
   for (const brandId of brands) assert.deepEqual(all.get(brandId) ?? [], await groups.getVehicleModelGroups(brandId));
 });
+
+test("the series a category lists for a make agree with the model × category pages' 404s (#1702)", () => inRequest(async () => {
+  const nodes = await (await import("../src/modules/store/categories")).getStoreCategories();
+  const unitsOf = async (slug: string) => {
+    const category = nodes.find(node => node.slug === slug)!;
+    const listedIds = await catalog.getListedCategoryModelIds("1", category);
+    return { listedIds, linked: (await groups.getVehicleModelGroups("1")).filter(group => group.models.some(member => listedIds.has(member.id))).map(group => group.slug).sort() };
+  };
+  for (const category of ["fren", "filtre", "aydinlatma-200", "yedek-parca"]) {
+    const { linked } = await unitsOf(category);
+    for (const group of await groups.getVehicleModelGroups("1")) {
+      assert.equal(linked.includes(group.slug), (await load.findListing({ category, make: "vw", model: group.slug, search: {} })) !== null, `${category}/${group.slug}`);
+    }
+  }
+  // Fren: Golf 7's two series (g11 is on the Variant) and Polo; Filtre: g4 through its secondary offer on the Variant, g12 on the Golf.
+  assert.deepEqual([...(await unitsOf("fren")).listedIds].sort(), ["10", "11", "20"]);
+  assert.deepEqual([...(await unitsOf("filtre")).listedIds].sort(), ["10", "11"]);
+  assert.deepEqual([...(await unitsOf("aydinlatma-200")).listedIds], []);
+  // Passat's fits are an item an admin hid and a secondary offer's own row: it lists nothing even in the root category.
+  assert.deepEqual([...(await unitsOf("yedek-parca")).listedIds].sort(), ["10", "11", "20"]);
+}));
+
+test("a make × category generation list links only units whose category page exists (#1706)", () => inRequest(async () => {
+  const { categoryModelSections } = await import("../src/modules/store/generation-pick.server");
+  const nodes = await (await import("../src/modules/store/categories")).getStoreCategories();
+  const sectionsOf = (slug: string) => categoryModelSections({ id: "1" }, "Volkswagen", nodes.find(node => node.slug === slug)!, slug);
+  const units = (await sectionsOf("fren")).flatMap(section => section.families.flatMap(([, models]) => models.map(([slug]) => slug)));
+  assert.ok(units.length > 0);
+  for (const slug of units) assert.notEqual(await load.findListing({ category: "fren", make: "vw", model: slug, search: {} }), null, slug);
+  assert.deepEqual(await sectionsOf("aydinlatma-200"), []);
+  assert.deepEqual(await sectionsOf("yedek-parca"), []);
+}));
+
+test("cardSeriesFits reads which of a unit's series each product fits (#1702)", async () => {
+  await item("gb");
+  try {
+  await fit("storefront_model_fits", 10, "gb");
+  await fit("product_model_fitments", 11, "gb");
+  const asObject = (fits: Map<string, Set<string>>) => Object.fromEntries([...fits].map(([id, set]) => [id, [...set].sort()]));
+  const fits = await catalog.cardSeriesFits([ids.gb, ids.g1, ids.g4, ids.g11, ids.g4s, ids.p1], ["10", "11"]);
+  // g4 is fitted through its secondary offer g4s's description: the primary carries the fit, g4s itself does not.
+  assert.deepEqual(asObject(fits), { [ids.gb]: ["10", "11"], [ids.g1]: ["10"], [ids.g4]: ["11"], [ids.g11]: ["11"] });
+  assert.deepEqual(asObject(await catalog.cardSeriesFits([ids.gb, ids.g1], ["11", "20"])), { [ids.gb]: ["11"] });
+  // A single series or no cards never reads.
+  assert.equal((await catalog.cardSeriesFits([ids.gb], ["10"])).size, 0);
+  assert.equal((await catalog.cardSeriesFits([], ["10", "11"])).size, 0);
+  } finally {
+    await schema.pool.query("DELETE FROM storefront_model_fits WHERE supplier_item_id=$1", [ids.gb]);
+    await schema.pool.query("DELETE FROM product_model_fitments WHERE supplier_item_id=$1", [ids.gb]);
+    await schema.pool.query("DELETE FROM supplier_items WHERE id=$1", [ids.gb]);
+  }
+});
+
+test("listingSeriesNotes names a partial card's series by body type, and by name when the body read fails (#1704)", () => inRequest(async () => {
+  const { listingSeriesNotes } = await import("../src/modules/store/generation-pick.server");
+  const category = (await (await import("../src/modules/store/categories")).getStoreCategories()).find(node => node.slug === "fren")!;
+  const golf = (await groups.getVehicleModelGroups("1")).find(group => group.slug === "golf-7")!;
+  const cards = [{ id: ids.g1 }];
+  assert.equal((await listingSeriesNotes(cards, golf, "1", category)).get(ids.g1), "Yalnız: Hatchback");
+  const failing = () => Promise.reject(new Error("body read failed"));
+  const log = console.error;
+  console.error = () => undefined;
+  try {
+    assert.equal((await listingSeriesNotes(cards, golf, "1", category, failing)).get(ids.g1), "Yalnız: Golf VII");
+  } finally {
+    console.error = log;
+  }
+}));
 
 test("hidden description models and a vehicle decision (#661, #583) leave the make, model and category pages and the model sitemaps", () => inRequest(async () => {
   const { invalidateListings } = await import("../src/modules/store/listing-epoch");

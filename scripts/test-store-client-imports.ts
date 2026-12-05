@@ -52,6 +52,15 @@ test("header never statically reaches the deferred Base UI modules", () => {
   assert.deepEqual(found, []);
 });
 
+test("the home page and footer never statically reach Base UI Collapsible or Checkbox", () => {
+  const banned = ["@base-ui/react/collapsible", "@base-ui/react/checkbox"];
+  const found = ["src/app/(store)/layout.tsx", "src/app/(store)/page.tsx"]
+    .map(root => chainTo(root, specifier => banned.includes(specifier)))
+    .filter((chain): chain is string[] => Boolean(chain))
+    .map(chain => chain.join(" -> "));
+  assert.deepEqual(found, [], "use StoreCheckbox / a plain disclosure button on the home page and in the footer (#1640)");
+});
+
 test("the deferred modules are still reached through import()", () => {
   for (const [file, target] of [
     ["src/components/garage/garage-button.tsx", "./vehicle-sheet"],

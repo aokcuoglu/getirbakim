@@ -125,3 +125,9 @@ test("an unavailable home card links to the notify form instead of a price", () 
   assert.equal(model.regular,undefined);
   assert.deepEqual(homeCardModel({product:product({price_kurus:null})}).note,{text:"Fiyat bilgisi güncelleniyor"});
 });
+
+test("a series note passes through and is absent without one (#1702)", () => {
+ assert.equal(listingCardModel({product:product(),seriesNote:"Yalnız: Clio IV Grandtour"}).seriesNote,"Yalnız: Clio IV Grandtour");
+ assert.equal("seriesNote" in listingCardModel({product:product()}),false);
+ assert.equal("seriesNote" in listingCardModel({product:product(),seriesNote:undefined}),false);
+});

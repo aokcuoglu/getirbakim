@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { legalDocument, type LegalNode } from "../src/content/legal";
 import { faqGroups } from "../src/content/faq";
-import { aboutPageJsonLd, articleJsonLd, breadcrumbJsonLd, catalogTrail, collectionJsonLd, faqJsonLd, maxStructuredVehicles, outOfStockLabel, guideTrail, pageTrail, productJsonLd, productOffer, productTrail, returnPolicy,
+import { aboutPageJsonLd, articleJsonLd, breadcrumbJsonLd, catalogTrail, collectionJsonLd, deliveryTerms, faqJsonLd, maxStructuredVehicles, outOfStockLabel, guideTrail, pageTrail, productJsonLd, productOffer, productTrail, returnPolicy,
   serializeJsonLd, unconfirmedStockLabel, type JsonLdNode, type ProductJsonLdInput } from "../src/modules/seo/structured-data";
 import { listingPath, makePath } from "../src/modules/seo/paths";
 import { listingViewIndexable } from "../src/modules/store/manufacturers";
@@ -13,7 +13,7 @@ import { defaultSocialImage, foundingYear, organizationId, siteJsonLd } from "..
 const base = "https://getirbakim.com";
 const now = new Date("2026-11-15T10:00:00Z");
 const input: ProductJsonLdInput = { path: "/urun/bosch-fren-diski-0986479c20-p1", supplier: "dinamik", name: "Fren Diski", sku: "BOSCH 0986479C20", mpn: "0986479C20", brand: "BOSCH",
-  images: ["/api/product-media/a.webp"], priceKurus: 124990, available: true, stockLabel: "Stokta" };
+  images: ["/api/product-media/a.webp"], priceKurus: 124990, available: true, stockLabel: "Stokta", shippingKurus: 0 };
 const offers = (node: JsonLdNode | null) => (node as { offers?: Record<string, unknown> } | null)?.offers;
 const product = (changes: Partial<ProductJsonLdInput>) => productJsonLd({ ...input, ...changes }, base, now);
 
@@ -26,6 +26,29 @@ test("in stock: price, currency, availability, condition, seller and URL", () =>
   assert.deepEqual(offer.seller, { "@type": "Organization", "@id": `${base}/#organization`, name: "Getirbakim", url: base });
   assert.equal(offer.url, `${base}/urun/bosch-fren-diski-0986479c20-p1`);
   assert.equal((product({}) as { url: string }).url, offer.url);
+});
+
+test("shippingDetails: the item's shipping cost in TRY to Turkey with the Merchant Center delivery terms", () => {
+  const details = offers(product({}))!.shippingDetails as Record<string, Record<string, unknown>>;
+  assert.equal(details["@type"], "OfferShippingDetails");
+  assert.deepEqual(details.shippingRate, { "@type": "MonetaryAmount", value: "0.00", currency: "TRY" });
+  assert.deepEqual(details.shippingDestination, { "@type": "DefinedRegion", addressCountry: "TR" });
+  assert.deepEqual(details.deliveryTime, { "@type": "ShippingDeliveryTime", cutoffTime: "14:00:00+03:00",
+    businessDays: { "@type": "OpeningHoursSpecification", dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map(day => `https://schema.org/${day}`) },
+    handlingTime: { "@type": "QuantitativeValue", minValue: 1, maxValue: 2, unitCode: "DAY" },
+    transitTime: { "@type": "QuantitativeValue", minValue: 1, maxValue: 3, unitCode: "DAY" } });
+  assert.equal((offers(product({ shippingKurus: 15000 }))!.shippingDetails as typeof details).shippingRate.value, "150.00");
+  assert.equal(deliveryTerms.country, returnPolicy.country);
+});
+
+test("the page's shipping cost is the cart's rule on the item's own price", () => {
+  const page = readFileSync("src/app/(store)/urun/[id]/page.tsx", "utf8");
+  assert.match(page, /shippingKurus: shippingFee\(product\.price_kurus \?\? 0, 1, shipping\)\.fee/);
+});
+
+test("no review or aggregateRating is printed (the store has no customer reviews)", () => {
+  const json = JSON.stringify(product({}));
+  assert.equal(/review|aggregateRating/i.test(json), false);
 });
 
 test("out of stock only with the page's \"Stokta yok\"", () => {

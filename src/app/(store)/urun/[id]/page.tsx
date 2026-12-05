@@ -59,6 +59,7 @@ import { productPath } from "@/modules/seo/product-path";
 import { productIdFromSegment, productIdPath } from "@/modules/seo/product-id";
 import { currentInstallmentSettings } from "@/modules/payments/installment-settings";
 import { installmentOptions } from "@/modules/payments/installment-plan";
+import { shippingFee, shippingRule } from "@/modules/store/orders";
 import { PaymentOptions } from "@/components/payment-options";
 
 const benefits = [
@@ -169,7 +170,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
   // The admin's uploads (#581) come first; the enrichment image follows unless the admin hid it.
   const images = galleryImages(uploads.images,
     enrichment?.imagePath ? { src: enrichment.imagePath, width: enrichment.imageWidth, height: enrichment.imageHeight } : null, uploads.hideAutomatic);
-  const [logos, manufacturerHref, installments] = await Promise.all([getManufacturerLogos([product.display_brand]), manufacturerPathForLabel(product.display_brand), currentInstallmentSettings()]);
+  const [logos, manufacturerHref, installments, shipping] = await Promise.all([getManufacturerLogos([product.display_brand]), manufacturerPathForLabel(product.display_brand), currentInstallmentSettings(), shippingRule()]);
   const account = await currentAccount();
   const isB2B = Boolean(account?.approved && account.role === "service");
   // Payment options (#886) for this item's own price; only shown when installments are on and it can be bought.
@@ -204,6 +205,8 @@ export default async function Detail({ params, searchParams }: { params: Promise
     category: productCategoryPath.map(node => node.name).join(" > ") || category?.name,
     priceKurus: product.price_kurus, available: product.available, stockLabel: product.stock_label, unavailable: product.unavailable,
     pricingSnapshot: product.pricing_snapshot,
+    // The cart's own rule on this one item at its list price (free in production: the fee is 0).
+    shippingKurus: shippingFee(product.price_kurus ?? 0, 1, shipping).fee,
     vehicleModels: vehicles.length ? vehicles.map(vehicle => vehicle.model) : fallbacks.vehicleModels }, siteUrl);
   const vehicle = await currentVehicle(), shown = shownVehicle(vehicle);
   const makeNames = vehicles.length || fallbacks.vehicleModels.length ? (await getVehicleBrands()).map(brand => brand.name) : [];

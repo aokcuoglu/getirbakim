@@ -11,10 +11,12 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { confirmBrand, mergeBrand, moveBrandLabel, renameBrand } from "@/app/yonetim/urun-eslestirme/actions";
+import { confirmBrand, mergeBrand, moveBrandLabel, renameBrand, setBrandTier } from "@/app/yonetim/urun-eslestirme/actions";
+import { brandTierLabels, brandTierValues, type BrandTier } from "@/modules/admin/brand-tiers";
 import { productIdPath } from "@/modules/seo/product-id";
 
 function DetailTrigger({ label }: { label: string }) {
@@ -51,7 +53,8 @@ export function StockLabel({ stock }: { stock: boolean | null }): ReactNode {
 type BrandLabelRow = { supplier: string; label: string; items: number; method: "auto" | "manual" };
 const supplierNames: Record<string, string> = { basbug: "Başbuğ", dinamik: "Dinamik", seta: "SETA", manual: "Manuel liste" };
 type BrandSuggestionRow = { id: string; name: string; evidence: string };
-export type BrandRow = { id: string; key: string; name: string; items: string; pending: boolean; fresh: boolean; suggestion: BrandSuggestionRow | null; logo: BrandLogoState };
+export type BrandRow = { id: string; key: string; name: string; items: string; pending: boolean; fresh: boolean; suggestion: BrandSuggestionRow | null; logo: BrandLogoState;
+  tier: BrandTier | null };
 
 /** "Onayla": the automatically placed labels stay where they are. */
 export function ConfirmBrand({ id, back }: { id: string; back: string }) {
@@ -68,7 +71,7 @@ export function MergeSuggestion({ id, suggestion, back }: { id: string; suggesti
 
 /**
  * Rename a master brand, move one of its supplier labels to another master brand (or make it a brand of its own),
- * or merge the whole brand into another, and set its store logo (#819). Its labels and the target-name suggestions load when it opens, so closed dialogs add nothing to the page.
+ * or merge the whole brand into another, and set its store logo (#819) and its Bakım Robotu class (#1681). Its labels and the target-name suggestions load when it opens, so closed dialogs add nothing to the page.
  */
 export function BrandDialog({ brand, back }: { brand: BrandRow; back: string }) {
   const [open, setOpen] = useState(false);
@@ -100,6 +103,17 @@ export function BrandDialog({ brand, back }: { brand: BrandRow; back: string }) 
           <Field className="w-full sm:w-72"><FieldLabel htmlFor={`brand-name-${brand.id}`}>Ana marka adı</FieldLabel>
             <Input id={`brand-name-${brand.id}`} name="name" defaultValue={brand.name} maxLength={80} required/></Field>
           <SubmitButton variant="outline">Adı kaydet</SubmitButton>
+        </form>
+        <Separator/>
+        <form action={setBrandTier} className="flex flex-wrap items-end gap-2">
+          <input type="hidden" name="id" value={brand.id}/>{hidden}
+          <Field className="w-full sm:w-72"><FieldLabel htmlFor={`brand-tier-${brand.id}`}>Marka sınıfı</FieldLabel>
+            <NativeSelect id={`brand-tier-${brand.id}`} name="tier" defaultValue={brand.tier ?? ""} className="w-full">
+              <NativeSelectOption value="">Belirlenmedi</NativeSelectOption>
+              {brandTierValues.map(tier => <NativeSelectOption key={tier} value={tier}>{brandTierLabels[tier]}</NativeSelectOption>)}
+            </NativeSelect>
+            <FieldDescription>Bakım Robotu kademesini belirler; ürünün kendi sınıfı ve teknik özellik düzenlemesi önceliklidir.</FieldDescription></Field>
+          <SubmitButton variant="outline">Sınıfı kaydet</SubmitButton>
         </form>
         <Separator/>
         <BrandLogoField brandId={brand.id} brandName={brand.name} state={brand.logo}/>
