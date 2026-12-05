@@ -14,6 +14,7 @@ import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { findEquivalentTargets, findMergeTargets, getMasterProduct, getProductHistory, supplierNames } from "@/modules/admin/products";
+import { recentApprovedReviewCount } from "@/modules/admin/reviews";
 import { overrideValueText, productOverrideFields, productOverrideLabels, type ProductOverrideField } from "@/modules/admin/product-override-fields";
 import { productTab, productTabHref, visibleProductTabs } from "@/modules/admin/product-tabs";
 import { ProductTabAnchor } from "@/components/admin/product-tab-anchor";
@@ -56,11 +57,13 @@ export default async function MasterProduct({ params, searchParams }: { params: 
   const batch = query.toplu && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(query.toplu) ? query.toplu : null;
   // The history page "Ayrıntı" was opened from (`?geri=`): "Tüm geçmişe dön" goes back to it.
   const backPage = batch && /^[1-9]\d{0,5}$/.test(query.geri ?? "") ? query.geri : undefined;
-  const [merge, equivalentSearch, storeCategories, history] = await Promise.all([
+  // Approved reviews younger than a year (#1728): hiding the product keeps its store page open for them.
+  const [merge, equivalentSearch, storeCategories, history, recentReviews] = await Promise.all([
     tab === "eslestirme" ? findMergeTargets(id, query.merge_q) : null,
     tab === "eslestirme" ? findEquivalentTargets(id, query.eq_q) : null,
     tab === "bilgiler" || tab === "gecmis" ? getStoreCategories() : [],
     tab === "gecmis" ? getProductHistory(id, { page: Number(query.page) || 1, batch }) : null,
+    merged ? 0 : recentApprovedReviewCount(id),
   ]);
   // Fitment history stores the vehicle type id: the names of the ones on the page (a bulk line's first types), in one query.
   // Only fitment lines hold type ids (a price line's sample is its price).
@@ -132,6 +135,10 @@ export default async function MasterProduct({ params, searchParams }: { params: 
       <AlertDescription>Kayıtları <Link className="underline underline-offset-4" href={`/yonetim/urunler/${merged.id}`}>{fitmentSourceLabel(merged.brand_label, merged.code)}</Link> ürününe taşındı (marka eşleştirme kararı).</AlertDescription></Alert>}
     {edit?.hidden && <Alert variant="warning"><TriangleAlert aria-hidden="true"/><AlertTitle>Mağazada gizli</AlertTitle>
       <AlertDescription>Ürün mağazada, sepette, bayi API&apos;sinde ve bakım setlerinde görünmez; kaynaklar satışa kapalı görünür.</AlertDescription></Alert>}
+    {recentReviews > 0 && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertTitle>Yayındaki değerlendirmeler</AlertTitle>
+      <AlertDescription>{edit?.hidden
+        ? `Ürün gizli; son bir yılda onaylanmış ${formatNumber(recentReviews)} değerlendirmesi olduğu için sayfası “Bu ürün artık satılmıyor” notuyla açık kalıyor.`
+        : `Bu ürünün son bir yılda onaylanmış ${formatNumber(recentReviews)} değerlendirmesi var. Ürünü gizlerseniz satışa kapanır; ürün sayfası “Bu ürün artık satılmıyor” notu ve değerlendirmelerle, arama motorlarına kapalı olarak açık kalır (mevzuat gereği en az bir yıl).`}</AlertDescription></Alert>}
 
     <Tabs value={tab}><ScrollArea className="w-full pb-2">
       <TabsList variant="line" aria-label="Ürün bölümleri">{visibleProductTabs(Boolean(merged)).map(item =>
