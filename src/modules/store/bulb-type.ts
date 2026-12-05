@@ -1,3 +1,4 @@
+// Measured on dev (#1726): 258 listed products in the 1074 subtree, 192 with "Lamp Type", "Bulb Type" unused (kept as a harmless fallback).
 // The bulb type (H7, H4, W5W…) of a bulb product card (#1726). Pure and client-safe; spec values only, never the title or part number.
 import type {StoreCategory} from "./category-tree";
 
@@ -9,7 +10,7 @@ const slashCodes=["W21/5W","P21/5W","P21/4W","PY21/5W","P27/7W","H27W/1","H27W/2
 const codes=new Set([
  "H1","H2","H3","H4","H6W","H7","H8","H9","H10","H11","H13","H15","H16","H18","H19","H21W","H27W","HB3","HB4","HB5","HIR2","HS1","HY21W",
  "D1S","D2S","D3S","D4S","D1R","D2R","D3R","D4R","D5S","D8S",
- "W3W","W5W","W16W","W21W","WY5W","WY16W","WY21W","P21W","P27W","PY21W","PY24W","PS19W","R5W","R10W","C5W","C10W","T4W",
+ "W3W","W5W","W16W","W21W","WY5W","WY16W","WY21W","P21W","P27W","PY21W","PY24W","PS19W","PS24W","PSY24W","R2","R5W","R10W","RY10W","C5W","C10W","T4W",
  ...slashCodes,
 ]);
 /** Lamp Type is read first, then Bulb Type; each key is parsed strictly on its own. */
@@ -24,7 +25,8 @@ function parseValue(value:string):string|null{
  for(const code of slashCodes)text=text.replaceAll(code,code.replace("/","\u0000"));
  for(const part of text.split(/[,/;]/)){
   const token=part.replace(/\s+/g,"").replaceAll("\u0000","/");
-  if(!token)continue;
+  // Descriptive words ("longer service life", "Halogen") carry no digit and are ignored; any token with a digit must be a known code.
+  if(!/\d/.test(token))continue;
   if(!codes.has(token))return null;
   if(!found.includes(token))found.push(token);
  }
