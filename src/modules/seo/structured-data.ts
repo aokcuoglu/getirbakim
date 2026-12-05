@@ -63,9 +63,13 @@ export type ProductJsonLdInput = {
    * the product's own price, so it is 0 where the fee is 0 or the price reaches the free-shipping threshold.
    */
   shippingKurus: number;
+  /** The approved reviews (#1717): `count`/`average` cover all of them, `shown` the ones the page prints. */
+  reviews?: { count: number; average: number; shown: { author: string; rating: number; title: string; body: string; published: Date }[] } | null;
 };
 
 export const maxStructuredVehicles = 20;
+/** At most this many Review nodes; they come from the reviews the page shows. */
+export const maxStructuredReviews = 3;
 /** From the delivery and return text (teslimat-ve-iade): 14 days without a reason, no return fee with the named carrier. */
 export const returnPolicy = { days: 14, country: "TR" } as const;
 /**
@@ -80,10 +84,12 @@ export const deliveryTerms = { country: "TR", cutoff: "14:00:00+03:00", handling
 export const outOfStockLabel = "Stokta yok";
 export const unconfirmedStockLabel = "Stokta · Siparişten sonra teyit edilir";
 
-function istanbulDay(date: Date) {
-  // The last moment of the offer: a campaign ending at midnight ends on the day before.
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(date.getTime() - 1));
+function istanbulDate(date: Date) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 }
+
+// The last moment of the offer: a campaign ending at midnight ends on the day before.
+const istanbulDay = (date: Date) => istanbulDate(new Date(date.getTime() - 1));
 
 /**
  * The availability the page states, or null where it states none: no price, no supply, a recorded but unconfirmed
@@ -134,16 +140,26 @@ export function structuredSku(code: string): string {
   return code.trim().replace(/\s+/g, "-");
 }
 
+const ratingScale = { bestRating: 5, worstRating: 1 } as const;
+
+function productReviewNodes(reviews: NonNullable<ProductJsonLdInput["reviews"]>): JsonLdNode {
+  return { aggregateRating: { "@type": "AggregateRating", ratingValue: reviews.average.toFixed(1), reviewCount: reviews.count, ...ratingScale },
+    review: reviews.shown.slice(0, maxStructuredReviews).map(review => ({ "@type": "Review",
+      author: { "@type": "Person", name: review.author }, datePublished: istanbulDate(review.published),
+      reviewRating: { "@type": "Rating", ratingValue: review.rating, ...ratingScale },
+      ...review.title ? { name: review.title } : {}, ...review.body ? { reviewBody: review.body } : {} })) };
+}
+
 /**
- * The Product; null for the synthetic demo products (not indexed) and for products without a valid Offer:
- * Google's Product snippets need one of offers/review/aggregateRating, so an offer-less node is an invalid item.
- * review/aggregateRating are never printed: the store has no customer reviews, and marking up reviews the page does
- * not show breaks Google's structured-data policy (Search Console lists them as optional, non-critical fields).
+ * The Product; null for the synthetic demo products (not indexed) and for products with neither a valid Offer nor
+ * approved reviews: Google's Product snippets need one of offers/review/aggregateRating. The rating and review nodes
+ * are the approved reviews the page itself shows (#1717); a Product without a valid Offer carries them alone.
  */
 export function productJsonLd(input: ProductJsonLdInput, base: string, now = new Date()): JsonLdNode | null {
   if (input.supplier === "demo") return null;
   const offer = productOffer(input, base, now);
-  if (!offer) return null;
+  const rated = input.reviews && input.reviews.count > 0 ? input.reviews : null;
+  if (!offer && !rated) return null;
   const vehicles = [...new Set(input.vehicleModels ?? [])].slice(0, maxStructuredVehicles);
   const sku = structuredSku(input.sku);
   return { "@context": "https://schema.org", "@type": "Product", name: input.name,
@@ -154,7 +170,8 @@ export function productJsonLd(input: ProductJsonLdInput, base: string, now = new
     url: absoluteUrl(base, input.path),
     ...input.gtin ? { [input.gtin.property]: input.gtin.value } : {},
     ...vehicles.length ? { isAccessoryOrSparePartFor: vehicles.map(name => ({ "@type": "Vehicle", name })) } : {},
-    offers: offer };
+    ...offer ? { offers: offer } : {},
+    ...rated ? productReviewNodes(rated) : {} };
 }
 
 export function collectionJsonLd(input: { name: string; description?: string; path: string; items: { path: string; name: string }[] }, base: string): JsonLdNode {
