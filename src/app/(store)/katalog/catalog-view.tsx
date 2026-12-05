@@ -51,7 +51,7 @@ import {siteUrl} from "@/lib/site";
 import {TrackItemList} from "@/components/privacy/track-events";
 import {catalogItem} from "@/modules/analytics/events";
 import {legacyCategoryIds} from "@/modules/store/category-tree";
-import {generationPickCategory} from "@/modules/store/generation-pick";
+import {generationPickCategory,generationPickNotes,type GenerationPickNotes} from "@/modules/store/generation-pick";
 import {categoryModelSections,listingSeriesNotes} from "@/modules/store/generation-pick.server";
 import {listingViewIndexable,manufacturerTexts,manufacturerTrail} from "@/modules/store/manufacturers";
 import {scopeCategoryCounts} from "@/modules/store/listing-categories.server";
@@ -70,7 +70,7 @@ const benefits=[
 // OEM code search plus the garage picker; `compact` is the smaller copy inside the sticky finder. On a phone the hero shows
 // only the garage picker: the header's search has the OEM / code mode (#878). From 600 to 767px the hero's copy stacks: the
 // box takes the full width (its placeholder unclipped) and the garage picker goes under it; 768px up is unchanged.
-function CatalogFinder({compact,home,query,vehicle,unitCategory}:{compact:boolean;home:string;query?:string;vehicle:ShownVehicle|null;unitCategory?:string}){
+function CatalogFinder({compact,home,query,vehicle,unitCategory,unitNotes}:{compact:boolean;home:string;query?:string;vehicle:ShownVehicle|null;unitCategory?:string;unitNotes?:GenerationPickNotes}){
  return <div className={cn("flex items-center justify-center py-1 max-[600px]:mx-auto max-[600px]:max-w-[400px] max-[600px]:flex-wrap",compact?"h-20 px-[15px] py-4":"min-[600px]:max-[768px]:mx-auto min-[600px]:max-[768px]:max-w-[560px] min-[600px]:max-[768px]:flex-wrap")}>
   <form action={home} className={cn("flex min-w-0 gap-2.5 max-[600px]:w-full",!compact&&"max-[600px]:hidden min-[600px]:max-[768px]:w-full")} role="search" aria-label="OEM numarasıyla parça ara">
    <label className={cn("flex h-14 w-[296px] overflow-hidden rounded-md border border-white bg-white min-[600px]:max-[850px]:w-60 max-[600px]:w-auto max-[600px]:min-w-0 max-[600px]:flex-1",compact?"h-12 w-[245px]":"min-[600px]:max-[768px]:w-auto! min-[600px]:max-[768px]:flex-1")}>
@@ -83,7 +83,7 @@ function CatalogFinder({compact,home,query,vehicle,unitCategory}:{compact:boolea
   </form>
   <span className={cn("relative mx-[25px] w-4 py-[18px] text-center text-xs font-medium whitespace-nowrap text-white/75 uppercase before:absolute before:top-0 before:left-1/2 before:h-[17px] before:w-px before:bg-[#e6e9ec33] after:absolute after:bottom-0 after:left-1/2 after:h-[17px] after:w-px after:bg-[#e6e9ec33] max-[850px]:mx-4 max-[600px]:hidden",!compact&&"min-[600px]:max-[768px]:hidden")}>veya</span>
   {/* GarageButton belongs to the site chrome; only its size in this slot is set here. */}
-  <div className={cn("contents [&>button]:h-14 [&>button]:min-h-14 [&>button]:w-[320px] max-[850px]:[&>button]:w-[280px] max-[850px]:[&>button]:text-sm min-[600px]:max-[850px]:[&>button]:w-60 [&>button]:min-w-0 max-[600px]:[&>button]:w-full",compact?"[&>button]:h-12 [&>button]:min-h-12 [&>button]:text-sm":"min-[600px]:max-[768px]:[&>button]:mt-3 min-[600px]:max-[768px]:[&>button]:w-full!")}><GarageButton vehicle={vehicle} variant="catalog" unitCategory={unitCategory}/></div>
+  <div className={cn("contents [&>button]:h-14 [&>button]:min-h-14 [&>button]:w-[320px] max-[850px]:[&>button]:w-[280px] max-[850px]:[&>button]:text-sm min-[600px]:max-[850px]:[&>button]:w-60 [&>button]:min-w-0 max-[600px]:[&>button]:w-full",compact?"[&>button]:h-12 [&>button]:min-h-12 [&>button]:text-sm":"min-[600px]:max-[768px]:[&>button]:mt-3 min-[600px]:max-[768px]:[&>button]:w-full!")}><GarageButton vehicle={vehicle} variant="catalog" unitCategory={unitCategory} unitNotes={unitNotes}/></div>
  </div>;
 }
 // Shared by /katalog, /kategori/{category}[/{make}[/{model}]] and /yedek-parca/{make}[/{model}]; `make` is the brand
@@ -120,8 +120,9 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
  }
  const categories=await getStoreCategories();
  const category=categories.find(c=>c.slug===params.category);
- // The wiper category's vehicle sheet lists generation units (#1702); a unit's page marks the cards fitting only some of its series.
+ // The generation-pick categories' (wiper blades, cabin filters, bulbs) vehicle sheet lists generation units (#1702); a unit's page marks the cards fitting only some of its series.
  const unitCategory=category&&generationPickCategory(category)?category.slug:undefined;
+ const unitNotes=category?generationPickNotes(category):undefined;
  const makeName=make&&vehicleMakeLabel(make.name);
  const filtered=Boolean(params.q || params.brand || params.brands || params.attributes || params.availability || params.fits || params.oil);
  // A category name inside a sentence keeps its all-caps words (ABS, LED).
@@ -200,7 +201,7 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
   const collection=listingViewIndexable(params,{plainTotal,manufacturer:manufacturer&&{slug:manufacturer.slug,total:manufacturerTotal??0}})&&products.length>0
   ?collectionJsonLd({name:title,description:intro,path:listingPath({makeSlug:params.make,modelSlug,categorySlug:category?.slug,manufacturerSlug}),items:products.map(product=>({path:productPath(product),name:catalogCardTitle(product,details.get(product.id)?.partNumber)}))},siteUrl):null;
  // The OEM box repeats only a code search; a name search belongs to the header's box.
- const finder=(compact:boolean)=><CatalogFinder compact={compact} home={home} query={params.searchBy==="code"?params.q:undefined} vehicle={shown} unitCategory={unitCategory}/>;
+ const finder=(compact:boolean)=><CatalogFinder compact={compact} home={home} query={params.searchBy==="code"?params.q:undefined} vehicle={shown} unitCategory={unitCategory} unitNotes={unitNotes}/>;
  const crumbLink="min-h-0 transition-colors hover:text-primary hover:underline underline-offset-4";
  const crumbSeparator=<BreadcrumbSeparator className="[&>svg]:size-2.5"><StoreIcon name="chevron-right"/></BreadcrumbSeparator>;
  return (

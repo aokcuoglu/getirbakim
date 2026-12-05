@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { clearCatalogVehicle, garageVehicles, removeGarageVehicle, selectCatalogVehicle, switchGarageVehicle, type ShownGarageEntry } from "@/app/(store)/garaj/actions";
 import { minSearchLength, searchTooShort } from "@/modules/search/min-length";
 import { splitPopularBrands, vehicleModelFamilies, vehicleModelFamilyKey, vehicleProductionDates, type CatalogVehicle, type ShownVehicle } from "@/modules/store/vehicle-catalog";
+import type { GenerationPickNotes } from "@/modules/store/generation-pick";
 import { oilCapacity } from "@/modules/store/vehicle-oil";
 import { useVehicleCatalog } from "./use-vehicle-catalog";
 import { catalogPath } from "@/modules/seo/paths";
@@ -43,7 +44,7 @@ function vehicleSpecRows(vehicle: CatalogVehicle): [string, string][] {
 
 const emptyBox = "py-9 text-center text-muted-foreground [&>svg]:mx-auto [&>svg]:mb-4 [&>p]:mt-0 [&>p]:mb-2 [&>p]:text-sm [&>p]:leading-[22px] [&>p]:text-foreground [&>small]:text-xs [&>small]:leading-5";
 
-export function VehicleSheet({ open, vehicle, onClose, initialTab = "search", finalFocus, unitCategory }: { open: boolean; vehicle: ShownVehicle | null; onClose: () => void; initialTab?: Tab; finalFocus?: RefObject<HTMLElement | null>; unitCategory?: string }) {
+export function VehicleSheet({ open, vehicle, onClose, initialTab = "search", finalFocus, unitCategory, unitNotes }: { open: boolean; vehicle: ShownVehicle | null; onClose: () => void; initialTab?: Tab; finalFocus?: RefObject<HTMLElement | null>; unitCategory?: string; unitNotes?: GenerationPickNotes }) {
   const busyRef = useRef(false);
   const id = useId();
   return <Sheet open={open} onOpenChange={next => { if (!next && !busyRef.current) onClose(); }}>
@@ -51,13 +52,13 @@ export function VehicleSheet({ open, vehicle, onClose, initialTab = "search", fi
       <SheetOverlay className="bg-[rgba(33,43,54,.5)] supports-backdrop-filter:backdrop-blur-none" />
       <SheetPrimitive.Popup finalFocus={finalFocus} aria-labelledby={`${id}-title`}
         className="fixed inset-y-0 right-0 z-50 flex h-dvh max-h-dvh w-[420px] max-w-[100vw] flex-col overflow-hidden bg-white text-sm leading-5 text-foreground shadow-[-8px_0_32px_#212b3614] outline-none transition-transform duration-[220ms] ease-out data-ending-style:translate-x-full data-starting-style:translate-x-full max-[600px]:w-full pr-[env(safe-area-inset-right)] max-[600px]:pl-[env(safe-area-inset-left)] motion-reduce:transition-none">
-        <VehicleSheetBody id={id} vehicle={vehicle} initialTab={initialTab} unitCategory={unitCategory} onClose={onClose} busyRef={busyRef} />
+        <VehicleSheetBody id={id} vehicle={vehicle} initialTab={initialTab} unitCategory={unitCategory} unitNotes={unitNotes} onClose={onClose} busyRef={busyRef} />
       </SheetPrimitive.Popup>
     </SheetPortal>
   </Sheet>;
 }
 
-function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, busyRef }: { id: string; vehicle: ShownVehicle | null; onClose: () => void; initialTab: Tab; unitCategory?: string; busyRef: RefObject<boolean> }) {
+function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, unitNotes, busyRef }: { id: string; vehicle: ShownVehicle | null; onClose: () => void; initialTab: Tab; unitCategory?: string; unitNotes?: GenerationPickNotes; busyRef: RefObject<boolean> }) {
   const content = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [tab, setTab] = useState<Tab>(initialTab);
@@ -90,7 +91,7 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, busy
   const variants = typesRequest.data?.vehicles ?? [];
   const families = useMemo(() => vehicleModelFamilies(modelsRequest.data?.models ?? []), [modelsRequest.data]);
   const family = families.find(f => f.key === familyKey);
-  // The wiper category (#1702): the family's generation units that list products, linked instead of asking series, fuel and engine.
+  // The generation-pick categories (#1702, #1705): the family's generation units that list products, linked instead of asking series, fuel and engine.
   const units = modelsRequest.data?.units;
   const unitsOf = (f: { models: { id: string }[] }) => units?.filter(u => u.modelIds.some(modelId => f.models.some(m => m.id === modelId))) ?? [];
   const familyUnits = family ? unitsOf(family) : [];
@@ -217,11 +218,11 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, busy
                 else if (f.models.length === 1) { setModelId(f.models[0].id); go("fuel"); } else { setModelId(""); go("model"); }
               }, detail: `${f.models.length > 1 ? `${unitsOf(f).length ? `${unitsOf(f).length} nesil` : `${f.models.length} kasa / nesil`} · ` : ""}${vehicleProductionDates(f.dateFrom, f.dateTo)}` })))}
               {step === "unit" && familyUnits.length > 0 && <>
-                <p className="mt-0 mb-3 text-xs leading-5 text-muted-foreground">Ön silecek aynı nesilde kasa tipine ve motora göre değişmez; nesli seçmen yeterli.</p>
+                {unitNotes?.lead && <p className="mt-0 mb-3 text-xs leading-5 text-muted-foreground">{unitNotes.lead}</p>}
                 {rows(familyUnits.map(u => ({ key: u.slug, label: u.label, href: u.href, detail: [u.years, u.modelIds.length > 1 && `${u.modelIds.length} kasa tipi`].filter(Boolean).join(" · ") })))}
                 <Button type="button" className={cn(storeButton({ intent: "outline", size: "lg" }), "mt-5 w-full whitespace-normal text-center")}
                   onClick={() => { if (family?.models.length === 1) { setModelId(family.models[0].id); setFuel(""); go("fuel"); } else go("model"); }}>Motorunu seçip aracını garajına kaydet</Button>
-                <p className="mt-3 mb-0 text-xs leading-5 text-muted-foreground">Arka silecek kasa tipine göre değişebilir; ürünlerdeki “Yalnız: …” etiketine dikkat et.</p>
+                {unitNotes?.caution && <p className="mt-3 mb-0 text-xs leading-5 text-muted-foreground">{unitNotes.caution}</p>}
               </>}
               {(step === "model" || (step === "unit" && !familyUnits.length)) && rows((family?.models ?? []).map(m => ({ key: m.id, label: m.label ?? m.name, action: () => { setModelId(m.id); setFuel(""); go("fuel"); }, detail: vehicleProductionDates(m.dateFrom, m.dateTo) })))}
               {step === "fuel" && rows([...new Set(variants.map(v => v.fuel))].map(name => ({ key: name, label: name, action: () => { setFuel(name); go("engine"); } })))}

@@ -1,13 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BudgetExceeded, generationPickCategory, partialSeriesNote, withinBudget } from "../src/modules/store/generation-pick";
+import { BudgetExceeded, generationPickCategories, generationPickCategory, generationPickNotes, partialSeriesNote, withinBudget } from "../src/modules/store/generation-pick";
 
-// The wiper category's generation picker (#1702): which categories use it and when a card is labelled "Yalnız: …".
+// The generation picker's categories (#1702, #1705): which categories use it and when a card is labelled "Yalnız: …".
 
-test("the wiper blade category and its descendants pick by generation, the rest of the wiper tree does not", () => {
-  assert.equal(generationPickCategory({ path: [3, 606, 607] }), true);
-  assert.equal(generationPickCategory({ path: [3, 606, 607, 6071] }), true);
-  for (const path of [[3], [3, 606], [3, 606, 610], [3, 606, 609], [3, 606, 608], [3, 252]]) assert.equal(generationPickCategory({ path }), false, path.join(">"));
+test("wiper blades, cabin filters and bulbs (with descendants) pick by generation, their parents and siblings do not", () => {
+  for (const path of [[3, 606, 607], [3, 606, 607, 6071], [3, 241, 246], [3, 895, 1074], [3, 895, 1074, 11062]]) assert.equal(generationPickCategory({ path }), true, path.join(">"));
+  for (const path of [[3], [3, 606], [3, 606, 610], [3, 606, 609], [3, 606, 608], [3, 252], [3, 241], [3, 241, 242], [3, 895], [3, 895, 951], [967, 1142], [3, 296, 320]]) assert.equal(generationPickCategory({ path }), false, path.join(">"));
+});
+
+test("a category inherits the copy of its generation-pick ancestor", () => {
+  const wiper = generationPickNotes({ path: [3, 606, 607] });
+  assert.equal(wiper?.lead, "Ön silecek aynı nesilde kasa tipine ve motora göre değişmez; nesli seçmen yeterli.");
+  assert.equal(wiper?.caution, "Arka silecek kasa tipine göre değişebilir; ürünlerdeki “Yalnız: …” etiketine dikkat et.");
+  assert.equal(generationPickNotes({ path: [3, 895, 1074, 11062] }), generationPickCategories[1074]);
+  assert.equal(generationPickNotes({ path: [3, 241, 246] }), generationPickCategories[246]);
+  assert.equal(generationPickNotes({ path: [3, 252] }), undefined);
+  for (const [id, notes] of Object.entries(generationPickCategories)) assert.ok(notes.lead.trim(), id);
 });
 
 const clio = [{ id: "1", name: "CLIO IV (BH_)" }, { id: "2", name: "CLIO IV GRANDTOUR (KH_)" }, { id: "3", name: "CLIO IV Hatchback Van (BH_)" }];

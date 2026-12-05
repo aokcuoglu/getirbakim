@@ -7,6 +7,7 @@ import { headerToolClass } from "@/components/navigation/header-tool";
 import { cn } from "@/lib/utils";
 import { storeButton } from "@/components/store-button";
 import { lazyModule } from "@/lib/lazy-module";
+import type { GenerationPickNotes } from "@/modules/store/generation-pick";
 import type { ShownVehicle } from "@/modules/store/vehicle-catalog";
 
 // The sheet (Base UI dialog + tabs, ~40 kB) is fetched on the first hover, focus or click, not with every page (#1017).
@@ -22,7 +23,7 @@ const variantClass: Record<Variant, string> = {
   hero: "inline-flex min-h-16 max-w-full min-w-[260px] items-center gap-3 rounded-xl border border-border bg-muted px-4 py-2.5 text-left text-foreground shadow-none hover:border-primary hover:bg-accent",
 };
 
-export function GarageButton({ vehicle, variant = "header", className, edit = false, unitCategory }: { vehicle: ShownVehicle | null; variant?: Variant; className?: string; edit?: boolean; unitCategory?: string }) {
+export function GarageButton({ vehicle, variant = "header", className, edit = false, unitCategory, unitNotes }: { vehicle: ShownVehicle | null; variant?: Variant; className?: string; edit?: boolean; unitCategory?: string; unitNotes?: GenerationPickNotes }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const sheet = vehicleSheet.useModule();
@@ -36,6 +37,6 @@ export function GarageButton({ vehicle, variant = "header", className, edit = fa
         : variant === "catalog" ? <><span>{vehicle ? `${vehicle.makeLabel} ${vehicle.modelLabel}` : "Marka ve modele göre seç"}</span>{vehicle && edit ? <Pencil size={16} className="shrink-0 text-primary" aria-hidden="true" /> : <SiteIcon name="chevron" size={16} className="shrink-0 -rotate-90" />}</>
         : <><div className="flex size-[38px] flex-[0_0_38px] items-center justify-center rounded-full bg-white text-primary"><CarFront size={24} aria-hidden="true" /></div><span className="min-w-0 flex-1"><strong className="block text-sm leading-[22px] font-medium [overflow-wrap:anywhere]">{vehicle ? `${vehicle.makeLabel} ${vehicle.modelLabel}` : "Marka ve modele göre seç"}</strong><small className="block text-xs leading-[18px] text-muted-foreground">{vehicle ? `${vehicle.year}${vehicle.engine ? ` · ${vehicle.engine}` : " · Garajına kayıtlı"}` : "Aracına ait seçenekleri keşfet"}</small></span><SiteIcon name="chevron" size={18} className="text-muted-foreground" /></>}
     </button>
-    {sheet && <sheet.VehicleSheet open={open} vehicle={vehicle} unitCategory={unitCategory} initialTab={vehicle ? "garage" : "search"} onClose={() => setOpen(false)} finalFocus={trigger} />}
+    {sheet && <sheet.VehicleSheet open={open} vehicle={vehicle} unitCategory={unitCategory} unitNotes={unitNotes} initialTab={vehicle ? "garage" : "search"} onClose={() => setOpen(false)} finalFocus={trigger} />}
   </>;
 }
