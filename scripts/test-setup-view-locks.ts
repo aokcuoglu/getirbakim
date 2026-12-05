@@ -5,7 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { Client, Pool, type PoolClient } from "pg";
 import { migrateSupplierSnapshots } from "../src/modules/suppliers/sync";
 import { isolatedSchema, setupFiles } from "./isolated-schema";
-import { createConcurrentIndexes } from "./setup-concurrent-indexes";
+import { concurrentIndexes, createConcurrentIndexes } from "./setup-concurrent-indexes";
 
 // db:setup changing nested views under live storefront reads (#1046). The v0.31.0 release replaced
 // commerce_catalog_entries and later storefront_catalog_entries in one transaction; a storefront query that locked the
@@ -153,6 +153,19 @@ test("setup's concurrent index matches the schema file's, and the schema file th
   // Present and valid: nothing to do.
   await createConcurrentIndexes(schema.pool);
   assert.equal((await brandLabelIndex()).oid, concurrent.oid);
+});
+
+test("every concurrent index matches the schema file's definition", async () => {
+  for (const index of concurrentIndexes) {
+    const read = async () => (await schema.pool.query<{ def: string; valid: boolean }>(
+      `SELECT pg_get_indexdef(i.indexrelid) AS def,i.indisvalid AS valid FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid
+       WHERE i.indrelid=$1::regclass AND c.relname=$2`, [index.table, index.name])).rows[0];
+    const created = await read();
+    assert.ok(created?.valid, index.name);
+    await schema.pool.query(`DROP INDEX ${index.name}`);
+    await createConcurrentIndexes(schema.pool);
+    assert.deepEqual(await read(), created, index.name);
+  }
 });
 
 test("an INVALID index left by a failed concurrent build is dropped and built again", async () => {
