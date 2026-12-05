@@ -30,6 +30,7 @@ describe("review display helpers", () => {
 describe("approved reviews of a product", () => {
   let schema: Awaited<ReturnType<typeof isolatedSchema>>;
   let read: typeof import("../src/modules/store/product-reviews.server").getProductReviews;
+  let reviewsSql = "";
   let closeDb: () => Promise<void>;
   let seq = 0;
 
@@ -65,7 +66,7 @@ describe("approved reviews of a product", () => {
   before(async () => {
     schema = await isolatedSchema("product_page_reviews_test");
     const { db } = await import("../src/lib/db");
-    ({ getProductReviews: read } = await import("../src/modules/store/product-reviews.server"));
+    ({ getProductReviews: read, reviewsSql } = await import("../src/modules/store/product-reviews.server"));
     closeDb = () => db.end();
   });
   after(async () => { await closeDb?.(); await schema?.drop(); });
@@ -141,9 +142,7 @@ describe("approved reviews of a product", () => {
     try {
       await client.query("SET enable_seqscan=off");
       const plan = (await client.query<{ "QUERY PLAN": string }>(
-        `EXPLAIN WITH items AS (SELECT $1::uuid AS id UNION SELECT m.supplier_item_id FROM product_sources s JOIN product_sources m ON m.product_id=s.product_id WHERE s.supplier_item_id=$1::uuid),
-         approved AS MATERIALIZED (SELECT r.id,r.created_at FROM product_reviews r WHERE r.status='approved' AND r.product_id IN (SELECT id FROM items))
-         SELECT count(*) FROM approved`, [a])).rows.map(row => row["QUERY PLAN"]).join("\n");
+        `EXPLAIN ${reviewsSql}`, [a, productReviewPageSize, 0])).rows.map(row => row["QUERY PLAN"]).join("\n");
       assert.doesNotMatch(plan, /Seq Scan on (product_reviews|product_sources)/);
     } finally { client.release(); }
   });

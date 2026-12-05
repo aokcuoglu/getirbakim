@@ -17,6 +17,7 @@ export function RatingStars({ value, small = false }: { value: number; small?: b
 export function ProductReviewsSection({ reviews, path, rulesHref, titleClassName }: { reviews: ProductReviews; path: string; rulesHref: string; titleClassName: string }) {
   const { page, pages } = reviews;
   const nav = "justify-center";
+  const off = cn(storeButton({ intent: "outline" }), nav, "pointer-events-none inline-flex items-center opacity-50 select-none");
   return <section className="mt-[42px] scroll-mt-[110px]" id={reviewsAnchor} aria-labelledby="reviews-title">
     <h2 id="reviews-title" className={titleClassName}>Müşteri değerlendirmeleri</h2>
     <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -32,15 +33,15 @@ export function ProductReviewsSection({ reviews, path, rulesHref, titleClassName
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] leading-5 text-[#53677d]">
         <span className="font-medium text-foreground wrap-anywhere">{review.display_name}</span>
         <time dateTime={review.created_at.toISOString()}>{dateFormat.format(review.created_at)}</time>
-        <span className="inline-flex items-center gap-1 text-[#26734d]"><StoreIcon name="circle-check" size={15}/>Doğrulanmış satın alma</span>
+        <span className="inline-flex items-center gap-1 text-success"><StoreIcon name="circle-check" size={15}/>Doğrulanmış satın alma</span>
       </p>
     </li>)}</ol>
     {pages > 1 && <nav className="mt-4 flex items-center justify-between gap-3 border-t border-[#dce2e9] pt-4" aria-label="Değerlendirme sayfaları">
-      {page > 1 ? <Button nativeButton={false} className={cn(storeButton({ intent: "outline" }), nav)} render={<Link prefetch={false} href={reviewsHref(path, page - 1)}/>}>Önceki</Button>
-        : <span aria-disabled="true" className={cn(storeButton({ intent: "outline" }), nav, "inline-flex items-center opacity-50")}>Önceki</span>}
+      {page > 1 ? <Button nativeButton={false} className={cn(storeButton({ intent: "outline" }), nav)} aria-label="Önceki sayfa" render={<Link prefetch={false} href={reviewsHref(path, page - 1)}/>}>Önceki</Button>
+        : <span aria-disabled="true" className={off}>Önceki</span>}
       <span className="text-sm text-[#53677d]">Sayfa {page} / {pages}</span>
-      {page < pages ? <Button nativeButton={false} className={cn(storeButton({ intent: "outline" }), nav)} render={<Link prefetch={false} href={reviewsHref(path, page + 1)}/>}>Sonraki</Button>
-        : <span aria-disabled="true" className={cn(storeButton({ intent: "outline" }), nav, "inline-flex items-center opacity-50")}>Sonraki</span>}
+      {page < pages ? <Button nativeButton={false} className={cn(storeButton({ intent: "primary" }), nav)} aria-label="Sonraki sayfa" render={<Link prefetch={false} href={reviewsHref(path, page + 1)}/>}>Sonraki</Button>
+        : <span aria-disabled="true" className={off}>Sonraki</span>}
     </nav>}
   </section>;
 }

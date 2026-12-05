@@ -143,7 +143,7 @@ export function structuredSku(code: string): string {
 const ratingScale = { bestRating: 5, worstRating: 1 } as const;
 
 function productReviewNodes(reviews: NonNullable<ProductJsonLdInput["reviews"]>): JsonLdNode {
-  return { aggregateRating: { "@type": "AggregateRating", ratingValue: reviews.average.toFixed(1), reviewCount: reviews.count, ...ratingScale },
+  return { aggregateRating: { "@type": "AggregateRating", ratingValue: reviews.average.toFixed(1), ratingCount: reviews.count, ...ratingScale },
     review: reviews.shown.slice(0, maxStructuredReviews).map(review => ({ "@type": "Review",
       author: { "@type": "Person", name: review.author }, datePublished: istanbulDate(review.published),
       reviewRating: { "@type": "Rating", ratingValue: review.rating, ...ratingScale },

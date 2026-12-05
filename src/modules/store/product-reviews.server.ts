@@ -2,6 +2,17 @@ import "server-only";
 import { db } from "@/lib/db";
 import { productReviewPageSize, type ProductReview, type ProductReviews } from "./review-display";
 
+/** The statement of the read ($1 item id, $2 limit, $3 offset); the test explains this exact text. */
+export const reviewsSql = `WITH items AS (
+       SELECT $1::uuid AS id
+       UNION SELECT m.supplier_item_id FROM product_sources s JOIN product_sources m ON m.product_id=s.product_id WHERE s.supplier_item_id=$1::uuid),
+     approved AS MATERIALIZED (
+       SELECT r.id,r.rating,r.title,r.body,r.display_name,r.created_at FROM product_reviews r
+       WHERE r.status='approved' AND r.product_id IN (SELECT id FROM items))
+     SELECT s.total,s.average,p.id,p.rating,p.title,p.body,p.display_name,p.created_at
+     FROM (SELECT count(*)::int AS total,avg(rating)::float8 AS average FROM approved) s
+     LEFT JOIN LATERAL (SELECT * FROM approved ORDER BY created_at DESC,id LIMIT $2 OFFSET $3) p ON true`;
+
 type Row = Partial<ProductReview> & { total: number; average: number | null };
 
 /**
@@ -11,15 +22,7 @@ type Row = Partial<ProductReview> & { total: number; average: number | null };
  */
 export async function getProductReviews(itemId: string, page: number): Promise<ProductReviews | null> {
   const read = (number: number) => db.query<Row>(
-    `WITH items AS (
-       SELECT $1::uuid AS id
-       UNION SELECT m.supplier_item_id FROM product_sources s JOIN product_sources m ON m.product_id=s.product_id WHERE s.supplier_item_id=$1::uuid),
-     approved AS MATERIALIZED (
-       SELECT r.id,r.rating,r.title,r.body,r.display_name,r.created_at FROM product_reviews r
-       WHERE r.status='approved' AND r.product_id IN (SELECT id FROM items))
-     SELECT s.total,s.average,p.id,p.rating,p.title,p.body,p.display_name,p.created_at
-     FROM (SELECT count(*)::int AS total,avg(rating)::float8 AS average FROM approved) s
-     LEFT JOIN LATERAL (SELECT * FROM approved ORDER BY created_at DESC,id LIMIT $2 OFFSET $3) p ON true`,
+    reviewsSql,
     [itemId, productReviewPageSize, (number - 1) * productReviewPageSize]);
   let result = await read(page);
   const total = result.rows[0]?.total ?? 0;

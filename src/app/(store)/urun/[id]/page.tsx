@@ -49,7 +49,6 @@ import { ProductReviewsSection, RatingStars } from "@/components/product-reviews
 import { getProductReviews } from "@/modules/store/product-reviews.server";
 import { ratingText, reviewPageFrom, reviewsAnchor } from "@/modules/store/review-display";
 import { legalSectionHref } from "@/content/legal";
-
 import { productReferenceRows } from "@/modules/store/product-reference-data.server";
 import { initialReferenceView } from "@/modules/store/product-reference-view";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";

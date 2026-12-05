@@ -61,7 +61,7 @@ test("no, null or empty reviews print no review or aggregateRating", () => {
 
 test("reviews: aggregateRating covers all of them, one decimal on a 1-5 scale", () => {
   const node = product({ reviews: rated() }) as { aggregateRating: Record<string, unknown> };
-  assert.deepEqual(node.aggregateRating, { "@type": "AggregateRating", ratingValue: "4.6", reviewCount: 5, bestRating: 5, worstRating: 1 });
+  assert.deepEqual(node.aggregateRating, { "@type": "AggregateRating", ratingValue: "4.6", ratingCount: 5, bestRating: 5, worstRating: 1 });
   assert.ok(offers(product({ reviews: rated() })));
 });
 
