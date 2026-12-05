@@ -30,7 +30,7 @@ export async function orderReviewLines(orderId: string): Promise<OrderReviewLine
 export type SaveReviewResult = "saved" | "ineligible" | "locked";
 
 /**
- * Creates or edits the review of one order line. Only a delivered, non-partner, non-refunded order's own lines qualify
+ * Creates or edits the review of one order line. Only a delivered, non-partner order's own lines qualify
  * ("ineligible" otherwise). A pending or rejected review is replaced and goes back to pending; an approved one is frozen
  * ("locked"). The reviewer name is masked from the order's customer name and stored with the review.
  */
@@ -38,7 +38,7 @@ export async function saveReview(input: ReviewInput): Promise<SaveReviewResult> 
   const client = await db.connect();
   try {
     await client.query("BEGIN");
-    // FOR SHARE: the order cannot change (refund, cancel) between the eligibility check and the write.
+    // FOR SHARE: the order cannot change (status change, cancel) between the eligibility check and the write.
     const order = (await client.query<{ customer_name: string }>("SELECT customer_name FROM commerce_orders WHERE id=$1 FOR SHARE", [input.orderId])).rows[0];
     if (!order) { await client.query("ROLLBACK"); return "ineligible"; }
     const displayName = maskReviewerName(order.customer_name, input.showFirstName);

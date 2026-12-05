@@ -87,7 +87,15 @@ test("the KVKK notice and the privacy policy describe individual membership in t
     const copy = page.sections.flatMap(section => section.blocks.map(text)).join("\n");
     assert.equal(copy.includes("yetkili yönetici tarafından servis hesabı oluşturulurken sisteme girilir"), false, page.title);
   }
-  assert.ok(legalDocument(membershipTermsSlug)!.updatedAt >= "2026-11-22");
+  const terms = legalDocument(membershipTermsSlug)!;
+  assert.ok(terms.updatedAt >= "2026-12-05");
+  assert.ok(terms.sections.some(section => section.title === "Ürün Değerlendirmeleri"));
+  for (const page of [notice, policy]) {
+    assert.ok(page.sections.some(section => section.title === "Ürün Değerlendirmeleri"), page.title);
+    assert.ok(page.updatedAt >= "2026-12-05", page.title);
+    const copy = page.sections.flatMap(section => section.blocks.map(text)).join("\n");
+    for (const phrase of ["6 ay", "5/2(f)", "en az bir yıl"]) assert.ok(copy.includes(phrase), `${page.title}: ${phrase}`);
+  }
 });
 
 test("account e-mail opens in production only when switched on with a mail transport, elsewhere unless switched off (#1303)", () => {

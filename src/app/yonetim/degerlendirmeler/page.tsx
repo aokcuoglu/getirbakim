@@ -10,6 +10,7 @@ import { productIdPath } from "@/modules/seo/product-id";
 import { reviewStatusLabel } from "@/modules/store/review-text";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { SubmitButton } from "@/components/admin/submit-button";
+import { ReviewDeleteDialog } from "@/components/admin/review-delete-dialog";
 import { ReviewRejectDialog } from "@/components/admin/review-reject-dialog";
 import { SupplierPagination } from "@/components/admin/supplier-pagination";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -45,11 +46,13 @@ export default async function Reviews({ searchParams }: { searchParams: Promise<
   return <div className="flex flex-col gap-6">
     <div className="flex min-w-0 max-w-3xl flex-col gap-1">
       <h1 className="text-2xl font-semibold tracking-tight">Değerlendirmeler</h1>
-      <p className="text-muted-foreground">Teslim edilen siparişlerin müşterilerinin bıraktığı ürün değerlendirmeleri. Onaylanana kadar hiçbiri mağazada görünmez. Ret nedeni müşteriye gösterilir; müşteri reddedilen değerlendirmeyi düzenleyip yeniden gönderebilir, onaylanan değerlendirmeyi değiştiremez.</p>
+      <p className="text-muted-foreground">Teslim edilen siparişlerin müşterilerinin bıraktığı ürün değerlendirmeleri. Onaylanana kadar hiçbiri mağazada görünmez. Ret nedeni müşteriye gösterilir; müşteri reddedilen değerlendirmeyi düzenleyip yeniden gönderebilir, onaylanan değerlendirmeyi değiştiremez. Bekleyen ve reddedilen değerlendirmeler son güncellemeden 6 ay sonra kendiliğinden silinir; müşteri silme talebinde “Sil” kullanılır. Olumsuz olması ret nedeni değildir.</p>
     </div>
     {params.saved === "approved" && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>Değerlendirme onaylandı.</AlertDescription></Alert>}
     {params.saved === "rejected" && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>Değerlendirme reddedildi.</AlertDescription></Alert>}
-    {params.error && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>Değerlendirme güncellenemedi: ret nedeni zorunlu; değerlendirme zaten bu durumda ya da müşteri bu arada değiştirmiş olabilir. Listeyi yenile.</AlertDescription></Alert>}
+    {params.saved === "deleted" && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>Değerlendirme kalıcı olarak silindi.</AlertDescription></Alert>}
+    {params.error === "delete" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>Değerlendirme silinemedi: daha önce silinmiş olabilir. Listeyi yenile.</AlertDescription></Alert>}
+    {params.error && params.error !== "delete" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>Değerlendirme güncellenemedi: ret nedeni zorunlu; değerlendirme zaten bu durumda ya da müşteri bu arada değiştirmiş olabilir. Listeyi yenile.</AlertDescription></Alert>}
     <Alert variant="info"><Info aria-hidden="true"/><AlertDescription>Mağazada görünecek ad, müşterinin adından maskelenmiş olarak değerlendirmeyle birlikte saklanır. Sipariş numarasından siparişi açıp teslimi doğrulayabilirsin.</AlertDescription></Alert>
 
     <Tabs value={status}><ScrollArea className="pb-2">
@@ -107,6 +110,7 @@ export default async function Reviews({ searchParams }: { searchParams: Promise<
                   <SubmitButton aria-label={`Değerlendirmeyi onayla: ${row.name}`}>Onayla</SubmitButton>
                 </form>}
                 {row.status !== "rejected" && <ReviewRejectDialog reviewId={row.id} version={row.version} product={row.name} back={carried}/>}
+                <ReviewDeleteDialog reviewId={row.id} product={row.name} back={carried}/>
               </div>
             </TableCell>
           </TableRow>)}</TableBody>

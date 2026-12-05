@@ -40,9 +40,9 @@ export function maskReviewerName(customerName: string, showFirstName: boolean): 
   return last ? `${firstText} ${initial(last)}***` : firstText;
 }
 
-/** An order whose lines may be reviewed: delivered, not a partner order, and not refunded (or awaiting a refund). */
-export function reviewableOrder(order: { status: string; payment_status: string; owner_kind: string }) {
-  return order.status === "delivered" && order.owner_kind !== "partner" && !["refunded", "refund_required"].includes(order.payment_status);
+/** An order whose lines may be reviewed: delivered and not a partner order. A refund after delivery does not matter (#1719). */
+export function reviewableOrder(order: { status: string; owner_kind: string }) {
+  return order.status === "delivered" && order.owner_kind !== "partner";
 }
 /** The same rule as reviewableOrder for a query that aliases commerce_orders as `o`. */
-export const reviewableOrderSql = "o.status='delivered' AND o.owner_kind<>'partner' AND o.payment_status NOT IN ('refunded','refund_required')";
+export const reviewableOrderSql = "o.status='delivered' AND o.owner_kind<>'partner'";

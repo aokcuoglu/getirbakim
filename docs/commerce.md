@@ -210,13 +210,23 @@ Bireysel kayıt (`registerCustomer`, `src/modules/auth/customer-signup.ts`) hesa
 
 Doğrulanmış alıcı değerlendirmesi (#1716, dilim 1). Bu dilimde hiçbir değerlendirme mağazada **yayınlanmaz**; yalnızca toplanır ve `/yonetim/degerlendirmeler` kuyruğunda moderasyona girer.
 
-- **Kimler:** `delivered` siparişin satırları; partner siparişi (`owner_kind='partner'`) ve ödemesi `refunded` / `refund_required` olan sipariş değerlendirilemez. Kural tek yerde durur: `src/modules/store/review-rules.ts` (`reviewableOrder` ve aynı kuralın SQL parçası `reviewableOrderSql`; yazma sorgusu da bunu kullanır). Teslim sonrası kısmi iade edilmiş satır değerlendirilebilir kalır.
+- **Kimler:** `delivered` siparişin satırları; partner siparişi (`owner_kind='partner'`) değerlendirilemez; teslimden sonra bedeli iade edilen sipariş **değerlendirilebilir** (#1719; iptal edilmiş sipariş `delivered` olmadığı için zaten dışarıdadır). Kural tek yerde durur: `src/modules/store/review-rules.ts` (`reviewableOrder` ve aynı kuralın SQL parçası `reviewableOrderSql`; yazma sorgusu da bunu kullanır). Teslim sonrası (kısmi ya da tam) iade edilmiş satır değerlendirilebilir kalır. Silinen ya da süresi dolup temizlenen değerlendirmenin satırı yeniden değerlendirilebilir.
 - **Erişim:** siparişin kendi hesabı/tarayıcısı (`owner`) ve imzalı e-posta bağlantısıyla açılan misafir görünümü (`link`). Bağlantı görünümü sipariş sayfasında salt okunurdur (#1034); değerlendirme bunun **bilerek yapılmış tek genişletmesidir**: bağlantıya sahip olan değerlendirme gönderebilir (#1718'in 7 gün sonraki e-postası bu bağlantıya bağlanır). Başkasının siparişini açan yönetici (`admin`) değerlendirme gönderemez.
 - **Satır başına bir tane:** `product_reviews` `(order_id, product_id)` üzerinde tekildir ve `commerce_order_items`'a bağlanır. `product_id` sipariş satırının anahtarı, yani **tedarikçi kalemi kimliğidir**; ana ürün kimliği okuma anında `product_sources` üzerinden çözülür (#1717), tabloda saklanmaz.
 - **Durumlar:** `pending` (Onay bekliyor) → `approved` (Yayında) veya `rejected` (Yayınlanmadı, ret nedeniyle). Bekleyen ve reddedilen değerlendirme müşteri tarafından düzenlenir (reddedilen düzenleme `pending`'e döner, moderasyon alanları temizlenir); onaylanan değerlendirme dondurulur. Yönetici onayı sonradan reddedebilir, reddedileni onaylayabilir. Geçmiş `product_review_events` tablosundadır (`actor` boş = alıcı).
 - **Ad maskeleme:** görünen ad gönderim anında `commerce_orders.customer_name` anlık görüntüsünden üretilip `display_name`'e yazılır; sonraki ad değişiklikleri yayınlanmış değerlendirmeyi değiştirmez. Yalnız ilk ve son sözcük kullanılır: varsayılan `A*** Y***`, "Adım görünsün" işaretliyse `Ahmet Y***`; soyadı hiçbir zaman tam görünmez, e-posta/telefon okunmaz. Tam ad tarayıcıya gitmez (iki maskeli biçim sunucuda hesaplanır).
 - **Yüzeyler:** sipariş sayfasında "Ürünlerini değerlendir" ve satır durumu, `/siparis/<id>/degerlendirme` formu; moderasyon `/yonetim/degerlendirmeler` (kenar çubuğu ve genel bakışta bekleyen sayısı).
-- **Sonraki dilimler:** ürün sayfasında gösterim ve JSON-LD (#1717), teslimden 7 gün sonra tek e-posta (#1718), yasal metin (#1719; #1717'nin `main` sürümünü bloklar).
+- **Saklama (#1719):**
+
+  | Durum | Süre |
+  | --- | --- |
+  | `approved` | Mevzuat uyarınca en az 1 yıl ve ürün sitede yer aldığı sürece; müşteri silinmesini isterse bu süre dolmadan da silinir |
+  | `pending` / `rejected` | Son güncellemeden 6 ay sonra, olaylarıyla birlikte otomatik silinir |
+
+  Gecelik `npm run db:prune-attempts` (AWS'te zaten çalışır) `pruneUnpublishedReviews` ile (`src/modules/store/review-retention.ts`, `REVIEW_UNPUBLISHED_KEEP_MONTHS = 6`, 500'lük kümeler, `SKIP LOCKED`) süresi dolanları siler; olaylar `ON DELETE CASCADE` ile gider. Sabit değişirse yasal metinler de değişir (`docs/legal-content.md`).
+- **Yönetici "Sil" (#1719):** `/yonetim/degerlendirmeler` her satırda "Sil" sunar; değerlendirmeyi ve geçmişini **kalıcı** siler (cascade, geri alınamaz, sürüm denetimi yok: silme talebi önceliklidir). Günlüğe yalnız değerlendirme kimliği, durumu ve yönetici kimliği yazılır (kişisel veri yok). Yalnız müşterinin iletişim kanalından gelen silme talebinde kullanılır; olumsuz yorumu kaldırmak için değil, kurallara aykırı içerik için "Reddet" kullanılır. Müşteri tarafında silme düğmesi yoktur.
+- **Hukuki çerçeve:** Ticari Reklam ve Haksız Ticari Uygulamalar Yönetmeliği m. 28/B: doğrulanmış alım, yayın öncesi inceleme, olumlu/olumsuz ayrımı yapmadan objektif sıralama, reddedileni bildirme, en az 1 yıl yayın. Ayrıntı ve gerekçe `docs/legal-content.md` "Ürün değerlendirmeleri (#1719)".
+- **Sonraki dilimler:** ürün sayfasında gösterim ve JSON-LD (#1717), teslimden 7 gün sonra tek e-posta (#1718), ret e-postası (#1721). Yasal metin #1719 ile yayında (#1717'nin `main` sürümünü bloklayan koşul).
 - Test: `npm run test:product-reviews`.
 
 ## Araç uyumluluğu ölçümü
