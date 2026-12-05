@@ -1,5 +1,4 @@
 import "server-only";
-import {isLoadShed} from "@/lib/db-errors";
 import {cardSeriesFits,categoryModelsBudgetMs,getListedCategoryModelIds} from "./catalog";
 import {getStoreCategories} from "./categories";
 import {legacyCategoryIds,type StoreCategory} from "./category-tree";
@@ -85,7 +84,6 @@ export async function categoryModelSections(make:{id:string},makeName:string,cat
  })();
  return withinBudget(load,categoryModelsBudgetMs,[],reason=>{
   if(reason instanceof BudgetExceeded)console.warn(`Category models over budget: make=${make.id} category=${category.slug}`);
-  else if(isLoadShed(reason))console.warn(`Category models shed: make=${make.id} category=${category.slug}`);
   else console.error("Category models could not be loaded",reason);
  });
 }

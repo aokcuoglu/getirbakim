@@ -1,4 +1,5 @@
 "use client";
+import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { listingPath } from "@/modules/seo/paths";
 import { cn } from "@/lib/utils";
@@ -15,8 +16,8 @@ export function VehicleModelListView({ makeSlug, categorySlug, sections, classNa
   const heading = "text-xl leading-7 font-medium tracking-[-.4px]";
   const units = (section: VehicleModelSection) => section.families.reduce((sum, [, models]) => sum + models.length, 0);
   return sections.map(section => <section key={section.id} className={cn("mb-8 max-[768px]:mb-6", className)} aria-labelledby={section.id}>
-    {collapsed ? <details className="border-t border-border pt-4">
-      <summary className="flex cursor-pointer items-baseline justify-between gap-3 pb-4"><h2 id={section.id} className={heading}>{section.title}</h2><span className="shrink-0 text-[13px] leading-[18px] text-muted-foreground">{units(section)} nesil</span></summary>
+    {collapsed ? <details className="group border-t border-border pt-4">
+      <summary className="flex cursor-pointer items-center justify-between gap-3 pb-4 focus-visible:outline-2 focus-visible:outline-ring"><h2 id={section.id} className={heading}>{section.title}</h2><span className="shrink-0 text-[13px] leading-[18px] text-muted-foreground">{units(section)} nesil<ChevronDown aria-hidden size={18} className="ml-2 inline transition-transform group-open:rotate-180" /></span></summary>
       <Families makeSlug={makeSlug} categorySlug={categorySlug} section={section} />
     </details> : <>
       <h2 id={section.id} className={cn("mb-[15px]", heading)}>{section.title}</h2>
