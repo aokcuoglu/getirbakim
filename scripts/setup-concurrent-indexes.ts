@@ -12,6 +12,9 @@ export const concurrentIndexes = [
   // db/commerce.sql, #771.
   { name: "supplier_items_brand_label_idx", table: "supplier_items", functions: ["supplier_item_brand"],
     definition: "ON supplier_items(supplier_item_brand(supplier,product_data))" },
+  // db/product-reviews.sql, #1728: the reviews read probes the products merged into a master.
+  { name: "products_merged_into_idx", table: "products", functions: [],
+    definition: "ON products(merged_into) WHERE merged_into IS NOT NULL" },
 ] as const;
 
 /**

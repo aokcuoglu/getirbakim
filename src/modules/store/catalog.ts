@@ -196,7 +196,8 @@ export async function getStoreProduct(id: string): Promise<{ product?: CatalogPr
  if (primaryId) return { primaryId };
  const product = await getStorefrontProduct(id);
  if (product) return { product: (await withBestOffers([product]))[0] };
- // Hidden by an admin (#575): a 404, not a redirect to another row of the same hidden product (which would lead back here).
+ // Hidden by an admin (#575): neither a product nor a redirect to another row of the same hidden product (which would lead
+ // back here); the page then asks getDiscontinuedProduct (#1728), which keeps a "no longer sold" page or gives a 404.
  if ((await db.query("SELECT 1 FROM commerce_item_overrides WHERE supplier_item_id=$1 AND hidden", [id])).rowCount) return {};
  const canonical = (await db.query<{ id: string }>(canonicalSql, [company(), id])).rows[0]?.id;
  return canonical ? { primaryId: canonical } : {};

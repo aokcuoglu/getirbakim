@@ -61,6 +61,9 @@ import { campaignEndText, listPrice, saleUntil } from "@/modules/store/best-offe
 import { hasAdminContent, hasMinimumContent, productContent, productIndexable } from "@/modules/seo/indexing";
 import { productPath } from "@/modules/seo/product-path";
 import { productIdFromSegment, productIdPath } from "@/modules/seo/product-id";
+import { catalogPath, listingPath } from "@/modules/seo/paths";
+import { getDiscontinuedProduct } from "@/modules/store/discontinued-product.server";
+import { DiscontinuedProduct } from "@/components/discontinued-product";
 import { currentInstallmentSettings } from "@/modules/payments/installment-settings";
 import { installmentOptions } from "@/modules/payments/installment-plan";
 import { shippingFee, shippingRule } from "@/modules/store/orders";
@@ -107,6 +110,31 @@ async function indexable(product: Parameters<typeof productIndexable>[0] & { id:
   return productIndexable(product, { ...withAdmin, descriptionFitment: (await descriptionFitments(product.id)).length > 0 });
 }
 
+// A product the store no longer sells (#1728, getDiscontinuedProduct): what its page prints, shared by the metadata and
+// the page. While the supplier row exists its uploads, enrichment and admin edits apply as on the product page; a deleted
+// row prints the master product's or the order line's name and codes.
+const discontinuedView = cache(async (id: string) => {
+  const gone = await getDiscontinuedProduct(id);
+  if (!gone || "redirectId" in gone) return gone;
+  const item = gone.page;
+  const [override, uploads, enrichment, storeCategories] = item.itemExists
+    ? await Promise.all([getItemOverride(id), getItemImages(id), productEnrichment(id, item.code, item.brand), getStoreCategories()])
+    : [null, null, null, []];
+  const ownPartNumber = item.brand && item.code.startsWith(`${item.brand} `) ? item.code.slice(item.brand.length + 1) : item.code;
+  const partNumber = withoutBrandPrefix(shownPartNumber(item, enrichment?.matchBasis.type === "exact_part" ? enrichment.partNumber || ownPartNumber : ownPartNumber), [item.display_brand, item.brand]);
+  const brand = item.display_brand;
+  const title = titleWithoutIdentity(productTitle(override, enrichment?.displayName, shownProductName(item)), brand, partNumber);
+  const leafId = override?.category_id ?? enrichment?.categories[0]?.id;
+  const legacy = categories.find(c => c.slug === item.category);
+  const trailCategories = leafId ? categoryPath(storeCategories, leafId) : legacy ? [legacy] : [];
+  const deepest = trailCategories.at(-1);
+  const images = uploads ? galleryImages(uploads.images,
+    enrichment?.imagePath ? { src: enrichment.imagePath, width: enrichment.imageWidth, height: enrichment.imageHeight } : null, uploads.hideAutomatic) : [];
+  return { view: { title, brand, partNumber, images, art: legacy?.art,
+    trail: productTrail({ categories: trailCategories, title, path: productIdPath(id) }),
+    similar: deepest ? { href: listingPath({ categorySlug: deepest.slug }), label: "Benzer ürünleri gör" } : { href: catalogPath, label: "Kataloğa göz at" } } };
+});
+
 // The route segment is "<slug>-<id>" (#640): only the id at its end finds the product, the slug is for people and engines.
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const segment = (await params).id;
@@ -115,7 +143,14 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const { product, primaryId } = await storeProduct(id);
   // A redirect (another address, another product) is thrown by the page; the metadata of the target is read there.
   if (primaryId) return {};
-  if (!product) return { title: "Ürün bulunamadı", robots: { index: false } };
+  if (!product) {
+    // A product no longer sold keeps its page for its reviews (#1728): out of search engines, links followed, no canonical.
+    const gone = await discontinuedView(id);
+    if (gone && "view" in gone) return { title: `${gone.view.title} – artık satılmıyor`,
+      description: "Bu ürün artık satılmıyor; müşteri değerlendirmelerini inceleyebilirsin.", robots: { index: false, follow: true } };
+    if (gone) return {};
+    return { title: "Ürün bulunamadı", robots: { index: false } };
+  }
   const path = productPath(product);
   if (`/urun/${segment}` !== path) return {};
   // An admin's SEO title and description (#575) replace the automatic ones, which follow the page's title and description;
@@ -158,7 +193,19 @@ export default async function Detail({ params, searchParams }: { params: Promise
     const target = await getStorefrontProduct(primaryId);
     redirect(withQuery(target ? productPath(target) : productIdPath(primaryId)));
   }
-  if (!product) notFound();
+  if (!product) {
+    // Hidden, or its supplier row deleted (#1728): a sibling the store shows takes over the address; while an approved
+    // review is younger than a year the address stays a "no longer sold" page with the reviews; else a 404. Still before
+    // the response streams, like the redirect above.
+    const gone = await discontinuedView(id);
+    if (!gone) notFound();
+    if ("redirectId" in gone) {
+      const target = await getStorefrontProduct(gone.redirectId);
+      redirect(withQuery(target ? productPath(target) : productIdPath(gone.redirectId)));
+    }
+    const reviews = await getProductReviews(id, reviewPageFrom(query.yorumlar));
+    return <DiscontinuedProduct {...gone.view} reviews={reviews} path={`/urun/${segment}`}/>;
+  }
   // The same product at another spelling (bare id, stale slug, upper case id) has one permanent address.
   if (`/urun/${segment}` !== productPath(product)) permanentRedirect(withQuery(productPath(product)));
   const [enrichment, override, uploads, referenceOverrides, specOverrides, fitmentOverrides, modelFits, reviews] = await Promise.all([productEnrichment(product.id, product.code, product.brand), getItemOverride(product.id),
