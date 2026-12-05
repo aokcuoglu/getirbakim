@@ -131,7 +131,7 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
   // On a make or model listing only the categories holding its products are linked: an empty one would be a 404 (#673).
   make?scopeCategoryCounts({make:params.make,model:params.model}):undefined,
   // A make × wiper-category page lists the make's generations with a product in it (#1706); other categories' reads are not measured yet.
-  make&&category&&unitCategory&&!model&&!params.q&&!filtered?categoryModelSections(make,makeName!,category,parts!):[]]);
+  make&&category&&unitCategory&&!model&&!params.q&&!filtered&&askedFirstPage?categoryModelSections(make,makeName!,category,parts!):[]]);
  const shownCategories=scopeCounts?categories.filter(node=>scopeCounts.has(node.id)):categories;
  // On a make or model listing the root "Yedek parçalar" (legacy id 3) would repeat the make or model page itself: the
  // sidebar's "Üst kategori" of its children leads back to that page instead (parent null → listingPath without category).

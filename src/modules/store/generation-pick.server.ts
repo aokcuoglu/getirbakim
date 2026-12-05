@@ -2,7 +2,7 @@ import "server-only";
 import {cardSeriesFits,categoryModelsBudgetMs,getListedCategoryModelIds} from "./catalog";
 import {getStoreCategories} from "./categories";
 import {legacyCategoryIds,type StoreCategory} from "./category-tree";
-import {generationPickCategory,partialSeriesNote} from "./generation-pick";
+import {BudgetExceeded,generationPickCategory,partialSeriesNote,withinBudget} from "./generation-pick";
 import {vehicleBrandSlug,type VehicleUnitLink} from "./vehicle-catalog";
 import {vehicleModelSections,type VehicleModelSection} from "./vehicle-model-sections";
 import {getVehicleBrands} from "./vehicle-catalog.server";
@@ -65,15 +65,8 @@ export async function categoryModelSections(make:{id:string},makeName:string,cat
   return vehicleModelSections(makeName,groups.filter(group=>group.models.some(member=>listed.has(member.id))),motorcycles,
    {cars:`${makeName} modeline göre ${parts}`,motorcycles:`${makeName} motosiklet modeline göre ${parts}`});
  })();
- // The load outlives a lost race: its rejection is handled here, so a late failure is not an unhandled rejection.
- load.catch(()=>undefined);
- let timer:ReturnType<typeof setTimeout>|undefined;
- try{
-  return await Promise.race([load,new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error(`Category models took over ${categoryModelsBudgetMs} ms`)),categoryModelsBudgetMs);})]);
- }catch(error){
-  console.error("Category models could not be loaded",error);
-  return [];
- }finally{
-  clearTimeout(timer);
- }
+ return withinBudget(load,categoryModelsBudgetMs,[],reason=>{
+  if(reason instanceof BudgetExceeded)console.warn(`Category models over budget: make=${make.id} category=${category.slug}`);
+  else console.error("Category models could not be loaded",reason);
+ });
 }
