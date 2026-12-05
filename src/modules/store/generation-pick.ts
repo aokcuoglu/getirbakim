@@ -18,16 +18,24 @@ const withoutCodes=(label:string)=>label.replace(/\s*\([^)]*\)?/g," ").replace(/
  * "Yalnız: <series>" for a product whose fits cover only some of the unit's series (a rear wiper of one body type), so
  * an owner of another body type does not order it. Null for a product without fits here, one covering every series, or
  * a unit of a single series. Every fitted series is named, so an owner can find theirs; bracketed chassis codes are
- * dropped unless that leaves two series with the same name.
+ * dropped unless that leaves two series with the same name. A series' REPXPERT body type (#1704, Hatchback, Station
+ * wagon...) names it instead when known and no other series of the whole unit (`unit`, every member, also those
+ * without products here; defaults to `series`) has the same one.
  */
-export function partialSeriesNote(series:{id:string;name:string}[],fitted:ReadonlySet<string>):string|null{
+export function partialSeriesNote(series:{id:string;name:string;body?:string|null}[],fitted:ReadonlySet<string>,unit:{body?:string|null}[]=series):string|null{
  if(series.length<2||!fitted.size)return null;
  const fittedSeries=series.filter(item=>fitted.has(item.id));
  if(!fittedSeries.length||fittedSeries.length===series.length)return null;
  const labels=series.map(item=>vehicleSeriesLabel(item.name));
  const stripped=labels.map(withoutCodes);
  const unique=new Set(stripped).size===stripped.length;
- const names=fittedSeries.map(item=>{const index=series.indexOf(item);return unique?stripped[index]:labels[index];});
+ const bodies=series.map(item=>item.body?.trim()||"");
+ const bodyCount=new Map<string,number>();
+ for(const member of unit){const body=member.body?.trim();if(body)bodyCount.set(body,(bodyCount.get(body)??0)+1);}
+ const names=fittedSeries.map(item=>{
+  const index=series.indexOf(item);
+  return bodyCount.get(bodies[index])===1?bodies[index]:unique?stripped[index]:labels[index];
+ });
  return `Yalnız: ${names.join(", ")}`;
 }
 

@@ -1,5 +1,5 @@
 import "server-only";
-import { db } from "@/lib/db";
+import { boundedQuery, db } from "@/lib/db";
 import { staleCache, weighJson, weighStrings } from "@/lib/stale-cache";
 import { modelPath } from "@/modules/seo/paths";
 import { vehicleBrandSlug, type VehicleBrand, type VehicleImage, type VehicleModel } from "./vehicle-catalog";
@@ -12,7 +12,9 @@ const groupsBound = 8 * 1024 * 1024;
 const cachedGroups = staleCache<VehicleModelGroup[]>(10 * 60 * 1000, 300,{name:"model-groups",weigh:weighJson,maxWeight:groupsBound});
 const cachedEngines = staleCache<ModelGroupEngines[]>(10 * 60 * 1000, 300,{name:"model-engines",weigh:weighJson,maxWeight:groupsBound});
 const cachedFacts = staleCache<ModelGroupFacts>(10 * 60 * 1000, 300,{name:"model-facts",weigh:weighJson,maxWeight:groupsBound});
+const cachedSeriesBodies = staleCache<[string,string][]>(10 * 60 * 1000, 300,{name:"series-bodies",weigh:weighJson,maxWeight:groupsBound});
 const cachedMotorcycles = staleCache<string[]>(10 * 60 * 1000, 300,{name:"motorcycles",weigh:weighStrings,maxWeight:groupsBound});
+const seriesBodiesTimeoutMs = 3000;
 // REPXPERT's body type of two-wheelers (db/vehicle-type-specs.sql, npm run vehicles:repxpert).
 const motorcycleBody = "İki tekerlekli taşıt";
 
@@ -92,6 +94,21 @@ export const getModelGroupFacts = (modelIds: string[]) => cachedFacts(modelIds.j
   const row = specs.rows[0];
   return { ...image ? { image } : {}, bodies: row?.bodies ?? [], engineCodes: row?.codes ?? [] };
 });
+
+/**
+ * Each series' REPXPERT body type (#1704), for the series with exactly one distinct non-empty body type across its
+ * specified types; a series without specs or with mixed body types is absent. Bounded to 3 s, cached per process.
+ */
+export async function getSeriesBodyTypes(modelIds: string[]): Promise<Map<string, string>> {
+  if (!modelIds.length) return new Map();
+  const key = [...modelIds].sort().join(",");
+  return new Map(await cachedSeriesBodies(key, async () => (await boundedQuery<{ id: string; body: string }>(
+    `vehicles.seriesBodyTypes models=${modelIds.length}`,
+    `SELECT t.model_id::text AS id, min(btrim(s.body_type)) AS body
+     FROM vehicle_types t JOIN vehicle_type_specs s ON s.vehicle_type_id=t.id AND s.outcome='found'
+     WHERE t.model_id=ANY($1::int[]) AND NULLIF(btrim(s.body_type),'') IS NOT NULL
+     GROUP BY t.model_id HAVING count(DISTINCT btrim(s.body_type))=1`, [modelIds], seriesBodiesTimeoutMs)).rows.map(row => [row.id, row.body])));
+}
 
 /**
  * A make's series whose every specified type is a two-wheeler (#674): the make page lists their units apart. A series
