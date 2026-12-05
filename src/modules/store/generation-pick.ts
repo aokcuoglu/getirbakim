@@ -29,9 +29,9 @@ export const generationPickCategories:Record<number,GenerationPickNotes>={
 
 export const generationPickCategoryIds:number[]=Object.keys(generationPickCategories).map(Number);
 
-/** The categories whose make listings the container start warms (#1725): the top level and the generation-pick categories, root 3 excluded, at most `limit`. */
+/** The categories whose make listings the container start warms (#1725): the generation-pick categories first (the cap never drops them), then the top level, root 3 excluded, at most `limit`. */
 export function categoryModelWarmList(nodes:StoreCategory[],limit=30):StoreCategory[]{
- const wanted=[...topLevelCategories(nodes),...nodes.filter(n=>generationPickCategoryIds.includes(n.id))];
+ const wanted=[...nodes.filter(n=>generationPickCategoryIds.includes(n.id)),...topLevelCategories(nodes)];
  return [...new Map(wanted.filter(n=>n.id!==legacyCategoryIds["yedek-parca"]).map(n=>[n.id,n])).values()].slice(0,limit);
 }
 

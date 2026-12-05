@@ -66,12 +66,12 @@ test("the top level lists the children of 3 first, then the other roots, never 3
   assert.deepEqual(sidebarCategoryBranch(tree).nodes.map(n => n.id), [252, 606, 956], "the sidebar's top level is unchanged");
 });
 
-test("the warm list is the top level plus the generation-pick categories, without duplicates or root 3, capped (#1725)", () => {
+test("the warm list is the generation-pick categories first, then the top level, without duplicates or root 3, capped (#1725)", () => {
   const full = [...tree, node(607, 606, [3, 606, 607], 7), node(246, 3, [3, 246], 8), node(1074, 895, [3, 895, 1074], 9), node(1075, 1074, [3, 895, 1074, 1075], 10)];
   const ids = categoryModelWarmList(full).map(n => n.id);
-  assert.deepEqual(ids, [252, 606, 246, 956, 607, 1074]);
+  assert.deepEqual(ids, [607, 246, 1074, 252, 606, 956]);
   assert.equal(new Set(ids).size, ids.length);
   assert.ok(!ids.includes(3));
-  assert.deepEqual(categoryModelWarmList(full, 2).map(n => n.id), [252, 606]);
+  assert.deepEqual(categoryModelWarmList(full, 2).map(n => n.id), [607, 246]);
   assert.deepEqual(categoryModelWarmList(tree).map(n => n.id), [252, 606, 956], "absent pick categories are skipped");
 });

@@ -391,7 +391,7 @@ test("the container warm-up loads a category's series outside a request and a la
   const current = await epoch.fitsEpoch();
   const all = await inRequest(async () => (await import("../src/modules/store/categories")).getStoreCategories());
   const filtre = all.find(node => node.slug === "filtre")!;
-  assert.equal(await catalog.warmListedCategoryModels(filtre, all), 3, "the three listed series");
+  assert.deepEqual(await catalog.warmListedCategoryModels(filtre, all), { count: 3, ran: true }, "the three listed series");
   const row = await until(async () => await categoryModels.read(String(filtre.id)), value => value !== null);
   assert.deepEqual({ value: row && [...row.value].sort(), epoch: row?.epoch }, { value: [10, 20, 30], epoch: current });
   const read = await loads(async () => { assert.deepEqual(await listedCategoryModels("filtre"), ["10", "20", "30"]); }, text => text.includes("storefront_model_fits"));
