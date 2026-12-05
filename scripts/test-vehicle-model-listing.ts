@@ -295,6 +295,11 @@ test("a model page unit's body types and engine codes, most common first (#674)"
   assert.deepEqual(await groups.getModelGroupFacts(["20"]), { bodies: [], engineCodes: [] });
 });
 
+test("a series' body type is its single distinct specified one; mixed or unspecified series are absent (#1704)", async () => {
+  assert.deepEqual([...(await groups.getSeriesBodyTypes(["10", "11", "51", "52"]))].sort(), [["10", "Hatchback"], ["11", "Station wagon"]]);
+  assert.equal((await groups.getSeriesBodyTypes([])).size, 0);
+});
+
 test("a price-sorted make listing serves the cached order's pages like the live query; beyond the window it reads live (#674)", async () => {
   // The live price order, as the uncached query sorts it.
   const live = (await schema.pool.query<{ id: string }>(`SELECT id::text FROM storefront_catalog catalog

@@ -29,6 +29,32 @@ test("the chassis code stays when dropping it would make two series read the sam
   assert.equal(partialSeriesNote(golf, new Set(["2"])), "Yalnız: Golf VII (BQ1)");
 });
 
+test("a series with a known unique body type is named by it", () => {
+  const withBodies = [{ id: "1", name: "CLIO IV (BH_)", body: "Hatchback" }, { id: "2", name: "CLIO IV Sport Tourer (KH_)", body: "Station wagon" }, { id: "3", name: "CLIO IV Estate Van (KH_)", body: "Kombi van" }];
+  assert.equal(partialSeriesNote(withBodies, new Set(["2"])), "Yalnız: Station wagon");
+  assert.equal(partialSeriesNote(withBodies, new Set(["1", "3"])), "Yalnız: Hatchback, Kombi van");
+});
+
+test("a series of unknown body type keeps its name next to one with a body type", () => {
+  const mixed = [{ id: "1", name: "CLIO IV (BH_)", body: "Hatchback" }, { id: "2", name: "CLIO IV Sport Tourer (KH_)", body: null }, { id: "3", name: "CLIO IV Estate Van (KH_)" }];
+  assert.equal(partialSeriesNote(mixed, new Set(["1", "2"])), "Yalnız: Hatchback, Clio IV Sport Tourer");
+});
+
+test("series sharing a body type keep their distinguishing names", () => {
+  const shared = [{ id: "1", name: "GOLF VII (5G1)", body: "Hatchback" }, { id: "2", name: "GOLF VII (BQ1)", body: "Hatchback" }, { id: "3", name: "GOLF VII Variant (BA5)", body: "Station wagon" }];
+  assert.equal(partialSeriesNote(shared, new Set(["2", "3"])), "Yalnız: Golf VII (BQ1), Station wagon");
+});
+
+test("an empty or blank body type counts as unknown", () => {
+  const blank = [{ id: "1", name: "CLIO IV (BH_)", body: "" }, { id: "2", name: "CLIO IV Sport Tourer (KH_)", body: "  " }];
+  assert.equal(partialSeriesNote(blank, new Set(["2"])), "Yalnız: Clio IV Sport Tourer");
+});
+
+test("full coverage has no note even when body types are known", () => {
+  const full = [{ id: "1", name: "CLIO IV (BH_)", body: "Hatchback" }, { id: "2", name: "CLIO IV Sport Tourer (KH_)", body: "Station wagon" }];
+  assert.equal(partialSeriesNote(full, new Set(["1", "2"])), null);
+});
+
 test("every fitted series is named, however many", () => {
   const many = ["A", "B", "C", "D", "E"].map((name, index) => ({ id: String(index), name: `SERIE ${name}` }));
   assert.equal(partialSeriesNote(many, new Set(["0", "1", "2", "3"])), "Yalnız: Serie A, Serie B, Serie C, Serie D");
