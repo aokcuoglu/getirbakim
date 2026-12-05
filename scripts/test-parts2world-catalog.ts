@@ -6,7 +6,8 @@ import type {AddressInfo} from 'node:net';
 import {catalogPathPattern} from '../src/modules/enrichment/parts2world-adapter';
 import {crawlLaneEgress,parts2worldCrawlLockNames,parts2worldLockNames} from '../src/modules/enrichment/parts2world-locks';
 import {TARGET_JOB_STATUSES,gtinValid,pickMatches,type Lookups,type MatchRow} from '../src/modules/enrichment/parts2world-catalog-match';
-import {Parts2WorldClient} from '../src/modules/enrichment/parts2world-client';
+import {Parts2WorldClient,SourceUnreachable,unreachableCode} from '../src/modules/enrichment/parts2world-client';
+import {walkGroups,type CrawlContext} from '../src/modules/enrichment/parts2world-crawl';
 import {localAddressFetch} from '../src/modules/suppliers/egress-proxy';
 import {EventEmitter} from 'node:events';
 import {Pool} from 'pg';
@@ -219,4 +220,34 @@ test('logClientErrors: a dropped checked-out client logs instead of throwing, id
  assert.doesNotThrow(()=>pool.emit('error',new Error('idle client dropped')));
  assert.deepEqual(logged,['Connection terminated unexpectedly','idle client dropped']);
  await pool.end();
+});
+
+// fetch wraps a connect-stage error as `TypeError: fetch failed` with the code on its cause (undici).
+const fetchFailed=(code:string)=>Object.assign(new TypeError('fetch failed'),{cause:Object.assign(Error(code),{code})});
+
+test('unreachableCode: certificate, DNS and refused connections count, a reset or HTTP failure does not (#1696)',()=>{
+ assert.equal(unreachableCode(fetchFailed('DEPTH_ZERO_SELF_SIGNED_CERT')),'DEPTH_ZERO_SELF_SIGNED_CERT');
+ assert.equal(unreachableCode(fetchFailed('ENOTFOUND')),'ENOTFOUND');
+ assert.equal(unreachableCode(Object.assign(Error('connect'),{code:'ECONNREFUSED'})),'ECONNREFUSED');
+ assert.equal(unreachableCode(fetchFailed('ECONNRESET')),null);
+ assert.equal(unreachableCode(Error('HTTP 500 for /api/v2/tecdoc/spare-groups/1/')),null);
+ assert.equal(unreachableCode(undefined),null);
+});
+
+test('client: a rejected certificate becomes SourceUnreachable, a reset stays an ordinary failure (#1696)',async t=>{
+ const path='/api/v2/tecdoc/spare-groups/1/';
+ const fetch=t.mock.method(globalThis,'fetch',async()=>{throw fetchFailed('DEPTH_ZERO_SELF_SIGNED_CERT');});
+ const client=new Parts2WorldClient(0,0,undefined,undefined,0);
+ await assert.rejects(client.catalog(path),(error:unknown)=>error instanceof SourceUnreachable&&/DEPTH_ZERO_SELF_SIGNED_CERT/.test(String(error)));
+ fetch.mock.mockImplementation(async()=>{throw fetchFailed('ECONNRESET');});
+ await assert.rejects(client.catalog(path),(error:unknown)=>error instanceof TypeError&&!(error instanceof SourceUnreachable));
+});
+
+test('walkGroups: an unreachable site stops the walk without touching the vehicle (#1696)',async()=>{
+ const pool={connect:async()=>{throw Error('no database work expected');},query:async()=>{throw Error('no database work expected');}};
+ const failed:number[]=[];
+ const ctx={pool,client:{requests:0,catalog:async()=>{throw new SourceUnreachable('parts2world.com unreachable (DEPTH_ZERO_SELF_SIGNED_CERT)');}},
+  guard:new LaneGuard(10),sweepGuard:new LaneGuard(10),sweep:{on:false},pause:async()=>{},stopping:()=>false,budgetLeft:()=>true} as unknown as CrawlContext;
+ await assert.rejects(walkGroups(ctx,{id:1,leaves:[100,200],cursor:0,end:2,failed,delta:()=>0}),SourceUnreachable);
+ assert.deepEqual(failed,[]);
 });

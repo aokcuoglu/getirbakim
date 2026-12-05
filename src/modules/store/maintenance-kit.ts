@@ -3,6 +3,8 @@
  * from, the 3/4/5-piece package presets, and the pure helpers the page, the composite image route and
  * the tests share. Slot products themselves come from maintenance-kit.server.ts.
  */
+import { specificationValue } from "./catalog-filters";
+import { applySpecOverrides, type SpecOverride } from "./product-spec-display";
 export type KitSlotKey = "oilFilter" | "airFilter" | "cabinFilter" | "fuelFilter" | "hydraulicFilter" | "engineOil";
 export type KitSlot = {
   key: KitSlotKey; name: string;
@@ -107,6 +109,27 @@ export const kitTiers: readonly { key: KitTier; label: string; brandClass: strin
   { key: "choice", label: "Ustaların Tercihi", brandClass: "Price/Performance" },
   { key: "premium", label: "Premium", brandClass: "Premium" },
 ];
+/**
+ * The "Brand class" a kit product is ranked by (#1662), first that applies: the admin's override or the product's own
+ * class (an override that hides the key drops the own class only), the master brand's curated tier, the brand's majority
+ * class among its classed products.
+ */
+export function resolveKitBrandClass(source: { own: string | null; overrides: SpecOverride[]; curated: string | null; majority: string | null }): string | null {
+  const value = applySpecOverrides(source.own ? [["Brand class", source.own]] : [], source.overrides).find(([key]) => key === "Brand class")?.[1];
+  // A value that is no tier's class (an odd own value, an admin's free text) places nothing: the brand-level steps apply.
+  const product = kitTiers.some(tier => tier.brandClass === value) ? value : undefined;
+  return product ?? source.curated ?? source.majority ?? null;
+}
+/** The tier a REPXPERT brand class belongs to, or undefined for a missing or unknown class. */
+const tierOfBrandClass = (brandClass: string | null) => kitTiers.find(tier => tier.brandClass === brandClass)?.key;
+/**
+ * "Marka sınıfı: …" note for a tier card whose product's brand class belongs to another tier (e.g. a Budget brand on
+ * "Ustaların Tercihi" when only Budget brands sit between Ekonomik and Premium); null when it matches or is unknown.
+ */
+export function kitBrandClassNote(tier: KitTier, brandClass: string | null): string | null {
+  const own = tierOfBrandClass(brandClass);
+  return brandClass && own && own !== tier ? `Marka sınıfı: ${specificationValue(brandClass)}` : null;
+}
 type TierCandidate = { id: string; brand: string; priceKurus: number; packsNeeded: number; maxQuantity: number; brandClass: string | null };
 
 /**

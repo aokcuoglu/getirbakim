@@ -248,6 +248,26 @@ test("X-Partner-Customer-Id (#1207): the products route prices per customer from
     await discounts.savePartnerDiscount("bakimx", 500, null);
     assert.deepEqual([await rates("ws_1"), await rates("ws_2"), await rates()], [[500], [500], [500]]);
     await discounts.savePartnerDiscount("bakimx", null, null);
+    // #1537: a mandatory header refuses a headerless search and still answers one with it; switching off is seen at once.
+    const required = await import("../src/modules/partner/customer-required");
+    assert.equal((await get()).status, 200);
+    await required.setCustomerRefRequired("bakimx", true, null);
+    const refused = await get();
+    assert.deepEqual([refused.status, await refused.json()], [400, { error: { code: "VALIDATION_ERROR", message: "X-Partner-Customer-Id is required." } }]);
+    assert.equal((await get({ "x-partner-customer-id": "ws_1" })).status, 200);
+    await required.setCustomerRefRequired("bakimx", false, null);
+    assert.equal((await get()).status, 200);
+    // The requirement lookup failing is not a pass: a headerless search fails closed.
+    discounts.bumpDiscountGeneration();
+    await schema.pool.query("ALTER TABLE partner_settings RENAME TO partner_settings_away");
+    const quiet = console.error;
+    console.error = () => undefined;
+    try {
+      assert.notEqual((await get()).status, 200);
+    } finally {
+      console.error = quiet;
+      await schema.pool.query("ALTER TABLE partner_settings_away RENAME TO partner_settings");
+    }
     // A customer read that fails is logged and answered with the partner's discount.
     await schema.pool.query("ALTER TABLE partner_customers RENAME TO partner_customers_away");
     const errors: unknown[] = [];

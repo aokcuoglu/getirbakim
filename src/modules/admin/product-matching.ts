@@ -4,6 +4,7 @@ import { sortOrder } from "@/lib/table-sort";
 import { compactCode as compact, manualKind, manualSearchTerms, pickSameProducts, sameLinked, sameScope, type SameEntry } from "@/modules/admin/product-matching-same";
 import { bulkAcceptableSql, isBulkReason, manualDeciderSql, manualKindFilterSql, manualKindSql, manualGroupsSql, offerManualSql, isPatternBulkReason, multiNumberCandidateSql, productCostTrySql, sharedCandidateSql } from "@/modules/admin/product-matching-sql";
 import { suffixHints, type SuffixHints } from "@/modules/admin/product-suffix-signals";
+import type { BrandTier } from "@/modules/admin/brand-tiers";
 import { requireAdmin } from "@/modules/auth/session";
 import { catalogRowsByIdsSql } from "@/modules/store/catalog";
 import { resolveBrandLogos, type BrandLogoSource, type ManufacturerLogo } from "@/modules/store/manufacturer-logos";
@@ -48,7 +49,9 @@ type MasterBrand = { id: string; key: string; name: string; items: number; pendi
   /** The logo the store shows for the brand (#819): the admin's, a static or an enrichment one; null when none or hidden. */
   logo: ManufacturerLogo | null; logoSource: BrandLogoSource | null;
   /** An automatic logo exists (shown again by "Otomatik logoya dön"). */
-  automatic: boolean };
+  automatic: boolean;
+  /** The admin's Bakım Robotu class for the brand (brand_tiers, #1681); null when none is set. */
+  tier: BrandTier | null };
 type BrandScope = "pending" | "single" | "all";
 const brandScopes: BrandScope[] = ["pending", "single", "all"];
 /** Markalar tab's logo filter (#819): brands the store shows no logo for, or those it does. */
@@ -142,12 +145,13 @@ async function masterBrands(scope: BrandScope, logo: BrandLogoFilter | null, par
   const { page, pages } = pageOf(params.page, total);
   // A suggestion only stands while the brand is still new; confirming it keeps the brand separate.
   const order = sortOrder(params, sorts.brands, "items DESC,name");
-  const rows = (await db.query<Omit<MasterBrand, "logo" | "logoSource" | "automatic">>(`SELECT b.id,b.key,b.name,b.items,b.pending,b.fresh,b.labels,
+  const rows = (await db.query<Omit<MasterBrand, "logo" | "logoSource" | "automatic">>(`SELECT b.id,b.key,b.name,b.items,b.pending,b.fresh,b.labels,bt.tier,
     CASE WHEN b.fresh AND t.id IS NOT NULL THEN jsonb_build_object('id',t.id::text,'name',t.name,'shared_parts',s.shared_parts,
      'parts',s.parts,'name_similarity',s.name_similarity) END AS suggestion
     FROM (SELECT *,row_number() OVER (ORDER BY ${order}) AS position FROM (${brandRows}) b WHERE ${where}
      ORDER BY ${order} LIMIT ${pageSize} OFFSET $4) b
-    LEFT JOIN brand_merge_suggestions s ON s.brand_id=b.id::bigint LEFT JOIN brands t ON t.id=s.target_id ORDER BY b.position`,
+    LEFT JOIN brand_merge_suggestions s ON s.brand_id=b.id::bigint LEFT JOIN brands t ON t.id=s.target_id
+    LEFT JOIN brand_tiers bt ON bt.brand_id=b.id::bigint ORDER BY b.position`,
   [q, logo ?? "", withLogo, (page - 1) * pageSize])).rows;
   const logos = await resolveBrandLogos(rows.map(brand => ({ id: brand.id, name: brand.name,
     labels: [...brand.labels].sort((a, b) => b.items - a.items).map(label => label.label) })));

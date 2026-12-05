@@ -6,7 +6,7 @@ import { Award, Check, CircleAlert, CircleCheck, Download, Loader2, Minus, Plus,
 import { Button } from "@/components/ui/button";
 import { PartArtImage } from "@/components/part-art-image";
 import { cn } from "@/lib/utils";
-import { kitContentLine, kitCountLabel, kitDefaultCandidateId, kitImageHref, kitKindLabel, kitName, kitPackages, kitSlot, kitSlots, kitTiers, matchingPackage, orderSlotKeys, type KitSlotKey, type KitTier } from "@/modules/store/maintenance-kit";
+import { kitBrandClassNote, kitContentLine, kitCountLabel, kitDefaultCandidateId, kitImageHref, kitKindLabel, kitName, kitPackages, kitSlot, kitSlots, kitTiers, matchingPackage, orderSlotKeys, type KitSlotKey, type KitTier } from "@/modules/store/maintenance-kit";
 import type { KitCandidate, KitSlotOptions } from "@/modules/store/maintenance-kit.server";
 import { addKitToCart, type KitCartResult } from "./actions";
 import { cartCount } from "@/modules/store/cart-count";
@@ -129,12 +129,13 @@ export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscositie
               : <>
               {key === "engineOil" && slot.oilMatch === "viscosity" && <p className="mb-3 flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-subtle px-3.5 py-2.5 text-[13px] leading-5"><CircleAlert size={18} className="mt-px shrink-0 fill-warning text-white" aria-hidden="true"/>Bu yağlar aracının viskozitesine uyar; üretici onayını ürün sayfasından kontrol et.</p>}
               {tiers.length > 0 && <div role="group" aria-label={`${meta.name} önerileri`} className="mb-4 grid grid-cols-1 gap-2.5 min-[601px]:max-[1000px]:grid-cols-3 min-[1180px]:grid-cols-3">
-                {tiers.map(({ tier, candidate }) => { const Icon = tierIcons[tier];
+                {tiers.map(({ tier, candidate }) => { const Icon = tierIcons[tier], brandNote = kitBrandClassNote(tier, candidate.brandClass);
                   return <Button key={tier} type="button" variant="outline" aria-pressed={choice?.productId === candidate.id} onClick={() => choose(key, { brand: candidate.brand, productId: candidate.id, quantity: candidate.suggestedQuantity })}
                     className={cn(storeButton({ intent: "outline", size: "lg" }), "group w-full flex-row items-center justify-between gap-1 text-left whitespace-normal min-[601px]:max-[1000px]:flex-col min-[601px]:max-[1000px]:items-start min-[1180px]:flex-col min-[1180px]:items-start", pressed)}>
                     <span className="flex flex-col items-start gap-1">
                       <span className={cn("inline-flex items-center gap-1.5 text-xs leading-[18px] font-semibold tracking-[.6px] uppercase", tier === "choice" ? "text-primary" : "text-muted-foreground", "group-aria-pressed:text-accent-foreground")}><Icon size={14} aria-hidden="true"/>{tierLabels[tier]}</span>
                       {candidate.logo ? <Image src={candidate.logo.src} width={candidate.logo.width} height={candidate.logo.height} alt={candidate.brand} style={{ width: 72, height: 24, objectFit: "contain" }} unoptimized/> : <span>{candidate.brand}</span>}
+                      {brandNote && <span className="text-xs font-normal text-muted-foreground group-aria-pressed:text-accent-foreground">{brandNote}</span>}
                     </span>
                     <span className="flex flex-col items-start gap-0.5 max-[600px]:items-end min-[601px]:max-[1000px]:items-start"><span className="text-base leading-6 font-semibold tabular-nums">{money(candidate.priceKurus * candidate.suggestedQuantity)}</span>
                       {key === "engineOil" && candidate.packLitres && <span className="text-xs font-normal text-muted-foreground group-aria-pressed:text-accent-foreground">{candidate.suggestedQuantity} × {candidate.packLitres.toLocaleString("tr-TR")} L</span>}</span></Button>; })}

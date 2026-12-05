@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { sortOrder } from "@/lib/table-sort";
 import { requireAdmin } from "@/modules/auth/session";
 import { maxPartnerCustomers } from "@/modules/partner/customers";
+import { customerRefRequirements } from "@/modules/partner/customer-required";
 import { panelDiscounts } from "@/modules/partner/discounts";
 import { knownPartners } from "@/modules/partner/limits";
 import { partnerDiscountEnv, resolveCustomerDiscount, type CustomerDiscount, resolvePartnerDiscount, resolvePartnerDiscountBps } from "@/modules/partner/pricing";
@@ -52,7 +53,7 @@ export async function adminPartnerCustomers(params: Record<string, string | unde
   const q = (params.q ?? "").trim().slice(0, 80);
   const rate = params.rate && Object.hasOwn(customerRateFilters, params.rate) ? params.rate as keyof typeof customerRateFilters : "";
   const base = { partners: codes, partner, filters: { q, rate }, summary: { registered: 0, rated: 0, cap: maxPartnerCustomers, unregisteredRefs: 0, unregisteredOrders: 0 } };
-  if (!partner) return { ...base, customers: [] as PartnerCustomerRow[], page: 1, pages: 1, total: 0, partnerDiscount: resolvePartnerDiscount(null, 0), changes: [] as PartnerCustomerChange[] };
+  if (!partner) return { ...base, customers: [] as PartnerCustomerRow[], page: 1, pages: 1, total: 0, partnerDiscount: resolvePartnerDiscount(null, 0), changes: [] as PartnerCustomerChange[], required: { on: false, at: null as Date | null, by: null as string | null } };
 
   const where = ["c.partner_code=$1"];
   const values: unknown[] = [partner];
@@ -60,7 +61,8 @@ export async function adminPartnerCustomers(params: Record<string, string | unde
   if (rate === "own") where.push("c.discount_bps IS NOT NULL");
   if (rate === "default") where.push("c.discount_bps IS NULL");
   const filter = where.join(" AND ");
-  const panel = await panelDiscounts([partner]);
+  const [panel, requirements] = await Promise.all([panelDiscounts([partner]), customerRefRequirements([partner])]);
+  const requirement = requirements.get(partner);
   const fallbackBps = resolvePartnerDiscountBps(process.env[partnerDiscountEnv]);
   const partnerDiscount = resolvePartnerDiscount(panel.get(partner), fallbackBps);
   // Sorted by the rate the column shows: a customer without its own rate counts at the partner's (a resolved integer, never URL input).
@@ -89,7 +91,7 @@ export async function adminPartnerCustomers(params: Record<string, string | unde
   return {
     ...base, page, pages, total, changes,
     summary: { ...base.summary, registered: summary.rows[0].registered, rated: summary.rows[0].rated, unregisteredRefs: unregistered.rows[0].refs, unregisteredOrders: unregistered.rows[0].orders },
-    partnerDiscount,
+    partnerDiscount, required: { on: Boolean(requirement), at: requirement?.at ?? null, by: requirement?.by ?? null },
     customers: rows.rows.map((row): PartnerCustomerRow => ({ id: row.id, ref: row.ref, label: row.label, discountBps: row.discount_bps, firstSeenAt: row.first_seen_at, lastSeenAt: row.last_seen_at,
       orders: row.orders ?? 0, lastOrderAt: row.last_order_at, effective: resolveCustomerDiscount(row.discount_bps, panelBps, fallbackBps) })),
   };

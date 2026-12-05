@@ -92,6 +92,9 @@ export const partnerDiscountInput = z.object({ partner: partnerCode, discount: d
 
 export const partnerLimitInput = z.object({ partner: partnerCode, limit: limitTl });
 
+/** Mandatory X-Partner-Customer-Id switch (#1537): "1" requires the header for the partner, "0" makes it optional again. */
+export const partnerCustomerRequiredInput = z.object({ partner: partnerCode, required: z.enum(["1", "0"]).transform(value => value === "1") });
+
 /** Order intake switch (#1009): "1" pauses the partner's new quotes and orders, "0" resumes them. */
 export const partnerIntakeInput = z.object({ partner: partnerCode, paused: z.enum(["1", "0"]).transform(value => value === "1") });
 
