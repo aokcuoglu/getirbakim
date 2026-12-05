@@ -1206,10 +1206,11 @@ END $$;
 -- requeued_at: an admin's resend (#1035); staleness counts from it.
 -- kind: status emails (#1036); an existing table gets the list from scripts/setup-constraint-swaps.ts, which must match.
 -- 'review_rejected' (#1721) is re-queued on every rejection that changes a review (created_at reset then), unlike the
--- others, which are queued once.
+-- others, which are queued once. 'review_invite' (#1718) is inserted by the 5-minute sweep 7 days after delivered_at,
+-- once per order, and never re-queued automatically.
 CREATE TABLE IF NOT EXISTS commerce_order_emails (
  order_id uuid NOT NULL REFERENCES commerce_orders(id) ON DELETE CASCADE,
- kind text NOT NULL CHECK(kind IN ('confirmation','shipped','cancelled','refunded','review_rejected')),
+ kind text NOT NULL CHECK(kind IN ('confirmation','shipped','cancelled','refunded','review_rejected','review_invite')),
  status text NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','sent','skipped','failed')),
  attempts integer NOT NULL DEFAULT 0, claimed_at timestamptz, sent_at timestamptz,
  message_id text, last_error text, created_at timestamptz NOT NULL DEFAULT now(),
@@ -1231,3 +1232,10 @@ DO $$ BEGIN
   ALTER TABLE commerce_order_emails ADD COLUMN requeued_by uuid REFERENCES accounts(id);
  END IF;
 END $$;
+-- Review invitation cut-off (#1718): only orders delivered at or after starts_at are invited. The row is written by the
+-- first db:setup that carries this table (= the release's deploy) and never changed by setup again.
+CREATE TABLE IF NOT EXISTS commerce_review_invite_rollout (
+ id boolean PRIMARY KEY DEFAULT true CHECK(id),
+ starts_at timestamptz NOT NULL DEFAULT now()
+);
+INSERT INTO commerce_review_invite_rollout(id) VALUES(true) ON CONFLICT DO NOTHING;

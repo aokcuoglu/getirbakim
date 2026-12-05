@@ -11,8 +11,8 @@ import type { Pool } from "pg";
 export const constraintSwaps = [
   // db/commerce.sql, supplier_price_anomalies.kind (#1050).
   { table: "supplier_price_anomalies", name: "supplier_price_anomalies_kind_check", column: "kind", values: ["currency", "offer-outlier"] },
-  // db/commerce.sql, commerce_order_emails.kind (#1036, review_rejected #1721).
-  { table: "commerce_order_emails", name: "commerce_order_emails_kind_check", column: "kind", values: ["confirmation", "shipped", "cancelled", "refunded", "review_rejected"] },
+  // db/commerce.sql, commerce_order_emails.kind (#1036, review_rejected #1721, review_invite #1718).
+  { table: "commerce_order_emails", name: "commerce_order_emails_kind_check", column: "kind", values: ["confirmation", "shipped", "cancelled", "refunded", "review_rejected", "review_invite"] },
   // db/schema.sql, accounts.role (#1254)
   { table: "accounts", name: "accounts_role_check", column: "role", values: ["admin", "service", "customer"] },
 ] as const;
