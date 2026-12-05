@@ -541,6 +541,17 @@ test("the series a category lists for a make agree with the model × category pa
   assert.deepEqual([...(await unitsOf("yedek-parca")).listedIds].sort(), ["10", "11", "20"]);
 }));
 
+test("a make × category generation list links only units whose category page exists (#1706)", () => inRequest(async () => {
+  const { categoryModelSections } = await import("../src/modules/store/generation-pick.server");
+  const nodes = await (await import("../src/modules/store/categories")).getStoreCategories();
+  const sectionsOf = (slug: string) => categoryModelSections({ id: "1" }, "Volkswagen", nodes.find(node => node.slug === slug)!, slug);
+  const units = (await sectionsOf("fren")).flatMap(section => section.families.flatMap(([, models]) => models.map(([slug]) => slug)));
+  assert.ok(units.length > 0);
+  for (const slug of units) assert.notEqual(await load.findListing({ category: "fren", make: "vw", model: slug, search: {} }), null, slug);
+  assert.deepEqual(await sectionsOf("aydinlatma-200"), []);
+  assert.deepEqual(await sectionsOf("yedek-parca"), []);
+}));
+
 test("cardSeriesFits reads which of a unit's series each product fits (#1702)", async () => {
   await item("gb");
   try {

@@ -31,6 +31,7 @@ import {vehicleBrandSlug,popularVehicleMakes,type ShownVehicle,type VehicleBrand
 import {vehicleMakeLabel,vehicleModelCategoryLabels,vehicleModelGroupYears,vehicleModelLabels,withModelYears,type VehicleModelGroup} from "@/modules/store/vehicle-model-groups";
 import {VehicleModelSummary} from "@/components/vehicle-model-summary";
 import {VehicleModelList} from "@/components/vehicle-model-list";
+import {VehicleModelListView} from "@/components/vehicle-model-list-view";
 import {getStoreCategories} from "@/modules/store/categories";
 import {categoryNameInText,categoryPath,sidebarCategoryBranch} from "@/modules/store/category-tree";
 import {CatalogStickyFinder} from "@/components/catalog-sticky-finder";
@@ -51,7 +52,7 @@ import {TrackItemList} from "@/components/privacy/track-events";
 import {catalogItem} from "@/modules/analytics/events";
 import {legacyCategoryIds} from "@/modules/store/category-tree";
 import {generationPickCategory} from "@/modules/store/generation-pick";
-import {listingSeriesNotes} from "@/modules/store/generation-pick.server";
+import {categoryModelSections,listingSeriesNotes} from "@/modules/store/generation-pick.server";
 import {listingViewIndexable,manufacturerTexts,manufacturerTrail} from "@/modules/store/manufacturers";
 import {scopeCategoryCounts} from "@/modules/store/listing-categories.server";
 import { storeButton } from "@/components/store-button";
@@ -121,10 +122,16 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
  const category=categories.find(c=>c.slug===params.category);
  // The wiper category's vehicle sheet lists generation units (#1702); a unit's page marks the cards fitting only some of its series.
  const unitCategory=category&&generationPickCategory(category)?category.slug:undefined;
- const [images,logos,details,fitting,seriesNotes,scopeCounts]=await Promise.all([getCatalogProductImages(cards),getManufacturerLogos(cards.map(product=>product.display_brand)),getCatalogProductDetails(cards),vehicleTypeId?productsFittingVehicle(cards.map(product=>product.id),vehicleTypeId):new Set<string>(),
+ const makeName=make&&vehicleMakeLabel(make.name);
+ const filtered=Boolean(params.q || params.brand || params.brands || params.attributes || params.availability || params.fits || params.oil);
+ // A category name inside a sentence keeps its all-caps words (ABS, LED).
+ const parts=category&&categoryNameInText(category.name);
+ const [images,logos,details,fitting,seriesNotes,scopeCounts,categoryModels]=await Promise.all([getCatalogProductImages(cards),getManufacturerLogos(cards.map(product=>product.display_brand)),getCatalogProductDetails(cards),vehicleTypeId?productsFittingVehicle(cards.map(product=>product.id),vehicleTypeId):new Set<string>(),
   model&&make&&category&&unitCategory?listingSeriesNotes(cards,model,make.id,category):new Map<string,string>(),
   // On a make or model listing only the categories holding its products are linked: an empty one would be a 404 (#673).
-  make?scopeCategoryCounts({make:params.make,model:params.model}):undefined]);
+  make?scopeCategoryCounts({make:params.make,model:params.model}):undefined,
+  // A make × wiper-category page lists the make's generations with a product in it (#1706); other categories' reads are not measured yet.
+  make&&category&&unitCategory&&!model&&!params.q&&!filtered&&askedFirstPage?categoryModelSections(make,makeName!,category,parts!):[]]);
  const shownCategories=scopeCounts?categories.filter(node=>scopeCounts.has(node.id)):categories;
  // On a make or model listing the root "Yedek parçalar" (legacy id 3) would repeat the make or model page itself: the
  // sidebar's "Üst kategori" of its children leads back to that page instead (parent null → listingPath without category).
@@ -134,17 +141,15 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
  const related=category?shownCategories.filter(node=>node.parentId===category.parentId&&node.id!==category.id).slice(0,8):[];
  const isBrakeCategory=category?.path.includes(252);
  const popularMakes=popularVehicleMakes.flatMap(name=>vehicleBrands.filter(brand=>brand.name===name));
- const makeName=make&&vehicleMakeLabel(make.name);
  const modelLabels=make&&model?vehicleModelLabels(make.name,model):undefined,modelName=modelLabels?.name,modelYears=model&&vehicleModelGroupYears(model);
- // A category name inside a sentence keeps its all-caps words (ABS, LED); the model with its years, one parenthesis.
- const parts=category&&categoryNameInText(category.name),modelVehicle=modelName&&withModelYears(modelName,modelYears);
+ // The model with its years, one parenthesis.
+ const modelVehicle=modelName&&withModelYears(modelName,modelYears);
  const manufacturerCopy=manufacturer&&manufacturerTexts(manufacturer.name,manufacturerTotal??result.total);
  const title=params.q ? `“${params.q.slice(0,120)}” için arama sonuçları` : manufacturerCopy ? manufacturerCopy.title : modelLabels ? (make && model && parts ? vehicleModelCategoryLabels(make.name,model,parts).heading : modelLabels.heading) : make ? `${makeName} ${parts ?? "yedek parçaları"}` : category?.name ?? "Yedek parça ve bakım ürünleri";
  // The listing itself (the code search stays inside it) and the same listing without its category.
  const modelSlug=model&&params.model;
  const manufacturerSlug=manufacturer?.slug;
  const home=listingPath({makeSlug:params.make,modelSlug,categorySlug:params.category,manufacturerSlug}),allProducts=listingPath({makeSlug:params.make,modelSlug,manufacturerSlug});
- const filtered=Boolean(params.q || params.brand || params.brands || params.attributes || params.availability || params.fits || params.oil);
  // Same URL shape as the sidebar filters: make and category stay in the path, a page number is dropped.
  const listingHref=(updates:Partial<CatalogQuery>)=>listingUrl(params,updates);
  const fitsHref=(fits:"vehicle"|undefined)=>listingHref({fits});
@@ -227,6 +232,7 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
     <a href="#urunler" className="absolute size-px overflow-hidden whitespace-nowrap [clip-path:inset(50%)] focus:static focus:mb-4 focus:inline-block focus:size-auto focus:self-start focus:overflow-visible focus:rounded-md focus:border focus:border-border focus:bg-white focus:px-4 focus:py-3 focus:font-medium focus:text-primary focus:[clip-path:none] focus-visible:outline-2 focus-visible:outline-ring">Ürünlere geç</a>
     {!params.q&&<div className="mb-4 pb-[26px] max-[768px]:order-2 max-[768px]:pb-4"><h2 className="mb-3 text-[23px] leading-[29px] font-semibold tracking-[-.5px] max-[768px]:text-xl max-[768px]:leading-[26px]">{manufacturerCopy?manufacturerCopy.heading:modelName&&parts?vehicleCategoryHeading(modelName,parts,"model"):makeName&&parts&&!model?vehicleCategoryHeading(makeName,parts,"make"):modelName?`${modelName} için yedek parçaları keşfet`:make&&!category?`${makeName} araçlar için yedek parçaları keşfet`:category?.id===269?"Aracın için ön ve arka fren disklerini keşfet":category?category.name+" ürünlerini keşfet":"Aracına uygun yedek parçayı bul"}</h2><p className="text-[13px] leading-[18px]">{intro}</p>{model&&modelName&&!category&&<VehicleModelSummary name={modelName} model={model} vehicle={shown}/>}</div>}
     {make&&!model&&!category&&!params.q&&!filtered&&<VehicleModelList brandId={make.id} makeName={makeName!} makeSlug={params.make!}/>}
+    {categoryModels.length>0&&<VehicleModelListView makeSlug={params.make!} categorySlug={category!.slug} sections={categoryModels} className="max-[768px]:order-2"/>}
     {!params.q&&!make&&<section className="mb-8 max-[768px]:order-2 max-[768px]:mb-6" aria-label="Popüler araç markaları"><h2 className="mb-[15px] text-xl leading-7 font-medium tracking-[-.4px]">Popüler araç markaları</h2><ul className="flex flex-wrap gap-x-[3px]">{popularMakes.map(make=><li key={make.id} className="make-list-item"><Link prefetch={false} className="hover:underline" href={makePath(vehicleBrandSlug(make.name))}>{vehicleMakeLabel(make.name)}</Link></li>)}</ul></section>}
     <div id="urunler" tabIndex={-1} className="grid scroll-mt-4 grid-cols-[304px_minmax(0,1fr)] items-start gap-8 outline-none max-[768px]:order-1 max-[768px]:mb-8 max-[768px]:grid-cols-1 max-[768px]:gap-5">
      <CatalogSidebar branch={manufacturer?null:sidebarBranch} listed={scopeCounts&&[...scopeCounts.keys()]} brands={facetData.brands} facets={facetData.attributes} params={params}/>

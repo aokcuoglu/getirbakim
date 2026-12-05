@@ -6,6 +6,7 @@ import { compareSlugSnapshots, slugSnapshot, treeSlugSnapshot } from "../src/mod
 import { mergeSlugMoves } from "../src/modules/store/vehicle-model-redirects";
 import { readVehicleCatalogImport } from "../src/modules/store/vehicle-catalog-import";
 import redirectData from "../data/vehicle-model-redirects.json";
+import { vehicleModelSections } from "../src/modules/store/vehicle-model-sections";
 import { modelAliases, vehicleMakeLabel, vehicleModelGroupFamilies, vehicleModelGroupYears, vehicleModelGroups, vehicleModelLabels } from "../src/modules/store/vehicle-model-groups";
 
 // Model page units and their addresses (#639). The catalog rows below are copied from the local vehicle_models
@@ -593,4 +594,18 @@ test("families list their generations newest first", () => {
   const families = vehicleModelGroupFamilies(groups("VOLKSWAGEN"));
   assert.deepEqual(families.map(family => family.family).slice(0, 4), ["GOLF", "GOLF ALLTRACK", "GOLF PLUS", "GOLF SPORTSVAN"]);
   assert.deepEqual(families[0].groups.map(group => group.slug), ["golf-8", "golf-7", "golf-6", "golf-5", "golf-4", "golf-3", "golf-2", "golf-1"]);
+});
+
+test("vehicleModelSections splits cars from two-wheelers and titles each section (#1706)", () => {
+  const all = groups("VOLKSWAGEN");
+  const golf = all.find(group => group.slug === "golf-7")!;
+  const passat = all.find(group => group.slug === "passat-b8")!;
+  const bikes = new Set(passat.models.map(series => series.id));
+  const titles = { cars: "Volkswagen modeline göre Silecek", motorcycles: "Volkswagen motosiklet modeline göre Silecek" };
+  const sections = vehicleModelSections("VOLKSWAGEN", [golf, passat], bikes, titles);
+  assert.deepEqual(sections.map(section => [section.id, section.title]), [["vehicle-models", titles.cars], ["motorcycle-models", titles.motorcycles]]);
+  assert.deepEqual(sections[0].families.flatMap(([, models]) => models.map(([slug]) => slug)), ["golf-7"]);
+  assert.deepEqual(sections[1].families.flatMap(([, models]) => models.map(([slug]) => slug)), ["passat-b8"]);
+  assert.deepEqual(vehicleModelSections("VOLKSWAGEN", [golf], new Set(), titles).map(section => section.id), ["vehicle-models"]);
+  assert.deepEqual(vehicleModelSections("VOLKSWAGEN", [], new Set(), titles), []);
 });

@@ -375,11 +375,14 @@ async function categoryListingIds(selected:StoreCategory,all:StoreCategory[]){
  * (4.3 s measured on dev RDS, #1702); the card read runs inside the page render and stays short.
  */
 const categoryUnitsTimeoutMs=8000,categoryReadTimeoutMs=3000;
+/** How long a make × category page waits for its generation list (#1706) before rendering without it; the load keeps filling the cache. */
+export const categoryModelsBudgetMs=1500;
 /**
  * The series of a make that have a listed product of a category (#1702), read like getListedModelGroups with the fits
  * limited to the category's products (the catalog view is read by an id array: joined to the fit ids it was read whole,
  * 6-24 s instead of ~0.4 s for a make × wiper category): the generation picker links only units with one, so a link never ends in the
- * empty model × category page's 404. Per process only: it is keyed by category as well and cheap to reload.
+ * empty model × category page's 404. Per process only: it is keyed by category as well and cheap to reload. Read by the
+ * generation picker's sheet and the generation list of a make × wiper-category page (#1706), which waits only a budget.
  */
 const cachedListedCategoryModels=staleCache<string[]>(10*60*1000,300, {name:"listed-category-models",...fitListings,weigh:weighStrings,maxWeight:4*mebibyte,...boundedWait});
 export async function getListedCategoryModelIds(brandId:string,category:StoreCategory):Promise<Set<string>>{

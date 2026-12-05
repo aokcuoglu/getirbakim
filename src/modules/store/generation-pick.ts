@@ -30,3 +30,24 @@ export function partialSeriesNote(series:{id:string;name:string}[],fitted:Readon
  const names=fittedSeries.map(item=>{const index=series.indexOf(item);return unique?stripped[index]:labels[index];});
  return `Yalnız: ${names.join(", ")}`;
 }
+
+/** Thrown by `withinBudget` when the load is still running at the deadline. */
+export class BudgetExceeded extends Error {}
+
+/**
+ * The load's value, or the fallback when it takes longer than `budgetMs` or fails (#1706). The load keeps running after
+ * a lost race: its late failure is handled here, so it is never an unhandled rejection. `onMiss` gets the reason: a
+ * `BudgetExceeded` for a deadline, the load's own error otherwise.
+ */
+export async function withinBudget<T>(load:Promise<T>,budgetMs:number,fallback:T,onMiss:(reason:unknown)=>void):Promise<T>{
+ load.catch(()=>undefined);
+ let timer:ReturnType<typeof setTimeout>|undefined;
+ try{
+  return await Promise.race([load,new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new BudgetExceeded(`over ${budgetMs} ms`)),budgetMs);})]);
+ }catch(error){
+  onMiss(error);
+  return fallback;
+ }finally{
+  clearTimeout(timer);
+ }
+}
