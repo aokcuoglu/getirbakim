@@ -9,8 +9,8 @@ export type GenerationPickNotes={lead:string;caution?:string};
  * Categories whose vehicle sheet offers generation units instead of series, engine and fuel, each with its sheet copy:
  * wiper blades (607 and children, #1702), cabin filters (246) and bulbs (1074 and its subtree, #1705). The measured
  * share of products fitting only some series of a unit and the engine coverage of the fits decided the list; the
- * parents (606 wiper system, 895 lighting, 1142) stay out because their arms, motors, lamps and pumps are body, side or
- * engine specific.
+ * parents 606 (wiper system) and 895 (lighting) stay out because their arms, motors, pumps and lamps are body, side or
+ * engine specific; 1142 batteries are engine-bound (50% engine coverage).
  */
 export const generationPickCategories:Record<number,GenerationPickNotes>={
  [legacyCategoryIds.silecek]:{
@@ -22,8 +22,8 @@ export const generationPickCategories:Record<number,GenerationPickNotes>={
   caution:"Bazı filtreler yalnız belirli kasa tiplerine uyar; ürünlerdeki “Yalnız: …” etiketine ve ölçülere dikkat et.",
  },
  1074:{
-  lead:"Ampul tipi aynı nesilde motora göre değişmez; nesli seçmen yeterli.",
-  caution:"Far donanımına (halojen, xenon, LED) göre ampul tipi değişebilir; mevcut ampulünün tipini (H7, H4…) kontrol et.",
+  lead:"Ampul tipi aynı nesilde motora göre değişmez; nesli seçip ürünlerdeki ampul tipine bak.",
+  caution:"Far ampulünde tip, far donanımına (halojen, xenon, LED) göre değişebilir; ampulünün tipini (H7, H4…) kontrol et.",
  },
 };
 

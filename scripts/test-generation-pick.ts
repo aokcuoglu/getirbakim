@@ -9,7 +9,7 @@ test("wiper blades, cabin filters and bulbs (with descendants) pick by generatio
   for (const path of [[3], [3, 606], [3, 606, 610], [3, 606, 609], [3, 606, 608], [3, 252], [3, 241], [3, 241, 242], [3, 895], [3, 895, 951], [967, 1142], [3, 296, 320]]) assert.equal(generationPickCategory({ path }), false, path.join(">"));
 });
 
-test("the sheet copy comes from the deepest generation-pick category on the path", () => {
+test("a category inherits the copy of its generation-pick ancestor", () => {
   const wiper = generationPickNotes({ path: [3, 606, 607] });
   assert.equal(wiper?.lead, "Ön silecek aynı nesilde kasa tipine ve motora göre değişmez; nesli seçmen yeterli.");
   assert.equal(wiper?.caution, "Arka silecek kasa tipine göre değişebilir; ürünlerdeki “Yalnız: …” etiketine dikkat et.");
