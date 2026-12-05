@@ -33,10 +33,10 @@ export async function generationUnits(brandId:string,categorySlug:string):Promis
 /**
  * "Yalnız: <series>" notes (#1702) for the cards of a unit's category page: product id to its note, for a product fitting
  * only some of the unit's series that have products in the category (a series without wiper data must not make every
- * card partial). A series' body type (#1704) names it when known; a failed body read keeps the series names, a failed
+ * card partial). A series' body type (#1704) names it when known and unique among all of the unit's series; a failed body read keeps the series names, a failed
  * fits read leaves the cards without notes.
  */
-export async function listingSeriesNotes(cards:{id:string}[],group:VehicleModelGroup,brandId:string,category:StoreCategory):Promise<Map<string,string>>{
+export async function listingSeriesNotes(cards:{id:string}[],group:VehicleModelGroup,brandId:string,category:StoreCategory,loadBodies:typeof getSeriesBodyTypes=getSeriesBodyTypes):Promise<Map<string,string>>{
  const notes=new Map<string,string>();
  try{
   const listed=await getListedCategoryModelIds(brandId,category);
@@ -44,14 +44,15 @@ export async function listingSeriesNotes(cards:{id:string}[],group:VehicleModelG
   if(series.length<2)return notes;
   const [fits,bodies]=await Promise.all([
    cardSeriesFits(cards.map(card=>card.id),series.map(member=>member.id)),
-   getSeriesBodyTypes(series.map(member=>member.id)).catch(error=>{
+   loadBodies(group.models.map(member=>member.id)).catch(error=>{
     console.error("Series body types could not be loaded",error);
     return new Map<string,string>();
    }),
   ]);
   const named=series.map(member=>({...member,body:bodies.get(member.id)}));
+  const unit=group.models.map(member=>({body:bodies.get(member.id)}));
   for(const [id,fitted] of fits){
-   const note=partialSeriesNote(named,fitted);
+   const note=partialSeriesNote(named,fitted,unit);
    if(note)notes.set(id,note);
   }
  }catch(error){

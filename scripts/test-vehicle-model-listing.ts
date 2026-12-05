@@ -577,6 +577,22 @@ test("cardSeriesFits reads which of a unit's series each product fits (#1702)", 
   }
 });
 
+test("listingSeriesNotes names a partial card's series by body type, and by name when the body read fails (#1704)", () => inRequest(async () => {
+  const { listingSeriesNotes } = await import("../src/modules/store/generation-pick.server");
+  const category = (await (await import("../src/modules/store/categories")).getStoreCategories()).find(node => node.slug === "fren")!;
+  const golf = (await groups.getVehicleModelGroups("1")).find(group => group.slug === "golf-7")!;
+  const cards = [{ id: ids.g1 }];
+  assert.equal((await listingSeriesNotes(cards, golf, "1", category)).get(ids.g1), "Yalnız: Hatchback");
+  const failing = () => Promise.reject(new Error("body read failed"));
+  const log = console.error;
+  console.error = () => undefined;
+  try {
+    assert.equal((await listingSeriesNotes(cards, golf, "1", category, failing)).get(ids.g1), "Yalnız: Golf VII");
+  } finally {
+    console.error = log;
+  }
+}));
+
 test("hidden description models and a vehicle decision (#661, #583) leave the make, model and category pages and the model sitemaps", () => inRequest(async () => {
   const { invalidateListings } = await import("../src/modules/store/listing-epoch");
   // The test codes are too short for the automatic grouping: products made by hand, as an admin's split does.

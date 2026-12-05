@@ -45,6 +45,13 @@ test("series sharing a body type keep their distinguishing names", () => {
   assert.equal(partialSeriesNote(shared, new Set(["2", "3"])), "Yalnız: Golf VII (BQ1), Station wagon");
 });
 
+test("a unit member without products here still makes a shared body type ambiguous", () => {
+  const compared = [{ id: "1", name: "GOLF VII (5G1)", body: "Hatchback" }, { id: "2", name: "GOLF VII Variant (BA5)", body: "Station wagon" }];
+  const unit = [...compared, { body: "Hatchback" }];
+  assert.equal(partialSeriesNote(compared, new Set(["1"]), unit), "Yalnız: Golf VII");
+  assert.equal(partialSeriesNote(compared, new Set(["2"]), unit), "Yalnız: Station wagon");
+});
+
 test("an empty or blank body type counts as unknown", () => {
   const blank = [{ id: "1", name: "CLIO IV (BH_)", body: "" }, { id: "2", name: "CLIO IV Sport Tourer (KH_)", body: "  " }];
   assert.equal(partialSeriesNote(blank, new Set(["2"])), "Yalnız: Clio IV Sport Tourer");

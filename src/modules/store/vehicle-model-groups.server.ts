@@ -14,8 +14,8 @@ const cachedEngines = staleCache<ModelGroupEngines[]>(10 * 60 * 1000, 300,{name:
 const cachedFacts = staleCache<ModelGroupFacts>(10 * 60 * 1000, 300,{name:"model-facts",weigh:weighJson,maxWeight:groupsBound});
 const cachedSeriesBodies = staleCache<[string,string][]>(10 * 60 * 1000, 300,{name:"series-bodies",weigh:weighJson,maxWeight:groupsBound});
 const cachedMotorcycles = staleCache<string[]>(10 * 60 * 1000, 300,{name:"motorcycles",weigh:weighStrings,maxWeight:groupsBound});
-// REPXPERT's body type of two-wheelers (db/vehicle-type-specs.sql, npm run vehicles:repxpert).
 const seriesBodiesTimeoutMs = 3000;
+// REPXPERT's body type of two-wheelers (db/vehicle-type-specs.sql, npm run vehicles:repxpert).
 const motorcycleBody = "İki tekerlekli taşıt";
 
 const modelColumns = `id::text, brand_id::text AS "brandId", name,
