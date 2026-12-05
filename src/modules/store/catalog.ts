@@ -196,7 +196,8 @@ export async function getStoreProduct(id: string): Promise<{ product?: CatalogPr
  if (primaryId) return { primaryId };
  const product = await getStorefrontProduct(id);
  if (product) return { product: (await withBestOffers([product]))[0] };
- // Hidden by an admin (#575): a 404, not a redirect to another row of the same hidden product (which would lead back here).
+ // Hidden by an admin (#575): neither a product nor a redirect to another row of the same hidden product (which would lead
+ // back here); the page then asks getDiscontinuedProduct (#1728), which keeps a "no longer sold" page or gives a 404.
  if ((await db.query("SELECT 1 FROM commerce_item_overrides WHERE supplier_item_id=$1 AND hidden", [id])).rowCount) return {};
  const canonical = (await db.query<{ id: string }>(canonicalSql, [company(), id])).rows[0]?.id;
  return canonical ? { primaryId: canonical } : {};
@@ -396,14 +397,12 @@ const cachedListedCategoryModels=staleCache<number[]>(10*60*1000,600,{name:"list
  // A read that timed out or was shed is an empty list for a minute (not stored), so a crawler sweep over a slow category does not retry it on every view (#1709).
  fallbackOnError:{value:[],ttlMs:60*1000,when:error=>isStatementTimeout(error)||isLoadShed(error)},
  store:listingCacheStore<number[]>("listed-category-models",1)});
-export async function getListedCategoryModelIds(brandId:string,category:StoreCategory):Promise<Set<string>>{
- const modelIds=(await getVehicleModelGroups(brandId)).flatMap(group=>group.models.map(member=>member.id));
- if(!modelIds.length)return new Set();
- const ids=await cachedListedCategoryModels(String(category.id),async()=>{
-  const {descendants,legacy}=categoryScope(category,await getStoreCategories());
+const listedCategoryModels=(category:StoreCategory,tree:()=>Promise<StoreCategory[]>=getStoreCategories,onLoaded?:()=>void)=>
+ cachedListedCategoryModels(String(category.id),async()=>{
+  const {descendants,legacy}=categoryScope(category,await tree());
   const oil=descendants.includes(engineOilCategoryId)?await engineOilIds():[];
   // The heavy lane (3 slots) keeps these 1-4.5 s reads, which no page waits for past its budget, off the listing lane's six slots.
-  return (await foregroundLoad(()=>boundedQuery<{id:number}>(`catalog.listedCategoryModels category=${category.id}`,
+  const rows=(await foregroundLoad(()=>boundedQuery<{id:number}>(`catalog.listedCategoryModels category=${category.id}`,
    `WITH ${categoryLinkedCte},
     cat AS MATERIALIZED (${categoryItemsSql} UNION SELECT oil FROM unnest($4::uuid[]) oil),
     ids AS MATERIALIZED (SELECT array_agg(id) AS arr FROM cat),
@@ -415,7 +414,23 @@ export async function getListedCategoryModelIds(brandId:string,category:StoreCat
       JOIN LATERAL (SELECT o.item_id FROM product_offers o WHERE o.primary_id=listed.id
        UNION ALL SELECT listed.id WHERE NOT EXISTS (SELECT 1 FROM product_offers o WHERE o.item_id=listed.id)) src ON true
       JOIN storefront_description_fits f ON f.supplier_item_id=src.item_id) models`,[legacy,descendants,company(),oil],categoryUnitsTimeoutMs),{lane:"heavy"})).rows.map(row=>row.id);
+  onLoaded?.();
+  return rows;
  });
+/**
+ * Loads one category's listed model ids into the caches outside a request (the container warm-up, #1725). `ran` is true
+ * when the read itself ran and succeeded here; an empty list with `ran` false is the short-lived fallback of a timed out
+ * or shed read (or a read another caller shares), which the cache hands out without storing it.
+ */
+export async function warmListedCategoryModels(category:StoreCategory,all:StoreCategory[]):Promise<{count:number;ran:boolean}>{
+ let ran=false;
+ const ids=await listedCategoryModels(category,async()=>all,()=>{ran=true;});
+ return {count:ids.length,ran};
+}
+export async function getListedCategoryModelIds(brandId:string,category:StoreCategory):Promise<Set<string>>{
+ const modelIds=(await getVehicleModelGroups(brandId)).flatMap(group=>group.models.map(member=>member.id));
+ if(!modelIds.length)return new Set();
+ const ids=await listedCategoryModels(category);
  const listed=new Set(ids);
  return new Set(modelIds.filter(id=>listed.has(Number(id))));
 }

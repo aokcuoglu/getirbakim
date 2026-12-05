@@ -2,6 +2,38 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.56.0 — 2026-12-05
+
+Release of `dev` since v0.55.0 (3 pull requests). This release:
+- keeps approved reviews visible for a year when a product is hidden or its supplier row is deleted, on a noindex "Bu ürün artık satılmıyor" page;
+- makes `next start` exit at once on SIGTERM while the storefront warm-up runs, and lets Postgres cancel statements of a client that is gone;
+- warms the make × category generation lists on container start.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`.
+
+### Added
+- **Discontinued product page** ([#1738](https://github.com/aokcuoglu/getirbakim/pull/1738), [#1728](https://github.com/aokcuoglu/getirbakim/issues/1728)):
+  - A product that is hidden or whose supplier row is gone, and that has an approved review moderated in the last 12 months, gets a page instead of a 404 (Yönetmelik m. 28/B(4)).
+  - The page shows the name, image, brand and part number, a "Bu ürün artık satılmıyor" note with "Benzer ürünleri gör", and the approved reviews.
+  - It has no price, cart, restock form or JSON-LD, its metadata is `noindex, follow` without a canonical, and it stays out of the sitemap and the merchant feed.
+  - Approval stores the review's master product in `product_reviews.master_product_id`, so a deleted supplier row no longer loses its reviews; while the live link exists it wins. `merged_into` is followed one hop.
+  - `/yonetim/urunler/<id>` shows the count of published reviews and says what hiding does; hiding is not blocked.
+
+### Fixed
+- **SIGTERM during the storefront warm-up** ([#1737](https://github.com/aokcuoglu/getirbakim/pull/1737), [#1734](https://github.com/aokcuoglu/getirbakim/issues/1734)):
+  - The warm-up, the delayed sitemap warm-up and the sitemap timer abort on SIGTERM/SIGINT; Next still drains visitor requests and exits with 143. Measured exit after SIGTERM: ~4.8 s before, 19–30 ms after.
+  - New pool connections set `client_connection_check_interval` (default 1 s, `DATABASE_CLIENT_CHECK_INTERVAL_MS`, 0 = off), so Postgres cancels a running statement soon after its client is gone. This applies to every importer of `db.ts`.
+  - `npm run harness:sigterm` measures the exit time and the leftover DB sessions.
+
+### Changed
+- **Generation list warm-up** ([#1736](https://github.com/aokcuoglu/getirbakim/pull/1736), [#1725](https://github.com/aokcuoglu/getirbakim/issues/1725)): on container start the generation-pick and top-level categories' make × category rows are loaded before the page warm-up, so the first visitor after a deploy gets the generation list.
+
+### Deploy and operations
+- `db:setup` adds `product_reviews.master_product_id`, fills it once for approved reviews, and creates `product_reviews_master_idx`; `db:setup` builds `products_merged_into_idx` concurrently before its schema transaction.
+- If AWS is still on v0.54.0, the v0.55.0 operations notes below apply to this deploy as well.
+- The v0.55.0 note "do not hide a product that has approved reviews younger than one year" no longer applies.
+- After release, read the `Storefront warm-up: category models …` line in the ECS logs, and watch the RDS slow log for the discontinued-product check on old 404 addresses.
+
 ## v0.55.0 — 2026-12-05
 
 Release of `dev` since v0.54.0 (8 pull requests). This release:

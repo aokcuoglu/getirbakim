@@ -5,6 +5,13 @@ import type { Pool } from "pg";
 // together. Approved reviews are never purged here.
 export const REVIEW_UNPUBLISHED_KEEP_MONTHS = 6;
 export const REVIEW_PURGE_BATCH = 500;
+/**
+ * Published reviews of a product the store no longer sells (#1728): its page stays reachable as a "no longer sold" page
+ * while an approved review is younger than this many months since its approval. Ticari Reklam ve Haksız Ticari
+ * Uygulamalar Yönetmeliği m. 28/B(4) keeps published reviews visible, and the legal pages promise "en az bir yıl ve
+ * ürün sitede yer aldığı sürece": change both together.
+ */
+export const REVIEW_PUBLISHED_KEEP_MONTHS = 12;
 
 /** Deletes up to `limit` expired pending/rejected reviews, oldest first; returns how many were deleted. */
 export async function pruneUnpublishedReviews(pool: Pick<Pool, "query">, limit: number = REVIEW_PURGE_BATCH) {

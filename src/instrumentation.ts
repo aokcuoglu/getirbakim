@@ -17,14 +17,19 @@ export async function register() {
     // (ip-…compute.internal), and then nothing answers on 127.0.0.1.
     const host = process.env.HOSTNAME && !["0.0.0.0", "::"].includes(process.env.HOSTNAME) ? process.env.HOSTNAME : "127.0.0.1";
     const origin = `http://${host}:${process.env.PORT || 3000}`;
+    const { shutdownSignal } = await import("@/lib/shutdown");
+    const signal = shutdownSignal();
     const { sitemapEnabled } = await import("@/modules/seo/sitemap");
     const { startSitemapWarmup, warmSitemaps } = await import("@/modules/seo/sitemap-warmup");
     // The model sitemap files take tens of seconds to build; a visitor or crawler must not be the one who waits (#778).
-    void warmStorefront(origin)
+    void warmStorefront(origin, { signal })
       .catch(error => console.error("Storefront warm-up failed", error instanceof Error ? error.message : error))
       // Random 0-60 s: the tasks of a new release must not run the heavy queries at the same moment.
       .then(() => new Promise(resolve => setTimeout(resolve, Math.random() * 60_000)))
-      .then(() => sitemapEnabled() ? warmSitemaps(origin) : undefined);
-    if (sitemapEnabled()) startSitemapWarmup(origin);
+      .then(() => sitemapEnabled() && !signal.aborted ? warmSitemaps(origin, { signal }) : undefined);
+    if (sitemapEnabled()) {
+      const stopSitemapWarmup = startSitemapWarmup(origin, { warm: () => warmSitemaps(origin, { signal }) });
+      signal.addEventListener("abort", stopSitemapWarmup, { once: true });
+    }
   }
 }

@@ -385,6 +385,19 @@ test("a stored current category row is adopted on a cold key without a load (#17
   assert.deepEqual(read, { loads: 0, other: read.other }, "the stored list, no fit read");
 });
 
+test("the container warm-up loads a category's series outside a request and a later read adopts them without a statement (#1725)", async () => {
+  await reset();
+  await epoch.invalidateFits();
+  const current = await epoch.fitsEpoch();
+  const all = await inRequest(async () => (await import("../src/modules/store/categories")).getStoreCategories());
+  const filtre = all.find(node => node.slug === "filtre")!;
+  assert.deepEqual(await catalog.warmListedCategoryModels(filtre, all), { count: 3, ran: true }, "the three listed series");
+  const row = await until(async () => await categoryModels.read(String(filtre.id)), value => value !== null);
+  assert.deepEqual({ value: row && [...row.value].sort(), epoch: row?.epoch }, { value: [10, 20, 30], epoch: current });
+  const read = await loads(async () => { assert.deepEqual(await listedCategoryModels("filtre"), ["10", "20", "30"]); }, text => text.includes("storefront_model_fits"));
+  assert.equal(read.loads, 0, "no category statement after the warm-up");
+});
+
 test("loaded values are stored with the fits value, which the fit sync's bump moves ahead of the listing epoch", async () => {
   await reset();
   await epoch.invalidateListings();
