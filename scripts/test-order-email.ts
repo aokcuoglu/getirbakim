@@ -6,8 +6,8 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { Pool, type PoolClient } from "pg";
 import type { MailMessage, MailResult } from "../src/lib/mail";
-import type { ConfirmationData, RejectedReview, StatusOrder } from "../src/modules/store/order-email";
-import { canResendOrderEmail, orderEmailDue, orderEmailErrorLabel, orderEmailKinds, orderEmailNotDueLabel } from "../src/modules/store/order-email-state";
+import type { ConfirmationData, InviteProduct, RejectedReview, StatusOrder } from "../src/modules/store/order-email";
+import { canResendOrderEmail, orderEmailDue, orderEmailErrorLabel, orderEmailKindLabel, orderEmailKinds, orderEmailNotDueLabel } from "../src/modules/store/order-email-state";
 import { ORDER_LINK_COOKIE, ORDER_LINK_DAYS, orderLinkGrant, orderLinkOutcome, orderLinkPath, orderLinkSecret, orderLinkSecretEnv, orderLinkStatus, orderLinkToken, signOrderLink, verifyOrderLink } from "../src/modules/store/order-link";
 
 // Order confirmation email (#951): content, mail settings, the .eml file transport and the outbox in a throwaway
@@ -21,6 +21,7 @@ let email: typeof import("../src/modules/store/order-email");
 let db: typeof import("../src/lib/db").db;
 let adminOrders: typeof import("../src/modules/admin/orders");
 let orderCancel: typeof import("../src/modules/store/order-cancel");
+let emailQueue: typeof import("../src/modules/store/order-email-queue");
 
 before(async () => {
   if (!originalUrl) throw new Error("DATABASE_URL required");
@@ -37,9 +38,12 @@ before(async () => {
   db = (await import("../src/lib/db")).db;
   adminOrders = await import("../src/modules/admin/orders");
   orderCancel = await import("../src/modules/store/order-cancel");
+  emailQueue = await import("../src/modules/store/order-email-queue");
   await db.query(await readFile("db/schema.sql", "utf8"));
   const commerce = await readFile("db/commerce.sql", "utf8");
   await db.query(commerce); await db.query(commerce);
+  // The review invitation (#1718) reads product_reviews.
+  await db.query(await readFile("db/product-reviews.sql", "utf8"));
 });
 after(async () => {
   await db?.end();
@@ -614,13 +618,14 @@ test("admin labels and the resend rule", () => {
   assert.equal(orderEmailErrorLabel("421 try later"), "Son hata: 421 try later");
   assert.equal(orderEmailErrorLabel("no rejected review"), "Bildirilecek reddedilmiş değerlendirme kalmadı (müşteri düzenledi, onaylandı ya da silindi)");
   const waiting = { status: "pending", payment_status: "paid" };
+  const unsent = { sent_at: null, last_error: null };
   assert.equal(orderEmailDue.confirmation(waiting), true);
   for (const order of [{ status: "confirmed", payment_status: "paid" }, { status: "pending", payment_status: "unpaid" }, { status: "cancelled", payment_status: "refunded" }]) {
     assert.equal(orderEmailDue.confirmation(order), false, JSON.stringify(order));
-    assert.equal(canResendOrderEmail({ kind: "confirmation", in_flight: false }, order), false);
+    assert.equal(canResendOrderEmail({ kind: "confirmation", in_flight: false, ...unsent }, order), false);
   }
-  assert.equal(canResendOrderEmail({ kind: "confirmation", in_flight: false }, waiting), true);
-  assert.equal(canResendOrderEmail({ kind: "confirmation", in_flight: true }, waiting), false);
+  assert.equal(canResendOrderEmail({ kind: "confirmation", in_flight: false, ...unsent }, waiting), true);
+  assert.equal(canResendOrderEmail({ kind: "confirmation", in_flight: true, ...unsent }, waiting), false);
 });
 
 // Status emails (#1036): shipped, cancelled and refunded.
@@ -945,4 +950,222 @@ test("the refund amount counts only this refund and only when every capture was 
   const manualText = await refundMail(manual);
   assert.doesNotMatch(manualText, /İade tutarı|kartına/);
   assert.ok(manualText.includes("İade, ödemeyi yaptığın yönteme göre birkaç iş günü içinde hesabına yansır."));
+});
+
+// Review invitation (#1718): one email 7 days after delivery, only for orders delivered after the rollout cut-off.
+const inviteProducts: InviteProduct[] = [{ name: "Fren Diski", code: "BOSCH 0986" }, { name: "Fren Balatası", code: "TRW GDB1" }];
+const invitation = (products = inviteProducts, extra: { guestLink?: { token: string; expiresAt: Date } } = {}) =>
+  email.buildReviewInvitation({ order: statusOrder, baseUrl: statusBase, products, ...extra });
+/** Nothing promotional: no discount, campaign, coupon or offer words, no product pages, images or prices. */
+const transactionalOnly = (content: { text: string; html: string }) => {
+  for (const part of [content.text, content.html]) {
+    assert.doesNotMatch(part, /indirim|kampanya|kupon|fırsat|tekrar alışveriş/i);
+    assert.doesNotMatch(part, /\/urun\//);
+    assert.doesNotMatch(part, /<img|₺/i);
+  }
+};
+
+test("the review invitation lists the products and links to the review page, once and without obligation", () => {
+  const content = invitation();
+  assert.equal(content.subject, "Siparişindeki ürünleri değerlendir — #1042");
+  has(content, "Merhaba Ayşe Yılmaz,",
+    "Siparişin teslim edildi. Aldığın ürünleri değerlendirmek istersen aşağıdaki bağlantıyı kullanabilirsin.",
+    "Değerlendirmen incelendikten sonra ürün sayfasında, adın maskelenerek yayınlanır. Olumlu ya da olumsuz her değerlendirme aynı şekilde incelenir.",
+    "Bu e-postayı bu sipariş için yalnızca bir kez gönderiyoruz; hatırlatma gönderilmez. Değerlendirme yapmak zorunlu değildir.",
+    "Değerlendirebileceğin ürünler\nFren Diski (BOSCH 0986)\nFren Balatası (TRW GDB1)",
+    `Ürünlerini değerlendir: https://shop.example.invalid/siparis/${statusOrder.id}/degerlendirme\n`,
+    "Sipariş sayfası, siparişi verdiğin hesapla ya da siparişi verdiğin tarayıcıdan açılır.", "Sipariş no: #1042", "hey@getirbakim.com");
+  assert.ok(content.html.includes("Ürünlerini değerlendir"));
+  assert.ok(content.html.includes(`href="https://shop.example.invalid/siparis/${statusOrder.id}/degerlendirme"`));
+  assert.doesNotMatch(content.text, /<[a-z/][^>]*>/i, "text has no tags");
+  assert.doesNotMatch(content.text, /Siparişini görüntüle|erisim|sozlesme|Mesafeli satış/);
+  transactionalOnly(content);
+  const single = invitation([inviteProducts[0]]);
+  assert.equal(single.subject, "Siparişindeki ürünü değerlendir — #1042");
+  has(single, "Siparişin teslim edildi. Aldığın ürünü değerlendirmek istersen aşağıdaki bağlantıyı kullanabilirsin.",
+    "Değerlendirebileceğin ürün\nFren Diski (BOSCH 0986)\n\n",
+    `Ürününü değerlendir: https://shop.example.invalid/siparis/${statusOrder.id}/degerlendirme\n`);
+  assert.doesNotMatch(single.text, /Değerlendirebileceğin ürünler|Ürünlerini değerlendir|Aldığın ürünleri/);
+  assert.ok(single.html.includes("Ürününü değerlendir"));
+  transactionalOnly(single);
+});
+
+test("the review invitation escapes the product text, and a guest gets the signed review link", () => {
+  const attack = "<script>alert(1)</script>";
+  const content = email.buildReviewInvitation({ order: { ...statusOrder, customer_name: `Ali ${attack}` }, baseUrl: statusBase,
+    products: [{ name: `Disk ${attack}`, code: "<b>X</b>" }] });
+  assert.doesNotMatch(content.html, /<script|<b>X/);
+  assert.ok(content.html.includes("Disk &lt;script&gt;alert(1)&lt;/script&gt; (&lt;b&gt;X&lt;/b&gt;)"));
+  assert.ok(content.html.includes("Ali &lt;script&gt;alert(1)&lt;/script&gt;"));
+  const expiresAt = new Date("2027-02-19T10:00:00Z");
+  const guestLink = { token: signOrderLink(linkOrder, expiresAt, linkSecret), expiresAt };
+  const guest = invitation(inviteProducts, { guestLink });
+  const access = `https://shop.example.invalid/siparis/${linkOrder}/erisim?t=${guestLink.token}&sayfa=degerlendirme`;
+  assert.ok(guest.text.includes(`Ürünlerini değerlendir: ${access}\n`));
+  assert.ok(guest.html.includes(`href="${access.replace("&", "&amp;")}"`));
+  const note = "Bu bağlantı 19 Şubat 2027 tarihine kadar her cihazda açılır. Siparişinin bilgilerini içerdiği için bu bağlantıyı kimseyle paylaşma.";
+  assert.ok(guest.text.includes(note)); assert.ok(guest.html.includes(note));
+  assert.doesNotMatch(guest.text, new RegExp(`/siparis/${linkOrder}/degerlendirme`), "no bare review link");
+  transactionalOnly(guest);
+});
+
+test("the review invitation's due rule, labels and once-only resend rule", () => {
+  const delivered = { status: "delivered", payment_status: "paid" };
+  assert.equal(orderEmailDue.review_invite(delivered), true);
+  assert.equal(orderEmailDue.review_invite({ status: "delivered", payment_status: "refunded" }), true);
+  for (const status of ["shipped", "cancelled", "confirmed"]) assert.equal(orderEmailDue.review_invite({ status, payment_status: "paid" }), false, status);
+  assert.equal(orderEmailKindLabel.review_invite, "Değerlendirme daveti e-postası");
+  assert.equal(orderEmailErrorLabel("no unreviewed line"), "Siparişin bütün ürünleri zaten değerlendirilmiş; davet gönderilmedi");
+  const invite = { kind: "review_invite" as const, in_flight: false, sent_at: null, last_error: null };
+  assert.equal(canResendOrderEmail({ ...invite, sent_at: "2026-12-01T10:00:00Z" }, delivered), false, "already sent");
+  assert.equal(canResendOrderEmail({ ...invite, sent_at: "2026-12-01T10:00:00Z", last_error: "421 try later" }, delivered), false, "sent, then a resend failed");
+  assert.equal(canResendOrderEmail({ ...invite, last_error: "no unreviewed line" }, delivered), false, "every line reviewed");
+  for (const lastError of ["stale after 3 attempts: 421 try later", "stale", "MAIL_TRANSPORT is not set"]) {
+    assert.equal(canResendOrderEmail({ ...invite, last_error: lastError }, delivered), true, lastError);
+  }
+  assert.equal(canResendOrderEmail({ ...invite, last_error: "stale" }, { status: "cancelled", payment_status: "refunded" }), false);
+  assert.equal(canResendOrderEmail({ ...invite, in_flight: true, last_error: "stale" }, delivered), false);
+  // Other kinds are unaffected by a sent_at.
+  assert.equal(canResendOrderEmail({ ...invite, kind: "shipped", sent_at: "2026-12-01T10:00:00Z" }, { status: "shipped", payment_status: "paid" }), true);
+});
+
+type DeliveredOrder = { owner?: "guest" | "account" | "partner"; status?: string; payment?: string; daysAgo?: number | null; lines?: number };
+/** An order delivered `daysAgo` days ago (null: no delivered_at) with `lines` order lines; returns the order and line ids. */
+async function deliveredOrder({ owner = "guest", status = "delivered", payment = "paid", daysAgo = 8, lines = 1 }: DeliveredOrder = {}) {
+  const id = await placedOrder({ owner, status, payment: owner === "partner" ? "none" : payment });
+  await db.query("UPDATE commerce_orders SET delivered_at=CASE WHEN $2::int IS NULL THEN NULL ELSE now()-make_interval(days=>$2::int) END WHERE id=$1", [id, daysAgo]);
+  const products: string[] = [];
+  for (let line = 1; line <= lines; line++) {
+    const productId = randomUUID();
+    await db.query(`INSERT INTO commerce_order_items(order_id,product_id,code,name,supplier,quantity,unit_price_kurus,pricing_snapshot)
+      VALUES($1,$2,$3,$4,'demo',1,10000,'{"source":"store"}')`, [id, productId, `CODE-${line}`, `Parça ${line}`]);
+    products.push(productId);
+  }
+  return { id, products };
+}
+const review = (orderId: string, productId: string) => db.query(`INSERT INTO product_reviews(order_id,product_id,rating,display_name)
+  VALUES($1,$2,4,'T*** M***')`, [orderId, productId]);
+const rollout = (startsDaysAgo: number) => db.query("UPDATE commerce_review_invite_rollout SET starts_at=now()-make_interval(days=>$1)", [startsDaysAgo]);
+/** Queues every invitation now due, whatever earlier tests left. */
+const drainInvitations = async () => { while (await emailQueue.queueDueReviewInvitations(db, 100) > 0) { /* until none is due */ } };
+
+test("the rollout cut-off is written once and kept by a second setup run", async () => {
+  const read = async () => (await db.query<{ starts_at: Date }>("SELECT starts_at FROM commerce_review_invite_rollout")).rows;
+  const [first] = await read();
+  await db.query(await readFile("db/commerce.sql", "utf8"));
+  assert.deepEqual(await read(), [first]);
+});
+
+test("the invitation is queued 7 to 30 days after delivery, only for reviewable orders", async () => {
+  await rollout(40);
+  const notQueued = [
+    await deliveredOrder({ daysAgo: 6 }), await deliveredOrder({ daysAgo: 31 }), await deliveredOrder({ daysAgo: null }),
+    await deliveredOrder({ owner: "partner" }), await deliveredOrder({ status: "cancelled", payment: "refunded" }),
+    await deliveredOrder({ status: "shipped" }),
+  ];
+  const queued = [await deliveredOrder(), await deliveredOrder({ payment: "refunded" }), await deliveredOrder({ owner: "account", daysAgo: 29 })];
+  await drainInvitations();
+  for (const order of notQueued) assert.deepEqual(await kinds(order.id), [], order.id);
+  for (const order of queued) assert.deepEqual(await kinds(order.id), ["review_invite"], order.id);
+});
+
+test("orders delivered before the rollout cut-off are never invited", async () => {
+  await rollout(10);
+  const before = await deliveredOrder({ daysAgo: 12 }), afterCutoff = await deliveredOrder({ daysAgo: 9 });
+  await drainInvitations();
+  assert.deepEqual(await kinds(before.id), []);
+  assert.deepEqual(await kinds(afterCutoff.id), ["review_invite"]);
+  await rollout(40);
+});
+
+test("queueing is idempotent, bounded, oldest delivery first and safe when two sweeps overlap", async () => {
+  await drainInvitations();
+  const [oldest, middle, newest] = [await deliveredOrder({ daysAgo: 12 }), await deliveredOrder({ daysAgo: 11 }), await deliveredOrder({ daysAgo: 10 })];
+  assert.equal(await emailQueue.queueDueReviewInvitations(db, 2), 2);
+  assert.deepEqual([await kinds(oldest.id), await kinds(middle.id), await kinds(newest.id)], [["review_invite"], ["review_invite"], []]);
+  assert.equal(await email.queueDueReviewInvitationsSafely(), 1);
+  assert.equal(await emailQueue.queueDueReviewInvitations(db), 0);
+  assert.equal(await email.queueDueReviewInvitationsSafely(), 0);
+  const raced = await deliveredOrder();
+  const counts = await Promise.all([emailQueue.queueDueReviewInvitations(db), emailQueue.queueDueReviewInvitations(db)]);
+  assert.deepEqual(counts.sort(), [0, 1]);
+  assert.equal((await db.query("SELECT 1 FROM commerce_order_emails WHERE order_id=$1", [raced.id])).rowCount, 1);
+});
+
+test("the invitation lists only the unreviewed lines, is sent once and a deleted review never brings it back", async () => {
+  const { sent, send } = recorder();
+  const adminId = await admin();
+  await drainInvitations();
+  const order = await deliveredOrder({ lines: 2 });
+  await review(order.id, order.products[0]);
+  assert.equal(await emailQueue.queueDueReviewInvitations(db), 1);
+  assert.deepEqual(await email.deliverOrderEmails({ orderId: order.id, send }), { sent: 1, skipped: 0, failed: 0 });
+  assert.match(sent[0].messageId ?? "", new RegExp(`^<order-${order.id}-review_invite@shop\\.example\\.invalid>$`));
+  assert.match(sent[0].subject, /^Siparişindeki ürünü değerlendir — #\d+$/);
+  assert.ok(sent[0].text.includes("Değerlendirebileceğin ürün\nParça 2 (CODE-2)\n"));
+  assert.doesNotMatch(sent[0].text, /Parça 1|CODE-1/);
+  assert.equal(sent[0].to, "musteri@example.invalid");
+  const [row] = await outbox(order.id);
+  assert.equal(row.status, "sent"); assert.ok(row.sent_at);
+  // The review is deleted: the sweep and delivery send nothing new, and the admin cannot resend.
+  await db.query("DELETE FROM product_reviews WHERE order_id=$1", [order.id]);
+  assert.equal(await emailQueue.queueDueReviewInvitations(db), 0);
+  assert.deepEqual(await email.deliverOrderEmails({ orderId: order.id, send }), { sent: 0, skipped: 0, failed: 0 });
+  await db.query("UPDATE commerce_order_emails SET sent_at=now()-interval '2 minutes' WHERE order_id=$1", [order.id]);
+  assert.equal(await email.requeueOrderEmail(order.id, "review_invite", adminId), null);
+  assert.equal((await outbox(order.id))[0].status, "sent");
+  assert.equal(sent.length, 1);
+});
+
+test("an order whose lines are all reviewed is skipped once and never invited later", async () => {
+  const { sent, send } = recorder();
+  const adminId = await admin();
+  await drainInvitations();
+  const order = await deliveredOrder({ lines: 2 });
+  for (const product of order.products) await review(order.id, product);
+  assert.equal(await emailQueue.queueDueReviewInvitations(db), 1);
+  assert.deepEqual(await email.deliverOrderEmails({ orderId: order.id, send }), { sent: 0, skipped: 1, failed: 0 });
+  let [row] = await outbox(order.id);
+  assert.equal(row.status, "skipped"); assert.equal(row.last_error, "no unreviewed line"); assert.equal(row.sent_at, null);
+  await db.query("DELETE FROM product_reviews WHERE order_id=$1", [order.id]);
+  assert.equal(await emailQueue.queueDueReviewInvitations(db), 0);
+  assert.equal(await email.requeueOrderEmail(order.id, "review_invite", adminId), null);
+  assert.deepEqual(await email.deliverOrderEmails({ orderId: order.id, send }), { sent: 0, skipped: 0, failed: 0 });
+  [row] = await outbox(order.id);
+  assert.equal(row.status, "skipped"); assert.equal(row.last_error, "no unreviewed line");
+  assert.equal(sent.length, 0);
+});
+
+test("an invitation never sent (stale or failed) can be resent by an admin, with a resend Message-ID", async () => {
+  const { sent, send } = recorder();
+  const adminId = await admin();
+  await drainInvitations();
+  // Never tried within a day: given up as stale.
+  const stale = await deliveredOrder();
+  assert.equal(await emailQueue.queueDueReviewInvitations(db), 1);
+  await db.query("UPDATE commerce_order_emails SET created_at=now()-interval '25 hours' WHERE order_id=$1", [stale.id]);
+  assert.deepEqual(await email.deliverOrderEmails({ orderId: stale.id, send }), { sent: 0, skipped: 0, failed: 0 });
+  assert.equal((await outbox(stale.id))[0].last_error, "stale");
+  // Tried and failed until given up.
+  const failed = await deliveredOrder();
+  assert.equal(await emailQueue.queueDueReviewInvitations(db), 1);
+  await silence(() => email.deliverOrderEmails({ orderId: failed.id, send: async () => { throw new Error("421 try later"); } }));
+  await db.query("UPDATE commerce_order_emails SET created_at=now()-interval '25 hours',claimed_at=now()-interval '11 minutes' WHERE order_id=$1", [failed.id]);
+  assert.deepEqual(await silence(() => email.deliverOrderEmails({ orderId: failed.id, send })), { sent: 0, skipped: 0, failed: 1 });
+  assert.equal((await outbox(failed.id))[0].status, "failed");
+  for (const order of [stale, failed]) {
+    assert.equal(typeof await email.requeueOrderEmail(order.id, "review_invite", adminId), "string");
+    assert.deepEqual(await email.deliverOrderEmails({ orderId: order.id, send }), { sent: 1, skipped: 0, failed: 0 });
+    assert.match(sent.at(-1)?.messageId ?? "", new RegExp(`^<order-${order.id}-review_invite-r\\d+@shop\\.example\\.invalid>$`));
+    assert.equal((await outbox(order.id))[0].status, "sent");
+    // Sent now: no further resend.
+    await db.query("UPDATE commerce_order_emails SET sent_at=now()-interval '2 minutes' WHERE order_id=$1", [order.id]);
+    assert.equal(await email.requeueOrderEmail(order.id, "review_invite", adminId), null);
+  }
+  assert.equal(sent.length, 2);
+});
+
+test("the 5-minute sweep queues due invitations before delivering the pending emails", async () => {
+  const route = await readFile("src/app/api/payments/tami/reconcile/route.ts", "utf8");
+  assert.match(route, /await queueDueReviewInvitationsSafely\(\);\s*await deliverOrderEmailsSafely\(\{ limit: 10 \}\);/);
 });

@@ -7,8 +7,8 @@ import { siteName, siteUrl } from "@/lib/site";
 import { money } from "./money";
 import type { CommerceOrder } from "./orders";
 import { invoiceAddressText, invoiceSummary, invoiceTypes } from "./tr-address";
-import { ORDER_EMAIL_LEASE_MINUTES, orderEmailDue, type OrderEmailKind } from "./order-email-state";
-import { queueOrderEmail } from "./order-email-queue";
+import { NO_UNREVIEWED_LINE, ORDER_EMAIL_LEASE_MINUTES, orderEmailDue, type OrderEmailKind } from "./order-email-state";
+import { queueDueReviewInvitations, queueOrderEmail } from "./order-email-queue";
 import { orderLinkPath, orderLinkToken, type OrderLinkPage } from "./order-link";
 import { carrierLabel } from "./shipment";
 import {
@@ -16,10 +16,13 @@ import {
 } from "./order-email-layout";
 
 /**
- * Order emails: the confirmation (#951), the shipped, cancelled and refunded status emails (#1036) and the review
- * rejection email (#1721). Each is queued as one row per order and kind in the transaction that changes the order
- * (recordPaid, shipping, cancel, refund) or rejects a review; the rejection row alone goes back to pending on every
- * rejection that changes a review, and its content is the order's rejected reviews not yet reported (reject_notified_at).
+ * Order emails: the confirmation (#951), the shipped, cancelled and refunded status emails (#1036), the review
+ * rejection email (#1721) and the review invitation (#1718). Each is queued as one row per order and kind in the
+ * transaction that changes the order (recordPaid, shipping, cancel, refund) or rejects a review; the rejection row alone
+ * goes back to pending on every rejection that changes a review, and its content is the order's rejected reviews not yet
+ * reported (reject_notified_at). The invitation is queued by the 5-minute sweep 7 days after delivery
+ * (queueDueReviewInvitations), once per order; it lists the lines not reviewed at send time, and an admin may resend it
+ * only while it was never sent nor skipped for having nothing to invite to.
  * deliverOrderEmails claims pending rows with a lease and sends them after the response (after()) or from the 5-minute
  * payment sweep. A row is sent at most once per claim. A failed send stays pending and is retried with a growing
  * backoff (RETRY_SQL) until the row is a day old; then it is given up as failed, so a provider outage of hours still
@@ -256,6 +259,31 @@ export function buildReviewRejected(data: StatusData & { reviews: RejectedReview
     { label: "Değerlendirmeni düzenle", page: "degerlendirme" });
 }
 
+/** One order line in the review invitation: name and code, as ordered. */
+export type InviteProduct = { name: string; code: string };
+
+/**
+ * The review invitation (#1718), sent once, 7 days after delivery: the lines not reviewed yet and a link to the order's
+ * review page. Purely transactional: no product links, images, prices, discounts or campaigns.
+ */
+export function buildReviewInvitation(data: StatusData & { products: InviteProduct[] }): EmailContent {
+  const { order, products } = data;
+  const plural = products.length > 1;
+  const paragraphs: Paragraph[] = [
+    { text: plural
+      ? "Siparişin teslim edildi. Aldığın ürünleri değerlendirmek istersen aşağıdaki bağlantıyı kullanabilirsin."
+      : "Siparişin teslim edildi. Aldığın ürünü değerlendirmek istersen aşağıdaki bağlantıyı kullanabilirsin." },
+    { text: "Değerlendirmen incelendikten sonra ürün sayfasında, adın maskelenerek yayınlanır. Olumlu ya da olumsuz her değerlendirme aynı şekilde incelenir." },
+    { text: "Bu e-postayı bu sipariş için yalnızca bir kez gönderiyoruz; hatırlatma gönderilmez. Değerlendirme yapmak zorunlu değildir." },
+  ];
+  const label = plural ? "Ürünlerini değerlendir" : "Ürününü değerlendir";
+  return statusEmail(data,
+    plural ? `Siparişindeki ürünleri değerlendir — #${order.number}` : `Siparişindeki ürünü değerlendir — #${order.number}`,
+    label, paragraphs,
+    { heading: plural ? "Değerlendirebileceğin ürünler" : "Değerlendirebileceğin ürün", lines: products.map(product => `${product.name} (${product.code})`) },
+    { label, page: "degerlendirme" });
+}
+
 /** Queues the confirmation in the caller's transaction; a second call for the same order does nothing. */
 export async function queueOrderConfirmation(client: Pick<PoolClient, "query">, orderId: string) {
   await queueOrderEmail(client, orderId, "confirmation");
@@ -279,6 +307,11 @@ const refundAmountSql = `SELECT (SELECT sum(r.amount_kurus)::text FROM commerce_
   NOT EXISTS(SELECT 1 FROM commerce_payments p WHERE p.order_id=o.id AND p.status='succeeded'
     AND NOT EXISTS(SELECT 1 FROM commerce_payment_refunds r WHERE r.payment_id=p.id AND r.status='succeeded')) AS complete
   FROM commerce_orders o WHERE o.id=$1`;
+
+/** The order's lines without a review (#1718), whatever the review's status; a deleted review frees its line again. */
+const unreviewedLinesSql = `SELECT i.name,i.code FROM commerce_order_items i
+  WHERE i.order_id=$1 AND NOT EXISTS (SELECT 1 FROM product_reviews r WHERE r.order_id=i.order_id AND r.product_id=i.product_id)
+  ORDER BY i.code,i.product_id`;
 
 /**
  * The order's rejected reviews to report (#1721): those not reported yet, or, for an admin's resend, every review still
@@ -322,6 +355,12 @@ async function orderMessage(orderId: string, kind: OrderEmailKind, requeuedAt: D
         WHERE r.id=s.id AND r.status='rejected' AND r.moderated_at=s.m::timestamptz`,
       [reviews.map(review => review.id), reviews.map(review => review.moderated)]),
     };
+  }
+  if (kind === "review_invite") {
+    const products = (await db.query<InviteProduct>(unreviewedLinesSql, [orderId])).rows;
+    if (!products.length) return { number: row.number, message: null, skip: NO_UNREVIEWED_LINE };
+    const content = buildReviewInvitation({ ...status, products });
+    return { number: row.number, message: { ...content, to: row.email, messageId: `<order-${orderId}-review_invite${resend}@${host}>` } };
   }
   let content: EmailContent;
   if (kind === "confirmation") {
@@ -436,13 +475,15 @@ const dueSql: Record<OrderEmailKind, string> = {
   cancelled: "o.status='cancelled'",
   refunded: "o.payment_status='refunded'",
   review_rejected: "o.status='delivered'",
+  // Once only (#1718): never after a send, nor after a skip because every line was reviewed (NO_UNREVIEWED_LINE).
+  review_invite: "o.status='delivered' AND e.sent_at IS NULL AND e.last_error IS DISTINCT FROM 'no unreviewed line'",
 };
 
 /**
  * An admin's resend (#1035): puts the row back in the queue with no attempts, no backoff and a fresh day. Refused (null)
  * when there is no such row, the order no longer wants the email, a send holds it right now (a claim within the lease)
- * or it was sent within the last minute (a double click from two tabs). Returns the order number. Delivery still checks
- * the order state before sending.
+ * or it was sent within the last minute (a double click from two tabs); a review invitation also once sent or skipped
+ * for having no unreviewed line. Returns the order number. Delivery still checks the order state before sending.
  */
 export async function requeueOrderEmail(orderId: string, kind: OrderEmailKind, adminId: string): Promise<string | null> {
   if (!Object.hasOwn(dueSql, kind)) return null;
@@ -462,6 +503,18 @@ export async function deliverOrderEmailsSafely(options: DeliverOptions = {}) {
   try { return await deliverOrderEmails(options); }
   catch (error) {
     console.error("Order email delivery failed", { error: error instanceof Error ? error.message : error });
+    return null;
+  }
+}
+
+/**
+ * queueDueReviewInvitations for the 5-minute sweep's after(): logs instead of throwing, so a failure never keeps the
+ * pending emails from being delivered. Returns the number queued, or null on failure.
+ */
+export async function queueDueReviewInvitationsSafely(limit = 10) {
+  try { return await queueDueReviewInvitations(db, limit); }
+  catch (error) {
+    console.error("Review invitation queueing failed", { error: error instanceof Error ? error.message : error });
     return null;
   }
 }
