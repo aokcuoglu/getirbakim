@@ -9,9 +9,24 @@ export type { VehicleModelFamily, VehicleModelSection } from "@/modules/store/ve
 // Rendered on the server from compact props (#1212): a client view's markup goes out once as HTML, while a server
 // component's goes out twice (HTML and the RSC payload), so the long model lists of a make page stay a client view.
 // With a category the links lead to the make × model × category pages (#1706).
-export function VehicleModelListView({ makeSlug, categorySlug, sections, className }: { makeSlug: string; categorySlug?: string; sections: VehicleModelSection[]; className?: string }) {
+// `collapsed` (a make × category page's block below the products, #1709) wraps the families in a native <details>, closed by
+// default: the links stay in the server HTML, and the summary carries the title and the number of generations.
+export function VehicleModelListView({ makeSlug, categorySlug, sections, className, collapsed = false }: { makeSlug: string; categorySlug?: string; sections: VehicleModelSection[]; className?: string; collapsed?: boolean }) {
+  const heading = "text-xl leading-7 font-medium tracking-[-.4px]";
+  const units = (section: VehicleModelSection) => section.families.reduce((sum, [, models]) => sum + models.length, 0);
   return sections.map(section => <section key={section.id} className={cn("mb-8 max-[768px]:mb-6", className)} aria-labelledby={section.id}>
-    <h2 id={section.id} className="mb-[15px] text-xl leading-7 font-medium tracking-[-.4px]">{section.title}</h2>
+    {collapsed ? <details className="border-t border-border pt-4">
+      <summary className="flex cursor-pointer items-baseline justify-between gap-3 pb-4"><h2 id={section.id} className={heading}>{section.title}</h2><span className="shrink-0 text-[13px] leading-[18px] text-muted-foreground">{units(section)} nesil</span></summary>
+      <Families makeSlug={makeSlug} categorySlug={categorySlug} section={section} />
+    </details> : <>
+      <h2 id={section.id} className={cn("mb-[15px]", heading)}>{section.title}</h2>
+      <Families makeSlug={makeSlug} categorySlug={categorySlug} section={section} />
+    </>}
+  </section>);
+}
+
+function Families({ makeSlug, categorySlug, section }: { makeSlug: string; categorySlug?: string; section: VehicleModelSection }) {
+  return <>
     <div className="columns-4 gap-8 max-[992px]:columns-3 max-[768px]:columns-2 max-[420px]:columns-1">
       {/* A family's first unit slug is unique within the make (readable titles may coincide). */}
       {section.families.map(([title, models]) => <div key={models[0]?.[0] ?? title} className="model-family">
@@ -21,5 +36,5 @@ export function VehicleModelListView({ makeSlug, categorySlug, sections, classNa
         </Link></li>)}</ul>
       </div>)}
     </div>
-  </section>);
+  </>;
 }

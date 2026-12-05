@@ -393,6 +393,8 @@ export const categoryModelsBudgetMs=1500;
  */
 const cachedListedCategoryModels=staleCache<number[]>(10*60*1000,600,{name:"listed-category-models",...fitListings,
  weigh:ids=>24+8*ids.length,maxWeight:8*mebibyte,...boundedWait,...storedLinks,fallbackWhen:ids=>ids.length>0,
+ // A read that timed out or was shed is an empty list for a minute (not stored), so a crawler sweep over a slow category does not retry it on every view (#1709).
+ fallbackOnError:{value:[],ttlMs:60*1000,when:error=>isStatementTimeout(error)||isLoadShed(error)},
  store:listingCacheStore<number[]>("listed-category-models",1)});
 export async function getListedCategoryModelIds(brandId:string,category:StoreCategory):Promise<Set<string>>{
  const modelIds=(await getVehicleModelGroups(brandId)).flatMap(group=>group.models.map(member=>member.id));
@@ -400,6 +402,7 @@ export async function getListedCategoryModelIds(brandId:string,category:StoreCat
  const ids=await cachedListedCategoryModels(String(category.id),async()=>{
   const {descendants,legacy}=categoryScope(category,await getStoreCategories());
   const oil=descendants.includes(engineOilCategoryId)?await engineOilIds():[];
+  // The heavy lane (3 slots) keeps these 1-4.5 s reads, which no page waits for past its budget, off the listing lane's six slots.
   return (await foregroundLoad(()=>boundedQuery<{id:number}>(`catalog.listedCategoryModels category=${category.id}`,
    `WITH ${categoryLinkedCte},
     cat AS MATERIALIZED (${categoryItemsSql} UNION SELECT oil FROM unnest($4::uuid[]) oil),
@@ -411,7 +414,7 @@ export async function getListedCategoryModelIds(brandId:string,category:StoreCat
      UNION ALL SELECT f.model_id FROM listed
       JOIN LATERAL (SELECT o.item_id FROM product_offers o WHERE o.primary_id=listed.id
        UNION ALL SELECT listed.id WHERE NOT EXISTS (SELECT 1 FROM product_offers o WHERE o.item_id=listed.id)) src ON true
-      JOIN storefront_description_fits f ON f.supplier_item_id=src.item_id) models`,[legacy,descendants,company(),oil],categoryUnitsTimeoutMs))).rows.map(row=>row.id);
+      JOIN storefront_description_fits f ON f.supplier_item_id=src.item_id) models`,[legacy,descendants,company(),oil],categoryUnitsTimeoutMs),{lane:"heavy"})).rows.map(row=>row.id);
  });
  const listed=new Set(ids);
  return new Set(modelIds.filter(id=>listed.has(Number(id))));
