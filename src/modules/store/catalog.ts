@@ -359,46 +359,62 @@ export async function getListedModelGroups(brandId:string) {
    SELECT DISTINCT fits.model_id::text AS id FROM fits JOIN listed ON listed.id=fits.id`,[company(),modelIds]))).rows.map(row=>row.id)));
  return groups.filter(group=>group.models.some(member=>listedIds.has(member.id)));
 }
+/** A category's descendants (itself included) and the legacy categories among them. */
+function categoryScope(selected:StoreCategory,all:StoreCategory[]){
+ const descendants=all.filter(c=>c.path.includes(selected.id)).map(c=>c.id);
+ const legacy=Object.entries(legacyCategoryIds).filter(([,id])=>descendants.includes(id)).map(([slug])=>slug);
+ return {descendants,legacy};
+}
 /**
  * The product ids a category page lists before its other filters: the category and its descendants, the legacy
  * categories among them, and for the engine-oil category the oils read from product names too (few carry a category yet).
  */
 async function categoryListingIds(selected:StoreCategory,all:StoreCategory[]){
- const descendants=all.filter(c=>c.path.includes(selected.id)).map(c=>c.id);
- const legacy=Object.entries(legacyCategoryIds).filter(([,id])=>descendants.includes(id)).map(([slug])=>slug);
+ const {descendants,legacy}=categoryScope(selected,all);
  const ids=await categoryProductIds(legacy,descendants);
  return descendants.includes(engineOilCategoryId)?[...new Set([...ids,...await engineOilIds()])]:ids;
 }
 /**
  * The picker's reads are optional: past these the sheet keeps its series list and the cards go without notes. The unit
- * read is cached per make × category and the sheet shows its loading state meanwhile, so it gets room for a cold read
- * (4.3 s measured on dev RDS, #1702); the card read runs inside the page render and stays short.
+ * read is cached per category and the sheet shows its loading state meanwhile, so it gets room for a cold read
+ * (1-4.5 s measured on dev RDS, #1709); the card read runs inside the page render and stays short.
  */
 const categoryUnitsTimeoutMs=8000,categoryReadTimeoutMs=3000;
 /** How long a make × category page waits for its generation list (#1706) before rendering without it; the load keeps filling the cache. */
 export const categoryModelsBudgetMs=1500;
 /**
- * The series of a make that have a listed product of a category (#1702), read like getListedModelGroups with the fits
- * limited to the category's products (the catalog view is read by an id array: joined to the fit ids it was read whole,
- * 6-24 s instead of ~0.4 s for a make × wiper category): the generation picker links only units with one, so a link never ends in the
- * empty model × category page's 404. Per process only: it is keyed by category as well and cheap to reload. Read by the
- * generation picker's sheet and the generation list of a make × wiper-category page (#1706), which waits only a budget.
+ * The series of a make that have a listed product of a category (#1702, #1709): the generation picker links only units
+ * with one, so a link never ends in the empty model × category page's 404. The cache is per category and covers every
+ * make (series ids as numbers): the read starts from the category's listed products, never from a make's fits, which
+ * keeps it to 0.2-1.2 s for a wiper, brake, filter or suspension category and 2.2-4.5 s for engine parts (dev RDS), and
+ * it is persisted in storefront_listing_cache (#1391) so a new container adopts it instead of reading cold. The make's
+ * series are intersected after the cache. Read by the picker's sheet and the generation list of a make × category page
+ * (#1706), which waits only a budget; the earlier list is served while a reload runs.
  */
-const cachedListedCategoryModels=staleCache<string[]>(10*60*1000,300, {name:"listed-category-models",...fitListings,weigh:weighStrings,maxWeight:4*mebibyte,...boundedWait});
+const cachedListedCategoryModels=staleCache<number[]>(10*60*1000,600,{name:"listed-category-models",...fitListings,
+ weigh:ids=>24+8*ids.length,maxWeight:8*mebibyte,...boundedWait,...storedLinks,fallbackWhen:ids=>ids.length>0,
+ store:listingCacheStore<number[]>("listed-category-models",1)});
 export async function getListedCategoryModelIds(brandId:string,category:StoreCategory):Promise<Set<string>>{
  const modelIds=(await getVehicleModelGroups(brandId)).flatMap(group=>group.models.map(member=>member.id));
- return new Set(await cachedListedCategoryModels(`${brandId}|${category.id}`,async()=>{
-  const productIds=await categoryListingIds(category,await getStoreCategories());
-  if(!modelIds.length||!productIds.length)return [];
-  return (await foregroundLoad(()=>boundedQuery<{id:string}>(`catalog.listedCategoryModels brand=${brandId} category=${category.id}`,
-   `WITH fits AS MATERIALIZED (SELECT model_id,supplier_item_id AS id FROM storefront_model_fits WHERE model_id=ANY($2::int[]) AND supplier_item_id=ANY($3::uuid[])
-     UNION SELECT f.model_id,COALESCE(o.primary_id,f.supplier_item_id) FROM storefront_description_fits f LEFT JOIN product_offers o ON o.item_id=f.supplier_item_id
-     WHERE f.model_id=ANY($2::int[]) AND COALESCE(o.primary_id,f.supplier_item_id)=ANY($3::uuid[])),
-    ids AS MATERIALIZED (SELECT array_agg(DISTINCT id) AS arr FROM fits),
+ if(!modelIds.length)return new Set();
+ const ids=await cachedListedCategoryModels(String(category.id),async()=>{
+  const {descendants,legacy}=categoryScope(category,await getStoreCategories());
+  const oil=descendants.includes(engineOilCategoryId)?await engineOilIds():[];
+  return (await foregroundLoad(()=>boundedQuery<{id:number}>(`catalog.listedCategoryModels category=${category.id}`,
+   `WITH ${categoryLinkedCte},
+    cat AS MATERIALIZED (${categoryItemsSql} UNION SELECT oil FROM unnest($4::uuid[]) oil),
+    ids AS MATERIALIZED (SELECT array_agg(id) AS arr FROM cat),
     listed AS MATERIALIZED (SELECT catalog.id FROM (SELECT e.* FROM storefront_catalog_entries e
-      WHERE e.id=ANY((SELECT arr FROM ids)::uuid[]) AND (e.source='store' OR e.company=ANY($1::text[]))) catalog WHERE ${listedOnly})
-    SELECT DISTINCT fits.model_id::text AS id FROM fits JOIN listed ON listed.id=fits.id`,[company(),modelIds,productIds],categoryUnitsTimeoutMs))).rows.map(row=>row.id);
- }));
+      WHERE e.id=ANY((SELECT arr FROM ids)::uuid[]) AND (e.source='store' OR e.company=ANY($3::text[]))) catalog WHERE ${listedOnly})
+    SELECT DISTINCT model_id AS id FROM (
+     SELECT f.model_id FROM listed JOIN storefront_model_fits f ON f.supplier_item_id=listed.id
+     UNION ALL SELECT f.model_id FROM listed
+      JOIN LATERAL (SELECT o.item_id FROM product_offers o WHERE o.primary_id=listed.id
+       UNION ALL SELECT listed.id WHERE NOT EXISTS (SELECT 1 FROM product_offers o WHERE o.item_id=listed.id)) src ON true
+      JOIN storefront_description_fits f ON f.supplier_item_id=src.item_id) models`,[legacy,descendants,company(),oil],categoryUnitsTimeoutMs))).rows.map(row=>row.id);
+ });
+ const listed=new Set(ids);
+ return new Set(modelIds.filter(id=>listed.has(Number(id))));
 }
 /**
  * Which of the given series each product fits (#1702), for the "Yalnız: …" label on a unit's cards: product id to the
@@ -433,19 +449,22 @@ export const categoryMovedAwaySql=(itemId:string,ids:string)=>`NOT EXISTS (SELEC
  * probed product_source_categories 26.5M times, so the root category (/kategori/yedek-parca, 402 category ids) took
  * 55.7 s and hit the 30 s limit; materialised first it reads in ~0.5 s. Same rows: same columns and conditions.
  */
-export const categoryProductIds=(legacy:string[],categoryIds:number[])=>cachedCategoryIds(`category:${legacy.join(",")}:${categoryIds.join(",")}`,async()=>
- (await foregroundLoad(()=>boundedQuery<{id:string}>(`catalog.categoryProductIds legacy=${legacy.join(",")} categories=${categoryIds.length}:${categoryIds.slice(0, 5).join(",")}`, `WITH linked AS MATERIALIZED (SELECT DISTINCT e.supplier_item_id,e.supplier_code,e.supplier_brand
+const categoryLinkedCte=`linked AS MATERIALIZED (SELECT DISTINCT e.supplier_item_id,e.supplier_code,e.supplier_brand
    FROM product_source_categories pc JOIN storefront_enrichments e ON e.donor_item_id=pc.supplier_item_id
    WHERE pc.source='trodo' AND pc.category_id=ANY($2::int[])
-    AND (e.match_basis->>'type'='exact_part' OR e.match_basis->>'supplierOem'=e.donor_oem))
-  SELECT id::text FROM (SELECT id FROM store_products WHERE category=ANY($1::text[])
+    AND (e.match_basis->>'type'='exact_part' OR e.match_basis->>'supplierOem'=e.donor_oem))`;
+/** The category's product ids as uuid (`$1` legacy slugs, `$2` category ids); needs categoryLinkedCte before it. */
+const categoryItemsSql=`SELECT id FROM (SELECT id FROM store_products WHERE category=ANY($1::text[])
   UNION SELECT id FROM supplier_items WHERE product_data->>'category'<>'' AND product_data->>'category'=ANY($1::text[])
   UNION SELECT k.supplier_item_id FROM linked k
    JOIN supplier_items s ON s.id=k.supplier_item_id AND s.code=k.supplier_code AND s.product_data->>'uk'=k.supplier_brand) automatic
   -- An admin's category (#575) replaces the automatic ones: the product leaves other categories and joins its own.
   WHERE ${categoryMovedAwaySql("automatic.id","$2")}
-  UNION SELECT ps.supplier_item_id::text FROM product_overrides o JOIN product_sources ps ON ps.product_id=o.product_id
-   WHERE o.category_id=ANY($2::int[])`,[legacy,categoryIds]))).rows.map(row=>row.id));
+  UNION SELECT ps.supplier_item_id FROM product_overrides o JOIN product_sources ps ON ps.product_id=o.product_id
+   WHERE o.category_id=ANY($2::int[])`;
+export const categoryProductIds=(legacy:string[],categoryIds:number[])=>cachedCategoryIds(`category:${legacy.join(",")}:${categoryIds.join(",")}`,async()=>
+ (await foregroundLoad(()=>boundedQuery<{id:string}>(`catalog.categoryProductIds legacy=${legacy.join(",")} categories=${categoryIds.length}:${categoryIds.slice(0, 5).join(",")}`, `WITH ${categoryLinkedCte}
+  SELECT id::text FROM (${categoryItemsSql}) c`,[legacy,categoryIds]))).rows.map(row=>row.id));
 /**
  * `vehicle`: the query named a part and a vehicle ("fren balatası passat"). `fitted` says whether
  * the ids are the parts linked to that vehicle, or (no linked part yet) every match of `productText`.

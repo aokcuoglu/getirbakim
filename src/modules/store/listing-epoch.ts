@@ -9,7 +9,7 @@ import { db } from "@/lib/db";
  * - listingEpoch(), `epoch`: bumped by admin edits (invalidateListings). Every cache follows it unless it reads vehicle fits.
  * - fitsEpoch(), epoch+fits_epoch: the background fit sync bumps fits_epoch (invalidateFits, enrichment-links.server.ts, up
  *   to every 30 s while fit rows change). The caches that read vehicle fits follow it (make, model and garage vehicle
- *   listings, fitted ids, listed models, a make's or model's category counts, searches that may name a vehicle).
+ *   listings, fitted ids, listed models, a category's listed models, a make's or model's category counts, searches that may name a vehicle).
  * So the fit sync no longer reloads the manufacturer, category and plain listings. Every bump moves the fits value, an
  * admin edit's too, as does a raw `UPDATE … SET epoch=epoch+1` (an app task still on the code before #1368 during a
  * rolling deploy); fits_epoch starts at 0 when setup adds it, so the fits value continues from the epoch the stored rows

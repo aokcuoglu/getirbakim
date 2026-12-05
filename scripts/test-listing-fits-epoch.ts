@@ -33,6 +33,9 @@ const inRequest = <T>(run: () => Promise<T>) => workStorage.run({ route: "/test"
 const manufacturer: CatalogQuery = { manufacturer: "bosch" }, category: CatalogQuery = { category: "filtre" }, make: CatalogQuery = { make: "vw" };
 const total = (query: CatalogQuery) => inRequest(() => catalog.listingTotal(query));
 const listedModels = async () => (await catalog.getListedModelGroups("1")).map(group => group.slug).sort();
+const categoryNode = async (slug: string) => (await (await import("../src/modules/store/categories")).getStoreCategories()).find(node => node.slug === slug)!;
+/** A make's series ids (as the picker reads them) with a listed product of the category. */
+const listedCategoryModels = (slug: string, brandId = "1") => inRequest(async () => [...await catalog.getListedCategoryModelIds(brandId, await categoryNode(slug))].sort());
 const filterCount = async () => (await inRequest(() => categories.scopeCategoryCounts({ make: "vw" }))).get(241);
 /** A new BOSCH row in Filtre fitting VW and (`model`) one of its models: what the fit sync and an import change. */
 async function addFittedRow(model: number) {
@@ -129,9 +132,10 @@ before(async () => {
     INSERT INTO storefront_make_fits(brand_id,supplier_item_id) SELECT 1,id FROM supplier_items;
     INSERT INTO storefront_model_fits(model_id,supplier_item_id) SELECT 10,id FROM supplier_items;
     INSERT INTO source_categories(source,category_id,parent_id,name,slug,path_ids,source_url,raw) VALUES
-     ('trodo',3,NULL,'Yedek parçalar','yedek-parca','{3}','','{}'),('trodo',241,3,'Filtre','filtre','{3,241}','','{}');
+     ('trodo',3,NULL,'Yedek parçalar','yedek-parca','{3}','','{}'),('trodo',241,3,'Filtre','filtre','{3,241}','','{}'),
+     ('trodo',252,3,'Fren','fren','{3,252}','','{}'),('trodo',200,3,'Aydınlatma','aydinlatma','{3,200}','','{}');
     INSERT INTO source_category_labels(source,category_id,locale,name,slug) VALUES
-     ('trodo',3,'tr','Yedek parçalar','yedek-parca'),('trodo',241,'tr','Filtre','filtre')`);
+     ('trodo',3,'tr','Yedek parçalar','yedek-parca'),('trodo',241,'tr','Filtre','filtre'),('trodo',252,'tr','Fren','fren'),('trodo',200,'tr','Aydınlatma','aydinlatma')`);
   await schema.pool.query("SELECT refresh_product_matches()");
   await addVehicleFit("BOSCH 1001");
   await addVehicleFit("BOSCH 1002");
@@ -141,6 +145,7 @@ before(async () => {
     import("../src/modules/store/catalog"), import("../src/modules/store/listing-categories.server"), import("../src/modules/store/listing-cache-store")]);
   models = listingCacheStore<string[]>("listed-models", 1);
   counts = listingCacheStore<[number, number][]>("category-counts", 1);
+  categoryModels = listingCacheStore<number[]>("listed-category-models", 1);
   epoch = epochModule;
   catalog = catalogModule;
   categories = categoriesModule;
@@ -188,8 +193,11 @@ test("the fit sync's bump reloads the make listing, its models and category coun
   assert.deepEqual([await total(manufacturer), await total(category), await total(make)], [rows, rows, rows]);
   assert.deepEqual(await listedModels(), ["golf-7"]);
   assert.equal(await filterCount(), rows);
+  assert.deepEqual(await listedCategoryModels("filtre"), ["10"]);
   await addFittedRow(20);
   assert.deepEqual([await total(make), await listedModels(), await filterCount()], [rows, ["golf-7"], rows], "no bump: the cached values");
+  assert.deepEqual(await loads(async () => { assert.deepEqual(await listedCategoryModels("filtre"), ["10"], "no bump: the cached series"); },
+    text => text.includes("storefront_model_fits")), { loads: 0, other: 0 }, "no bump: no statement");
   await epoch.invalidateFits();
   for (const query of [manufacturer, category]) {
     let shown = 0;
@@ -199,6 +207,7 @@ test("the fit sync's bump reloads the make listing, its models and category coun
   assert.equal(await total(make), rows + 1);
   assert.deepEqual(await listedModels(), ["golf-7", "polo-6"]);
   assert.equal(await filterCount(), rows + 1);
+  assert.deepEqual(await listedCategoryModels("filtre"), ["10", "20"], "the category's listed series reload with the fits value");
   // An admin edit's bump reaches every listing.
   await epoch.invalidateListings();
   assert.deepEqual([await total(manufacturer), await total(category), await total(make)], [rows + 1, rows + 1, rows + 1]);
@@ -341,14 +350,14 @@ test("a cached suggestion sends no hit read until a bump", async () => {
 // The listed models and the make/model category counts are persisted like the make listing (#1391): the audi make has no
 // fits, so a row can only come from the seed or from a load, and the seeds' values differ from what a load finds.
 // Loaded in before (after the isolated schema is selected), like the other store modules.
-let models: StaleCacheStore<string[]>, counts: StaleCacheStore<[number, number][]>;
+let models: StaleCacheStore<string[]>, counts: StaleCacheStore<[number, number][]>, categoryModels: StaleCacheStore<number[]>;
 const audiModels = async () => (await catalog.getListedModelGroups("2")).map(group => group.slug).sort();
 const audiCount = async () => (await inRequest(() => categories.scopeCategoryCounts({ make: "audi" }))).get(241);
 const seatModels = async () => (await catalog.getListedModelGroups("3")).map(group => group.slug).sort();
 const seatCount = async () => (await inRequest(() => categories.scopeCategoryCounts({ make: "seat" }))).get(241);
 const stored = async (namespace: string) => (await schema.pool.query<{ epoch: number }>(
   "SELECT epoch::int FROM storefront_listing_cache WHERE namespace=$1", [namespace])).rows;
-const reset = () => schema.pool.query("DELETE FROM storefront_listing_cache WHERE namespace IN ('listed-models','category-counts')");
+const reset = () => schema.pool.query("DELETE FROM storefront_listing_cache WHERE namespace IN ('listed-models','category-counts','listed-category-models')");
 
 test("a stored current listed models and category counts row is adopted on a cold key without a load", async () => {
   await reset();
@@ -366,6 +375,16 @@ test("a stored current listed models and category counts row is adopted on a col
   assert.equal(await until(skoda, value => value === undefined), undefined, "then the real value (the make has no fits)");
 });
 
+test("a stored current category row is adopted on a cold key without a load (#1709)", async () => {
+  await reset();
+  const current = await epoch.fitsEpoch();
+  // Key "3" is the root category's id: SEAT (brand 3) has one series, 60, the only one in the stored list.
+  await categoryModels.write("3", [60, 999], current);
+  const seat = async () => [...await inRequest(async () => catalog.getListedCategoryModelIds("3", await categoryNode("yedek-parca")))];
+  const read = await loads(async () => { assert.deepEqual(await seat(), ["60"]); }, text => text.includes("storefront_model_fits"));
+  assert.deepEqual(read, { loads: 0, other: read.other }, "the stored list, no fit read");
+});
+
 test("loaded values are stored with the fits value, which the fit sync's bump moves ahead of the listing epoch", async () => {
   await reset();
   await epoch.invalidateListings();
@@ -374,7 +393,8 @@ test("loaded values are stored with the fits value, which the fit sync's bump mo
   assert.ok(current > await epoch.listingEpoch());
   await audiModels();
   await audiCount();
-  for (const namespace of ["listed-models", "category-counts"]) {
+  await listedCategoryModels("filtre", "2");
+  for (const namespace of ["listed-models", "category-counts", "listed-category-models"]) {
     assert.deepEqual(await until(() => stored(namespace), rows => rows.length > 0), [{ epoch: current }], namespace);
   }
 });
@@ -384,6 +404,9 @@ test("an older stored row is served while a held reload runs, an empty one never
   const current = await epoch.fitsEpoch(), older = current - 1;
   await models.write("3", ["60"], older);
   await counts.write("seat|", [], older);
+  // Fren and Aydınlatma list nothing and were never read here: an older non-empty row is served, an empty one never.
+  await categoryModels.write("252", [60], older);
+  await categoryModels.write("200", [], older);
   const locker = await schema.pool.connect();
   try {
     await locker.query("BEGIN");
@@ -393,10 +416,18 @@ test("an older stored row is served while a held reload runs, an empty one never
       const started = Date.now();
       assert.deepEqual(await seatModels(), ["leon-5f1"], "the stored value");
       assert.ok(Date.now() - started < 2_000, "served without waiting for the held reload");
+      const seatSeries = (slug: string) => listedCategoryModels(slug, "3");
+      const categoryStarted = Date.now();
+      assert.deepEqual(await seatSeries("fren"), ["60"], "the stored category list");
+      assert.ok(Date.now() - categoryStarted < 2_000, "served without waiting for the held reload");
+      const waitingCategory = seatSeries("aydinlatma");
+      assert.equal(await Promise.race([waitingCategory.then(() => "done"), sleep(500).then(() => "waiting")]), "waiting", "an empty category list is not served");
       const waiting = seatCount();
       assert.equal(await Promise.race([waiting.then(() => "done"), sleep(500).then(() => "waiting")]), "waiting", "an empty value is not served");
       await locker.query("COMMIT");
       assert.equal(await waiting, undefined, "the real value: SEAT has no fits");
+      assert.deepEqual(await waitingCategory, [], "the real category list");
+      assert.deepEqual(await until(() => seatSeries("fren"), value => value.length === 0), [], "the real list replaces the stored one");
     });
     assert.deepEqual(await until(seatModels, value => value.length === 0), [], "the real value replaces the stored one");
     assert.deepEqual(await until(() => stored("listed-models"), rows => rows[0]?.epoch === current), [{ epoch: current }]);
@@ -416,8 +447,9 @@ test("an older write never replaces a newer row, and LISTING_CACHE_PERSIST=0 wri
   await withEnv({ LISTING_CACHE_PERSIST: "0" }, async () => {
     await models.write("2", ["40"], current);
     await counts.write("audi|", [[241, 1]], current);
+    await categoryModels.write("241", [10], current);
   });
-  assert.deepEqual([await stored("listed-models"), await stored("category-counts")], [[], []]);
+  assert.deepEqual([await stored("listed-models"), await stored("category-counts"), await stored("listed-category-models")], [[], [], []]);
 });
 
 // Last: drops the column, as on a database whose setup has not run yet.

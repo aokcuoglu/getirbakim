@@ -62,8 +62,8 @@ export async function listingSeriesNotes(cards:{id:string}[],group:VehicleModelG
 }
 
 /**
- * The generation list of a make × category page (#1706): the make's units with a listed product in the category, as the
- * sections of the make page, linking to the unit × category pages. Empty for the root category (it would repeat the make
+ * The generation list of a make × category page (#1706, every category but the root since #1709): the make's units with a
+ * listed product in the category, as the sections of the make page, linking to the unit × category pages. Empty for the root category (it would repeat the make
  * page) and when the read takes longer than `categoryModelsBudgetMs` or fails: the page renders without it, and a slow
  * read keeps filling the cache for the next visit.
  */
