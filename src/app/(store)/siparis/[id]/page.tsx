@@ -37,6 +37,8 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { cn } from "@/lib/utils";
 import { returnReasonLabels, returnReasons, returnRoom, type ReturnReason } from "@/modules/store/returns";
 import { carrierLabel } from "@/modules/store/shipment";
+import { reviewableOrder, reviewStatusLabel } from "@/modules/store/review-rules";
+import { orderReviewLines } from "@/modules/store/reviews";
 import { invoiceAddressText, invoiceSummary, invoiceTypes } from "@/modules/store/tr-address";
 import { catalogPath } from "@/modules/seo/paths";
 import {storeButton} from "@/components/store-button";
@@ -117,6 +119,10 @@ export default async function Order({params,searchParams}:{params:Promise<{id:st
     after(()=>deliverOrderEmailsSafely({orderId:id}));
   }
   const {order,items,agreement,mine}=result;
+  // Verified-purchase reviews (#1716): the order's own browser/account or its e-mail link may review delivered lines.
+  const canReview=(result.access==="owner" || result.access==="link") && reviewableOrder(order);
+  const lineReviews=canReview ? new Map((await orderReviewLines(order.id)).map(line=>[line.product_id,line.review])) : null;
+  const allReviewed=Boolean(lineReviews?.size) && [...(lineReviews?.values() ?? [])].every(review=>review!==null);
   const account=await currentAccount();
   const admin=Boolean(account?.approved && account.role==="admin");
   const [returns,pendingReturns]=admin ? await Promise.all([orderReturns(order.id),order.owner_kind==="partner" ? orderPendingReturns(order.id) : []]) : [[],[]];
@@ -172,13 +178,14 @@ export default async function Order({params,searchParams}:{params:Promise<{id:st
     <OrderProgress order={order}/>{mine && !admin && order.payment_status==="paid" && purchaseEventOpen(order.paid_at,new Date()) && <TrackPurchase orderId={order.id}/>}{refundPending && <TrackRefund orderId={order.id}/>}
     {error && <Alert className={cn(storeErrorBox,"mb-3")}>{error}</Alert>}
     {returnMessage && <Alert role={returnMessage.error ? "alert" : "status"} className={cn(returnMessage.error ? storeErrorBox : noticeBox,"mb-3")}>{returnMessage.text}</Alert>}
-    {linkView && <Alert role="note" className={cn(noticeBox,"mb-3")}><p>Bu sayfayı e-postandaki bağlantıyla görüntülüyorsun. {awaiting ? "Ödeme, iptal ya da değişiklik" : "İptal ya da değişiklik"} için siparişi verdiğin tarayıcıyı kullan.</p><p>Bu tarayıcıya erişemiyorsan bize ulaş: <a href={`mailto:${contactEmail}`} className={contactLink}>{contactEmail}</a> · <a href={`tel:${contactPhone}`} className={cn(contactLink,"whitespace-nowrap")}>{aboutContact.phone}</a></p></Alert>}
+    {linkView && <Alert role="note" className={cn(noticeBox,"mb-3")}><p>Bu sayfayı e-postandaki bağlantıyla görüntülüyorsun. {awaiting ? "Ödeme, iptal ya da değişiklik" : "İptal ya da değişiklik"} için siparişi verdiğin tarayıcıyı kullan.{canReview && " Teslim edilen ürünleri bu bağlantıdan değerlendirebilirsin."}</p><p>Bu tarayıcıya erişemiyorsan bize ulaş: <a href={`mailto:${contactEmail}`} className={contactLink}>{contactEmail}</a> · <a href={`tel:${contactPhone}`} className={cn(contactLink,"whitespace-nowrap")}>{aboutContact.phone}</a></p></Alert>}
     {cancelMessage && <Alert role={cancelMessage.error ? "alert" : "status"} className={cn(cancelMessage.error ? storeErrorBox : noticeBox,"mb-3")}>{cancelMessage.text}</Alert>}
     <Card className={cn(panel,"mb-6 gap-3 ring-0")}>
       <p role="status" className="m-0 text-[15px] leading-6">{order.payment_status==="on_account" && <StoreIcon name="info" className="mr-1.5 inline-block size-4 align-text-bottom"/>}{notice}</p>
       {payNow && order.installment_count>1 && <Alert role="note" className={noticeBox}>Siparişin {order.installment_count} taksitli{Number(order.installment_fee_kurus)>0 ? " (vade farkı dahil)" : `, ${NO_FEE_LABEL}`} toplamla oluşturuldu. {installmentHint(order.installment_count)}.</Alert>}
       {payNow && <PayButton orderId={order.id} total={total} installments={order.installment_count}/>}
       {payNow && <p className={panelMuted}>{PAYMENT_NOTICE}{order.payment_due_at && <><br/>Son ödeme zamanı: <time dateTime={new Date(order.payment_due_at).toISOString()}>{time(order.payment_due_at)}</time></>}</p>}
+      {canReview && <Button nativeButton={false} className={cn(storeButton({ intent: allReviewed ? "secondary" : "primary", size: "lg" }), "w-full")} render={<Link href={`/siparis/${order.id}/degerlendirme`}/>}>{allReviewed ? "Değerlendirmelerini gör" : "Ürünlerini değerlendir"}</Button>}
       {trackUrl && <Button nativeButton={false} className={cn(storeButton({ intent: "primary", size: "lg" }), "w-full")} render={<a href={order.tracking_url ?? undefined} target="_blank" rel="noopener noreferrer"/>}>Kargoyu takip et<span className="sr-only"> (yeni sekmede açılır)</span></Button>}
       {cancelAction && <div className="flex flex-wrap items-center gap-x-3 border-t border-border pt-3">{pendingCancel && <p className={cn(muted,"m-0")}>Teyitten önce siparişini iptal edebilirsin.</p>}{cancelAction}</div>}
     </Card>
@@ -187,6 +194,7 @@ export default async function Order({params,searchParams}:{params:Promise<{id:st
       <div className="min-w-0 max-[600px]:contents"><Card className={cn(panel,"min-w-0 gap-0 ring-0 max-[600px]:order-2")}><h2 className={panelTitle}>Sipariş ürünleri</h2>{items.map(p=><div key={p.product_id} className="flex items-start justify-between gap-6 border-b border-border py-4 last:border-b-0 wrap-anywhere max-[600px]:flex-col max-[600px]:gap-2"><div className="min-w-0"><strong className="font-semibold">{p.name}</strong><p className={panelMuted}>{p.code} · {p.quantity} adet × {money(Number(p.unit_price_kurus))}</p>
         {admin && p.pricing_snapshot?.checkout_mode==="snapshot" && typeof p.pricing_snapshot.observed_at==="string" && <small className="text-sm leading-[22px] text-muted-foreground">Tedarikçi anlık görüntüsü: {time(new Date(p.pricing_snapshot.observed_at))}</small>}
         {(()=>{ const vehicle=parseGarageVehicle(p.vehicle); return vehicle && <p className={panelMuted}>Araç: {garageVehicleLabel(vehicle)}</p>; })()}
+        {lineReviews && <p className={panelMuted}>{(()=>{ const review=lineReviews.get(p.product_id); return review ? `Değerlendirildi · ${reviewStatusLabel[review.status]}` : "Henüz değerlendirmedin"; })()}</p>}
         {admin && p.fitment_level && <p className={panelMuted}>Uyumluluk (sipariş anında): {fitmentLevelLabels[p.fitment_level]}</p>}
         {admin && <ReturnBlock orderId={order.id} productId={p.product_id} ordered={p.quantity} shipment={shipment} returns={returns.filter(r=>r.product_id===p.product_id)} pending={pendingReturns.filter(r=>r.product_id===p.product_id)}/>}
       </div><strong className="shrink-0 font-semibold tabular-nums">{money(lineTotal(p))}</strong></div>)}

@@ -56,3 +56,17 @@ Satış açılırken kargo taşıyıcısı ve teslimat koşulları belirlenmelid
 Taksit (#1462): Mesafeli Satış Sözleşmesi ve Ön Bilgilendirme Formu (27 Kasım 2026) vade farksız taksiti ve kartla iade yolunu açıklar; TAMI ödeme sayfasında 2 ve 3 taksit açıktır, komisyonu işyeri öder. Siteler "vade farksız" etiketini ücretsiz seçeneklerde gösterir. İki sayfanın tarihi değiştiği için `legalTextVersion()` yeni bir değer üretir; yeni siparişlerin onay kaydı yeni sürümü taşır, eski siparişlerin değişmez kopyası eski sürümde kalır.
 
 Bu revizyon genel hukuki ve teknik hazırlıktır; şirketin bütün süreçlerinin mevzuata uygunluğu bakımından bir hukukçu incelemesinin veya uygulama denetiminin yerine geçmez.
+
+## Ürün değerlendirmeleri (#1719)
+
+Sahip onaylı metin (5 Aralık 2026). `src/content/legal-pages.json` içinde değişen bölümler:
+
+- KVKK Aydınlatma Metni ve Gizlilik Politikası (aynı başlıklı bölümler birebir aynıdır, test denetler): "Mevcut Hizmetlerde İşlenen Veriler" (yeni madde), yeni "Ürün Değerlendirmeleri" bölümü ("Adres Defteri"nden sonra), "Verilerin Toplanma Yöntemi", "İşleme Amaçları ve Hukuki Sebepler", "Verilerin Aktarılması" (değerlendirme daveti e-postası, herkese açık yayın), "Saklama ve Silme". Gizlilik Politikası'nda ayrıca "Politikanın Kapsamı".
+- Üyelik ve Kullanım Koşulları: yeni "Ürün Değerlendirmeleri" bölümü (moderasyon kuralları).
+- Üç sayfanın `updatedAt` değeri 2026-12-05.
+
+**Hukuki dayanak:** satın alımın doğrulanması, yayın öncesi inceleme ve reddedilen değerlendirme hakkında bilgi verilmesi Yönetmelik m. 28/B kaynaklı hukuki yükümlülüktür (KVKK m. 5/2(ç)); onaylanan değerlendirmenin maskeli adla yayını ve tek seferlik değerlendirme daveti meşru menfaattir (KVKK m. 5/2(f)). Açık rıza kullanılmaz. Kaynak: https://www.mevzuat.gov.tr/mevzuat?MevzuatNo=20435&MevzuatTur=7&MevzuatTertip=5 (m. 28/B; onaylanan değerlendirme en az bir yıl yayında kalır).
+
+**Saklama:** onaylananlar en az 1 yıl ve ürün sitede olduğu sürece; bekleyen ve reddedilenler son güncellemeden 6 ay sonra silinir. Metindeki "6 ay" ile `src/modules/store/review-retention.ts` içindeki `REVIEW_UNPUBLISHED_KEEP_MONTHS` birlikte değişir.
+
+**Sürüm:** Üyelik ve Kullanım Koşulları sürümü değişse de yeniden kabul istenmez; `legalPageVersion` yalnızca kayıt anında saklanır. Sipariş sözleşmesi metinleri (mesafeli satış, ön bilgilendirme) değişmedi.

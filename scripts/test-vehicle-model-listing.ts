@@ -546,6 +546,32 @@ test("the series a category lists for a make agree with the model × category pa
   assert.deepEqual([...(await unitsOf("yedek-parca")).listedIds].sort(), ["10", "11", "20"]);
 }));
 
+test("categoryProductIds returns the same ids after the statement was split (#1709)", () => inRequest(async () => {
+  const keyOf = (id: string) => Object.entries(ids).find(([, value]) => value === id)?.[0] ?? "price";
+  const named = async (legacy: string[], categoryIds: number[]) => (await catalog.categoryProductIds(legacy, categoryIds)).map(keyOf).sort();
+  // Fren: the legacy slug (g4s and hidden gh too), g10 through its child category's trusted link, g11 by an admin's category.
+  assert.deepEqual(await named(["fren"], [252, 269]), ["g1", "g10", "g11", "g2", "g3", "g4s", "g5", "g6", "g7", "g8", "g9", "gh", "p1", "p2"]);
+  // Filtre: g11 left for Fren; the other 496 are the price fixtures' filters.
+  const filtre = await named(["filtre"], [241]);
+  assert.deepEqual(filtre.filter(key => key !== "price"), ["g12", "g4"]);
+  assert.equal(filtre.filter(key => key === "price").length, 496);
+}));
+
+test("a second make's series fitted to a brake product is not in the first make's category list (#1709)", () => inRequest(async () => {
+  // The list is cached per category; the fit sync's bump (invalidateFits) reloads it.
+  const { invalidateFits } = await import("../src/modules/store/listing-epoch");
+  await schema.pool.query("INSERT INTO storefront_model_fits(model_id,supplier_item_id) VALUES(50,$1)", [ids.g1]);
+  await invalidateFits();
+  try {
+    const fren = (await (await import("../src/modules/store/categories")).getStoreCategories()).find(node => node.slug === "fren")!;
+    assert.deepEqual([...await catalog.getListedCategoryModelIds("1", fren)].sort(), ["10", "11", "20"]);
+    assert.deepEqual([...await catalog.getListedCategoryModelIds("2", fren)], ["50"]);
+  } finally {
+    await schema.pool.query("DELETE FROM storefront_model_fits WHERE model_id=50 AND supplier_item_id=$1", [ids.g1]);
+    await invalidateFits();
+  }
+}));
+
 test("a make × category generation list links only units whose category page exists (#1706)", () => inRequest(async () => {
   const { categoryModelSections } = await import("../src/modules/store/generation-pick.server");
   const nodes = await (await import("../src/modules/store/categories")).getStoreCategories();

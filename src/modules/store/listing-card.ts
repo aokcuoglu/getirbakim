@@ -47,6 +47,8 @@ export type ListingCardModel={
  fit:"match"|"listed"|null;
  /** "Yalnız: <series>" when the product fits only some of a model page unit's series (#1702). */
  seriesNote?:string;
+ /** The bulb type ("H7") on a bulb category card (#1726). */
+ bulbType?:string;
  card:CardSpecification[];
  /** The formatted price, or the reason there is none. */
  price:string;priceMuted:boolean;
@@ -67,9 +69,9 @@ type CardDetails={specifications:[string,string][];card:CardSpecification[];vehi
  * The card of a listing row. `discountPercent` is set only for an approved service account (its prices; 0 still marks
  * the price as the service's own). `art` is the category's drawing when there is no image.
  */
-export function listingCardModel({product:p,details,image,logo,discountPercent,art,fitsVehicle=false,vehicleChecked=false,seriesNote}:{
+export function listingCardModel({product:p,details,image,logo,discountPercent,art,fitsVehicle=false,vehicleChecked=false,seriesNote,bulbType}:{
  product:CatalogProduct;details?:CardDetails;image?:CatalogProductImage;logo?:ManufacturerLogo;discountPercent?:number;art?:string;
- fitsVehicle?:boolean;vehicleChecked?:boolean;seriesNote?:string;
+ fitsVehicle?:boolean;vehicleChecked?:boolean;seriesNote?:string;bulbType?:string;
 }):ListingCardModel{
  const discounted=discountPercent!==undefined,discount=discountPercent??0;
  const specifications=details?.specifications??([["Üretici",p.display_brand],...(p.oem?[["OEM",p.oem]]:[])] as [string,string][]);
@@ -90,6 +92,7 @@ export function listingCardModel({product:p,details,image,logo,discountPercent,a
   ...(brandClass&&{brandClass,brandClassLabel:translateSpecificationValue(brandClass)}),
   fit:cardFitBadge({fitsVehicle,vehicleSpecific:Boolean(details?.vehicleSpecific),vehicleChecked}),
   ...(seriesNote&&{seriesNote}),
+  ...(bulbType&&{bulbType}),
   card,price,priceMuted,
   ...(regular!==null&&{regular:money(servicePrice(regular,discount))}),
   hasPrice:p.price_kurus!==null,discounted,

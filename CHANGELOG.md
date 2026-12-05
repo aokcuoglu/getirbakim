@@ -2,6 +2,63 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.55.0 — 2026-12-05
+
+Release of `dev` since v0.54.0 (8 pull requests). This release:
+- collects verified-purchase product reviews, moderates them in /yonetim and shows approved ones on the product page with rating JSON-LD;
+- e-mails buyers when a review is rejected and invites them to review once, 7 days after delivery;
+- updates the legal texts (KVKK Aydınlatma Metni, Gizlilik Politikası, Üyelik ve Kullanım Koşulları) for reviews;
+- lets shoppers pick a vehicle by generation for cabin filters and bulbs, and shows the bulb type on bulb cards;
+- persists the make × category generation list and widens it to every non-root category.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`.
+
+### Added
+- **Verified-purchase product reviews** ([#1716](https://github.com/aokcuoglu/getirbakim/issues/1716)):
+  - **Collection and moderation** ([#1720](https://github.com/aokcuoglu/getirbakim/pull/1720)):
+    - Buyers of delivered order lines review them from `/siparis/<id>/degerlendirme`.
+    - The masked name ("A*** Y***", optionally "Ahmet Y***") is snapshotted at submission.
+    - Admins approve or reject in `/yonetim/degerlendirmeler`, with an audit trail in `product_review_events`.
+  - **Legal texts, admin delete and purge** ([#1722](https://github.com/aokcuoglu/getirbakim/pull/1722), [#1719](https://github.com/aokcuoglu/getirbakim/issues/1719)):
+    - The KVKK, Gizlilik and Üyelik texts get a "Ürün Değerlendirmeleri" section (owner-approved, 2026-12-05).
+    - Admins can delete a review.
+    - Pending and rejected reviews are purged after 6 months.
+    - Buyers who refund after delivery can still review.
+  - **Rejection e-mail** ([#1724](https://github.com/aokcuoglu/getirbakim/pull/1724), [#1721](https://github.com/aokcuoglu/getirbakim/issues/1721)): a rejection queues a `review_rejected` mail with the reason and a signed edit link. Rejections made before this release are never mailed.
+  - **Review invitation** ([#1729](https://github.com/aokcuoglu/getirbakim/pull/1729), [#1718](https://github.com/aokcuoglu/getirbakim/issues/1718)):
+    - Each order gets one `review_invite` mail 7 days after delivery, with no reminders.
+    - Only orders delivered after the rollout cut-off (`commerce_review_invite_rollout.starts_at`, set by this release's `db:setup`) are invited.
+    - The mails are queued by the existing 5-minute reconcile sweep.
+  - **Product page and JSON-LD** ([#1731](https://github.com/aokcuoglu/getirbakim/pull/1731), [#1717](https://github.com/aokcuoglu/getirbakim/issues/1717)):
+    - The product page shows the average, count and approved reviews, sorted newest first regardless of rating.
+    - Each review carries a "Doğrulanmış satın alma" badge and the masked name.
+    - Pagination is `?yorumlar=N`, and there is a "Değerlendirme kuralları" link.
+    - A product's reviews are resolved across its supplier siblings.
+    - The Product node gets `aggregateRating` and up to 3 `Review` nodes from approved reviews only; with reviews but no valid Offer it is printed without `offers`.
+    - Moderation revalidates the product page.
+- **Generation picking for cabin filters and bulbs** ([#1723](https://github.com/aokcuoglu/getirbakim/pull/1723), [#1705](https://github.com/aokcuoglu/getirbakim/issues/1705)):
+  - Polen filtreleri (246) and ampuller (1074, including far ampulleri 11062) use the generation step like wipers.
+  - Each category has its own sheet copy.
+  - Brand pages get the open generation list, and cards get "Yalnız: …" chips.
+- **Bulb type on bulb cards** ([#1730](https://github.com/aokcuoglu/getirbakim/pull/1730), [#1726](https://github.com/aokcuoglu/getirbakim/issues/1726)):
+  - Bulb-category cards show "Lamba tipi: H7" from the "Lamp Type" specification, through a strict whitelist parser; unknown values show nothing.
+  - About 189 of the 258 listed bulbs on dev get a chip.
+
+### Changed
+- **Make × category generation list** ([#1715](https://github.com/aokcuoglu/getirbakim/pull/1715), [#1709](https://github.com/aokcuoglu/getirbakim/issues/1709)):
+  - The listed series are read once per category for all makes, in the `heavy` lane, and persisted in `storefront_listing_cache` (`listed-category-models`).
+  - Every non-root category now shows the make's generations: open above the products for generation-pick categories, collapsed below them elsewhere.
+
+### Deploy and operations
+- `db:setup` creates `product_reviews` and `product_review_events` (guarded indexes).
+- `db:setup` swaps the `commerce_order_emails` kind CHECK to add `review_rejected` and `review_invite`.
+- `db:setup` creates `commerce_review_invite_rollout` and inserts its row once, with `starts_at` = deploy time. The first invitations go out 7 days after the release, and only for orders delivered after it.
+- infra#74 (tables.tsv: reviews tables empty-personal, rollout table kept) is merged and the Dev stack is redeployed.
+- Do not moderate reviews in /yonetim while the deploy runs.
+- Until [#1728](https://github.com/aokcuoglu/getirbakim/issues/1728) is done, do not hide a product that has approved reviews younger than one year (Yönetmelik m. 28/B(4)).
+- After release, run the Rich Results Test on a product with approved reviews.
+- After release, watch the logs for `boundedQuery timeout: catalog.listedCategoryModels`.
+
 ## v0.54.0 — 2026-12-05
 
 Release of `dev` since v0.53.1 (5 pull requests). This release:

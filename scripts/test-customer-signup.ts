@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { after, before, beforeEach, mock, test } from "node:test";
 import * as nextServer from "next/server";
-import { legalDocument, type LegalNode } from "../src/content/legal";
+import { legalDocument, legalSectionHref, type LegalNode } from "../src/content/legal";
 import { accountEmailEnabled } from "../src/modules/auth/account-email-switch";
 import { membershipConsentText } from "../src/modules/auth/membership-consent";
 import { legalPageVersion, membershipTermsSlug, privacyNoticeSlug } from "../src/modules/auth/membership-terms";
@@ -87,7 +87,24 @@ test("the KVKK notice and the privacy policy describe individual membership in t
     const copy = page.sections.flatMap(section => section.blocks.map(text)).join("\n");
     assert.equal(copy.includes("yetkili yönetici tarafından servis hesabı oluşturulurken sisteme girilir"), false, page.title);
   }
-  assert.ok(legalDocument(membershipTermsSlug)!.updatedAt >= "2026-11-22");
+  const terms = legalDocument(membershipTermsSlug)!;
+  assert.ok(terms.updatedAt >= "2026-12-05");
+  assert.ok(terms.sections.some(section => section.title === "Ürün Değerlendirmeleri"));
+  for (const page of [notice, policy]) {
+    assert.ok(page.sections.some(section => section.title === "Ürün Değerlendirmeleri"), page.title);
+    assert.ok(page.updatedAt >= "2026-12-05", page.title);
+    const copy = page.sections.flatMap(section => section.blocks.map(text)).join("\n");
+    for (const phrase of ["6 ay", "5/2(f)", "en az bir yıl"]) assert.ok(copy.includes(phrase), `${page.title}: ${phrase}`);
+  }
+});
+
+test("legalSectionHref points at the one-based section anchor LegalPage renders, and fails loudly when it is gone", () => {
+  const terms = legalDocument(membershipTermsSlug)!;
+  const index = terms.sections.findIndex(section => section.title === "Ürün Değerlendirmeleri");
+  assert.ok(index >= 0);
+  assert.equal(legalSectionHref(membershipTermsSlug, "Ürün Değerlendirmeleri"), `/${membershipTermsSlug}#bolum-${index + 1}`);
+  assert.throws(() => legalSectionHref(membershipTermsSlug, "Olmayan Bölüm"), /Legal section missing/);
+  assert.throws(() => legalSectionHref("olmayan-sayfa", "Ürün Değerlendirmeleri"), /Legal section missing/);
 });
 
 test("account e-mail opens in production only when switched on with a mail transport, elsewhere unless switched off (#1303)", () => {

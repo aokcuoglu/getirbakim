@@ -153,7 +153,7 @@ test("the order email kinds are widened on an existing table the same way (#1036
   const constraint = "SELECT oid,pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conrelid='commerce_order_emails'::regclass AND conname='commerce_order_emails_kind_check'";
   const read = async () => (await schema.pool.query<{ oid: number; def: string }>(constraint)).rows[0];
   const current = await read();
-  assert.match(current.def, /'confirmation'.*'shipped'.*'cancelled'.*'refunded'/);
+  assert.match(current.def, /'confirmation'.*'shipped'.*'cancelled'.*'refunded'.*'review_rejected'.*'review_invite'/);
   assert.deepEqual(await swapConstraints(schema.pool), []);
   // The list a database set up before #1036 carries.
   await schema.pool.query(`ALTER TABLE commerce_order_emails DROP CONSTRAINT commerce_order_emails_kind_check,

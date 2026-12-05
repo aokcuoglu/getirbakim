@@ -26,7 +26,7 @@ export async function currentOrders() {
  )).rows;
 }
 
-/** How the visitor reached an order: its own browser/account, an admin, or a signed email link (read-only, #1034). */
+/** How the visitor reached an order: its own browser/account, an admin, or a signed email link (read-only, #1034; the one deliberate exception is submitting a product review, #1716). */
 export type OrderAccess="owner"|"admin"|"link";
 
 /** Lines and agreement stamp of an order already cleared for this visitor; supplier detail only for admins. */
@@ -67,7 +67,8 @@ export async function currentOrder(id:string) {
 /**
  * The order this visitor may read: currentOrder, or else a guest order opened through the confirmation email's signed
  * link (#1034, cookie set by /siparis/<id>/erisim and re-verified here). A link view is read-only (access "link",
- * mine false): no payment, cancel, polling or purchase tracking. Account orders keep the sign-in rule.
+ * mine false): no payment, cancel, polling or purchase tracking. The only write a link view may make is a product
+ * review (degerlendirme/actions.ts, #1716); payment and order actions stay off this function. Account orders keep the sign-in rule.
  */
 export async function viewableOrder(id:string) {
  const own=await currentOrder(id);

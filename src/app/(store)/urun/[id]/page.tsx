@@ -45,6 +45,10 @@ import { describeYears, getDescriptionFitments } from "@/modules/store/descripti
 import { ProductFitment } from "@/components/product-fitment";
 import { fitmentVersion, productPageFitment } from "@/modules/store/product-fitment-sources";
 import { ProductReferences } from "@/components/product-references";
+import { ProductReviewsSection, RatingStars } from "@/components/product-reviews";
+import { getProductReviews } from "@/modules/store/product-reviews.server";
+import { ratingText, reviewPageFrom, reviewsAnchor } from "@/modules/store/review-display";
+import { legalSectionHref } from "@/content/legal";
 import { productReferenceRows } from "@/modules/store/product-reference-data.server";
 import { initialReferenceView } from "@/modules/store/product-reference-view";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
@@ -157,8 +161,8 @@ export default async function Detail({ params, searchParams }: { params: Promise
   if (!product) notFound();
   // The same product at another spelling (bare id, stale slug, upper case id) has one permanent address.
   if (`/urun/${segment}` !== productPath(product)) permanentRedirect(withQuery(productPath(product)));
-  const [enrichment, override, uploads, referenceOverrides, specOverrides, fitmentOverrides, modelFits] = await Promise.all([productEnrichment(product.id, product.code, product.brand), getItemOverride(product.id),
-    getItemImages(product.id), getItemReferences(product.id), getItemSpecs(product.id), getItemFitments(product.id), getItemModelFits(product.id)]);
+  const [enrichment, override, uploads, referenceOverrides, specOverrides, fitmentOverrides, modelFits, reviews] = await Promise.all([productEnrichment(product.id, product.code, product.brand), getItemOverride(product.id),
+    getItemImages(product.id), getItemReferences(product.id), getItemSpecs(product.id), getItemFitments(product.id), getItemModelFits(product.id), getProductReviews(product.id, reviewPageFrom(query.yorumlar))]);
   // The enrichment's vehicles without the types the admin removed and the unlinked rows the admin hid (#661), with the
   // ones the admin added (#583). The model list loses the entries the admin hid; the description's models are read
   // through storefront_description_fits, which leaves out the hidden ones.
@@ -207,7 +211,8 @@ export default async function Detail({ params, searchParams }: { params: Promise
     pricingSnapshot: product.pricing_snapshot,
     // The cart's own rule on this one item at its list price (free in production: the fee is 0).
     shippingKurus: shippingFee(product.price_kurus ?? 0, 1, shipping).fee,
-    vehicleModels: vehicles.length ? vehicles.map(vehicle => vehicle.model) : fallbacks.vehicleModels }, siteUrl);
+    vehicleModels: vehicles.length ? vehicles.map(vehicle => vehicle.model) : fallbacks.vehicleModels,
+    reviews: reviews && { count: reviews.total, average: reviews.average, shown: reviews.rows.map(review => ({ author: review.display_name, rating: review.rating, title: review.title, body: review.body, published: review.created_at })) } }, siteUrl);
   const vehicle = await currentVehicle(), shown = shownVehicle(vehicle);
   const makeNames = vehicles.length || fallbacks.vehicleModels.length ? (await getVehicleBrands()).map(brand => brand.name) : [];
   // Without engine-level TecDoc data, the models named in the supplier's description (#392) can only make a garage
@@ -262,6 +267,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
       </div>
       <div>
         <h1 className="mb-2 text-[36px] leading-[42px] font-semibold tracking-[-1px] wrap-anywhere max-[1000px]:text-[30px] max-[1000px]:leading-9 max-[750px]:text-[27px] max-[750px]:leading-[34px] max-[750px]:tracking-[-.7px]">{heading}</h1>
+        {reviews && <a className="mb-3 inline-flex min-h-11 items-center gap-2 text-[13px] text-[#0065c3] hover:underline" href={`#${reviewsAnchor}`}><RatingStars value={reviews.average} small/>{ratingText(reviews.average)} · {reviews.total} değerlendirme</a>}
         {intro && <p className="mb-3 text-[15px] leading-6 wrap-anywhere text-[#465a70]">{intro}</p>}
         {hasFitment && <p className="mb-3.5 text-[13px] leading-[21px] text-[#53677d]">Uyumlu araçlar: {fitmentSummary.slice(0, 3).map(vehicleSeriesLabel).join(", ")} <a className="font-medium whitespace-nowrap text-[#0069c7] hover:underline" href="#uyumlu-araclar">Tümünü göster</a></p>}
         <dl className="my-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px]">
@@ -317,12 +323,14 @@ export default async function Detail({ params, searchParams }: { params: Promise
           : <span key={row.modelId} className="rounded-[5px] border border-[#dce2e9] bg-white px-[18px] py-3">{label}</span>;
       })}</div><p className="mt-3 text-[#53677d]">Bu liste tedarikçinin ürün açıklamasından çıkarıldı; motor tipi doğrulanmadı. Siparişten önce OEM numarasıyla kontrol et.</p></section>}
       {rows.length > 0 && <ProductReferences view={referenceView} title={`${brand} ${displayPartNumber} OEM ve muadil numaraları`}/>}
+      {reviews && <ProductReviewsSection reviews={reviews} path={productPath(product)} rulesHref={legalSectionHref("uyelik-ve-kullanim-kosullari", "Ürün Değerlendirmeleri")} titleClassName={sectionTitle}/>}
       <section className="mt-[42px] flex scroll-mt-[110px] gap-5 border-t border-[#dce2e9] pt-9" id="urun-yardim"><StoreIcon name="headphones" size={30} className="shrink-0"/><div><h2 className={cn(sectionTitle, "mb-3 max-[750px]:mb-3")}>Bu ürün hakkında soruların mı var?</h2><p className="text-[#53677d]">{title} için ürün, uyumluluk ve sipariş bilgileri konusunda yardım al.</p><Link className="inline-flex items-center gap-1.5 font-medium text-[#0065c3] hover:underline" href="/bilgi/yardim">Yardım merkezine git <StoreIcon name="chevron-right" size={15}/></Link></div></section>
     </div>
     <nav className="sticky top-[110px] overflow-hidden rounded-[11px] border border-[#dce2e9] bg-white py-2 max-[750px]:static max-[750px]:order-first max-[750px]:flex max-[750px]:w-full max-[750px]:flex-nowrap max-[750px]:overflow-x-auto max-[750px]:[scrollbar-width:none] max-[750px]:[&::-webkit-scrollbar]:hidden max-[750px]:mask-r-from-[calc(100%-24px)] max-[750px]:rounded-md max-[750px]:p-1.5" aria-label="Ürün bilgileri">{[
       ["#product-specifications", "Ürün detayları", true],
       ["#uyumlu-araclar", "Uyumlu araçlar", hasFitment],
       ["#oem-numaralari", "OEM ve muadil numaraları", rows.length > 0],
+      ["#degerlendirmeler", "Değerlendirmeler", Boolean(reviews)],
       ["#urun-yardim", "Bu ürün hakkında sorular", true],
     ].filter(([, , shown]) => shown).map(([href, label]) => <a key={String(href)} href={String(href)} className="block px-5 py-2 text-sm leading-[18px] font-medium hover:bg-[#f7f8fa] max-[750px]:inline-flex max-[750px]:min-h-11 max-[750px]:shrink-0 max-[750px]:items-center max-[750px]:whitespace-nowrap max-[750px]:rounded-[5px] max-[750px]:px-3 max-[750px]:text-[13px]">{label}</a>)}</nav>
   </div></div></div>;

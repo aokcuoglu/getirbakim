@@ -24,7 +24,7 @@ export async function GET(request: Request) {
     if (brandId) {
       const models = await getVehicleModels(brandId);
       if (!models) return Response.json({ error: "Marka bulunamadı." }, { status: 404 });
-      // The wiper category's picker (#1702) also asks for the make's generation units; any other value is ignored.
+      // A generation-pick category's picker (#1702, #1705) also asks for the make's generation units; any other value is ignored.
       const category = params.get("category");
       let units: Awaited<ReturnType<typeof generationUnits>>;
       if (category && slugPattern.test(category)) {

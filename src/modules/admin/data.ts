@@ -169,13 +169,14 @@ export async function adminOrders(rawPage?: string, rawFilter?: string, sort: { 
 const pendingBrandsSql = "SELECT count(DISTINCT brand_id)::int FROM supplier_brands WHERE method='auto'";
 export async function adminNavCounts() {
   await requireAdmin();
-  const [{ rows }, restock] = await Promise.all([db.query<{ orders: number; services: number; enrichment: number; brands: number }>(`SELECT
+  const [{ rows }, restock, reviews] = await Promise.all([db.query<{ orders: number; services: number; enrichment: number; brands: number }>(`SELECT
     (${navOrderCountSql}) AS orders,
     ((SELECT count(*)::int FROM accounts WHERE role='service' AND NOT approved)
       +(SELECT count(*)::int FROM service_upgrade_requests r JOIN accounts a ON a.id=r.account_id AND a.role='customer' AND a.approved)) AS services,
     (SELECT count(*)::int FROM product_enrichment_jobs WHERE status IN ('review','blocked','failed')) AS enrichment,
-    (${pendingBrandsSql}) AS brands`), restockDueCount()]);
-  return { ...rows[0], restock };
+    (${pendingBrandsSql}) AS brands`), restockDueCount(),
+    db.query<{ count: number }>("SELECT count(*)::int AS count FROM product_reviews WHERE status='pending'")]);
+  return { ...rows[0], restock, reviews: reviews.rows[0].count };
 }
 
 type DashboardDay = { day: string; orders: number };

@@ -2,19 +2,20 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { siteUrl } from "@/lib/site";
 import { guestOrderExists, viewableOrder } from "@/modules/store/order-read";
-import { ORDER_LINK_TOKEN_MAX, orderLinkGrant, orderLinkNoticeUrl, orderLinkOutcome, orderLinkSecret } from "@/modules/store/order-link";
+import { ORDER_LINK_TOKEN_MAX, orderLinkGrant, orderLinkNoticeUrl, orderLinkOutcome, orderLinkPages, orderLinkSecret } from "@/modules/store/order-link";
 
 /**
- * The confirmation email's signed guest link (#1034): a valid token for an existing guest order becomes a cookie scoped
+ * The order emails' signed guest link (#1034): a valid token for an existing guest order becomes a cookie scoped
  * to this order's pages, then the visitor lands on the clean address, so the token never stays in the address bar or a
  * Referer. Without a grant the visitor still reaches the order if this browser already owns it (viewableOrder);
  * otherwise an expired link, or any other unusable one, lands on /siparis/baglanti, which explains it (#1148). Every
  * redirect is built from the configured site URL and the validated id only. The order is looked up only to keep a cookie
- * from being set for an account order; viewableOrder re-verifies the cookie on every view.
+ * from being set for an account order; viewableOrder re-verifies the cookie on every view. `sayfa` picks the sub-page
+ * (the agreement copy, or the review form from the rejection email, #1721); anything else lands on the order itself.
  */
 const query = z.object({
   t: z.string().max(ORDER_LINK_TOKEN_MAX).optional(),
-  sayfa: z.enum(["sozlesme"]).optional().catch(undefined),
+  sayfa: z.enum(orderLinkPages).optional().catch(undefined),
 });
 
 function see(location: string) {

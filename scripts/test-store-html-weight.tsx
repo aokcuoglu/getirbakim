@@ -116,6 +116,21 @@ test("VehicleModelListView with a category links to the model x category pages a
   assert.ok(html.includes("max-[768px]:order-2") && html.includes("mb-8"));
 });
 
+test("a collapsed VehicleModelListView wraps the families in a closed <details> with the links in the HTML; the pick variant has none (#1709)", () => {
+  const sections = [{ id: "vehicle-models", title: "Filtre için Volkswagen modelini seç", families: [
+    ["Golf", [["golf-8", "Golf VIII", "2019–günümüz"], ["golf-7", "Golf VII", "2012–2020"]]],
+    ["Polo", [["polo-6", "Polo VI", ""]]],
+  ] }] satisfies Parameters<typeof VehicleModelListView>[0]["sections"];
+  const collapsed = renderToStaticMarkup(<VehicleModelListView collapsed makeSlug="volkswagen" categorySlug="filtre" sections={sections} />);
+  assert.ok(collapsed.includes("<details") && !collapsed.includes("<details open"), "closed by default");
+  assert.ok(collapsed.includes("<summary") && collapsed.includes("3 nesil"), "the summary carries the number of generations");
+  assert.equal(collapsed.split("<h2").length - 1, 1, "one h2 per section");
+  assert.deepEqual([...collapsed.matchAll(/href="([^"]*)"/g)].map((match) => match[1]),
+    ["/kategori/filtre/volkswagen/golf-8", "/kategori/filtre/volkswagen/golf-7", "/kategori/filtre/volkswagen/polo-6"]);
+  const pick = renderToStaticMarkup(<VehicleModelListView makeSlug="volkswagen" categorySlug="silecek" sections={sections} />);
+  assert.ok(!pick.includes("<details") && !pick.includes("<summary"));
+});
+
 test("the listing views are client components and their server adapters render no markup of their own", () => {
   for (const file of ["vehicle-model-list-view", "catalog-product-card", "home-product-card-view"]) {
     assert.ok(source(`../src/components/${file}.tsx`).startsWith('"use client";'), `${file}.tsx must start with "use client"`);

@@ -155,6 +155,9 @@ test("the submit button is a submit button with its icon until the form submits"
 test("the admin breadcrumb names the dashboard alone and trails every other page from Yönetim", () => {
   assert.deepEqual(adminBreadcrumb([]), [{ label: "Genel bakış" }]);
   assert.deepEqual(adminBreadcrumb(["siparisler"]), [{ label: "Yönetim", href: "/yonetim" }, { label: "Siparişler" }]);
+  assert.deepEqual(adminBreadcrumb(["degerlendirmeler"]), [{ label: "Yönetim", href: "/yonetim" }, { label: "Değerlendirmeler" }]);
+  const reviews = adminSections.flatMap(section => section.items).find(item => item.href === "/yonetim/degerlendirmeler");
+  assert.ok(reviews && isAdminRouteActive(reviews, "/yonetim/degerlendirmeler", false), "the reviews entry is active on its page");
   assert.deepEqual(adminBreadcrumb(["tedarikciler"]), [{ label: "Yönetim", href: "/yonetim" }, { label: "Tedarikçiler" }]);
   assert.deepEqual(adminBreadcrumb(["tedarikciler", "basbug"]), [
     { label: "Yönetim", href: "/yonetim" }, { label: "Tedarikçiler", href: "/yonetim/tedarikciler" }, { label: "Başbuğ" },

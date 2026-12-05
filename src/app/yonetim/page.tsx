@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { AlertTriangle, Building2, ChevronRight, CircleAlert, CircleCheck, CircleX, Layers3, PackageCheck, ReceiptText, RotateCcw, Tags, TrendingDown, TrendingUp, Truck, UserRound, Wallet } from "lucide-react";
+import { AlertTriangle, Building2, ChevronRight, CircleAlert, CircleCheck, CircleX, Layers3, PackageCheck, ReceiptText, RotateCcw, Star, Tags, TrendingDown, TrendingUp, Truck, UserRound, Wallet } from "lucide-react";
 import { adminDashboard, adminOverview, adminSupplierFeedStatus } from "@/modules/admin/data";
 import { summarizeFeedTones } from "@/modules/admin/feed-summary";
 import { feedIssueCount, feedNavTone, feedStateLabels } from "@/modules/suppliers/data-status";
 import { normalizeSearchParams, type SearchParams } from "@/lib/search-params";
 import { requireAdmin } from "@/modules/auth/session";
 import { approveService } from "@/modules/admin/actions";
+import { reviewPendingCount } from "@/modules/admin/reviews";
 import { ServiceRejectDialog } from "@/components/admin/service-reject-dialog";
 import { supplierStatuses } from "@/modules/suppliers/clients";
 import { money } from "@/modules/store/catalog";
@@ -35,7 +36,7 @@ type Tone = keyof typeof navTones;
 export default async function Admin({ searchParams }: { searchParams: Promise<SearchParams> }) {
   await requireAdmin();
   const { approved, rejected, error } = normalizeSearchParams(await searchParams);
-  const [{ accounts }, data, feeds] = await Promise.all([adminOverview(), adminDashboard(), adminSupplierFeedStatus().catch(() => null)]);
+  const [{ accounts }, data, feeds, pendingReviews] = await Promise.all([adminOverview(), adminDashboard(), adminSupplierFeedStatus().catch(() => null), reviewPendingCount()]);
   // Supplier tones follow the supplier overview: data freshness and open feed problems, not the scheduler heartbeat.
   const dinamikTone: Tone = feeds ? feedNavTone(feeds.dinamik) : "danger";
   const setaTone: Tone = feeds ? feedNavTone(feeds.seta) : "danger";
@@ -59,6 +60,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Se
     { href: "/yonetim/siparisler?status=refund", icon: RotateCcw, tone: "danger", title: "İade bekleyen ödeme", note: "Siparişler'den TAMI ile iade et; gerekirse referansı elle kaydet", count: orders.refund },
     { href: "/yonetim/servisler", icon: Building2, tone: "warning", title: "Onay bekleyen servis başvurusu", note: "Onay, fiyat ve sepet erişimini açar", count: pending.length },
     { href: `/yonetim/urun-verileri?status=${enrichment.review ? "review" : "error"}`, icon: Layers3, tone: "warning", title: "Kontrol bekleyen zenginleştirme", note: "İnceleme, erişim veya işlem hatası", count: enrichmentAttention },
+    { href: "/yonetim/degerlendirmeler", icon: Star, tone: "warning", title: "Onay bekleyen değerlendirme", note: "Müşteri değerlendirmesini incele; onaylanana kadar mağazada görünmez", count: pendingReviews },
     { href: "/yonetim/urun-eslestirme?scope=pending", icon: Tags, tone: "warning", title: "Onay bekleyen marka", note: data.brands.fresh ? `${number(data.brands.fresh)} yeni marka; tedarikçi etiketini doğrula veya mevcut markayla birleştir` : "Otomatik eklenen tedarikçi etiketini doğrula", count: data.brands.pending },
     { href: "/yonetim/tedarikciler", icon: AlertTriangle, tone: "danger", title: "Tedarikçi veri sorunu", note: feeds ? "Güncellik süresini aşan veya son denemede güncellenemeyen kapsam" : "Tedarikçi durumu okunamadı", count: feedProblems },
   ];

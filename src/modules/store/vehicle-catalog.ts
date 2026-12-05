@@ -38,7 +38,7 @@ export type SavedVehicle = {
 };
 /** A saved vehicle with the labels the server derived for display; `make` and `model` stay the stored values. */
 export type ShownVehicle = SavedVehicle & { makeLabel: string; modelLabel: string };
-/** A model page unit offered by the sheet in the wiper category (#1702); `modelIds` are its series that list products. */
+/** A model page unit offered by the sheet in a generation-pick category (#1702, #1705); `modelIds` are its series that list products. */
 export type VehicleUnitLink = { slug: string; label: string; years: string | null; href: string; modelIds: string[] };
 export type VehicleCatalogResponse = {
   brands?: VehicleBrand[]; models?: VehicleModel[]; units?: VehicleUnitLink[]; vehicles?: CatalogVehicle[]; total?: number;

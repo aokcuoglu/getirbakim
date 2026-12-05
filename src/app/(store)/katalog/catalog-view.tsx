@@ -51,7 +51,8 @@ import {siteUrl} from "@/lib/site";
 import {TrackItemList} from "@/components/privacy/track-events";
 import {catalogItem} from "@/modules/analytics/events";
 import {legacyCategoryIds} from "@/modules/store/category-tree";
-import {generationPickCategory} from "@/modules/store/generation-pick";
+import {bulbCategory,bulbTypeFromSpecifications} from "@/modules/store/bulb-type";
+import {generationPickCategory,generationPickNotes,type GenerationPickNotes} from "@/modules/store/generation-pick";
 import {categoryModelSections,listingSeriesNotes} from "@/modules/store/generation-pick.server";
 import {listingViewIndexable,manufacturerTexts,manufacturerTrail} from "@/modules/store/manufacturers";
 import {scopeCategoryCounts} from "@/modules/store/listing-categories.server";
@@ -70,7 +71,7 @@ const benefits=[
 // OEM code search plus the garage picker; `compact` is the smaller copy inside the sticky finder. On a phone the hero shows
 // only the garage picker: the header's search has the OEM / code mode (#878). From 600 to 767px the hero's copy stacks: the
 // box takes the full width (its placeholder unclipped) and the garage picker goes under it; 768px up is unchanged.
-function CatalogFinder({compact,home,query,vehicle,unitCategory}:{compact:boolean;home:string;query?:string;vehicle:ShownVehicle|null;unitCategory?:string}){
+function CatalogFinder({compact,home,query,vehicle,unitCategory,unitNotes}:{compact:boolean;home:string;query?:string;vehicle:ShownVehicle|null;unitCategory?:string;unitNotes?:GenerationPickNotes}){
  return <div className={cn("flex items-center justify-center py-1 max-[600px]:mx-auto max-[600px]:max-w-[400px] max-[600px]:flex-wrap",compact?"h-20 px-[15px] py-4":"min-[600px]:max-[768px]:mx-auto min-[600px]:max-[768px]:max-w-[560px] min-[600px]:max-[768px]:flex-wrap")}>
   <form action={home} className={cn("flex min-w-0 gap-2.5 max-[600px]:w-full",!compact&&"max-[600px]:hidden min-[600px]:max-[768px]:w-full")} role="search" aria-label="OEM numarasıyla parça ara">
    <label className={cn("flex h-14 w-[296px] overflow-hidden rounded-md border border-white bg-white min-[600px]:max-[850px]:w-60 max-[600px]:w-auto max-[600px]:min-w-0 max-[600px]:flex-1",compact?"h-12 w-[245px]":"min-[600px]:max-[768px]:w-auto! min-[600px]:max-[768px]:flex-1")}>
@@ -83,7 +84,7 @@ function CatalogFinder({compact,home,query,vehicle,unitCategory}:{compact:boolea
   </form>
   <span className={cn("relative mx-[25px] w-4 py-[18px] text-center text-xs font-medium whitespace-nowrap text-white/75 uppercase before:absolute before:top-0 before:left-1/2 before:h-[17px] before:w-px before:bg-[#e6e9ec33] after:absolute after:bottom-0 after:left-1/2 after:h-[17px] after:w-px after:bg-[#e6e9ec33] max-[850px]:mx-4 max-[600px]:hidden",!compact&&"min-[600px]:max-[768px]:hidden")}>veya</span>
   {/* GarageButton belongs to the site chrome; only its size in this slot is set here. */}
-  <div className={cn("contents [&>button]:h-14 [&>button]:min-h-14 [&>button]:w-[320px] max-[850px]:[&>button]:w-[280px] max-[850px]:[&>button]:text-sm min-[600px]:max-[850px]:[&>button]:w-60 [&>button]:min-w-0 max-[600px]:[&>button]:w-full",compact?"[&>button]:h-12 [&>button]:min-h-12 [&>button]:text-sm":"min-[600px]:max-[768px]:[&>button]:mt-3 min-[600px]:max-[768px]:[&>button]:w-full!")}><GarageButton vehicle={vehicle} variant="catalog" unitCategory={unitCategory}/></div>
+  <div className={cn("contents [&>button]:h-14 [&>button]:min-h-14 [&>button]:w-[320px] max-[850px]:[&>button]:w-[280px] max-[850px]:[&>button]:text-sm min-[600px]:max-[850px]:[&>button]:w-60 [&>button]:min-w-0 max-[600px]:[&>button]:w-full",compact?"[&>button]:h-12 [&>button]:min-h-12 [&>button]:text-sm":"min-[600px]:max-[768px]:[&>button]:mt-3 min-[600px]:max-[768px]:[&>button]:w-full!")}><GarageButton vehicle={vehicle} variant="catalog" unitCategory={unitCategory} unitNotes={unitNotes}/></div>
  </div>;
 }
 // Shared by /katalog, /kategori/{category}[/{make}[/{model}]] and /yedek-parca/{make}[/{model}]; `make` is the brand
@@ -120,8 +121,10 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
  }
  const categories=await getStoreCategories();
  const category=categories.find(c=>c.slug===params.category);
- // The wiper category's vehicle sheet lists generation units (#1702); a unit's page marks the cards fitting only some of its series.
+ // The generation-pick categories' (wiper blades, cabin filters, bulbs) vehicle sheet lists generation units (#1702); a unit's page marks the cards fitting only some of its series.
  const unitCategory=category&&generationPickCategory(category)?category.slug:undefined;
+ const bulbPage=Boolean(category&&bulbCategory(category));
+ const unitNotes=category?generationPickNotes(category):undefined;
  const makeName=make&&vehicleMakeLabel(make.name);
  const filtered=Boolean(params.q || params.brand || params.brands || params.attributes || params.availability || params.fits || params.oil);
  // A category name inside a sentence keeps its all-caps words (ABS, LED).
@@ -130,8 +133,8 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
   model&&make&&category&&unitCategory?listingSeriesNotes(cards,model,make.id,category):new Map<string,string>(),
   // On a make or model listing only the categories holding its products are linked: an empty one would be a 404 (#673).
   make?scopeCategoryCounts({make:params.make,model:params.model}):undefined,
-  // A make × wiper-category page lists the make's generations with a product in it (#1706); other categories' reads are not measured yet.
-  make&&category&&unitCategory&&!model&&!params.q&&!filtered&&askedFirstPage?categoryModelSections(make,makeName!,category,parts!):[]]);
+  // A make × category page lists the make's generations with a product in it (#1706); the read is per category and persisted (#1709), the root guard is in categoryModelSections.
+  make&&category&&!model&&!params.q&&!filtered&&askedFirstPage?categoryModelSections(make,makeName!,category,parts!):[]]);
  const shownCategories=scopeCounts?categories.filter(node=>scopeCounts.has(node.id)):categories;
  // On a make or model listing the root "Yedek parçalar" (legacy id 3) would repeat the make or model page itself: the
  // sidebar's "Üst kategori" of its children leads back to that page instead (parent null → listingPath without category).
@@ -158,7 +161,7 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
  const fitFilter=vehicleTypeId&&!params.fits&&!leadProducts.length&&fitCount>0&&fitCount<result.total&&<div className="mb-4 flex flex-wrap items-center gap-2.5 rounded-[5px] border border-[#cfe8d9] bg-[#f3faf6] px-3.5 py-2.5 text-[13px] leading-[18px] text-[#1e5e3e] [&>p]:m-0 [&>p]:min-w-[220px] [&>p]:flex-1 [&>p]:text-foreground" role="status"><StoreIcon name="circle-check" size={18}/>
   <p>Bu listede garajındaki <strong>{vehicleName}</strong> aracına bağlı {fitCount.toLocaleString("tr-TR")} ürün var.</p>
   <Link className="font-semibold whitespace-nowrap text-primary hover:underline" href={fitsHref("vehicle")} scroll={false}>Yalnızca aracıma uyanları göster</Link></div>;
- const card=(product:(typeof cards)[number])=><CatalogProduct key={product.id} product={product} details={details.get(product.id)} image={images.get(product.id)} logo={logos.get(product.display_brand)} account={account} fitsVehicle={fitting.has(product.id)} vehicleChecked={Boolean(vehicleTypeId)} seriesNote={seriesNotes.get(product.id)}/>;
+ const card=(product:(typeof cards)[number])=><CatalogProduct key={product.id} product={product} details={details.get(product.id)} image={images.get(product.id)} logo={logos.get(product.display_brand)} account={account} fitsVehicle={fitting.has(product.id)} vehicleChecked={Boolean(vehicleTypeId)} seriesNote={seriesNotes.get(product.id)} bulbType={bulbPage?bulbTypeFromSpecifications(details.get(product.id)?.specifications??[])??undefined:undefined}/>;
  // The vehicle's fits before the results (#884): one sideways-scrolling row on phones and tablets, two columns from 769px and
  // one row of three from 993px (the fourth card hidden there when the link leads to it); always grid cards (its own
  // `group/listing`), whatever view the results take. Then "Tüm sonuçlar" with its toolbar and chips (CatalogResults).
@@ -200,7 +203,7 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
   const collection=listingViewIndexable(params,{plainTotal,manufacturer:manufacturer&&{slug:manufacturer.slug,total:manufacturerTotal??0}})&&products.length>0
   ?collectionJsonLd({name:title,description:intro,path:listingPath({makeSlug:params.make,modelSlug,categorySlug:category?.slug,manufacturerSlug}),items:products.map(product=>({path:productPath(product),name:catalogCardTitle(product,details.get(product.id)?.partNumber)}))},siteUrl):null;
  // The OEM box repeats only a code search; a name search belongs to the header's box.
- const finder=(compact:boolean)=><CatalogFinder compact={compact} home={home} query={params.searchBy==="code"?params.q:undefined} vehicle={shown} unitCategory={unitCategory}/>;
+ const finder=(compact:boolean)=><CatalogFinder compact={compact} home={home} query={params.searchBy==="code"?params.q:undefined} vehicle={shown} unitCategory={unitCategory} unitNotes={unitNotes}/>;
  const crumbLink="min-h-0 transition-colors hover:text-primary hover:underline underline-offset-4";
  const crumbSeparator=<BreadcrumbSeparator className="[&>svg]:size-2.5"><StoreIcon name="chevron-right"/></BreadcrumbSeparator>;
  return (
@@ -232,7 +235,7 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
     <a href="#urunler" className="absolute size-px overflow-hidden whitespace-nowrap [clip-path:inset(50%)] focus:static focus:mb-4 focus:inline-block focus:size-auto focus:self-start focus:overflow-visible focus:rounded-md focus:border focus:border-border focus:bg-white focus:px-4 focus:py-3 focus:font-medium focus:text-primary focus:[clip-path:none] focus-visible:outline-2 focus-visible:outline-ring">Ürünlere geç</a>
     {!params.q&&<div className="mb-4 pb-[26px] max-[768px]:order-2 max-[768px]:pb-4"><h2 className="mb-3 text-[23px] leading-[29px] font-semibold tracking-[-.5px] max-[768px]:text-xl max-[768px]:leading-[26px]">{manufacturerCopy?manufacturerCopy.heading:modelName&&parts?vehicleCategoryHeading(modelName,parts,"model"):makeName&&parts&&!model?vehicleCategoryHeading(makeName,parts,"make"):modelName?`${modelName} için yedek parçaları keşfet`:make&&!category?`${makeName} araçlar için yedek parçaları keşfet`:category?.id===269?"Aracın için ön ve arka fren disklerini keşfet":category?category.name+" ürünlerini keşfet":"Aracına uygun yedek parçayı bul"}</h2><p className="text-[13px] leading-[18px]">{intro}</p>{model&&modelName&&!category&&<VehicleModelSummary name={modelName} model={model} vehicle={shown}/>}</div>}
     {make&&!model&&!category&&!params.q&&!filtered&&<VehicleModelList brandId={make.id} makeName={makeName!} makeSlug={params.make!}/>}
-    {categoryModels.length>0&&<VehicleModelListView makeSlug={params.make!} categorySlug={category!.slug} sections={categoryModels} className="max-[768px]:order-2"/>}
+    {categoryModels.length>0&&unitCategory&&<VehicleModelListView makeSlug={params.make!} categorySlug={category!.slug} sections={categoryModels} className="max-[768px]:order-2"/>}
     {!params.q&&!make&&<section className="mb-8 max-[768px]:order-2 max-[768px]:mb-6" aria-label="Popüler araç markaları"><h2 className="mb-[15px] text-xl leading-7 font-medium tracking-[-.4px]">Popüler araç markaları</h2><ul className="flex flex-wrap gap-x-[3px]">{popularMakes.map(make=><li key={make.id} className="make-list-item"><Link prefetch={false} className="hover:underline" href={makePath(vehicleBrandSlug(make.name))}>{vehicleMakeLabel(make.name)}</Link></li>)}</ul></section>}
     <div id="urunler" tabIndex={-1} className="grid scroll-mt-4 grid-cols-[304px_minmax(0,1fr)] items-start gap-8 outline-none max-[768px]:order-1 max-[768px]:mb-8 max-[768px]:grid-cols-1 max-[768px]:gap-5">
      <CatalogSidebar branch={manufacturer?null:sidebarBranch} listed={scopeCounts&&[...scopeCounts.keys()]} brands={facetData.brands} facets={facetData.attributes} params={params}/>
@@ -247,6 +250,8 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
      </CatalogResults>
      </div>
     </div>
+    {/* Other categories' generation list: collapsed below the products and the pagination (the links stay in the HTML), so it neither pushes the products down nor buries the footer on phones (#1709). */}
+    {categoryModels.length>0&&!unitCategory&&<VehicleModelListView collapsed makeSlug={params.make!} categorySlug={category!.slug} sections={categoryModels} className="mt-8 mb-0 max-[768px]:order-3 max-[768px]:mt-0"/>}
    </section>
    {guideNote&&<CategoryGuideNote note={guideNote.note} guides={guideNote.guides}/>}
    <section className="py-10"><div className="mx-auto grid max-w-[1350px] grid-cols-3 gap-8 px-[15px] max-[768px]:grid-cols-1 max-[768px]:gap-6">
