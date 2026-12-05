@@ -100,7 +100,7 @@ describe("feed items", () => {
   test("the feed's availability follows the page's Offer rule", () => {
     const labels = ["Tedarikçide mevcut", "Diğer depoda mevcut", unconfirmedStockLabel, outOfStockLabel, "Stok bilgisi güncelleniyor", "Stok bilgisi bulunamadı"];
     for (const available of [true, false]) for (const stockLabel of labels) for (const priceKurus of [null, 0, 100]) for (const unavailable of [false, true]) {
-      const input: ProductJsonLdInput = { path: "/urun/x", supplier: "basbug", name: "x", sku: "x", mpn: "x", brand: "x", images: [], priceKurus, available, stockLabel, unavailable };
+      const input: ProductJsonLdInput = { path: "/urun/x", supplier: "basbug", name: "x", sku: "x", mpn: "x", brand: "x", images: [], priceKurus, available, stockLabel, unavailable, shippingKurus: 0 };
       const offer = productOffer(input, base, now);
       const availability = offerAvailability(input);
       assert.equal(offer === null, availability === null);
