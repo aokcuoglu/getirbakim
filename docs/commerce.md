@@ -206,6 +206,19 @@ Bireysel kayıt (`registerCustomer`, `src/modules/auth/customer-signup.ts`) hesa
   - *Yeniden gönderim rahatsızlığı:* doğrulama bekleyen bir adres için herkes yeni bağlantı isteyebilir (adres başına saatte 3). Her istek sahibin gelen kutusundaki bağlantının ve kaynak nonce'unun yerini alır; sahibin kayıt yaptığı tarayıcı artık otomatik giriş yapmaz, doğrulamadan sonra yeni şifre belirler. Hesap ele geçirilemez; kabul edildi.
 - Test: `npm run test:email-verification` (kayıt: `npm run test:customer-signup`).
 
+## Ürün değerlendirmeleri
+
+Doğrulanmış alıcı değerlendirmesi (#1716, dilim 1). Bu dilimde hiçbir değerlendirme mağazada **yayınlanmaz**; yalnızca toplanır ve `/yonetim/degerlendirmeler` kuyruğunda moderasyona girer.
+
+- **Kimler:** `delivered` siparişin satırları; partner siparişi (`owner_kind='partner'`) ve ödemesi `refunded` / `refund_required` olan sipariş değerlendirilemez. Kural tek yerde durur: `src/modules/store/review-rules.ts` (`reviewableOrder` ve aynı kuralın SQL parçası `reviewableOrderSql`; yazma sorgusu da bunu kullanır). Teslim sonrası kısmi iade edilmiş satır değerlendirilebilir kalır.
+- **Erişim:** siparişin kendi hesabı/tarayıcısı (`owner`) ve imzalı e-posta bağlantısıyla açılan misafir görünümü (`link`). Bağlantı görünümü sipariş sayfasında salt okunurdur (#1034); değerlendirme bunun **bilerek yapılmış tek genişletmesidir**: bağlantıya sahip olan değerlendirme gönderebilir (#1718'in 7 gün sonraki e-postası bu bağlantıya bağlanır). Başkasının siparişini açan yönetici (`admin`) değerlendirme gönderemez.
+- **Satır başına bir tane:** `product_reviews` `(order_id, product_id)` üzerinde tekildir ve `commerce_order_items`'a bağlanır. `product_id` sipariş satırının anahtarı, yani **tedarikçi kalemi kimliğidir**; ana ürün kimliği okuma anında `product_sources` üzerinden çözülür (#1717), tabloda saklanmaz.
+- **Durumlar:** `pending` (Onay bekliyor) → `approved` (Yayında) veya `rejected` (Yayınlanmadı, ret nedeniyle). Bekleyen ve reddedilen değerlendirme müşteri tarafından düzenlenir (reddedilen düzenleme `pending`'e döner, moderasyon alanları temizlenir); onaylanan değerlendirme dondurulur. Yönetici onayı sonradan reddedebilir, reddedileni onaylayabilir. Geçmiş `product_review_events` tablosundadır (`actor` boş = alıcı).
+- **Ad maskeleme:** görünen ad gönderim anında `commerce_orders.customer_name` anlık görüntüsünden üretilip `display_name`'e yazılır; sonraki ad değişiklikleri yayınlanmış değerlendirmeyi değiştirmez. Yalnız ilk ve son sözcük kullanılır: varsayılan `A*** Y***`, "Adım görünsün" işaretliyse `Ahmet Y***`; soyadı hiçbir zaman tam görünmez, e-posta/telefon okunmaz. Tam ad tarayıcıya gitmez (iki maskeli biçim sunucuda hesaplanır).
+- **Yüzeyler:** sipariş sayfasında "Ürünlerini değerlendir" ve satır durumu, `/siparis/<id>/degerlendirme` formu; moderasyon `/yonetim/degerlendirmeler` (kenar çubuğu ve genel bakışta bekleyen sayısı).
+- **Sonraki dilimler:** ürün sayfasında gösterim ve JSON-LD (#1717), teslimden 7 gün sonra tek e-posta (#1718), yasal metin (#1719; #1717'nin `main` sürümünü bloklar).
+- Test: `npm run test:product-reviews`.
+
 ## Araç uyumluluğu ölçümü
 
 Ürün sepete eklenirken garajdaki araç sepet satırına yazılır; sonradan adet değişince korunur. Siparişte bu araç (satırda yoksa o anki garaj aracı) sipariş kalemine kopyalanır ve uyumluluk seviyesi hesaplanıp saklanır:
