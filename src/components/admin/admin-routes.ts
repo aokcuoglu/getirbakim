@@ -24,7 +24,7 @@ export const adminSections: { title: string; items: AdminRoute[] }[] = [
     { href: "/yonetim/servisler", label: "B2B servisler", icon: Building2, count: "services" },
     { href: "/yonetim/partnerler", label: "Partnerler", icon: Handshake },
     { href: "/yonetim/stok-bildirimleri", label: "Stok bildirimleri", icon: BellRing, count: "restock" },
-    { href: "/yonetim/degerlendirmeler?status=pending", label: "Değerlendirmeler", icon: Star, count: "reviews" },
+    { href: "/yonetim/degerlendirmeler", label: "Değerlendirmeler", icon: Star, count: "reviews" },
     { href: "/yonetim/fiyatlandirma", label: "Fiyatlandırma", icon: BadgePercent },
   ] },
   { title: "Katalog", items: [

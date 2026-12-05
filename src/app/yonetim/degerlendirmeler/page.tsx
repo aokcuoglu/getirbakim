@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { CircleAlert, CircleCheck, Clock, Info, Star } from "lucide-react";
 import { normalizeSearchParams, type SearchParams } from "@/lib/search-params";
 import { requireAdmin } from "@/modules/auth/session";
@@ -30,9 +31,11 @@ const filters: { key: ReviewFilter; label: string }[] = [
 export default async function Reviews({ searchParams }: { searchParams: Promise<SearchParams> }) {
   await requireAdmin();
   const params = normalizeSearchParams(await searchParams);
-  const status: ReviewFilter = filters.some(filter => filter.key === params.status) ? params.status as ReviewFilter : "all";
+  const status: ReviewFilter = filters.some(filter => filter.key === params.status) ? params.status as ReviewFilter : "pending";
   const page = Math.max(1, Math.floor(Number(params.page)) || 1);
   const [{ rows, pages }, counts] = await Promise.all([loadReviews({ status, page, sort: params.sort, dir: params.dir }), reviewCounts()]);
+  // Moderating the last row of a later page leaves it empty: go back to the first page of the same view.
+  if (!rows.length && page > 1) redirect(`${base}?${new URLSearchParams({ status, ...(params.sort && { sort: params.sort }), ...(params.dir && { dir: params.dir }) })}`);
   const carried = { status, sort: params.sort, dir: params.dir, page: params.page };
   const tabHref = (key: ReviewFilter) => {
     const query = new URLSearchParams({ status: key });
@@ -46,7 +49,7 @@ export default async function Reviews({ searchParams }: { searchParams: Promise<
     </div>
     {params.saved === "approved" && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>Değerlendirme onaylandı.</AlertDescription></Alert>}
     {params.saved === "rejected" && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>Değerlendirme reddedildi.</AlertDescription></Alert>}
-    {params.error && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>Değerlendirme güncellenemedi: ret nedeni zorunludur ya da değerlendirme zaten bu durumda. Listeyi yenileyin.</AlertDescription></Alert>}
+    {params.error && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>Değerlendirme güncellenemedi: ret nedeni zorunlu; değerlendirme zaten bu durumda ya da müşteri bu arada değiştirmiş olabilir. Listeyi yenile.</AlertDescription></Alert>}
     <Alert variant="info"><Info aria-hidden="true"/><AlertDescription>Mağazada görünecek ad, müşterinin adından maskelenmiş olarak değerlendirmeyle birlikte saklanır. Sipariş numarasından siparişi açıp teslimi doğrulayabilirsin.</AlertDescription></Alert>
 
     <Tabs value={status}><ScrollArea className="pb-2">
@@ -67,7 +70,7 @@ export default async function Reviews({ searchParams }: { searchParams: Promise<
             <TableHead>Değerlendirme</TableHead>
             <TableHead>Görünen ad</TableHead>
             <TableHead sortKey="created">Tarih</TableHead>
-            <TableHead filter={{ param: "status", options: filters.filter(filter => filter.key !== "all").map(filter => ({ value: filter.key, label: filter.label })) }}>Durum</TableHead>
+            <TableHead>Durum</TableHead>
             <TableHead className="text-right">İşlem</TableHead>
           </TableRow></TableHeader>
           <TableBody>{rows.map(row => <TableRow key={row.id} className="align-top">
@@ -99,10 +102,11 @@ export default async function Reviews({ searchParams }: { searchParams: Promise<
               <div className="flex justify-end gap-2">
                 {row.status !== "approved" && <form action={approveReviewAction}>
                   <input type="hidden" name="id" value={row.id}/>
+                  <input type="hidden" name="version" value={row.version}/>
                   {Object.entries(carried).map(([key, value]) => value ? <input key={key} type="hidden" name={key} value={value}/> : null)}
                   <SubmitButton aria-label={`Değerlendirmeyi onayla: ${row.name}`}>Onayla</SubmitButton>
                 </form>}
-                {row.status !== "rejected" && <ReviewRejectDialog reviewId={row.id} product={row.name} back={carried}/>}
+                {row.status !== "rejected" && <ReviewRejectDialog reviewId={row.id} version={row.version} product={row.name} back={carried}/>}
               </div>
             </TableCell>
           </TableRow>)}</TableBody>

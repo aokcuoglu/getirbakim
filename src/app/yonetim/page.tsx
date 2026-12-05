@@ -60,7 +60,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Se
     { href: "/yonetim/siparisler?status=refund", icon: RotateCcw, tone: "danger", title: "İade bekleyen ödeme", note: "Siparişler'den TAMI ile iade et; gerekirse referansı elle kaydet", count: orders.refund },
     { href: "/yonetim/servisler", icon: Building2, tone: "warning", title: "Onay bekleyen servis başvurusu", note: "Onay, fiyat ve sepet erişimini açar", count: pending.length },
     { href: `/yonetim/urun-verileri?status=${enrichment.review ? "review" : "error"}`, icon: Layers3, tone: "warning", title: "Kontrol bekleyen zenginleştirme", note: "İnceleme, erişim veya işlem hatası", count: enrichmentAttention },
-    { href: "/yonetim/degerlendirmeler?status=pending", icon: Star, tone: "warning", title: "Onay bekleyen değerlendirme", note: "Müşteri değerlendirmesini incele; onaylanana kadar mağazada görünmez", count: pendingReviews },
+    { href: "/yonetim/degerlendirmeler", icon: Star, tone: "warning", title: "Onay bekleyen değerlendirme", note: "Müşteri değerlendirmesini incele; onaylanana kadar mağazada görünmez", count: pendingReviews },
     { href: "/yonetim/urun-eslestirme?scope=pending", icon: Tags, tone: "warning", title: "Onay bekleyen marka", note: data.brands.fresh ? `${number(data.brands.fresh)} yeni marka; tedarikçi etiketini doğrula veya mevcut markayla birleştir` : "Otomatik eklenen tedarikçi etiketini doğrula", count: data.brands.pending },
     { href: "/yonetim/tedarikciler", icon: AlertTriangle, tone: "danger", title: "Tedarikçi veri sorunu", note: feeds ? "Güncellik süresini aşan veya son denemede güncellenemeyen kapsam" : "Tedarikçi durumu okunamadı", count: feedProblems },
   ];

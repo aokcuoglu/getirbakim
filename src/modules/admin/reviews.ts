@@ -10,7 +10,7 @@ export const reviewPageSize = 50;
 export type ReviewFilter = ReviewStatus | "all";
 export type ReviewRow = {
   id: string; order_id: string; product_id: string; order_number: string; code: string; name: string;
-  rating: number; title: string; body: string; display_name: string; status: ReviewStatus; reject_reason: string | null; created_at: Date;
+  version: string; rating: number; title: string; body: string; display_name: string; status: ReviewStatus; reject_reason: string | null; created_at: Date;
 };
 
 /** One page of reviews, newest first unless a header sort is given (`created`, `rating`). */
@@ -19,7 +19,7 @@ export async function loadReviews({ status, page, sort, dir }: { status: ReviewF
   const order = sortOrder({ sort, dir }, { created: "r.created_at", rating: "r.rating" }, "r.created_at DESC, r.id");
   const { rows } = await db.query<ReviewRow & { total: number }>(
     `SELECT r.id,r.order_id,r.product_id,o.number::text AS order_number,i.code,i.name,r.rating,r.title,r.body,r.display_name,r.status,
-       r.reject_reason,r.created_at,count(*) OVER()::int AS total
+       r.reject_reason,r.created_at,r.updated_at::text AS version,count(*) OVER()::int AS total
      FROM product_reviews r
      JOIN commerce_orders o ON o.id=r.order_id
      JOIN commerce_order_items i ON i.order_id=r.order_id AND i.product_id=r.product_id
@@ -48,15 +48,16 @@ export async function reviewPendingCount() {
 /**
  * Approves or rejects a review (an approved one may still be rejected later, a rejected one approved). The caller is the
  * admin action, which has checked the session and passes the admin's id. False when the review is missing or already has
- * this decision; the history records who decided and why.
+ * this decision, or when the buyer changed it since the admin loaded the list (`version` is the row's updated_at as shown);
+ * the history records who decided and why.
  */
-export async function moderateReview(id: string, decision: "approved" | "rejected", reason: string | null, adminId: string) {
+export async function moderateReview(id: string, decision: "approved" | "rejected", reason: string | null, adminId: string, version: string) {
   const client = await db.connect();
   try {
     await client.query("BEGIN");
     const changed = await client.query(
       `UPDATE product_reviews SET status=$2,reject_reason=$3,moderated_by=$4,moderated_at=now(),updated_at=now()
-       WHERE id=$1 AND status<>$2 RETURNING id`, [id, decision, decision === "rejected" ? reason : null, adminId]);
+       WHERE id=$1 AND status<>$2 AND updated_at::text=$5 RETURNING id`, [id, decision, decision === "rejected" ? reason : null, adminId, version]);
     if (!changed.rowCount) { await client.query("ROLLBACK"); return false; }
     await client.query("INSERT INTO product_review_events(review_id,action,actor,reason) VALUES($1,$2,$3,$4)",
       [id, decision === "approved" ? "approved" : "rejected", adminId, decision === "rejected" ? reason : null]);

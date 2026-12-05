@@ -11,12 +11,10 @@ import { purchaseClaimAllowed } from "@/modules/analytics/purchase";
 import type { PurchaseEvent, RefundEvent } from "@/modules/analytics/events";
 import { claimPurchase } from "@/modules/store/purchase-event";
 import { claimRefund } from "@/modules/store/refund-event";
-import { currentOrder, currentOrderOwners, viewableOrder } from "@/modules/store/order-read";
+import { currentOrder, currentOrderOwners } from "@/modules/store/order-read";
 import { INTERACTIVE_RECONCILE_MS, reconcileOrderPayments } from "@/modules/payments/checkout";
 import { cancelOrderByCustomer, type CustomerCancelResult } from "@/modules/store/customer-cancel";
 import { deliverOrderEmailsSafely } from "@/modules/store/order-email";
-import { reviewInput, type ReviewState } from "@/modules/store/review-rules";
-import { saveReview } from "@/modules/store/reviews";
 
 /** Polled by the order page while the customer pays in TAMI's tab. */
 export async function paymentState(orderId: string) {
@@ -103,36 +101,4 @@ export async function claimRefundEvent(orderId: string): Promise<RefundEvent | n
     console.error("Refund event claim failed", { orderId, error: error instanceof Error ? error.message : error });
     return null;
   }
-}
-
-const reviewMessages = {
-  saved: "Değerlendirmen alındı. İncelendikten sonra ürün sayfasında yayınlanır.",
-  ineligible: "Bu ürünü yalnızca teslim edilen siparişinden değerlendirebilirsin.",
-  locked: "Bu değerlendirme yayınlandı; artık değiştirilemez.",
-  denied: "Bu siparişi değerlendirme yetkin yok.",
-  invalid: "Puanı seç; başlık en fazla 80, yorum en fazla 2000 karakter olabilir.",
-  failed: "Değerlendirmen kaydedilemedi. Biraz sonra yeniden dene.",
-} as const;
-
-/**
- * A verified-purchase review of one order line (#1716). Only the order's own browser/account, or the browser that opened
- * the order through its signed e-mail link, may review; an admin viewing someone else's order may not. Eligibility
- * (delivered, not refunded) is decided in saveReview, in the same statement that writes.
- */
-export async function submitReview(_previous: ReviewState, form: FormData): Promise<ReviewState> {
-  const input = reviewInput.safeParse(Object.fromEntries(form));
-  if (!input.success) return { status: "error", message: reviewMessages.invalid };
-  const { orderId } = input.data;
-  try {
-    const result = await viewableOrder(orderId);
-    if (!result || (result.access !== "owner" && result.access !== "link")) return { status: "error", message: reviewMessages.denied };
-    const outcome = await saveReview(input.data);
-    if (outcome !== "saved") return { status: "error", message: reviewMessages[outcome] };
-  } catch (error) {
-    console.error("Review submission failed", { orderId, error: error instanceof Error ? error.message : error });
-    return { status: "error", message: reviewMessages.failed };
-  }
-  revalidatePath(`/siparis/${orderId}`, "layout");
-  revalidatePath("/yonetim", "layout");
-  return { status: "success", message: reviewMessages.saved };
 }

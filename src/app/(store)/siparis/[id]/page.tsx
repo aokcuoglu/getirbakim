@@ -122,6 +122,7 @@ export default async function Order({params,searchParams}:{params:Promise<{id:st
   // Verified-purchase reviews (#1716): the order's own browser/account or its e-mail link may review delivered lines.
   const canReview=(result.access==="owner" || result.access==="link") && reviewableOrder(order);
   const lineReviews=canReview ? new Map((await orderReviewLines(order.id)).map(line=>[line.product_id,line.review])) : null;
+  const allReviewed=Boolean(lineReviews?.size) && [...(lineReviews?.values() ?? [])].every(review=>review!==null);
   const account=await currentAccount();
   const admin=Boolean(account?.approved && account.role==="admin");
   const [returns,pendingReturns]=admin ? await Promise.all([orderReturns(order.id),order.owner_kind==="partner" ? orderPendingReturns(order.id) : []]) : [[],[]];
@@ -184,7 +185,7 @@ export default async function Order({params,searchParams}:{params:Promise<{id:st
       {payNow && order.installment_count>1 && <Alert role="note" className={noticeBox}>Siparişin {order.installment_count} taksitli{Number(order.installment_fee_kurus)>0 ? " (vade farkı dahil)" : `, ${NO_FEE_LABEL}`} toplamla oluşturuldu. {installmentHint(order.installment_count)}.</Alert>}
       {payNow && <PayButton orderId={order.id} total={total} installments={order.installment_count}/>}
       {payNow && <p className={panelMuted}>{PAYMENT_NOTICE}{order.payment_due_at && <><br/>Son ödeme zamanı: <time dateTime={new Date(order.payment_due_at).toISOString()}>{time(order.payment_due_at)}</time></>}</p>}
-      {canReview && <Button nativeButton={false} className={cn(storeButton({ intent: "primary", size: "lg" }), "w-full")} render={<Link href={`/siparis/${order.id}/degerlendirme`}/>}>Ürünlerini değerlendir</Button>}
+      {canReview && <Button nativeButton={false} className={cn(storeButton({ intent: allReviewed ? "secondary" : "primary", size: "lg" }), "w-full")} render={<Link href={`/siparis/${order.id}/degerlendirme`}/>}>{allReviewed ? "Değerlendirmelerini gör" : "Ürünlerini değerlendir"}</Button>}
       {trackUrl && <Button nativeButton={false} className={cn(storeButton({ intent: "primary", size: "lg" }), "w-full")} render={<a href={order.tracking_url ?? undefined} target="_blank" rel="noopener noreferrer"/>}>Kargoyu takip et<span className="sr-only"> (yeni sekmede açılır)</span></Button>}
       {cancelAction && <div className="flex flex-wrap items-center gap-x-3 border-t border-border pt-3">{pendingCancel && <p className={cn(muted,"m-0")}>Teyitten önce siparişini iptal edebilirsin.</p>}{cancelAction}</div>}
     </Card>

@@ -18,6 +18,8 @@ export type ReviewInput = z.infer<typeof reviewInput>;
 
 const tidy = (token: string) => token.replace(/^[^\p{L}\p{N}]+/u, "");
 const initial = (token: string) => Array.from(tidy(token))[0]?.toLocaleUpperCase("tr-TR") ?? "";
+// Only a plain word (letters, hyphen, apostrophe) is ever shown in full: "Ahmet.Yılmaz" or "Yılmaz,Ahmet" may hold a surname.
+const plainWord = (token: string) => /^[\p{L}'’-]+$/u.test(tidy(token));
 const capitalise = (token: string) => {
   const [head = "", ...rest] = Array.from(tidy(token).slice(0, 30));
   return head.toLocaleUpperCase("tr-TR") + rest.join("").toLocaleLowerCase("tr-TR");
@@ -34,7 +36,7 @@ export function maskReviewerName(customerName: string, showFirstName: boolean): 
   // A name field holding contact data is not a name: nothing of it is used.
   if (!tokens.length || tokens.some(contactLike)) return "Müşteri";
   const first = tokens[0], last = tokens.length > 1 ? tokens[tokens.length - 1] : null;
-  const firstText = showFirstName ? capitalise(first) : `${initial(first)}***`;
+  const firstText = showFirstName && plainWord(first) ? capitalise(first) : `${initial(first)}***`;
   return last ? `${firstText} ${initial(last)}***` : firstText;
 }
 

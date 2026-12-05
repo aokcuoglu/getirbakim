@@ -8,7 +8,7 @@ import { moderateReview } from './reviews';
 const page = '/yonetim/degerlendirmeler';
 // The list the admin came from: the filter, header sort and page travel with the form.
 const back = z.object({
-  status: z.enum(['pending', 'approved', 'rejected', 'all']).catch('all'),
+  status: z.enum(['pending', 'approved', 'rejected', 'all']).catch('pending'),
   sort: z.enum(['created', 'rating']).optional().catch(undefined),
   dir: z.enum(['asc', 'desc']).optional().catch(undefined),
   page: z.coerce.number().int().min(1).max(100000).optional().catch(undefined),
@@ -27,10 +27,11 @@ async function decide(form: FormData, decision: 'approved' | 'rejected') {
   const origin = back.parse(raw);
   const input = z.object({
     id: z.uuid(),
+    version: z.string().min(1).max(64),
     reason: decision === 'rejected' ? z.string().trim().min(1).max(500) : z.undefined(),
-  }).safeParse({ id: raw.id, reason: decision === 'rejected' ? raw.reason : undefined });
+  }).safeParse({ id: raw.id, version: raw.version, reason: decision === 'rejected' ? raw.reason : undefined });
   if (!input.success) redirect(listUrl(origin, 'error=1'));
-  const changed = await moderateReview(input.data.id, decision, input.data.reason ?? null, admin.id);
+  const changed = await moderateReview(input.data.id, decision, input.data.reason ?? null, admin.id, input.data.version);
   revalidatePath('/yonetim', 'layout');
   redirect(listUrl(origin, changed ? `saved=${decision}` : 'error=1'));
 }

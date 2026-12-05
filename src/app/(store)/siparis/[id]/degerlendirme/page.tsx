@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ReviewForm } from "@/components/review-form";
+import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { privatePageRobots } from "@/modules/seo/crawlers";
@@ -12,6 +13,7 @@ import { orderReviewLines } from "@/modules/store/reviews";
 export const metadata: Metadata = { title: "Ürünlerini değerlendir", robots: privatePageRobots };
 
 const panel = "rounded-2xl border border-border bg-white p-[25px] text-sm max-[600px]:p-5";
+const noticeBox = "rounded-md border-0 bg-[#eaf1f7] p-[15px] text-sm leading-5 text-[#50718e]";
 const muted = "text-[13px] leading-[1.7] text-muted-foreground";
 const back = "inline-flex min-h-11 items-center text-sm leading-5 font-medium text-primary hover:underline";
 
@@ -30,7 +32,7 @@ export default async function OrderReviews({ params }: { params: Promise<{ id: s
     <p className="mb-2 block text-[11px] leading-[18px] font-medium tracking-[1.2px] text-muted-foreground max-[600px]:text-[10px]">SİPARİŞ #{order.number}</p>
     <h1 className="mb-2 text-[32px] leading-[42px] font-semibold tracking-[-0.7px] wrap-anywhere max-[600px]:text-[27px] max-[600px]:leading-[35px]">Ürünlerini değerlendir</h1>
     {!canReview ? <Card className={cn(panel, "mt-4 gap-3 ring-0")}>
-      <p role="status" className="m-0 text-[15px] leading-6">{access === "admin" ? "Bu siparişi yalnızca siparişi veren müşteri değerlendirebilir."
+      <p className="m-0 text-[15px] leading-6">{access === "admin" ? "Bu siparişi yalnızca siparişi veren müşteri değerlendirebilir."
         : "Ürünler yalnızca teslim edilen siparişlerden değerlendirilebilir. Sipariş teslim edildiğinde buradan değerlendirebilirsin."}</p>
       <div>{orderLink}</div>
     </Card> : <>
@@ -40,7 +42,8 @@ export default async function OrderReviews({ params }: { params: Promise<{ id: s
           const review = line.review;
           return <Card key={line.product_id} className={cn(panel, "min-w-0 gap-4 ring-0")}>
             <div className="min-w-0"><h2 className="text-lg leading-7 font-semibold wrap-anywhere">{line.name}</h2><p className={muted}>{line.code}</p></div>
-            {review && <p role="status" className="m-0 text-[13px] leading-5 font-medium">{reviewStatusLabel[review.status]}{review.status === "rejected" && review.reject_reason ? `: ${review.reject_reason}` : ""}</p>}
+            {review && review.status !== "rejected" && <p className="m-0 text-[13px] leading-5 font-medium">{reviewStatusLabel[review.status]}</p>}
+            {review?.status === "rejected" && <Alert role="note" className={noticeBox}><p className="font-medium">{reviewStatusLabel.rejected}</p>{review.reject_reason && <p>Neden: {review.reject_reason}</p>}<p>Düzenleyip yeniden gönderebilirsin.</p></Alert>}
             {review?.status === "approved" ? <div className="flex flex-col gap-1">
               <p className="m-0 text-[13px] leading-5 font-medium">Puanın: {review.rating} / 5</p>
               {review.title && <p className="m-0 font-semibold wrap-anywhere">{review.title}</p>}

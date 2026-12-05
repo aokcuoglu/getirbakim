@@ -34,8 +34,14 @@ describe("maskReviewerName", () => {
     assert.equal(maskReviewerName("", false), "Müşteri");
     assert.equal(maskReviewerName("   ", true), "Müşteri");
   });
+  test("a first name joined to other characters is never shown in full", () => {
+    assert.equal(maskReviewerName("Ahmet.Yılmaz", true), "A***");
+    assert.equal(maskReviewerName("Yılmaz,Ahmet", true), "Y***");
+    assert.equal(maskReviewerName("Ahmet/Yılmaz Demir", true), "A*** D***");
+    assert.equal(maskReviewerName("Ayşe-Nur Yılmaz", true), "Ayşe-nur Y***");
+  });
   test("never shows a full surname, an e-mail or a number", () => {
-    for (const name of ["Ahmet Yılmaz", "Ahmet Can Yılmaz", "ahmet@example.com Yılmaz", "5551234567 Yılmaz"]) {
+    for (const name of ["Ahmet Yılmaz", "Ahmet Can Yılmaz", "ahmet@example.com Yılmaz", "5551234567 Yılmaz", "Ahmet.Yılmaz", "Yılmaz,Ahmet"]) {
       for (const first of [false, true]) {
         const masked = maskReviewerName(name, first);
         assert.ok(!masked.includes("Yılmaz") && !masked.includes("ılmaz") && !masked.includes("@") && !/\d/.test(masked), `${name} → ${masked}`);
@@ -79,6 +85,63 @@ describe("reviewableOrder", () => {
   });
 });
 
+describe("submitReview gate", () => {
+  type Access = "owner" | "admin" | "link";
+  let submit: typeof import("../src/app/(store)/siparis/[id]/degerlendirme/actions").submitReview;
+  let saves: string[];
+  const mocks: { restore(): void }[] = [];
+  // viewableOrder is mocked per order id: `visible` maps an order to how this visitor reaches it (a link only opens its own order).
+  let visible: Record<string, Access>;
+  const form = (orderId: string) => { const data = new FormData(); data.set("orderId", orderId); data.set("productId", randomUUID()); data.set("rating", "4"); return data; };
+  const idle = { status: "idle" as const, message: "" };
+
+  before(async () => {
+    saves = [];
+    visible = {};
+    mocks.push(mock.module("next/cache", { namedExports: { revalidatePath: () => undefined } }));
+    mocks.push(mock.module("../src/modules/store/order-read.ts", { namedExports: {
+      viewableOrder: async (id: string) => visible[id] ? { access: visible[id], order: { id } } : null,
+    } }));
+    mocks.push(mock.module("../src/modules/store/reviews.ts", { namedExports: { saveReview: async (input: { orderId: string }) => { saves.push(input.orderId); return "saved"; } } }));
+    submit = (await import("../src/app/(store)/siparis/[id]/degerlendirme/actions")).submitReview;
+  });
+  // The database suite below needs the real review store.
+  after(() => { for (const context of mocks) context.restore(); });
+
+  test("an owner and a signed link may submit; an admin, a stranger and a link for another order may not", async () => {
+    const [owned, linked, others, strange, forged] = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    visible = { [owned]: "owner", [linked]: "link", [others]: "admin" };
+    assert.equal((await submit(idle, form(owned))).status, "success");
+    assert.equal((await submit(idle, form(linked))).status, "success");
+    for (const id of [others, strange, forged]) {
+      const result = await submit(idle, form(id));
+      assert.deepEqual([result.status, result.message], ["error", "Bu siparişi değerlendirme yetkin yok."], id);
+    }
+    assert.deepEqual(saves, [owned, linked]);
+  });
+  test("invalid input never reaches the order lookup", async () => {
+    saves.length = 0;
+    const bad = form(randomUUID()); bad.set("rating", "9");
+    assert.equal((await submit(idle, bad)).status, "error");
+    assert.deepEqual(saves, []);
+  });
+});
+
+test("only the review action file may use a signed order link under siparis", async () => {
+  const { readdir, readFile } = await import("node:fs/promises");
+  const root = "src/app/(store)/siparis";
+  const found: string[] = [];
+  const walk = async (dir: string) => {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const path = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) await walk(path);
+      else if (/actions?\.ts$/.test(entry.name) && /viewableOrder|ORDER_LINK_COOKIE|order-link/.test(await readFile(path, "utf8"))) found.push(path);
+    }
+  };
+  await walk(root);
+  assert.deepEqual(found, [`${root}/[id]/degerlendirme/actions.ts`]);
+});
+
 describe("product reviews in the database", () => {
   let schema: Awaited<ReturnType<typeof isolatedSchema>>;
   let reviews: typeof import("../src/modules/store/reviews");
@@ -101,6 +164,8 @@ describe("product reviews in the database", () => {
     ({ orderId: o.id, productId: o.productId, rating: 5, title: "Güzel", body: "Tam uydu", showFirstName: false, ...over });
   const row = async (o: { id: string; productId: string }) => (await schema.pool.query(
     "SELECT * FROM product_reviews WHERE order_id=$1 AND product_id=$2", [o.id, o.productId])).rows[0];
+  const ver = async (o: { id: string; productId: string }) => (await schema.pool.query<{ v: string }>(
+    "SELECT updated_at::text AS v FROM product_reviews WHERE order_id=$1 AND product_id=$2", [o.id, o.productId])).rows[0].v;
   const events = async (o: { id: string; productId: string }) => (await schema.pool.query<{ action: string; actor: string | null; reason: string | null }>(
     `SELECT e.action,e.actor,e.reason FROM product_review_events e JOIN product_reviews r ON r.id=e.review_id
      WHERE r.order_id=$1 AND r.product_id=$2 ORDER BY e.id`, [o.id, o.productId])).rows;
@@ -157,7 +222,7 @@ describe("product reviews in the database", () => {
   test("an approved review is frozen", async () => {
     const o = await order("delivered", "paid");
     await reviews.saveReview(input(o));
-    assert.equal(await admin.moderateReview((await row(o)).id, "approved", null, adminId), true);
+    assert.equal(await admin.moderateReview((await row(o)).id, "approved", null, adminId, await ver(o)), true);
     assert.equal(await reviews.saveReview(input(o, { rating: 1, body: "Değişti" })), "locked");
     const review = await row(o);
     assert.deepEqual([review.status, review.rating, review.body], ["approved", 5, "Tam uydu"]);
@@ -166,7 +231,7 @@ describe("product reviews in the database", () => {
   test("editing a rejected review sends it back to pending and clears the moderation", async () => {
     const o = await order("delivered", "paid");
     await reviews.saveReview(input(o));
-    await admin.moderateReview((await row(o)).id, "rejected", "Reklam içeriyor", adminId);
+    await admin.moderateReview((await row(o)).id, "rejected", "Reklam içeriyor", adminId, await ver(o));
     const rejected = await row(o);
     assert.deepEqual([rejected.status, rejected.reject_reason, rejected.moderated_by], ["rejected", "Reklam içeriyor", adminId]);
     assert.equal(await reviews.saveReview(input(o, { body: "Temiz metin" })), "saved");
@@ -184,16 +249,16 @@ describe("product reviews in the database", () => {
     const o = await order("delivered", "paid");
     await reviews.saveReview(input(o));
     const id = (await row(o)).id;
-    assert.equal(await admin.moderateReview(id, "approved", null, adminId), true);
+    assert.equal(await admin.moderateReview(id, "approved", null, adminId, await ver(o)), true);
     const approved = await row(o);
     assert.deepEqual([approved.status, approved.moderated_by, approved.reject_reason], ["approved", adminId, null]);
     assert.ok(approved.moderated_at instanceof Date);
-    assert.equal(await admin.moderateReview(id, "approved", null, adminId), false);
+    assert.equal(await admin.moderateReview(id, "approved", null, adminId, await ver(o)), false);
     // Approved reviews can still be rejected later.
-    assert.equal(await admin.moderateReview(id, "rejected", "Sonradan kaldırıldı", adminId), true);
+    assert.equal(await admin.moderateReview(id, "rejected", "Sonradan kaldırıldı", adminId, await ver(o)), true);
     assert.deepEqual((await events(o)).map(event => [event.action, event.actor, event.reason]),
       [["submitted", null, null], ["approved", adminId, null], ["rejected", adminId, "Sonradan kaldırıldı"]]);
-    assert.equal(await admin.moderateReview(randomUUID(), "approved", null, adminId), false);
+    assert.equal(await admin.moderateReview(randomUUID(), "approved", null, adminId, "x"), false);
   });
   test("the lines of an order list each review state", async () => {
     const o = await order("delivered", "paid");
@@ -213,6 +278,30 @@ describe("product reviews in the database", () => {
     const listed = await admin.loadReviews({ status: "pending", page: 1 });
     assert.ok(listed.rows.some(r => r.order_id === o.id && r.code === "REV-1" && r.name === "Review part"));
     assert.equal((await admin.loadReviews({ status: "approved", page: 1, sort: "rating", dir: "desc" })).rows.every(r => r.status === "approved"), true);
+  });
+  test("moderation is bound to the version the admin saw", async () => {
+    const o = await order("delivered", "paid");
+    await reviews.saveReview(input(o));
+    const id = (await row(o)).id;
+    const seen = await ver(o);
+    // The buyer edits after the admin loaded the list: the old version no longer approves.
+    await reviews.saveReview(input(o, { body: "Sonradan değişti" }));
+    assert.equal(await admin.moderateReview(id, "approved", null, adminId, seen), false);
+    assert.equal((await row(o)).status, "pending");
+    assert.equal(await admin.moderateReview(id, "approved", null, adminId, await ver(o)), true);
+    assert.deepEqual((await events(o)).map(event => event.action), ["submitted", "edited", "approved"]);
+  });
+  test("resubmitting identical content changes nothing", async () => {
+    const o = await order("delivered", "paid");
+    await reviews.saveReview(input(o));
+    const first = await ver(o);
+    assert.equal(await reviews.saveReview(input(o)), "saved");
+    assert.equal(await ver(o), first);
+    assert.deepEqual((await events(o)).map(event => event.action), ["submitted"]);
+    // A rejected review resubmitted unchanged still goes back to pending.
+    await admin.moderateReview((await row(o)).id, "rejected", "Neden", adminId, first);
+    assert.equal(await reviews.saveReview(input(o)), "saved");
+    assert.equal((await row(o)).status, "pending");
   });
   test("the database refuses a review of a line that is not on the order", async () => {
     const o = await order("delivered", "paid");

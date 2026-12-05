@@ -50,15 +50,19 @@ export async function saveReview(input: ReviewInput): Promise<SaveReviewResult> 
         show_first_name=EXCLUDED.show_first_name,display_name=EXCLUDED.display_name,status='pending',reject_reason=NULL,
         moderated_by=NULL,moderated_at=NULL,updated_at=now()
        WHERE product_reviews.status<>'approved'
+        AND (product_reviews.status<>'pending' OR (product_reviews.rating,product_reviews.title,product_reviews.body,
+          product_reviews.show_first_name,product_reviews.display_name) IS DISTINCT FROM
+          (EXCLUDED.rating,EXCLUDED.title,EXCLUDED.body,EXCLUDED.show_first_name,EXCLUDED.display_name))
        RETURNING id,(xmax=0) AS inserted`,
       [input.orderId, input.productId, input.rating, input.title, input.body, displayName, input.showFirstName])).rows[0];
     if (!saved) {
-      // Nothing written: either the line does not qualify, or it holds an approved review.
-      const frozen = await client.query(
-        `SELECT 1 FROM product_reviews r JOIN commerce_orders o ON o.id=r.order_id
-         WHERE r.order_id=$1 AND r.product_id=$2 AND r.status='approved' AND ${reviewableOrderSql}`, [input.orderId, input.productId]);
+      // Nothing written: the line does not qualify, holds an approved review, or is pending with the same content
+      // (no edit, no event: the queue position and history stay as they were).
+      const current = (await client.query<{ status: ReviewStatus }>(
+        `SELECT r.status FROM product_reviews r JOIN commerce_orders o ON o.id=r.order_id
+         WHERE r.order_id=$1 AND r.product_id=$2 AND ${reviewableOrderSql}`, [input.orderId, input.productId])).rows[0]?.status;
       await client.query("ROLLBACK");
-      return frozen.rowCount ? "locked" : "ineligible";
+      return current === "approved" ? "locked" : current === "pending" ? "saved" : "ineligible";
     }
     await client.query("INSERT INTO product_review_events(review_id,action) VALUES($1,$2)", [saved.id, saved.inserted ? "submitted" : "edited"]);
     await client.query("COMMIT");
