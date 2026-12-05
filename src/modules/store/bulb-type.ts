@@ -5,29 +5,42 @@ import type {StoreCategory} from "./category-tree";
 export const bulbCategoryId=1074;
 export const bulbCategory=(category:Pick<StoreCategory,"path">)=>category.path.includes(bulbCategoryId);
 
-const slashCodes=["W21/5W","P21/5W","P21/4W"];
+const slashCodes=["W21/5W","P21/5W","P21/4W","PY21/5W","P27/7W","H27W/1","H27W/2"];
 const codes=new Set([
- "H1","H2","H3","H4","H6W","H7","H8","H9","H10","H11","H13","H15","H16","H18","H19","H21W","HB3","HB4","HIR2","HY21W",
+ "H1","H2","H3","H4","H6W","H7","H8","H9","H10","H11","H13","H15","H16","H18","H19","H21W","H27W","HB3","HB4","HB5","HIR2","HS1","HY21W",
  "D1S","D2S","D3S","D4S","D1R","D2R","D3R","D4R","D5S","D8S",
- "W3W","W5W","W16W","W21W","WY5W","WY21W","P21W","PY21W","PY24W","PS19W","R5W","R10W","C5W","C10W","T4W",
+ "W3W","W5W","W16W","W21W","WY5W","WY16W","WY21W","P21W","P27W","PY21W","PY24W","PS19W","R5W","R10W","C5W","C10W","T4W",
  ...slashCodes,
 ]);
-const keys=new Set(["lamp type","bulb type"]);
+/** Lamp Type is read first, then Bulb Type; each key is parsed strictly on its own. */
+const keys=["lamp type","bulb type"];
+/** The one family a single value may list in full (H8 / H11 / H16 share a fitting). */
+const family=new Set(["H8","H11","H16"]);
 
-/** The canonical type codes ("H7", "H4 / H7") from the Lamp Type / Bulb Type specs; null when any token is unknown or there are over 2 types. */
-export function bulbTypeFromSpecifications(specifications:[string,string][]):string|null{
+function parseValue(value:string):string|null{
  const found:string[]=[];
- for(const [key,value] of specifications){
-  if(!keys.has(key.trim().toLowerCase()))continue;
-  // Slash codes survive the split on "/"; a bracketed base code ("H7 (PX26d)") is dropped.
-  let text=value.toUpperCase().replace(/\([^)]*\)/g," ");
-  for(const code of slashCodes)text=text.replaceAll(code,code.replace("/","\u0000"));
-  for(const part of text.split(/[,/;]/)){
-   const token=part.replace(/\s+/g,"").replace("\u0000","/");
-   if(!token)continue;
-   if(!codes.has(token))return null;
-   if(!found.includes(token))found.push(token);
+ // Slash codes survive the split on "/"; a bracketed base code ("H7 (PX26d)", "D1S (gas discharge lamp)") is dropped.
+ let text=value.toUpperCase().replace(/\([^)]*\)/g," ");
+ for(const code of slashCodes)text=text.replaceAll(code,code.replace("/","\u0000"));
+ for(const part of text.split(/[,/;]/)){
+  const token=part.replace(/\s+/g,"").replaceAll("\u0000","/");
+  if(!token)continue;
+  if(!codes.has(token))return null;
+  if(!found.includes(token))found.push(token);
+ }
+ if(found.length===0)return null;
+ if(found.length>2&&!(found.length===3&&found.every(code=>family.has(code))))return null;
+ return found.join(" / ");
+}
+
+/** The canonical type codes ("H7", "H4 / H7") from the Lamp Type, else the Bulb Type spec; null when neither key parses to 1-2 known codes (3 only for H8 / H11 / H16). */
+export function bulbTypeFromSpecifications(specifications:[string,string][]):string|null{
+ for(const key of keys){
+  for(const [name,value] of specifications){
+   if(name.trim().toLowerCase()!==key)continue;
+   const type=parseValue(value);
+   if(type)return type;
   }
  }
- return found.length>0&&found.length<=2?found.join(" / "):null;
+ return null;
 }

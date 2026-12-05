@@ -147,6 +147,16 @@ test("the bulb type comes from the spec only and stays strict", () => {
   assert.equal(bulbTypeFromSpecifications(lamp("H7","Socket")),null);
   assert.equal(bulbTypeFromSpecifications([]),null);
   assert.equal(bulbTypeFromSpecifications(lamp("H1, H4, H7")),null);
+  assert.equal(bulbTypeFromSpecifications(lamp("D1S (gas discharge lamp)")),"D1S");
+  assert.equal(bulbTypeFromSpecifications(lamp("H8, H11, H16")),"H8 / H11 / H16");
+  assert.equal(bulbTypeFromSpecifications(lamp("H7, H8, H11")),null);
+  assert.equal(bulbTypeFromSpecifications(lamp("PY21/5W")),"PY21/5W");
+  assert.equal(bulbTypeFromSpecifications(lamp("H27W/2")),"H27W/2");
+  assert.equal(bulbTypeFromSpecifications(lamp("HS1")),"HS1");
+  assert.equal(bulbTypeFromSpecifications([["Lamp Type","H7"],["Bulb Type","Halogen"]]),"H7");
+  assert.equal(bulbTypeFromSpecifications([["Lamp Type","Halogen"],["Bulb Type","H4"]]),"H4");
+  assert.equal(bulbTypeFromSpecifications([["Lamp Type","H1, H4, H7"],["Bulb Type","H3"]]),"H3");
+  assert.equal(bulbTypeFromSpecifications([["Lamp Type","H4"],["Bulb Type","H7"]]),"H4");
   assert.equal(bulbCategory({path:[895,1074]}),true);
   assert.equal(bulbCategory({path:[895]}),false);
 });
