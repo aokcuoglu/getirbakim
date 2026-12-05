@@ -4,6 +4,8 @@
 // (src/app/globals.css) and the workspace sheet (src/app/admin.css). --next also lists the CSS chunks of the last
 // `npm run build` (.next/static/chunks/*.css) and marks the one carrying the /yonetim sidebar utilities.
 // --breakdown prints bytes per top-level block (@layer theme/base/components/utilities, @property, other) of each sheet.
+// --unused [file.css ...] lists the class selectors no storefront source references (css-unused.mjs): of the last build's
+// non-admin chunks, or of the given files compiled here. A candidate list, exit 0.
 // Not part of CI; scripts/test-stylesheet-scope.ts uses `compileCss` for its output checks.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -12,6 +14,7 @@ import { gzipSync } from "node:zlib";
 import tailwind from "@tailwindcss/postcss";
 import postcss from "postcss";
 import { adminSentinel } from "./css-chunks.mjs";
+import { runUnused } from "./css-unused.mjs";
 
 /** Compiles one stylesheet with the project's Tailwind plugin; `minify: false` keeps it readable for assertions. */
 export async function compileCss(file, { minify = true } = {}) {
@@ -51,6 +54,10 @@ async function main() {
   const next = argv.includes("--next");
   const showBreakdown = argv.includes("--breakdown");
   const files = argv.filter((arg) => !arg.startsWith("--"));
+  if (argv.includes("--unused")) {
+    process.exitCode = await runUnused({ files, compile: compileCss });
+    return;
+  }
   const rows = [];
   for (const file of files.length ? files : ["src/app/globals.css", "src/app/admin.css"]) {
     if (!existsSync(file)) {
