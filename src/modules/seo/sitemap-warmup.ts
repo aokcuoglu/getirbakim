@@ -9,20 +9,22 @@ export const warmedSitemapFiles = ["models.xml", "model-categories.xml", "make-c
 
 export type SitemapWarmResult = { file: string; ok: boolean; ms: number };
 
-/** Requests the warmed files one after the other (sequential when cold: they share the database). Never throws. */
-export async function warmSitemaps(origin: string, options: { fetch?: typeof fetch; timeoutMs?: number } = {}) {
-  const { fetch: get = fetch, timeoutMs = 150_000 } = options;
+/** Requests the warmed files one after the other (sequential when cold: they share the database); stops at the abort signal (#1734). Never throws. */
+export async function warmSitemaps(origin: string, options: { fetch?: typeof fetch; timeoutMs?: number; signal?: AbortSignal } = {}) {
+  const { fetch: get = fetch, timeoutMs = 150_000, signal } = options;
   const results: SitemapWarmResult[] = [];
   for (const file of warmedSitemapFiles) {
+    if (signal?.aborted) break;
     const started = Date.now();
     let ok = false;
     try {
       const response = await get(`${origin}/sitemaps/${file}`, {
-        headers: { "user-agent": "getirbakim-warmup" }, signal: AbortSignal.timeout(timeoutMs), cache: "no-store",
+        headers: { "user-agent": "getirbakim-warmup" }, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs), cache: "no-store",
       });
       await response.arrayBuffer();
       ok = response.ok;
     } catch {}
+    if (signal?.aborted) break;
     const ms = Date.now() - started;
     results.push({ file, ok, ms });
     if (!ok || ms > 10_000) console.log(`Sitemap warm-up: ${file} ${ok ? "ok" : "failed"} in ${Math.round(ms / 100) / 10} s`);
