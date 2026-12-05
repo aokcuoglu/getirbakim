@@ -60,7 +60,10 @@ END $$;
 DO $$ BEGIN
  IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='product_reviews'::regclass AND attname='master_product_id' AND NOT attisdropped) THEN
   ALTER TABLE product_reviews ADD COLUMN master_product_id uuid;
-  UPDATE product_reviews r SET master_product_id=s.product_id FROM product_sources s WHERE s.supplier_item_id=r.product_id AND r.status='approved';
+  -- Fixtures that load this file without the catalog (scripts/test-order-email.ts) have no product_sources.
+  IF to_regclass('product_sources') IS NOT NULL THEN
+   UPDATE product_reviews r SET master_product_id=s.product_id FROM product_sources s WHERE s.supplier_item_id=r.product_id AND r.status='approved';
+  END IF;
  END IF;
 END $$;
 -- The read's second arm (approved reviews of a master whose item lost its link) and its merged_into step (#1728). The
@@ -70,7 +73,7 @@ DO $$ BEGIN
  IF NOT EXISTS (SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='product_reviews'::regclass AND c.relname='product_reviews_master_idx') THEN
   CREATE INDEX product_reviews_master_idx ON product_reviews(master_product_id) WHERE status='approved' AND master_product_id IS NOT NULL;
  END IF;
- IF NOT EXISTS (SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='products'::regclass AND c.relname='products_merged_into_idx') THEN
+ IF to_regclass('products') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid=to_regclass('products') AND c.relname='products_merged_into_idx') THEN
   CREATE INDEX products_merged_into_idx ON products(merged_into) WHERE merged_into IS NOT NULL;
  END IF;
 END $$;
