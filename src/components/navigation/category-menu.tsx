@@ -26,9 +26,9 @@ const megaLink="flex min-h-11 items-center gap-1.5 px-4 pt-3 pb-0 text-sm font-m
  * The header category navigation: the left category sheet (the Katalog button at every width, #1371; the strip below 769px)
  * and the strip's desktop mega menu (from 769px).
  * The page sends only the bar's `links`; the tree comes from /api/categories on the first hover, focus or click (#642).
- * `account` is the sheet's server-rendered account row (#1043).
+ * `account` is the sheet's server-rendered account row (#1043); `after` sits between the Katalog button and the strip (the make menu, #1772).
  */
-export function CategoryMenu({links,account}:{links:CategoryLink[];account:ReactNode}) {
+export function CategoryMenu({links,account,after}:{links:CategoryLink[];account:ReactNode;after?:ReactNode}) {
  const tree=useCategoryTree();
  const sheet=categorySheet.useModule();
  const categories=tree.categories??[];
@@ -131,7 +131,7 @@ export function CategoryMenu({links,account}:{links:CategoryLink[];account:React
    </div>
   </>}
   {sheet&&<sheet.CategorySheet open={open} onOpenChange={next=>{if(!next)setOpen(false);}} trigger={trigger} tree={tree} links={links} account={account} selected={selected} onSelect={setSelected} onClose={close}/>}
- </div>{links.map(category=>category.hasChildren
+ </div>{after}{links.map(category=>category.hasChildren
   ?<button data-category-trigger className="site-nav-trigger" key={category.id} type="button" aria-busy={open&&!sheet&&selected===category.id?true:undefined} aria-expanded={desktop?.rootId===category.id||(open&&(selected===category.id||path.some(c=>c.id===category.id)))} aria-controls={open?"category-sheet":"desktop-category-panel"} onPointerEnter={intent} onFocus={intent} onClick={event=>show(category.id,event.currentTarget)}>{category.name}</button>
   :<Link className="site-nav-item" key={category.id} href={categoryHref(category.slug)}>{category.name}</Link>)}</>;
 }

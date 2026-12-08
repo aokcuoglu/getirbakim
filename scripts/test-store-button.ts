@@ -222,6 +222,7 @@ test("dialog actions use storeButton; the destructive confirm is the danger tint
 const rawButtons: Record<string, number> = {
   "navigation/category-menu.tsx": 4, // header: mega-menu triggers
   "navigation/category-sheet.tsx": 2, // header: mobile category sheet
+  "navigation/make-menu.tsx": 4, // header: make menu trigger, make and model rows, phone back button (#1772)
   "navigation/search-box.tsx": 1, // header: search box controls
   "navigation/header-tools.tsx": 1, // header: tool trigger
   "auth/account-menu.tsx": 1, // header: account menu trigger

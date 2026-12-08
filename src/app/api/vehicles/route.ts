@@ -6,6 +6,7 @@ import { categoryFitGroups } from "@/modules/store/catalog";
 import { getStoreCategories } from "@/modules/store/categories";
 import { withinBudget } from "@/modules/store/generation-pick";
 import { parseFitTypeIds } from "@/modules/store/vehicle-picker";
+import { getMakeMenu } from "@/modules/store/make-menu.server";
 
 // The picker's category question is optional: past this the types stay separate choices.
 const fitGroupsBudgetMs = 2500;
@@ -31,6 +32,12 @@ export async function GET(request: Request) {
   if (!Number.isSafeInteger(offset) || offset < 0) return Response.json({ error: "Geçersiz sayfa." }, { status: 400 });
   try {
     if (query) return Response.json(await searchVehicleCatalog(query, offset));
+    // The header make menu (#1772): a make's model families and their units.
+    const menuMake = params.get("menuMake");
+    if (menuMake !== null) {
+      const families = slugPattern.test(menuMake) ? await getMakeMenu(menuMake) : null;
+      return families ? Response.json({ families }) : Response.json({ error: "Marka bulunamadı." }, { status: 404 });
+    }
     const modelId = params.get("modelId"), brandId = params.get("brandId"), vehicleId = params.get("vehicleId");
     const fitIds = params.get("fitGroups");
     if (fitIds) {
