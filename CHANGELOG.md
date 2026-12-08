@@ -4,7 +4,7 @@ All notable changes to this project are documented here. Versions follow [SemVer
 
 ## v0.58.0 — 2026-12-08
 
-Release of `dev` since v0.57.0 (6 pull requests). This release:
+Release of `dev` since v0.57.0 (7 pull requests). This release:
 - turns the vehicle picker into a four-field form (Marka → Model yılı → Model → Motor), asks the year before the model in the words of the registration (ruhsat), and asks about the body or generation only when the answer matters;
 - lists only the garage vehicle's fitting products on a listing while a vehicle is selected;
 - redesigns the product page for shoppers, with part-type and brand notes, and brings the same language to listing cards and the sidebar;
@@ -34,7 +34,7 @@ It does not deploy; AWS production is released separately through `release-aws.y
   - Metadata, indexing, JSON-LD and the purchase/cart logic are unchanged.
 - **Consumer-friendly listing cards and sidebar** ([#1768](https://github.com/aokcuoglu/getirbakim/pull/1768), [#1767](https://github.com/aokcuoglu/getirbakim/issues/1767)):
   - Grid cards follow the product page (#1757): two-line titles, folded specifications, a tinted stock line and a full-width one-unit "Sepete ekle". Compare and the safety link show only in list view. Four columns from 1280px.
-  - The sidebar uses rounded cards with a blue-tint active category; popular makes show as chips. Storefront CSS stays within its budget (247.5 of 248 KB).
+  - The sidebar uses rounded cards with a blue-tint active category; popular makes show as chips. Stray-word and unused card header utilities were dropped to keep the storefront sheet under its 248 KB budget ([#1776](https://github.com/aokcuoglu/getirbakim/pull/1776), [#1775](https://github.com/aokcuoglu/getirbakim/issues/1775)).
 - **`fetch-types --uncategorized`** ([#1760](https://github.com/aokcuoglu/getirbakim/pull/1760), [#1749](https://github.com/aokcuoglu/getirbakim/issues/1749)):
   - Without the flag, `fetch-types` asks every parts2world article without a stored answer. On production that is ~154k articles, about 110 h under collect's locks.
   - With the flag it asks only the articles of enrichments without categories that the crawl catalog does not name either: ~36k.
