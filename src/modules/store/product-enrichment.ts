@@ -13,6 +13,14 @@ import { sourceVehicleKey } from "./product-fitment-display";
 
 export type CatalogProductImage = { src: string; width: number; height: number };
 
+// A card reads the payload's image size, specifications and references (the match check) and only whether `vehicles` is
+// empty (#1744). The vehicle list is almost all of a product's payload (~14 of ~15 KB); a page of cards downloaded and validated
+// megabytes of it. Its first entry stays, so the schema check and `vehicles.length>0` answer as on the full payload; a
+// missing or non-array `vehicles` passes through unchanged and fails validation as before. The stored payloads were
+// validated whole on import (enrichmentImportSchema). The product page and fitment reads keep the full payload.
+const cardPayload=`CASE WHEN jsonb_typeof(e.payload->'vehicles')='array' AND jsonb_array_length(e.payload->'vehicles')>1
+      THEN jsonb_set(e.payload,'{vehicles}',jsonb_build_array(e.payload->'vehicles'->0)) ELSE e.payload END AS payload`;
+
 /**
  * The image cards, the cart and the partner API show per store row (#581): the product's first admin upload, else its
  * automatic enrichment image unless the admin hid it. Rows with neither are left out (the caller draws PartArt).
@@ -38,7 +46,7 @@ export async function getAutomaticProductImages(products: { id: string; code: st
     supplier_item_id: string; supplier_code: string; supplier_brand: string; current_oem: string; donor_code: string; donor_brand: string; donor_item_id: string; donor_master_brand: string | null;
     manufacturer: string; manufacturer_part_number: string; payload: unknown; match_basis: unknown; image_id: string;
   }>(`SELECT e.supplier_item_id,e.supplier_code,e.supplier_brand,e.manufacturer,e.manufacturer_part_number,
-      e.payload,e.match_basis,e.image_id,e.donor_code,e.donor_brand,e.donor_item_id,e.donor_master_brand,e.donor_oem AS current_oem
+      ${cardPayload},e.match_basis,e.image_id,e.donor_code,e.donor_brand,e.donor_item_id,e.donor_master_brand,e.donor_oem AS current_oem
     FROM storefront_enrichments e JOIN supplier_items s ON s.id=e.supplier_item_id
     JOIN product_media_objects m ON m.id=e.image_id
     WHERE e.supplier_item_id=ANY($1::uuid[]) AND s.presence='present' AND s.company=ANY($2::text[]) AND m.sha256<>ALL($3::text[])`,
@@ -165,7 +173,9 @@ export async function getCatalogProductDetails(products:{id:string;code:string;b
  const details=new Map<string,{specifications:[string,string][];card:CardSpecification[];vehicleSpecific:boolean;partNumber:string}>();
  if(!products.length)return details;
  // The enrichment is matched by the supplier's raw code and brand (#602); the admin's specifications (#603) apply on top.
- const [{rows},overrides]=await Promise.all([db.query<{supplier_item_id:string;supplier_code:string;supplier_brand:string;current_oem:string;donor_code:string;donor_brand:string;donor_item_id:string;donor_master_brand:string|null;manufacturer:string;manufacturer_part_number:string;payload:unknown;match_basis:unknown}>("SELECT e.*,e.donor_oem AS current_oem FROM storefront_enrichments e JOIN supplier_items s ON s.id=e.supplier_item_id WHERE e.supplier_item_id=ANY($1::uuid[]) AND s.company=ANY($2::text[]) AND s.presence='present'",[products.map(p=>p.id),storefrontCompanies()]),getOverrideSpecs(products.map(p=>p.id))]);
+ const [{rows},overrides]=await Promise.all([db.query<{supplier_item_id:string;supplier_code:string;supplier_brand:string;current_oem:string;donor_code:string;donor_brand:string;donor_item_id:string;donor_master_brand:string|null;manufacturer:string;manufacturer_part_number:string;payload:unknown;match_basis:unknown}>(`SELECT e.supplier_item_id,e.supplier_code,e.supplier_brand,e.manufacturer,e.manufacturer_part_number,${cardPayload},e.match_basis,
+  e.donor_code,e.donor_brand,e.donor_item_id,e.donor_master_brand,e.donor_oem AS current_oem
+  FROM storefront_enrichments e JOIN supplier_items s ON s.id=e.supplier_item_id WHERE e.supplier_item_id=ANY($1::uuid[]) AND s.company=ANY($2::text[]) AND s.presence='present'`,[products.map(p=>p.id),storefrontCompanies()]),getOverrideSpecs(products.map(p=>p.id))]);
  for(const row of rows){
   const product=products.find(p=>p.id===row.supplier_item_id),valid=product&&validEnrichment(row,product);
   if(!product||!valid)continue;
