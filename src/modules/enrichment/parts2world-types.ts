@@ -35,20 +35,35 @@ export async function pendingArticleTypes(db:Db,{retry=false}:{retry?:boolean}={
  return rows.map(r=>({articleId:Number(r.article_id),linkId:Number(r.link_id),vehicleTypeId:Number(r.vehicle_type_id),rows:r.rows}));
 }
 
-/** Every parts2world enrichment with its stored part type. The type counts only while the stored answer still names the
- *  enrichment's article (same brand and part number); otherwise, or without a name, it is null and the backfill leaves
- *  the row alone. */
+/** Whether this database holds the crawl catalog's articles (#1507) and this role may read them. */
+async function crawlCatalogReadable(db:Db){
+ const row=(await db.query<{readable:boolean}>(`SELECT to_regclass('parts2world.articles') IS NOT NULL
+   AND has_schema_privilege('parts2world','USAGE') AND has_table_privilege('parts2world.articles','SELECT') AS readable`)).rows[0];
+ return Boolean(row?.readable);
+}
+
+/** Every parts2world enrichment with its part type. The stored article-info answer names it first; without a name there
+ *  the crawl catalog's article (parts2world.articles, #1507) does (#1747): enrichments written before #852 whose types
+ *  were never asked again on this database get theirs without a request. A name counts only while its source still
+ *  names the enrichment's article (same brand and part number); otherwise, or without a name, the type is null and the
+ *  backfill leaves the row alone. */
 export async function parts2worldTypedEnrichments(db:Db):Promise<TypedEnrichment[]>{
+ const crawl=await crawlCatalogReadable(db);
  const rows=(await db.query<{supplier_item_id:string;source_url:string;manufacturer:string;manufacturer_part_number:string;
-  brand:string|null;part_number:string|null;spare_info:string|null}>(`SELECT e.supplier_item_id::text,e.source_url,e.manufacturer,e.manufacturer_part_number,
-   t.brand,t.part_number,t.spare_info
+  brand:string|null;part_number:string|null;spare_info:string|null;crawl_brand:string|null;crawl_part_number:string|null;crawl_spare_info:string|null}>(
+  `SELECT e.supplier_item_id::text,e.source_url,e.manufacturer,e.manufacturer_part_number,
+   t.brand,t.part_number,t.spare_info,${crawl?'a.brand AS crawl_brand,a.part_number AS crawl_part_number,a.spare_info AS crawl_spare_info'
+    :'NULL::text AS crawl_brand,NULL::text AS crawl_part_number,NULL::text AS crawl_spare_info'}
   FROM (SELECT supplier_item_id,source_url,manufacturer,manufacturer_part_number,regexp_match(source_url,$1) AS m
    FROM product_enrichments WHERE source_url LIKE $2) e
   LEFT JOIN parts2world_article_types t ON t.article_id=e.m[3]::bigint AND t.link_id=e.m[2]::bigint
+  ${crawl?'LEFT JOIN parts2world.articles a ON a.article_id=e.m[3]::bigint':''}
   ORDER BY e.supplier_item_id`,[urlPattern,typedSourceUrlLike('parts2world')])).rows;
  return rows.map(r=>{
-  const same=Boolean(r.spare_info)&&normalize(r.brand)===normalize(r.manufacturer)&&normalize(r.part_number)===normalize(r.manufacturer_part_number);
-  return {supplierItemId:r.supplier_item_id,sourceUrl:r.source_url,type:same&&r.spare_info?typeSlug(r.spare_info)||null:null};
+  const named=(brand:string|null,part:string|null,name:string|null)=>Boolean(name)
+   &&normalize(brand)===normalize(r.manufacturer)&&normalize(part)===normalize(r.manufacturer_part_number)?typeSlug(name!)||null:null;
+  const type=named(r.brand,r.part_number,r.spare_info)??named(r.crawl_brand,r.crawl_part_number,r.crawl_spare_info);
+  return {supplierItemId:r.supplier_item_id,sourceUrl:r.source_url,type};
  });
 }
 
