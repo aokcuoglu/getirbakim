@@ -1,13 +1,16 @@
 import "server-only";
 import { cache } from "react";
 import { db } from "@/lib/db";
-import { staleCache } from "@/lib/stale-cache";
+import { staleCache, weighJson } from "@/lib/stale-cache";
 import { binder, correctSearch, vehicleTypeMatch } from "@/modules/search/sql";
 import { exactTsQuery, parseSearchQuery, searchTooShort, type ParsedSearch } from "@/modules/search/query";
-import { vehicleBrandSlug, vehicleDetails, type CatalogVehicle, type VehicleSpecs, type VehicleBrand, type VehicleModel } from "./vehicle-catalog";
+import { vehicleBrandSlug, vehicleDetails, vehicleModelFamilyKey, vehicleModelYears, type CatalogVehicle, type VehicleSpecs, type VehicleBrand, type VehicleModel } from "./vehicle-catalog";
 import { getVehicleModelImages, getVehicleTypeImages } from "./vehicle-images.server";
 import { getVehicleOilSpec } from "./vehicle-oil.server";
 import { vehicleMakeLabel, vehicleSeriesLabel } from "./vehicle-label";
+import { vehicleModelGroupYears, vehicleModelLabels } from "./vehicle-model-groups";
+import { getSeriesBodyTypes, getVehicleModelGroups } from "./vehicle-model-groups.server";
+import { seriesKind, type PickerSeries, type PickerType } from "./vehicle-picker";
 
 // SQL only accepts TecDoc integer identifiers; UI/cookies keep string identifiers.
 function validId(value: string) {
@@ -133,6 +136,39 @@ export async function savedCatalogVehicle(id: string, year: number) {
   const { rows } = await db.query<VehicleRow>(`SELECT ${vehicleFields} ${vehicleJoins} WHERE v.id=$1`, [id]);
   if (!rows.length) return null;
   const vehicle = formatVehicle(rows[0]);
-  if (year < vehicle.from || year > vehicle.to) return null;
+  if (!vehicleModelYears(vehicle).includes(year)) return null;
   return vehicleDetails(vehicle, year);
+}
+
+type Family = { series: PickerSeries[]; types: PickerType[] };
+// A family's series and types change only with TecDoc imports; shared per process like the model groups.
+const cachedFamilies = staleCache<Family | null>(10 * 60_000, 300, { name: "vehicle-families", weigh: weighJson, maxWeight: 8 * 1024 * 1024 });
+
+/**
+ * Every series and type of one model family of a make (#1741), for the year-first picker: the series carry their kind
+ * (passenger or commercial), their model page unit and REPXPERT's body type where it is unique. Null for an unknown
+ * make or family.
+ */
+export function getFamilyVehicles(brandId: string, familyKey: string): Promise<Family | null> {
+  if (!validId(brandId)) return Promise.resolve(null);
+  return cachedFamilies(`${brandId}|${familyKey}`, async () => {
+    const brand = (await getVehicleBrands()).find(item => item.id === brandId);
+    if (!brand) return null;
+    const members = (await getVehicleModelGroups(brandId)).flatMap(group =>
+      group.models.filter(member => vehicleModelFamilyKey(member.name) === familyKey).map(member => ({ member, group })));
+    if (!members.length) return null;
+    const ids = members.map(({ member }) => member.id);
+    const [{ rows }, bodies] = await Promise.all([
+      db.query<PickerType>(`SELECT id::text, model_id::text AS "modelId", name, fuel_name AS fuel, cc, hp, kwt AS kw,
+        to_char(year_of_constr_from, 'YYYY-MM') AS "dateFrom", to_char(year_of_constr_to, 'YYYY-MM') AS "dateTo"
+        FROM vehicle_types WHERE model_id=ANY($1::int[])`, [ids]),
+      // REPXPERT's body types are optional: without them the series names carry the question.
+      getSeriesBodyTypes(ids).catch(error => { console.error("Series body types could not be loaded", error); return new Map<string, string>(); }),
+    ]);
+    const series = members.map(({ member, group }): PickerSeries => ({
+      id: member.id, label: vehicleSeriesLabel(member.name), kind: seriesKind(member.name), body: bodies.get(member.id) ?? null, dateFrom: member.dateFrom,
+      unit: { slug: group.slug, label: vehicleModelLabels(brand.name, group).model, years: vehicleModelGroupYears(group) },
+    }));
+    return { series, types: rows.sort((a, b) => Number(a.id) - Number(b.id)) };
+  });
 }

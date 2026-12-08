@@ -452,6 +452,23 @@ export async function cardSeriesFits(ids:string[],modelIds:string[]):Promise<Map
 /** Ids of the products linked to one vehicle type (cached per process). */
 export const typeFittedIds=(typeId:number)=>cachedFitted(`type:${typeId}`,()=>fittedProductIds([typeId],`type=${typeId}`));
 /**
+ * Vehicle types that fit exactly the same products of a category listing, grouped (#1741): the picker asks no question
+ * between types of one group, since the category cannot tell them apart. The root category lists everything, so each
+ * type stands alone there. A type fitting no listed product forms a group with the other such types.
+ */
+export async function categoryFitGroups(typeIds:number[],category:StoreCategory,all:StoreCategory[]):Promise<number[][]>{
+ if(category.id===legacyCategoryIds['yedek-parca'])return typeIds.map(id=>[id]);
+ const [fitted,listing]=await Promise.all([Promise.all(typeIds.map(typeFittedIds)),categoryListingIds(category,all)]);
+ const listed=new Set(listing);
+ const groups=new Map<string,number[]>();
+ typeIds.forEach((typeId,index)=>{
+  const signature=fitted[index].filter(id=>listed.has(id)).sort().join(',');
+  const group=groups.get(signature);
+  if(group)group.push(typeId);else groups.set(signature,[typeId]);
+ });
+ return [...groups.values()];
+}
+/**
  * The admin's category (#575) replaces the automatic ones: true for an item whose product the admin put in a category
  * outside `ids` (an int[] parameter such as "$2"), so it leaves the automatic category's list. The home rails (#667) use
  * the same rule as the category page.

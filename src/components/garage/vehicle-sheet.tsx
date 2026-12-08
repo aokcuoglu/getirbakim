@@ -14,16 +14,22 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { cn } from "@/lib/utils";
 import { clearCatalogVehicle, garageVehicles, removeGarageVehicle, selectCatalogVehicle, switchGarageVehicle, type ShownGarageEntry } from "@/app/(store)/garaj/actions";
 import { minSearchLength, searchTooShort } from "@/modules/search/min-length";
-import { splitPopularBrands, vehicleModelFamilies, vehicleModelFamilyKey, vehicleProductionDates, type CatalogVehicle, type ShownVehicle } from "@/modules/store/vehicle-catalog";
+import { splitPopularBrands, vehicleModelFamilies, vehicleModelFamilyKey, vehicleModelYears, vehicleProductionDates, type CatalogVehicle, type ShownVehicle, type VehicleImage } from "@/modules/store/vehicle-catalog";
+import { collapseByFitGroups, familyYears, fitsModelYear, fuelLabel, nextQuestion, remainingTypes, type PickerAnswers, type PickerLevel } from "@/modules/store/vehicle-picker";
 import type { GenerationPickNotes } from "@/modules/store/generation-pick";
 import { oilCapacity } from "@/modules/store/vehicle-oil";
 import { useVehicleCatalog } from "./use-vehicle-catalog";
 import { catalogPath } from "@/modules/seo/paths";
 import { storeButton } from "@/components/store-button";
 
-type Step = "brand" | "family" | "unit" | "model" | "fuel" | "engine" | "confirm";
+// The question steps (fuel, engine, body...) are one step "ask": which question comes next follows from the answers (vehicle-picker.ts).
+type Step = "brand" | "family" | "year" | "unit" | "ask" | "confirm";
 type Tab = "search" | "garage";
-const titles: Record<Step, string> = { brand: "Marka seç", family: "Model seç", unit: "Nesil seç", model: "Kasa / nesil seç", fuel: "Yakıt türü seç", engine: "Motor seç", confirm: "Aracını onayla" };
+const titles: Record<Step, string> = { brand: "Marka seç", family: "Model seç", year: "Model yılı seç", unit: "Nesil seç", ask: "Araç seç", confirm: "Aracını onayla" };
+// A category cannot tell types apart that fit the same products: the picker asks the server about at most this many at once.
+const maxFitTypes = 12;
+const idleRequest = { loading: false, error: undefined, retry: () => undefined };
+const breadcrumbButton = cn(storeButton({ intent: "link", size: "md" }), "max-w-full px-0 text-left whitespace-normal");
 
 const summaryBox = "mb-[22px] overflow-hidden rounded-[5px] border border-border bg-white [&>div]:border-t [&>div]:border-border [&>div]:px-[18px] [&>div]:py-3.5 [&_strong]:block [&_strong]:text-base [&_strong]:leading-6 [&_strong]:font-semibold [&_p]:my-0.5 [&_p]:text-[13px] [&_p]:leading-5 [&_small]:block [&_small]:text-xs [&_small]:leading-5 [&_small]:text-muted-foreground";
 // The saved vehicle's technical data, REPXPERT's where it has the type; missing values leave their row out.
@@ -44,7 +50,7 @@ function vehicleSpecRows(vehicle: CatalogVehicle): [string, string][] {
 
 const emptyBox = "py-9 text-center text-muted-foreground [&>svg]:mx-auto [&>svg]:mb-4 [&>p]:mt-0 [&>p]:mb-2 [&>p]:text-sm [&>p]:leading-[22px] [&>p]:text-foreground [&>small]:text-xs [&>small]:leading-5";
 
-export function VehicleSheet({ open, vehicle, onClose, initialTab = "search", finalFocus, unitCategory, unitNotes }: { open: boolean; vehicle: ShownVehicle | null; onClose: () => void; initialTab?: Tab; finalFocus?: RefObject<HTMLElement | null>; unitCategory?: string; unitNotes?: GenerationPickNotes }) {
+export function VehicleSheet({ open, vehicle, onClose, initialTab = "search", finalFocus, unitCategory, unitNotes, categorySlug }: { open: boolean; vehicle: ShownVehicle | null; onClose: () => void; initialTab?: Tab; finalFocus?: RefObject<HTMLElement | null>; unitCategory?: string; unitNotes?: GenerationPickNotes; categorySlug?: string }) {
   const busyRef = useRef(false);
   const id = useId();
   return <Sheet open={open} onOpenChange={next => { if (!next && !busyRef.current) onClose(); }}>
@@ -52,22 +58,23 @@ export function VehicleSheet({ open, vehicle, onClose, initialTab = "search", fi
       <SheetOverlay className="bg-[rgba(33,43,54,.5)] supports-backdrop-filter:backdrop-blur-none" />
       <SheetPrimitive.Popup finalFocus={finalFocus} aria-labelledby={`${id}-title`}
         className="fixed inset-y-0 right-0 z-50 flex h-dvh max-h-dvh w-[420px] max-w-[100vw] flex-col overflow-hidden bg-white text-sm leading-5 text-foreground shadow-[-8px_0_32px_#212b3614] outline-none transition-transform duration-[220ms] ease-out data-ending-style:translate-x-full data-starting-style:translate-x-full max-[600px]:w-full pr-[env(safe-area-inset-right)] max-[600px]:pl-[env(safe-area-inset-left)] motion-reduce:transition-none">
-        <VehicleSheetBody id={id} vehicle={vehicle} initialTab={initialTab} unitCategory={unitCategory} unitNotes={unitNotes} onClose={onClose} busyRef={busyRef} />
+        <VehicleSheetBody id={id} vehicle={vehicle} initialTab={initialTab} unitCategory={unitCategory} unitNotes={unitNotes} categorySlug={categorySlug} onClose={onClose} busyRef={busyRef} />
       </SheetPrimitive.Popup>
     </SheetPortal>
   </Sheet>;
 }
 
-function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, unitNotes, busyRef }: { id: string; vehicle: ShownVehicle | null; onClose: () => void; initialTab: Tab; unitCategory?: string; unitNotes?: GenerationPickNotes; busyRef: RefObject<boolean> }) {
+function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, unitNotes, categorySlug, busyRef }: { id: string; vehicle: ShownVehicle | null; onClose: () => void; initialTab: Tab; unitCategory?: string; unitNotes?: GenerationPickNotes; categorySlug?: string; busyRef: RefObject<boolean> }) {
   const content = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [tab, setTab] = useState<Tab>(initialTab);
   const [step, setStep] = useState<Step>("brand");
   const [brandId, setBrandId] = useState("");
   const [familyKey, setFamilyKey] = useState("");
-  const [modelId, setModelId] = useState("");
-  const [fuel, setFuel] = useState("");
-  const [selected, setSelected] = useState<CatalogVehicle | null>(null);
+  const [answers, setAnswers] = useState<{ level: PickerLevel; key: string }[]>([]);
+  // The vehicle a search result named; a vehicle the questions resolved is read from the catalog (chosenRequest).
+  const [picked, setPicked] = useState<CatalogVehicle | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const [year, setYear] = useState(0);
   const [query, setQuery] = useState("");
   const [searchOffset, setSearchOffset] = useState(0);
@@ -76,7 +83,8 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, unit
   const [garage, setGarage] = useState<{ signedIn: boolean; vehicles: ShownGarageEntry[]; activeKey: string | null } | null>(null);
   const brandsRequest = useVehicleCatalog("/api/vehicles");
   const modelsRequest = useVehicleCatalog(brandId ? `/api/vehicles?brandId=${encodeURIComponent(brandId)}${unitCategory ? `&category=${encodeURIComponent(unitCategory)}` : ""}` : null);
-  const typesRequest = useVehicleCatalog(modelId ? `/api/vehicles?modelId=${encodeURIComponent(modelId)}` : null);
+  const asking = ["year", "unit", "ask"].includes(step);
+  const familyRequest = useVehicleCatalog(asking && brandId && familyKey ? `/api/vehicles?brandId=${encodeURIComponent(brandId)}&family=${encodeURIComponent(familyKey)}` : null);
   const tooShort = searchTooShort(query);
   const searchRequest = useVehicleCatalog(query.trim() && !tooShort ? `/api/vehicles?q=${encodeURIComponent(query.trim())}&offset=${searchOffset}` : null, 250);
   // The saved vehicle only carries ids; its series photograph is looked up when the garage tab shows it.
@@ -87,28 +95,55 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, unit
   const savedSpecs = savedVehicle ? vehicleSpecRows(savedVehicle) : [];
   const vehicleBrands = brandsRequest.data?.brands ?? [];
   const brandGroups = useMemo(() => splitPopularBrands(brandsRequest.data?.brands ?? []), [brandsRequest.data]);
-  const vehicleModels = modelsRequest.data?.models ?? [];
-  const variants = typesRequest.data?.vehicles ?? [];
   const families = useMemo(() => vehicleModelFamilies(modelsRequest.data?.models ?? []), [modelsRequest.data]);
   const family = families.find(f => f.key === familyKey);
-  // The generation-pick categories (#1702, #1705): the family's generation units that list products, linked instead of asking series, fuel and engine.
+  const now = new Date().getFullYear();
+  const types = familyRequest.data?.family?.types;
+  const series = familyRequest.data?.family?.series;
+  const years = useMemo(() => familyYears(types ?? [], now), [types, now]);
+  const answerMap = useMemo(() => Object.fromEntries(answers.map(answer => [answer.level, answer.key])) as PickerAnswers, [answers]);
+  // The generation-pick categories (#1702, #1705): the generation units that list products and have a type for the model year, linked instead of asking fuel and engine.
   const units = modelsRequest.data?.units;
-  const unitsOf = (f: { models: { id: string }[] }) => units?.filter(u => u.modelIds.some(modelId => f.models.some(m => m.id === modelId))) ?? [];
-  const familyUnits = family ? unitsOf(family) : [];
-  // Where the series list, or for a single-series family the family list, sits relative to the unit step.
-  const beforeSeries: Step = familyUnits.length ? "unit" : "family";
+  const unitsFor = (modelYear: number) => {
+    const modelIds = new Set((types ?? []).filter(type => fitsModelYear(type, modelYear, now)).map(type => type.modelId));
+    return units?.filter(u => u.modelIds.some(modelId => modelIds.has(modelId))) ?? [];
+  };
+  const yearUnits = unitsFor(year);
   const brand = vehicleBrands.find(b => b.id === brandId);
-  const model = vehicleModels.find(m => m.id === modelId);
   const searchResults = searchRequest.data?.vehicles ?? [];
   const searchTotal = searchRequest.data?.total ?? 0;
-  const activeRequest = query.trim() ? searchRequest : step === "brand" ? brandsRequest : step === "family" || step === "unit" || step === "model" ? modelsRequest : typesRequest;
+
+  // The next question, or the one type left. When the category cannot tell the remaining types apart (they fit the same
+  // products), the server groups them and one type per group stands for the group (#1741).
+  const asked = step === "ask" && types && series ? nextQuestion(types, series, answerMap, year, now) : null;
+  const askedMore = asked !== null && "level" in asked && asked.level !== "fuel" && asked.level !== "engine";
+  const stage = useMemo(() => types && series ? remainingTypes(types, series, { fuel: answerMap.fuel, engine: answerMap.engine }, year, now) : [], [types, series, answerMap.fuel, answerMap.engine, year, now]);
+  const collapsible = Boolean(categorySlug) && !showAll && askedMore && stage.length > 1 && stage.length <= maxFitTypes;
+  const fitRequest = useVehicleCatalog(collapsible ? `/api/vehicles?fitGroups=${stage.map(type => type.id).join(",")}&category=${encodeURIComponent(categorySlug ?? "")}` : null);
+  const fitGroups = collapsible ? fitRequest.data?.fitGroups : undefined;
+  const fitLoading = collapsible && fitRequest.loading;
+  const pool = useMemo(() => {
+    if (!types || !series || !fitGroups) return types;
+    const kept = new Set(collapseByFitGroups(stage, fitGroups, series, year).map(type => type.id)), staged = new Set(stage.map(type => type.id));
+    return types.filter(type => !staged.has(type.id) || kept.has(type.id));
+  }, [types, series, fitGroups, stage, year]);
+  const question = fitGroups && pool && series ? nextQuestion(pool, series, answerMap, year, now) : asked;
+  const resolvedTypeId = question && "typeId" in question ? question.typeId : null;
+  const skippedBody = Boolean(fitGroups && resolvedTypeId && asked && "level" in asked);
+  const chosenRequest = useVehicleCatalog(resolvedTypeId && !fitLoading ? `/api/vehicles?vehicleId=${encodeURIComponent(resolvedTypeId)}` : null);
+  const selected = picked ?? (resolvedTypeId ? chosenRequest.data?.vehicles?.[0] ?? null : null);
+  const shown: Step = resolvedTypeId ? "confirm" : step;
+  const questionTitle = question && "level" in question ? question.title : titles.ask;
+  const seriesImages = new Map<string, VehicleImage | undefined>((modelsRequest.data?.models ?? []).map(m => [m.id, m.image]));
+  const activeRequest = query.trim() ? searchRequest : step === "brand" ? brandsRequest : step === "family" ? modelsRequest
+    : step === "confirm" ? idleRequest : resolvedTypeId ? chosenRequest : familyRequest;
 
   useEffect(() => { busyRef.current = pending; }, [busyRef, pending]);
   const firstStep = useRef(true);
   useEffect(() => {
     if (firstStep.current) { firstStep.current = false; return; }
     content.current?.scrollTo(0, 0); heading.current?.focus();
-  }, [step]);
+  }, [step, answers.length]);
   useEffect(() => { content.current?.scrollTo(0, 0); }, [tab]);
   // Saved vehicles load when the garage tab opens; the active vehicle itself comes from the page.
   useEffect(() => {
@@ -132,13 +167,18 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, unit
   }
 
   function go(next: Step) { setStep(next); setQuery(""); setSearchOffset(0); setError(""); }
+  // A new make, model or year starts the questions over.
+  function restart() { setAnswers([]); setPicked(null); setShowAll(false); }
   function pick(v: CatalogVehicle) {
-    setBrandId(v.brandId); setFamilyKey(vehicleModelFamilyKey(v.model)); setModelId(v.modelId); setFuel(v.fuel);
-    setSelected(v); setYear(v.to); go("confirm");
+    setBrandId(v.brandId); setFamilyKey(vehicleModelFamilyKey(v.model)); restart();
+    setPicked(v); setYear(vehicleModelYears(v)[0]); go("confirm");
   }
+  function pickYear(value: number) { setYear(value); restart(); go(unitsFor(value).length ? "unit" : "ask"); }
+  function answer(level: PickerLevel, key: string) { setAnswers(list => [...list, { level, key }]); go("ask"); }
   function back() {
-    // A family with a single series skipped the series list, so going back skips it too.
-    const previous: Record<Step, Step> = { brand: "brand", family: "brand", unit: "family", model: beforeSeries, fuel: family?.models.length === 1 ? beforeSeries : "model", engine: "fuel", confirm: "engine" };
+    if (step === "ask" && answers.length) { setAnswers(list => list.slice(0, -1)); setShowAll(false); go("ask"); return; }
+    const previous: Record<Step, Step> = { brand: "brand", family: "brand", year: "family", unit: "year", ask: yearUnits.length ? "unit" : "year", confirm: "year" };
+    if (step === "confirm") restart();
     go(previous[step]);
   }
   function save() {
@@ -154,11 +194,12 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, unit
       catch { setError("Araç kaldırılamadı. Lütfen tekrar dene."); }
     });
   }
-  function rows(items: { key: string; label: string; action?: () => void; href?: string; detail?: string }[]) {
+  function rows(items: { key: string; label: string; action?: () => void; href?: string; detail?: string; image?: VehicleImage; picture?: boolean }[]) {
     const detailed = items.some(item => item.detail);
+    const pictured = items.some(item => item.picture);
     const rowClass = cn(storeButton({ intent: "ghost", size: "md" }), "-mx-2 w-full justify-between gap-3 px-2 text-left font-normal whitespace-normal [&>svg]:shrink-0");
-    return <ul className="m-0 list-none p-0">{items.map(({ key, label, action, href, detail }) => {
-      const content = <><span>{label}{detail && <small className="mt-[3px] block text-xs leading-[18px] text-muted-foreground">{detail}</small>}</span><ChevronRight size={14} aria-hidden="true" /></>;
+    return <ul className="m-0 list-none p-0">{items.map(({ key, label, action, href, detail, image }) => {
+      const content = <>{pictured && <span className="block w-28 shrink-0"><VehicleHeroImage image={image} alt={label} /></span>}<span className="min-w-0 flex-1">{label}{detail && <small className="mt-[3px] block text-xs leading-[18px] text-muted-foreground">{detail}</small>}</span><ChevronRight size={14} aria-hidden="true" /></>;
       return <li key={key} className={detailed ? "border-b border-[#f1f3f5]" : undefined}>
         {href ? <Button nativeButton={false} render={<Link href={href} onClick={onClose} />} className={rowClass}>{content}</Button>
           : <Button type="button" onClick={action} className={rowClass}>{content}</Button>}
@@ -187,16 +228,16 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, unit
           </label>
           <div className="mb-[18px] flex items-center gap-3">
             {step !== "brand" && !query.trim() && <Button type="button" aria-label="Önceki seçim adımına dön" onClick={back} className={cn(storeButton({ intent: "ghost", size: "icon" }), "-ml-2.5")}><ArrowLeft size={18} className="size-[18px]" /></Button>}
-            <h3 ref={heading} tabIndex={-1} className={stepHeading}>{query.trim() ? "Arama sonuçları" : titles[step]}</h3>
+            <h3 ref={heading} tabIndex={-1} className={stepHeading}>{query.trim() ? "Arama sonuçları" : shown === "ask" ? questionTitle : titles[shown]}</h3>
           </div>
           {!query.trim() && step !== "brand" && <nav className="mb-[22px] flex flex-wrap items-center gap-x-1.5 gap-y-0 text-muted-foreground" aria-label="Araç seçim adımları">
-            <Button type="button" className={cn(storeButton({ intent: "link", size: "md" }), "max-w-full px-0 text-left whitespace-normal")} onClick={() => go("brand")}>{brand?.label ?? brand?.name}</Button>
-            {family && step !== "family" && <><ChevronRight size={12} /><Button type="button" className={cn(storeButton({ intent: "link", size: "md" }), "max-w-full px-0 text-left whitespace-normal")} onClick={() => go("family")}>{family.label}</Button></>}
-            {model && !["family", "unit", "model"].includes(step) && <><ChevronRight size={12} /><Button type="button" className={cn(storeButton({ intent: "link", size: "md" }), "max-w-full px-0 text-left whitespace-normal")} onClick={() => go(family?.models.length === 1 ? beforeSeries : "model")}>{model.label ?? model.name}</Button></>}
-            {fuel && ["engine", "confirm"].includes(step) && <><ChevronRight size={12} /><Button type="button" className={cn(storeButton({ intent: "link", size: "md" }), "max-w-full px-0 text-left whitespace-normal")} onClick={() => go("fuel")}>{fuel}</Button></>}
+            <Button type="button" className={breadcrumbButton} onClick={() => go("brand")}>{brand?.label ?? brand?.name}</Button>
+            {family && step !== "family" && <><ChevronRight size={12} /><Button type="button" className={breadcrumbButton} onClick={() => go("family")}>{family.label}</Button></>}
+            {year > 0 && step !== "family" && step !== "year" && <><ChevronRight size={12} /><Button type="button" className={breadcrumbButton} onClick={() => { restart(); go("year"); }}>{year}</Button></>}
+            {answerMap.fuel && shown !== "unit" && <><ChevronRight size={12} /><Button type="button" className={breadcrumbButton} onClick={() => { setAnswers([]); setShowAll(false); go("ask"); }}>{fuelLabel(answerMap.fuel)}</Button></>}
           </nav>}
           {query.trim() && tooShort ? <p className="mt-0 mb-3 text-xs text-muted-foreground" role="status">Aramak için en az {minSearchLength} harf veya rakam yaz.</p>
-            : activeRequest.loading ? <p className="mt-0 mb-3 text-xs text-muted-foreground" role="status">Araç verileri yükleniyor…</p>
+            : activeRequest.loading || fitLoading ? <p className="mt-0 mb-3 text-xs text-muted-foreground" role="status">Araç verileri yükleniyor…</p>
             : activeRequest.error ? <div className={emptyBox}><p role="alert">{activeRequest.error}</p><Button type="button" className={cn(storeButton({ intent: "outline", size: "lg" }), "mt-3 w-full")} onClick={activeRequest.retry}>Tekrar dene</Button></div>
             : query.trim() ? <>
               <p className="mt-0 mb-3 text-xs text-muted-foreground">{searchTotal} araç seçeneği{searchTotal > 60 && ` · ${searchOffset + 1}–${Math.min(searchOffset + 60, searchTotal)} gösteriliyor`}</p>
@@ -210,30 +251,34 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, unit
             </> : <>
               {step === "brand" && ([[true, brandGroups.popular], [false, brandGroups.others]] as const).filter(([popular, group]) => !popular || group.length > 0).map(([popular, group]) => <div className="border-[#dfe3e8] [&+&]:mt-[22px] [&+&]:border-t [&+&]:pt-[22px]" key={String(popular)}>
                 <h4 className="mt-0 mb-2 text-[11px] leading-4 font-semibold tracking-[.3px] text-[#54626e]">{popular ? "POPÜLER MARKALAR" : "TÜM MARKALAR"}</h4>
-                {rows(group.map(b => ({ key: b.id, label: b.label ?? b.name, action: () => { setBrandId(b.id); setFamilyKey(""); setModelId(""); setFuel(""); go("family"); } })))}
+                {rows(group.map(b => ({ key: b.id, label: b.label ?? b.name, action: () => { setBrandId(b.id); setFamilyKey(""); setYear(0); restart(); go("family"); } })))}
               </div>)}
               {step === "family" && rows(families.map(f => ({ key: f.key, label: f.label, action: () => {
-                setFamilyKey(f.key); setFuel("");
-                if (unitsOf(f).length) { setModelId(""); go("unit"); }
-                else if (f.models.length === 1) { setModelId(f.models[0].id); go("fuel"); } else { setModelId(""); go("model"); }
-              }, detail: `${f.models.length > 1 ? `${unitsOf(f).length ? `${unitsOf(f).length} nesil` : `${f.models.length} kasa / nesil`} · ` : ""}${vehicleProductionDates(f.dateFrom, f.dateTo)}` })))}
-              {step === "unit" && familyUnits.length > 0 && <>
+                setFamilyKey(f.key); setYear(0); restart(); go("year");
+              }, detail: vehicleProductionDates(f.dateFrom, f.dateTo) })))}
+              {step === "year" && <>
+                <p className="mt-0 mb-3 text-xs leading-5 text-muted-foreground">Ruhsatındaki Model yılı alanına bak.</p>
+                <div className="grid grid-cols-4 gap-2">{years.map(value => <Button key={value} type="button" className={cn(storeButton({ intent: "outline", size: "md" }), "w-full px-0")} onClick={() => pickYear(value)}>{value}</Button>)}</div>
+              </>}
+              {step === "unit" && yearUnits.length > 0 && <>
                 {unitNotes?.lead && <p className="mt-0 mb-3 text-xs leading-5 text-muted-foreground">{unitNotes.lead}</p>}
-                {rows(familyUnits.map(u => ({ key: u.slug, label: u.label, href: u.href, detail: [u.years, u.modelIds.length > 1 && `${u.modelIds.length} kasa tipi`].filter(Boolean).join(" · ") })))}
-                <Button type="button" className={cn(storeButton({ intent: "outline", size: "lg" }), "mt-5 w-full whitespace-normal text-center")}
-                  onClick={() => { if (family?.models.length === 1) { setModelId(family.models[0].id); setFuel(""); go("fuel"); } else go("model"); }}>Motorunu seçip aracını garajına kaydet</Button>
+                {rows(yearUnits.map(u => ({ key: u.slug, label: u.label, href: u.href, detail: [u.years, u.modelIds.length > 1 && `${u.modelIds.length} kasa tipi`].filter(Boolean).join(" · ") })))}
+                <Button type="button" className={cn(storeButton({ intent: "outline", size: "lg" }), "mt-5 w-full whitespace-normal text-center")} onClick={() => go("ask")}>Motorunu seçip aracını garajına kaydet</Button>
                 {unitNotes?.caution && <p className="mt-3 mb-0 text-xs leading-5 text-muted-foreground">{unitNotes.caution}</p>}
               </>}
-              {(step === "model" || (step === "unit" && !familyUnits.length)) && rows((family?.models ?? []).map(m => ({ key: m.id, label: m.label ?? m.name, action: () => { setModelId(m.id); setFuel(""); go("fuel"); }, detail: vehicleProductionDates(m.dateFrom, m.dateTo) })))}
-              {step === "fuel" && rows([...new Set(variants.map(v => v.fuel))].map(name => ({ key: name, label: name, action: () => { setFuel(name); go("engine"); } })))}
-              {step === "engine" && rows(variants.filter(v => v.fuel === fuel).map(v => ({ key: v.id, label: v.engine, action: () => pick(v), detail: `${v.power}${v.cc ? ` · ${v.cc} cm³` : ""} · ${vehicleProductionDates(v.dateFrom, v.dateTo)}` })))}
-              {step === "confirm" && selected && <div>
+              {step === "ask" && question && "level" in question && <>
+                {question.hint && <p className="mt-0 mb-3 text-xs leading-5 text-muted-foreground">{question.hint}</p>}
+                {rows(question.options.map(option => ({ key: option.key, label: option.label, detail: option.detail, picture: question.options.some(item => item.seriesId), ...(option.seriesId && { image: seriesImages.get(option.seriesId) }), action: () => answer(question.level, option.key) })))}
+              </>}
+              {step === "ask" && !question && <div className={emptyBox}><CarFront size={28} /><p>Bu model yılı için araç bulunamadı.</p><small>Başka bir model yılı dene.</small></div>}
+              {shown === "confirm" && selected && <div>
                 <div className={summaryBox}><VehicleHeroImage image={selected.image} alt={`${selected.makeLabel} ${selected.modelLabel}`} /><div className="min-w-0"><strong>{selected.makeLabel} {selected.modelLabel}</strong><p>{vehicleProductionDates(selected.dateFrom, selected.dateTo)}</p><small>{selected.engine} · {selected.fuel}<br />{selected.power}{selected.cc ? ` · ${selected.cc} cm³` : ""}</small></div></div>
                 <label className="mb-2 block text-[13px] font-medium" htmlFor={`${id}-year`}>Model yılı</label>
                 <NativeSelect id={`${id}-year`} value={year} onChange={event => setYear(Number(event.target.value))} className="mb-5 w-full [&>select]:h-[52px] [&>select]:rounded-[5px] [&>select]:bg-white [&>select]:pl-3.5 [&>select]:text-sm [&>select]:text-foreground">
-                  {Array.from({ length: selected.to - selected.from + 1 }, (_, index) => selected.to - index).map(value => <NativeSelectOption key={value} value={value}>{value}</NativeSelectOption>)}
+                  {vehicleModelYears(selected).map(value => <NativeSelectOption key={value} value={value}>{value}</NativeSelectOption>)}
                 </NativeSelect>
                 <Button className={cn(storeButton({ intent: "primary", size: "lg" }), "mt-4 w-full gap-2.5")} type="button" disabled={pending} onClick={save}><Check size={18} />{pending ? "Kaydediliyor…" : "Aracımı seç"}</Button>
+                {skippedBody && <p className="mt-[18px] mb-0 text-xs leading-5 text-muted-foreground">Bu kategoride kasa tipi fark etmediği için sormadık. <Button type="button" className={cn(storeButton({ intent: "link", size: "md" }), "inline p-0 whitespace-normal")} onClick={() => setShowAll(true)}>Kasa tipini kendim seçeyim</Button></p>}
                 <p className="mt-[18px] mb-0 text-xs leading-5 text-muted-foreground">Parça uyumluluğunu OEM kodu ve araç özellikleriyle ayrıca kontrol et.</p>
               </div>}
             </>}

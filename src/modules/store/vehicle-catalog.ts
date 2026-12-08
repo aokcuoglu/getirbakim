@@ -1,4 +1,5 @@
 import type { VehicleOilSpec } from "./vehicle-oil";
+import { familyYears, type PickerSeries, type PickerType } from "./vehicle-picker";
 
 /** Side-view picture of a vehicle type from REPXPERT, stored as WebP (vehicle_type_images). */
 export type VehicleImage = { src: string; width: number; height: number };
@@ -44,7 +45,19 @@ export type VehicleCatalogResponse = {
   brands?: VehicleBrand[]; models?: VehicleModel[]; units?: VehicleUnitLink[]; vehicles?: CatalogVehicle[]; total?: number;
   /** Set when nothing matched as typed and the results are for this corrected spelling. */
   correctedQuery?: string;
+  /** A model family's series and every type of them, for the year-first picker (#1741). */
+  family?: { series: PickerSeries[]; types: PickerType[] };
+  /** Groups of vehicle type ids that fit the same products of the asked category (`?fitGroups=&category=`). */
+  fitGroups?: string[][];
 };
+
+/**
+ * The model years a registration card can name for a type, newest first: its production years, plus one more for a
+ * closed type (a car built late in the year is sold as next year's model), up to next year for one still built (#1741).
+ */
+export function vehicleModelYears(vehicle: Pick<CatalogVehicle, "dateFrom" | "dateTo">, now = new Date().getFullYear()) {
+  return familyYears([vehicle], now);
+}
 
 export function vehicleDetails(vehicle: CatalogVehicle, year: number): SavedVehicle {
   return { make: vehicle.make, model: vehicle.model, year, vehicleId: vehicle.id,
