@@ -44,6 +44,38 @@ export function familyYears(types: Pick<PickerType, "dateFrom" | "dateTo">[], no
   return [...years].sort((a, b) => b - a);
 }
 
+// --- Year before model (#1759) -------------------------------------------------------------------------------------
+// The form asks the model year before the model, so a brand's long series list shrinks to the families built that year.
+// Series dates (vehicle_models) are coarser than type dates, so this is a lenient first cut: the engine field then reads
+// the family's types with fitsModelYear. A series without a start date cannot be placed in a year and is kept.
+
+type DatedSeries = { dateFrom: string | null; dateTo: string | null };
+
+/** Whether a series can carry the model year, with the type window (closed: to + 1; open: up to next year). */
+export function seriesFitsYear(series: DatedSeries, modelYear: number, now: number) {
+  if (!series.dateFrom) return true;
+  return fitsModelYear({ dateFrom: series.dateFrom, dateTo: series.dateTo }, modelYear, now);
+}
+
+/** Every model year a brand's dated series can carry, newest first. */
+export function brandYears(series: DatedSeries[], now: number) {
+  return familyYears(series.filter((item): item is { dateFrom: string; dateTo: string | null } => Boolean(item.dateFrom)), now);
+}
+
+/** The families with a series that can carry the model year, in their given order. */
+export function familiesForYear<T extends { models: DatedSeries[] }>(families: T[], modelYear: number, now: number) {
+  return families.filter(family => family.models.some(series => seriesFitsYear(series, modelYear, now)));
+}
+
+/** Families split into passenger cars and commercial ones (every series a van, bus, chassis…), for two option groups. */
+export function splitCommercialFamilies<T extends { models: { name: string }[] }>(families: T[]) {
+  const commercial = (family: T) => family.models.length > 0 && family.models.every(series => seriesKind(series.name) === "commercial");
+  return { passenger: families.filter(family => !commercial(family)), commercial: families.filter(commercial) };
+}
+
+/** The fuel of an engine row key (`fuel|cc|kW`, engineRows). */
+export const engineRowFuel = (key: string) => key.split("|")[0];
+
 // --- Series: passenger or commercial, body word -------------------------------------------------------------------
 
 // Words after the family word (outside brackets) that mark a commercial series. Exact words only: Caravan, Vantage and
