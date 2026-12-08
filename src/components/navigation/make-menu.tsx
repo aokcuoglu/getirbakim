@@ -113,9 +113,9 @@ export function MakeMenu({makes}:{makes:MakeMenuMake[]}) {
      <div className={cn("sticky top-0 z-1 bg-white px-4 pt-4 pb-2",!wide&&"pr-12")}>
       <p className="mb-2 font-semibold">{makeLabel} modelleri</p>
       <label className="relative block"><span className="sr-only">{makeLabel} modellerinde ara</span>
-       <Search size={16} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"/>
+       <Search size={16} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground"/>
        <input type="search" value={query} onChange={event=>{setQuery(event.target.value);setFamily(null);}} placeholder="Model ara" disabled={current?.state!=="ready"}
-        className="h-10 w-full rounded-[4px] border border-control-border bg-white pr-4 pl-10 text-sm placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"/>
+        className="h-10 w-full rounded-[4px] border border-control-border bg-white pr-4 pl-8 text-sm placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"/>
       </label>
      </div>
      <div className="pb-3">
