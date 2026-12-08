@@ -132,7 +132,7 @@ Script başta production'a yazılabileceği uyarısını veriyor. Şifre ekranda
 
 ## Bilinmesi gerekenler
 
-- **Yetki:** Varsayılan bağlantı salt-okunur. `getirbakim_readonly` rolünün tablolarda yalnız `SELECT` yetkisi var; `INSERT/UPDATE/DELETE` `permission denied` ile, oturum ayarı yüzünden önce `cannot execute ... in a read-only transaction` ile reddediliyor. `--write` ile açılan bağlantıda ise uygulamanın yapabildiği her şey yapılabiliyor, veri değiştirme ve silme dahil.
+- **Yetki:** Varsayılan bağlantı salt-okunur. `getirbakim_readonly` rolünün `public` ve `parts2world` (crawl kataloğu, #1750) şemalarındaki tablolarda yalnız `SELECT` yetkisi var; `INSERT/UPDATE/DELETE` `permission denied` ile, oturum ayarı yüzünden önce `cannot execute ... in a read-only transaction` ile reddediliyor. `--write` ile açılan bağlantıda ise uygulamanın yapabildiği her şey yapılabiliyor, veri değiştirme ve silme dahil.
 - **SSL:** `sslmode=require` ile bağlantı şifreli. `verify-full` çalışmıyor, çünkü sertifikada `localhost` değil veritabanının AWS adresi yazıyor. Trafik zaten Session Manager tünelinin içinden geçiyor.
 - **Oturum sınırları:** Salt-okunur rolde bir sorgu en fazla 5 dakika sürebiliyor (`statement_timeout`), transaction içinde 10 dakika boşta kalan oturum kapatılıyor (`idle_in_transaction_session_timeout`) ve aynı anda en fazla 5 bağlantı açılabiliyor. Uzun bir rapor sorgusu için oturumda `SET statement_timeout = '30min';` verebilirsiniz.
 - **Advisory lock:** `pg_advisory_lock` gibi fonksiyonlar herkese açık ve salt-okunur rol için ayrıca kapatılamıyor. Bu bağlantıdan advisory lock almayın: `scripts/setup.ts` yayın sırasında `pg_advisory_xact_lock(20261001, n)` anahtarlarıyla sıraya giriyor, tutulan bir kilit yayını bekletir.

@@ -341,6 +341,51 @@ test("PostgreSQL: parts2world part types (#852) are fetched once per article and
   assert.deepEqual(await state(p2w[3]), { categories: null, links: [] });
 });
 
+test("PostgreSQL: a parts2world enrichment without a stored part type takes the crawl catalog's (#1747)", { skip }, async () => {
+  const dict = await loadTypeCategories(schema.pool, { curated: [] });
+  // parts2world.articles is a schema of its own, shared by the database (db/parts2world-catalog.sql): synthetic ids, deleted after.
+  const articles = [9200000000001, 9200000000002, 9200000000003, 9200000000004];
+  const items: string[] = [];
+  for (const code of ["CRAWL1", "CRAWL2", "CRAWL3", "CRAWL4"]) items.push((await schema.pool.query<{ id: string }>(`INSERT INTO supplier_items(supplier,company,list_group,warehouse,code,
+    product_data,price_data,stock_data,product_count,price_count,stock_count,conflicting,presence,first_seen_at,last_seen_at,changed_at)
+    VALUES('basbug',$1,'G','MRK',$2,'{"uk":"BOSCH","ac":"PARCA","ac2":"","dc":"TL"}','{"nf":100}','{"stok":2}',1,1,1,false,'present',now(),now(),now())
+    RETURNING id::text`, [basbug, code])).rows[0].id);
+  const urls = articles.map(articleId => productUrl({ articleId, linkId: articleId + 1, vehicleTypeId: 5 }));
+  const write = (item: string, url: string, part: string) => schema.pool.query(`INSERT INTO product_enrichments(supplier_item_id,supplier_code,
+    supplier_brand,source_url,source_method,manufacturer,manufacturer_part_number,payload,imported_at) VALUES($1,'X','BOSCH',$2,'test','BOSCH',$3,'{"specifications":[],"categories":[]}',now()-interval '1 day')`,
+    [item, url, part]);
+  const article = (articleId: number, part: string, name: string) => schema.pool.query(`INSERT INTO parts2world.articles(article_id,first_link_id,first_car_id,
+    first_group_id,brand,part_number,brand_key,part_key,spare_info) VALUES($1,$2,1,1,'BOSCH',$3,'BOSCH',$4,$5)`, [articleId, articleId + 1, part, part.replace(/\W/g, ""), name]);
+  try {
+    await write(items[0], urls[0], "F 026 407 327");
+    await write(items[1], urls[1], "F 026 407 328");
+    await write(items[2], urls[2], "F 026 407 329");
+    await write(items[3], urls[3], "F 026 407 330");
+    // No stored answer: the catalog names the type (spelling of the part number aside).
+    await article(articles[0], "F026407327", "Oil Filter");
+    // The catalog names another part: no type.
+    await article(articles[1], "F 026 407 999", "Oil Filter");
+    // A stored answer with a name wins over the catalog.
+    await article(articles[2], "F 026 407 329", "Oil Filter");
+    await saveArticleType(schema.pool, { articleId: articles[2], linkId: articles[2] + 1, brand: "BOSCH", partNumber: "F 026 407 329", spareInfo: "Brake Disc" });
+    // A stored answer without a name leaves the catalog's.
+    await article(articles[3], "F 026 407 330", "Oil Filter");
+    await saveArticleType(schema.pool, { articleId: articles[3], linkId: articles[3] + 1, brand: null, partNumber: null, spareInfo: null });
+
+    const typed = new Map((await parts2worldTypedEnrichments(schema.pool)).map(t => [t.supplierItemId, t.type]));
+    assert.deepEqual(items.map(item => typed.get(item)), ["oil-filter", null, "brake-disc", "oil-filter"]);
+    const rows = (await parts2worldTypedEnrichments(schema.pool)).filter(t => items.includes(t.supplierItemId));
+    const result = await backfillTypeCategories(schema.pool, rows, dict);
+    assert.equal(result.mapped, 3);
+    assert.equal(result.noType, 1);
+    const links = async (item: string) => (await schema.pool.query<{ ids: number[] }>(
+      "SELECT ARRAY(SELECT category_id FROM product_source_categories WHERE supplier_item_id=$1 ORDER BY 1) AS ids", [item])).rows[0].ids;
+    assert.deepEqual(await Promise.all(items.map(links)), [[20], [], [10], [20]]);
+  } finally {
+    await schema.pool.query("DELETE FROM parts2world.articles WHERE article_id=ANY($1::bigint[])", [articles]);
+  }
+});
+
 test("PostgreSQL: the curated list maps and writes types the learned dictionary does not know", { skip }, async () => {
   const [item] = (await schema.pool.query<{ id: string }>(`INSERT INTO supplier_items(supplier,company,list_group,warehouse,code,
     product_data,price_data,stock_data,product_count,price_count,stock_count,conflicting,presence,first_seen_at,last_seen_at,changed_at)

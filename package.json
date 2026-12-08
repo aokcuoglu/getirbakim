@@ -1,6 +1,6 @@
 {
   "name": "getirbakim",
-  "version": "0.56.0",
+  "version": "0.57.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -97,6 +97,7 @@
     "catalog:listing-timings": "node --env-file=.env.local --conditions=react-server --import tsx scripts/listing-summary-timings.ts",
     "catalog:stock-scope-timings": "node --env-file=.env.local --conditions=react-server --import tsx scripts/stock-scope-timings.ts",
     "seo:indexnow": "node --env-file=.env.local --conditions=react-server --import tsx scripts/indexnow.ts",
+    "seo:title-sample": "node --env-file=.env.development.local --import tsx scripts/seo-title-sample.ts",
     "seo:feed": "node --env-file=.env.local --conditions=react-server --import tsx scripts/merchant-feed.ts",
     "test:restock": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-restock.ts",
     "search:vocabulary": "node --env-file=.env.local --import tsx scripts/refresh-search-vocabulary.ts",

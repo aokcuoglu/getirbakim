@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readableProductName, shownProductName, vehicleLabel, primaryVehicle, modelKeyword } from "../src/modules/store/product-name";
-import { productSeoDescription, productSeoTitle } from "../src/modules/seo/product-meta";
+import { readableProductName, shownProductName, vehicleLabel, primaryVehicle, modelKeyword, modelFamily, namedVehicle } from "../src/modules/store/product-name";
+import { productPageTitle, productSeoDescription, productSeoTitle, supplierPartType } from "../src/modules/seo/product-meta";
 import { productMeta, productSeoText, productTitle, type StoreOverride } from "../src/modules/store/product-override-display";
 
 test("tokens: foreign words stay plain, codes and abbreviations stay", () => {
@@ -341,4 +341,95 @@ test("the OEM sentence loses a trailing separator and is left out when it repeat
   assert.ok(ngk.startsWith("NGK 3052 Buji."), ngk);
   assert.ok(ngk.endsWith("Fiyat ve stok durumunu ürün sayfasında gör."), ngk);
   assert.ok(!/stok bilgisi|stoku/i.test(ngk), ngk);
+});
+
+const valeoVehicles = ["PEUGEOT 3008 II SUV (MC_, MR_, MJ_, M4_)", "PEUGEOT 3008 Van (MR_, MC_, MJ_)", "PEUGEOT 5008 II (MC_, MJ_, MR_, M4_)", "DS DS 7 (J4_, JC_)",
+  "CITROËN C5 AIRCROSS (AC_, AJ_, AR_, A4_)", "FORD CAPRI (CX740L)", "VW ID.7 (ED2)", "SKODA SUPERB IV (NZ3)"];
+const w205Vehicles = ["MERCEDES-BENZ C-CLASS (W205)", "MERCEDES-BENZ C-CLASS T-Model (S205)", "MERCEDES-BENZ E-CLASS (W213)", "MERCEDES-BENZ SLK (R172)"];
+
+test("the page title names the part type and the vehicle the supplier name singles out (#1743)", () => {
+  type Input = Parameters<typeof productPageTitle>[0];
+  const rows: { in: Input; out: string }[] = [
+    { in: { brand: "VALEO", partNumber: "577930", supplierName: "SILECEK SUPURGESI (680+425M) 3008-5008 II-DS7- C5 AIRCROSS", vehicles: valeoVehicles, hint: "" }, out: "VALEO 577930 Silecek Süpürgesi – Peugeot 3008 uyumlu" },
+    { in: { brand: "VALEO", partNumber: "585490", supplierName: "HAVA FILTRESI W205 15> S205 14> C205 15> W213 16> R172 15>", vehicles: w205Vehicles, hint: "" }, out: "VALEO 585490 Hava Filtresi – Mercedes-Benz C-Class uyumlu" },
+    { in: { brand: "FORMPART", partNumber: "1409062", supplierName: "SALINCAK ROTILLI ON SAG ALT IVECO DAILY 99>06", vehicles: ["IVECO DAILY III Van", "IVECO DAILY III Platform/Chassis", "IVECO DAILY III Bus"], hint: "" }, out: "FORMPART 1409062 Salıncak Rotilli Ön Sağ Alt – Daily uyumlu" },
+    { in: { brand: "FEBI", partNumber: "175566", supplierName: "RADYATOR SU HORTUMU", vehicles: [], hint: "" }, out: "FEBI 175566 Radyatör Su Hortumu" },
+    { in: { brand: "KRAFTVOLL", partNumber: "04050161", supplierName: "EL FREN DUGMESI (START STOPSUZ) PASSAT 10>15 CC 12>17", vehicles: [], hint: "" }, out: "KRAFTVOLL 04050161 El Fren Düğmesi Passat CC" },
+    { in: { brand: "BOSCH", partNumber: "BCH 1987946143", supplierName: "BV2Q 6D314 AB*", categoryName: "V ve kanallı kayışlar", vehicles: ["FORD FOCUS III", "FORD FIESTA VI"], hint: "" }, out: "BOSCH BCH 1987946143 V ve kanallı kayışlar – Ford uyumlu" },
+    { in: { brand: "BOSCH", partNumber: "BCH 1987946143", supplierName: "BV2Q 6D314 AB*", vehicles: [], hint: "" }, out: "BOSCH BCH 1987946143 BV2Q 6D314 Ab*" },
+    { in: { brand: "NGK", partNumber: "3052", supplierName: "BUJI", oem: "96469288 / 55 555", vehicles: [], hint: "" }, out: "NGK 3052 Buji – OEM 96469288" },
+  ];
+  for (const row of rows) {
+    const title = productPageTitle(row.in);
+    assert.ok(title.length <= 60 && title.startsWith(row.in.brand) && title.includes(numberOf(row.in)), title);
+    assert.equal(title, row.out);
+  }
+});
+
+const numberOf = (input: { brand: string; partNumber: string }) => input.partNumber.replace(new RegExp(`^${input.brand}\\s+`), "");
+
+test("the page title guards: the type is never shortened, a year or a generic word is no model, a curated name stays whole", () => {
+  const title = (input: Partial<Parameters<typeof productPageTitle>[0]> & { supplierName: string }) =>
+    productPageTitle({ brand: "X", partNumber: "1", vehicles: [], hint: "", ...input });
+  const mercedes = ["MERCEDES-BENZ C-CLASS (W205)", "MERCEDES-BENZ E-CLASS (W213)"];
+  assert.equal(title({ supplierName: "FREN BALATASI ARKA", vehicles: mercedes }), "X 1 Fren Balatası Arka – Mercedes-Benz uyumlu");
+  // Across three makes the list names no vehicle without the name's evidence.
+  assert.equal(title({ supplierName: "FREN BALATASI", vehicles: ["FORD FOCUS III", "OPEL ASTRA J", "RENAULT CLIO IV"] }), "X 1 Fren Balatası");
+  // A year is not a model: "2008" in "CRUZE 2008>2015" is not the Peugeot 2008.
+  assert.equal(namedVehicle(["PEUGEOT 2008 I", "CHEVROLET CRUZE (J300)"], "KAPI CRUZE 2008>2015")?.model, "CHEVROLET CRUZE (J300)");
+  // A generic word needs its make.
+  assert.equal(namedVehicle(["HONDA CITY", "FORD FOCUS"], "KAPI CITY"), null);
+  assert.equal(namedVehicle(["HONDA CITY", "FORD FOCUS"], "KAPI HONDA CITY")?.model, "HONDA CITY");
+  assert.equal(title({ supplierName: "KALIP", curatedName: "Özel Ürün Adı Çok Uzun Olsa Da Aynen Kalır", vehicles: [] }), "X 1 Özel Ürün Adı Çok Uzun Olsa Da Aynen Kalır");
+  assert.equal(title({ supplierName: "GAZ KELEBEK KUTUSU DACIA LOGAN 04>12", vehicles: ["DACIA LOGAN (LS_)"] }), "X 1 Gaz Kelebek Kutusu – Dacia Logan uyumlu");
+  // A number family never stands without its make.
+  assert.ok(!title({ supplierName: "HAVA FILTRESI 3008", vehicles: ["PEUGEOT 3008 II", "FORD FOCUS", "FIAT PUNTO"], brand: "UZUNMARKAADI", partNumber: "1234567890123" }).includes(" – 3008"));
+});
+
+test("helpers of the page title", () => {
+  assert.equal(vehicleLabel("PEUGEOT 3008 II SUV (MC_)").short, "3008 II");
+  assert.equal(modelFamily("PEUGEOT 3008 II SUV (MC_)"), "3008");
+  assert.equal(modelFamily("IVECO DAILY III Van"), "Daily");
+  assert.equal(modelFamily("MERCEDES-BENZ C-CLASS (W205)"), "C-Class");
+  assert.deepEqual(namedVehicle(w205Vehicles, "HAVA FILTRESI W205 15> S205 14>"), { model: "MERCEDES-BENZ C-CLASS (W205)", code: "W205" });
+  assert.equal(namedVehicle(["PEUGEOT 206 Hatchback (2A/C)"], "FAR P206 P301")?.model, "PEUGEOT 206 Hatchback (2A/C)");
+  assert.equal(namedVehicle([], "ANYTHING"), null);
+  const makes = new Set(["peugeot"]);
+  assert.deepEqual(supplierPartType("SILECEK SUPURGESI (680+425M) 3008", makes), { type: "SILECEK SUPURGESI", rest: "(680+425M) 3008" });
+  assert.deepEqual(supplierPartType("FREN BALATASI ARKA PEUGEOT 206", makes), { type: "FREN BALATASI ARKA", rest: "PEUGEOT 206" });
+  assert.deepEqual(supplierPartType("BV2Q 6D314 AB*", makes), { type: "", rest: "BV2Q 6D314 AB*" });
+});
+
+test("an admin's SEO title still wins over the page title, and the description follows the named vehicle (#575)", () => {
+  const generated = productPageTitle({ brand: "VALEO", partNumber: "577930", supplierName: "SILECEK SUPURGESI 3008-5008", vehicles: valeoVehicles, hint: "" });
+  assert.equal(productMeta({ seo_title: "X" } as StoreOverride, { title: generated, description: "d" }).title, "X");
+  const description = productSeoDescription({ brand: "VALEO", name: "Silecek Süpürgesi", supplierName: "SILECEK SUPURGESI 3008-5008", partNumber: "577930", vehicles: valeoVehicles });
+  assert.ok(description.includes("Uyumlu araçlar: Peugeot 3008"), description);
+});
+
+test("page title review fixes (#1743): sizes, units, English names, models carried by the type, longest match", () => {
+  const title = (supplierName: string, vehicles: string[] = [], extra: Partial<Parameters<typeof productPageTitle>[0]> = {}) =>
+    productPageTitle({ brand: "X", partNumber: "1", supplierName, vehicles, hint: "", ...extra });
+  // Sizes are no years in the fallback title.
+  assert.equal(title("KELEPCE 12-22"), "X 1 Kelepçe 12-22");
+  assert.equal(title("RAKOR 10-12 MM"), "X 1 Rakor 10-12 MM");
+  assert.equal(title("HORTUM KELEPCESI 25/40"), "X 1 Hortum Kelepçesi 25/40");
+  // A make-only model has one label, without a double space.
+  assert.equal(title("KAPUT", ["MINI MINI (R50, R53)"]), "X 1 Kaput – Mini uyumlu");
+  // A size or a year bound is no model; an English type name holds part words.
+  const fiat = ["FIAT 500 (312)", "FIAT PUNTO (188)"];
+  assert.equal(namedVehicle(fiat, "SILECEK SUPURGESI 500 MM"), null);
+  assert.equal(namedVehicle(["AUDI 200 (44)", "AUDI A4 (8E)"], "DEBRIYAJ SETI 200 MM"), null);
+  assert.equal(namedVehicle(["AUDI 100 (4A)", "AUDI A4 (8E)"], "MARS MOTORU 12V 100 AMP"), null);
+  assert.equal(namedVehicle(["PEUGEOT 2008 I", "CITROËN C4 (LC_)"], "FAR SOL 2008 SONRASI C4")?.model, "CITROËN C4 (LC_)");
+  assert.equal(namedVehicle(["RENAULT MASTER III Van", "FIAT DUCATO"], "BRAKE MASTER CYLINDER"), null);
+  assert.equal(namedVehicle(["RENAULT MASTER III Van", "FIAT DUCATO"], "ON TAMPON MASTER"), null);
+  // A model word that is the name's last word stays in the type, which then carries the model.
+  assert.equal(title("COIL SPRING", ["DACIA SPRING (BE)", "DACIA DUSTER"]), "X 1 Coil Spring");
+  assert.equal(title("INTERCOOLER, CHARGER", ["DODGE CHARGER (LX)", "DODGE CALIBER"]), "X 1 Intercooler, Charger");
+  // A type that carries the model needs no suffix.
+  assert.equal(title("GOLF IV FAR SOL", ["VW GOLF IV (1J1)"]), "X 1 Golf IV Far Sol");
+  assert.equal(title("E-CLASS W211 FAR SOL", ["MERCEDES-BENZ E-CLASS (W211)"]), "X 1 E-Class W211 Far Sol");
+  // At the same position the model with more of its label in the name wins.
+  assert.equal(namedVehicle(["FORD TRANSIT Van", "FORD TRANSIT CONNECT Van"], "YAG FILTRESI TRANSIT CONNECT 1.8 TDCI")?.model, "FORD TRANSIT CONNECT Van");
 });

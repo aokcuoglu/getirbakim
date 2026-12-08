@@ -280,6 +280,11 @@ parts2world `article-info` yanıtı makalenin TecDoc genel makale adını `data.
   veya ad yoksa satır `noType` olarak sayılır ve dokunulmaz. OE numarasıyla eşleşen kayıtlar (`oem_reference`, ≈%45)
   tipi OE'yi listeleyen makaleden alır (aynı OE = aynı parça tipi); bu, #422'deki "diğer makalenin verisi atılır"
   kuralına bilinçli bir istisnadır.
+- Saklanan yanıtta ad yoksa (ya da makale hiç sorulmadıysa) tip crawl kataloğundan (`parts2world.articles.spare_info`,
+  #1507) okunur (#1747); aynı marka/parça numarası kontrolü burada da geçerlidir, saklanan adlı yanıt her zaman önce
+  gelir. Böylece `fetch-types` yanıtları başka bir veritabanında kalmış eski kayıtlar (üretimde 2026-12-08'de ~48,9 bin
+  kategorisiz kaydın ~12,5 bini) istek atmadan kategori alır. Şema yoksa veya rolün okuma yetkisi yoksa yalnız saklanan
+  yanıtlar kullanılır.
 
 **HTTP 529 (#1469).** parts2world'ün bazı makalelere verdiği 529 yanıtı engel değil makaleye özgü bir hatadır
 (`ArticleUnavailable`; 30 sn'lik istek içi yeniden deneme yok). İlk 529 `error` olarak kaydedilir ve sonraki koşuda
