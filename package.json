@@ -35,6 +35,7 @@
     "test:product-pricing": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-product-pricing.ts",
     "test:price-anomalies": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-price-anomalies.ts",
     "test:product-tabs": "node --import tsx --test scripts/test-product-tabs.ts",
+    "test:product-page-content": "node --import tsx --test scripts/test-product-page-content.ts",
     "test:product-equivalents": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-product-equivalent-search.ts",
     "test:catalog-filters": "node --import tsx --test scripts/test-catalog-filters.ts",
     "test:response-headers": "node --import tsx --test scripts/test-response-headers.ts",
