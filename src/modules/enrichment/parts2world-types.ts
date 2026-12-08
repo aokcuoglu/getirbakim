@@ -37,8 +37,11 @@ export async function pendingArticleTypes(db:Db,{retry=false}:{retry?:boolean}={
 
 /** Whether this database holds the crawl catalog's articles (#1507) and this role may read them. */
 async function crawlCatalogReadable(db:Db){
- const row=(await db.query<{readable:boolean}>(`SELECT to_regclass('parts2world.articles') IS NOT NULL
-   AND has_schema_privilege('parts2world','USAGE') AND has_table_privilege('parts2world.articles','SELECT') AS readable`)).rows[0];
+ // CASE keeps the order: the privilege functions raise for a missing schema or table, and the table lookup without USAGE.
+ const row=(await db.query<{readable:boolean}>(`SELECT CASE WHEN to_regnamespace('parts2world') IS NULL THEN false
+   WHEN NOT has_schema_privilege('parts2world','USAGE') THEN false
+   WHEN to_regclass('parts2world.articles') IS NULL THEN false
+   ELSE has_table_privilege('parts2world.articles','SELECT') END AS readable`)).rows[0];
  return Boolean(row?.readable);
 }
 
