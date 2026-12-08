@@ -528,8 +528,9 @@ test("model × category SQL threshold sits at 24 products: 24 is listed, 23 is n
     assert.ok((await paths(23)).includes(sanderoPath));
     assert.ok(!(await paths(25)).includes(loganPath));
   } finally {
+    // Only the fits go: getVehicleModelGroups caches brand 3's groups per process, and the #778 test below compares that
+    // cached read with an uncached one, so the two models stay (without fits they list no products).
     await schema.pool.query("DELETE FROM storefront_model_fits WHERE model_id IN (60,61)");
-    await schema.pool.query("DELETE FROM vehicle_models WHERE id IN (60,61)");
   }
 }));
 
