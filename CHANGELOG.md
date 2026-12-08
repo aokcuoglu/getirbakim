@@ -4,13 +4,25 @@ All notable changes to this project are documented here. Versions follow [SemVer
 
 ## v0.58.0 — 2026-12-08
 
-Release of `dev` since v0.57.0 (2 pull requests). This release:
+Release of `dev` since v0.57.0 (4 pull requests). This release:
+- redesigns the product page for shoppers, with notes on the part type and the brand;
+- lists only the garage vehicle's fits when a vehicle is selected;
 - asks for the model year right after the model in the vehicle picker, in the words of the registration (ruhsat), and asks about the body or generation only when the answer matters;
 - lets `fetch-types` ask parts2world only the articles of uncategorized enrichments.
 
 It does not deploy; AWS production is released separately through `release-aws.yml`.
 
 ### Added
+- **Consumer-friendly product page** ([#1758](https://github.com/aokcuoglu/getirbakim/pull/1758), [#1757](https://github.com/aokcuoglu/getirbakim/issues/1757)):
+  - The layout has three columns on desktop: gallery, key facts and a sticky purchase card. The card moves below the facts under 1100px, and phones get one column with the existing bottom buy bar.
+  - A horizontal section nav replaces the side nav: Açıklama, Teknik özellikler, Uyumlu araçlar, OEM ve muadil, Değerlendirmeler, Yardım.
+  - The facts column shows the brand and the part number (copyable) above the H1, the garage box, four key specification tiles, and link cards to the compatible models and the OEM/equivalent numbers.
+  - The purchase card shows the brand logo, one price with "KDV dahil · kargo ücreti hariç", quantity, "Sepete ekle", stock, payment options and quick links. The four benefit cards are gone.
+  - New static editorial content:
+    - part-type notes for 36 types ("Ne işe yarar / Ne zaman kontrol ettirmeli / Seçerken nelere dikkat etmeli");
+    - ~55 brand notes;
+    - a "Kısaca bu ürün" summary built only from the page's data.
+  - Metadata, indexing, JSON-LD and the purchase/cart logic are unchanged.
 - **Year-first vehicle picker** ([#1755](https://github.com/aokcuoglu/getirbakim/pull/1755), [#1741](https://github.com/aokcuoglu/getirbakim/issues/1741)):
   - The flow is Marka → Model → **Model yılı** → Yakıt → Motor, then only if still ambiguous binek/ticari → kasa (nesil) → gövde → versiyon → Onay.
   - The year grid carries the hint "Ruhsatında Model yılı yazar". A model year runs one year past a closed type's production, and to next year for open types. The garage check uses the same window, so saved vehicles stay valid.
@@ -21,6 +33,14 @@ It does not deploy; AWS production is released separately through `release-aws.y
 - **`fetch-types --uncategorized`** ([#1760](https://github.com/aokcuoglu/getirbakim/pull/1760), [#1749](https://github.com/aokcuoglu/getirbakim/issues/1749)):
   - Without the flag, `fetch-types` asks every parts2world article without a stored answer. On production that is ~154k articles, about 110 h under collect's locks.
   - With the flag it asks only the articles of enrichments without categories that the crawl catalog does not name either: ~36k.
+
+### Changed
+- **Vehicle-only listings** ([#1762](https://github.com/aokcuoglu/getirbakim/pull/1762), [#1761](https://github.com/aokcuoglu/getirbakim/issues/1761)):
+  - With a garage vehicle, a listing reads the vehicle's fits (count, facets, pagination) whenever any fit is in the listing.
+  - A status line says "Garajındaki <araç> aracına bağlı N ürün listeleniyor."
+  - The #884 lead row, the "Tüm sonuçlar" heading and the "Yalnızca aracıma uyanları göster" box are gone.
+  - When nothing fits, the plain listing and its "aracına bağlı ürün bulunamadı" note stay.
+  - Without a vehicle (crawlers included), nothing changes.
 
 ### Deploy and operations
 - No `db:setup` change; no vehicle data change.
