@@ -98,13 +98,20 @@ export function minimumContentSql(): string {
   return `(${productIndexPolicy.minimumContent.map(signal => contentSignals[signal].sql).join("\n  OR ")})`;
 }
 
+/** A supplier row `alias` with a stable cost above zero and no open price anomaly. */
+const pricedRow = (alias: string) => `(jsonb_typeof(${alias}.price_data->'nf')='number' AND (${alias}.price_data->>'nf')::numeric>0
+   AND NOT EXISTS (SELECT 1 FROM supplier_price_anomalies pa WHERE pa.supplier_item_id=${alias}.id AND pa.status='open'))`;
+
 /**
- * "Priced" as a SQL condition over the supplier row `i`: a stable cost above zero and no open price anomaly. It mirrors the
- * `priced` CTE of commerce_supplier_catalog (db/commerce.sql) without freshness, rate age and stock: in live mode a sync
- * outage over 36 h nulls every live price, which would empty the sitemap, trip IndexNow's removalAnomaly and noindex the
- * catalog (the same reasoning that kept stock out in #641).
+ * "Priced" as a SQL condition over the supplier row `i`: its own stable cost above zero and no open price anomaly, or, for the
+ * primary of a grouped product, one of its offers having one (the page is priced from the cheapest sellable offer, and the
+ * primary is not chosen by price). It mirrors the `priced` CTE of commerce_supplier_catalog (db/commerce.sql) without
+ * freshness, rate age (the currency's exchange_rate>0) and stock: in live mode a sync outage over 36 h nulls every live price,
+ * which would empty the sitemap, trip IndexNow's removalAnomaly and noindex the catalog (the same reasoning that kept stock
+ * out in #641).
  */
-export const pricedSql = "((i.price_data->>'nf')::numeric>0 AND NOT EXISTS (SELECT 1 FROM supplier_price_anomalies pa WHERE pa.supplier_item_id=i.id AND pa.status='open'))";
+export const pricedSql = `(${pricedRow("i")}
+  OR EXISTS (SELECT 1 FROM product_offers o JOIN commerce_supplier_items s ON s.id=o.item_id WHERE o.primary_id=i.id AND ${pricedRow("s")}))`;
 
 export function productIndexable(product: { supplier: string; source: "store" | "supplier"; unavailable?: boolean; price_only?: boolean }, content: ProductContent, priced: boolean): boolean {
   if (product.supplier === "demo") return false;

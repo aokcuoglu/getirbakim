@@ -203,17 +203,21 @@ describe("sitemap queries", () => {
     await item("offerPrimary", { code: "FEB 175566", brand: "FEBI" });
     await item("offerSecondary", { supplier: "dinamik", code: "FEBI 175566", brand: "FEBI" });
     await item("oemHidden", { code: "LMI 6666", brand: "LEMFORDER", oe: "6Q0 407 151" });
-    // Its enrichment link names another brand than the row: the page shows no enrichment.
     // Content but no price (#1742): no cost, and an open price anomaly.
     await item("noCost", { code: "NCO 1111", brand: "NOCOST", oe: "1111" });
     await schema.pool.query("UPDATE supplier_items SET price_data='{}' WHERE id=$1", [ids.noCost]);
     await item("anomaly", { code: "ANO 2222", brand: "ANOMALY", oe: "2222" });
     await schema.pool.query("INSERT INTO supplier_price_anomalies(supplier_item_id,supplier,evidence) VALUES($1,'basbug','{}')", [ids.anomaly]);
+    // A group whose primary has no cost but whose secondary offer is priced: the page is priced from the offer (#1742).
+    await item("groupPrimary", { code: "GRP 3333", brand: "GROUPED", oe: "3333" });
+    await schema.pool.query("UPDATE supplier_items SET price_data='{}' WHERE id=$1", [ids.groupPrimary]);
+    await item("groupSecondary", { supplier: "dinamik", code: "GROUPED 3333", brand: "GROUPED" });
+    // Its enrichment link names another brand than the row: the page shows no enrichment.
     await item("staleLink", { code: "MAH 7777", brand: "MAHLE" });
     await storeProduct("store", "basbug", "STORE 1");
     await storeProduct("demo", "demo", "DEMO 1");
-    await schema.pool.query("INSERT INTO product_offers(item_id,primary_id) VALUES($1,$1),($2,$1),($3,$3),($4,$3)",
-      [ids.primary, ids.secondary, ids.offerPrimary, ids.offerSecondary]);
+    await schema.pool.query("INSERT INTO product_offers(item_id,primary_id) VALUES($1,$1),($2,$1),($3,$3),($4,$3),($5,$5),($6,$5)",
+      [ids.primary, ids.secondary, ids.offerPrimary, ids.offerSecondary, ids.groupPrimary, ids.groupSecondary]);
     await schema.pool.query("INSERT INTO commerce_item_overrides(supplier_item_id,product_id,hidden) VALUES($1,$1,true)", [ids.hidden]);
     // An admin's name, brand and part number (#602, #575) move the address with the page's shown values.
     await schema.pool.query("INSERT INTO commerce_item_overrides(supplier_item_id,product_id,name,brand,part_number) VALUES($1,$1,'YAG FILTRESI GENEL','ÖZEL MARKA','ÖZ 1')", [ids.listed]);
@@ -296,7 +300,7 @@ describe("sitemap queries", () => {
   test("the product files list each listed product exactly once", async () => {
     const listed = (await allChunks()).map(row => row.id);
     assert.equal(new Set(listed).size, listed.length);
-    assert.deepEqual(listed.sort(), [ids.listed, ids.dinamik, ids.primary, ids.store, ids.fitOnly, ids.offerPrimary,
+    assert.deepEqual(listed.sort(), [ids.listed, ids.dinamik, ids.primary, ids.store, ids.fitOnly, ids.offerPrimary, ids.groupPrimary,
       ids.adminName, ids.adminDescription, ids.adminShort, ids.adminImage, ids.adminSpec, ids.adminRef, ids.adminVehicle, ids.adminSecondary].sort());
   });
 
@@ -310,6 +314,9 @@ describe("sitemap queries", () => {
       assert.equal(productIndexable({ supplier: "basbug", source: "supplier" }, { enrichment: false, descriptionFitment: false, supplierOem: true, adminContent: false }, false), false);
     }
     assert.equal(await queries.productPriced(ids.listed), true);
+    // A cost-less primary is priced through its priced offer.
+    assert.equal(await queries.productPriced(ids.groupPrimary), true);
+    assert.ok(listed.has(ids.groupPrimary));
     // A dismissed anomaly no longer counts.
     await schema.pool.query("UPDATE supplier_price_anomalies SET status='dismissed' WHERE supplier_item_id=$1", [ids.anomaly]);
     assert.ok((await allChunks()).some(row => row.id === ids.anomaly));
@@ -318,7 +325,7 @@ describe("sitemap queries", () => {
 
   test("a listed product's address is the page's canonical one, overrides and store rows included", async () => {
     const rows = await allChunks();
-    assert.equal(rows.length, 14);
+    assert.equal(rows.length, 15);
     for (const row of rows) {
       const product = await catalog.getStorefrontProduct(row.id);
       assert.ok(product, row.id);

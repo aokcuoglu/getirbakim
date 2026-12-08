@@ -500,6 +500,39 @@ test("the make × category sitemap lists exactly the indexable make × category 
   assert.ok(!(await pages(10)).includes("/kategori/fren/vw"));
 }));
 
+test("model × category SQL threshold sits at 24 products: 24 is listed, 23 is not (#1742)", () => inRequest(async () => {
+  // Two DACIA series in Filtre with exactly 24 and 23 engine-level fits; the DACIA fixture's filtre rows are listed supplier products.
+  await schema.pool.query("INSERT INTO vehicle_models(id,brand_id,name,date_from,date_to) VALUES(60,3,'LOGAN (LS)','2012-01-01',NULL),(61,3,'SANDERO (BS)','2012-01-01',NULL)");
+  const filters = (await schema.pool.query<{ id: string }>(`SELECT id::text FROM supplier_items WHERE code LIKE 'TB D%' AND product_data->>'category'='filtre' ORDER BY code LIMIT 24`)).rows.map(row => row.id);
+  assert.equal(filters.length, 24);
+  await schema.pool.query("INSERT INTO storefront_model_fits(model_id,supplier_item_id) SELECT 60,unnest($1::uuid[])", [filters]);
+  await schema.pool.query("INSERT INTO storefront_model_fits(model_id,supplier_item_id) SELECT 61,unnest($1::uuid[])", [filters.slice(1)]);
+  try {
+    const dacia = await groups.getVehicleModelGroups("3");
+    const slugOf = (modelId: string) => dacia.find(group => group.models.some(model => model.id === modelId))!.slug;
+    const [logan, sandero] = [slugOf("60"), slugOf("61")];
+    const paths = async (minimum?: number) => {
+      const query = await sitemap.modelCategoryPathsQuery(minimum);
+      const { rows } = await schema.pool.query<{ unit: number; slug: string }>(query.text, query.values);
+      return rows.map(row => listingPath({ makeSlug: query.units[row.unit].makeSlug, modelSlug: query.units[row.unit].modelSlug, categorySlug: row.slug }));
+    };
+    const loganPath = listingPath({ makeSlug: "dacia", modelSlug: logan, categorySlug: "filtre" });
+    const sanderoPath = listingPath({ makeSlug: "dacia", modelSlug: sandero, categorySlug: "filtre" });
+    const page = (model: string) => load.findListing({ category: "filtre", make: "dacia", model, search: {} });
+    assert.equal((await page(logan))?.plainTotal, 24);
+    assert.equal((await page(sandero))?.plainTotal, 23);
+    assert.equal(listingIndexable((await page(logan))!.query, 24), true);
+    assert.equal(listingIndexable((await page(sandero))!.query, 23), false);
+    const defaults = await paths();
+    assert.ok(defaults.includes(loganPath) && !defaults.includes(sanderoPath));
+    assert.ok((await paths(23)).includes(sanderoPath));
+    assert.ok(!(await paths(25)).includes(loganPath));
+  } finally {
+    await schema.pool.query("DELETE FROM storefront_model_fits WHERE model_id IN (60,61)");
+    await schema.pool.query("DELETE FROM vehicle_models WHERE id IN (60,61)");
+  }
+}));
+
 test("a product in two categories under one ancestor, fitting two models of one unit, counts once (#1320)", () => inRequest(async () => {
   // g3 is in Fren twice (legacy slug and Trodo 269, both under 252) and fits Golf VII; the fit on Golf VII Variant puts
   // it in a second member model of the same unit: golf-7 × fren stays at 10 products and vw × fren at 9.

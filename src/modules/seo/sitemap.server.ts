@@ -27,7 +27,9 @@ const supplierRows = `FROM commerce_supplier_items i
   AND ${minimumContentSql()}`;
 const storeRows = `FROM store_products p
  WHERE p.supplier<>'demo' AND p.id BETWEEN $2::uuid AND $3::uuid`;
-// Dinamik price-list-only cards (#1068; off since #1742, see productIndexPolicy.priceOnly): the rows of storefront_price_only_items (a small table, read by its primary key
+// Dinamik price-list-only cards (#1068). Unreachable on purpose since #1742: productIndexPolicy.priceOnly is off, and the tests of
+// this branch were removed with it; restore them (scripts/test-sitemap.ts, test-indexnow.ts) if it is ever switched on again.
+// Rows: the rows of storefront_price_only_items (a small table, read by its primary key
 // range) that commerce_unavailable_items lists now, with minimum content (productIndexable's `priceOnly`). OFFSET 0 keeps
 // the EXISTS a per-row probe whose id reaches each branch of the view by primary key (~1 ms for 105 rows locally); as a
 // semi-join the planner computes the whole view first (~40 ms per file, growing with the dropped rows).
