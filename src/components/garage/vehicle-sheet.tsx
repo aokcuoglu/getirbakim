@@ -278,7 +278,7 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, unit
                 </NativeSelect></> : <p className="mb-5 text-[13px] leading-5"><span className="font-medium">Model yılı:</span> {year}</p>}
                 <Button className={cn(storeButton({ intent: "primary", size: "lg" }), "mt-4 w-full gap-2.5")} type="button" disabled={pending} onClick={save}><Check size={18} />{pending ? "Kaydediliyor…" : "Aracımı seç"}</Button>
                 {skipped && <><p className="mt-[18px] mb-0 text-xs leading-5 text-muted-foreground">Bu kategoride bu seçim ürünleri değiştirmediği için kasa veya nesil sormadık; gösterilen araç örnektir.</p>
-                  <Button type="button" className={cn(storeButton({ intent: "link", size: "md" }), "flex w-fit px-0 text-left whitespace-normal")} onClick={() => setShowAll(true)}>Kasa tipini kendim seçeyim</Button></>}
+                  <Button type="button" className={cn(storeButton({ intent: "link", size: "md" }), "flex w-fit px-0 text-left whitespace-normal")} onClick={() => setShowAll(true)}>Kasa ve nesli kendim seçeyim</Button></>}
                 <p className="mt-[18px] mb-0 text-xs leading-5 text-muted-foreground">Parça uyumluluğunu OEM kodu ve araç özellikleriyle ayrıca kontrol et.</p>
               </div>}
             </>}

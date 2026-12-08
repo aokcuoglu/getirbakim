@@ -212,7 +212,11 @@ function levelOptions(level: PickerLevel, candidates: PickerType[], seriesById: 
       const unit = first?.unit;
       return { key, types, unit, seriesId: first?.id, from: types.map(type => type.dateFrom).sort()[0] };
     }).sort((a, b) => a.from.localeCompare(b.from) || a.key.localeCompare(b.key));
-    const two = entries.length === 2;
+    // "Eski / Yeni kasa" only for a generation change: the older one's production ended by the time the newer started
+    // (3008 I → II). Two lines built side by side (Transit Custom and Transit, both current) keep their own names.
+    const ended = (types: PickerType[]) => types.every(type => type.dateTo) ? types.map(type => type.dateTo!).sort().at(-1)! : null;
+    const olderEnd = entries.length === 2 ? ended(entries[0].types) : null;
+    const two = olderEnd !== null && year(olderEnd) <= year(entries[1].from) + 1;
     return entries.map(({ key, types, unit, seriesId }, index) => {
       const name = unit?.label ?? withoutCodes(seriesOf(types[0])?.label ?? key);
       const years = unit?.years ?? null;
@@ -226,9 +230,11 @@ function levelOptions(level: PickerLevel, candidates: PickerType[], seriesById: 
       const full = item?.label ?? modelId;
       return { modelId, types, full, label: (item && (seriesBodyWord(item.label) ?? (item.body && repxpertBody(item.body)))) || withoutCodes(full) || full };
     });
+    const shared = (entry: (typeof entries)[number]) => entries.filter(other => other.label === entry.label).length > 1;
     return entries.map(entry => ({
-      key: entry.modelId, label: entries.filter(other => other.label === entry.label).length > 1 ? `${entry.label} (${withoutCodes(entry.full) || entry.full})` : entry.label,
-      detail: entry.full, seriesId: entry.modelId, typeIds: ids(entry.types),
+      key: entry.modelId, label: shared(entry) ? `${entry.label} (${withoutCodes(entry.full) || entry.full})` : entry.label,
+      // The full catalog name only where the plain label alone cannot tell two series apart.
+      ...(shared(entry) && { detail: entry.full }), seriesId: entry.modelId, typeIds: ids(entry.types),
     }));
   }
   return candidates.map(type => ({ key: type.id, label: withoutCodes(type.name) || type.name, detail: productionDates(type), typeIds: [type.id] }));

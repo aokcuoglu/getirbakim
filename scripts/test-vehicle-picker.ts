@@ -196,3 +196,20 @@ test("the fitGroups parameter is 1 to 12 positive integer ids", () => {
   assert.equal(parseFitTypeIds(Array.from({ length: 13 }, (_, i) => i + 1).join(",")), null);
   for (const bad of ["", "1,", "0", "-1", "1,x", "1.5", "2147483648", "12345678901", " 1"]) assert.equal(parseFitTypeIds(bad), null, bad);
 });
+
+test("two lines built side by side keep their names instead of old and new body (Ford Transit Custom and Transit)", () => {
+  // Real TecDoc rows of the Transit family (data/vehicle_types.csv): the Custom's type ran to 2023, years after the
+  // V363 started, so these are two current lines, not a generation change.
+  const transit: PickerType[] = [
+    type(118533, "2.0 EcoBlue", 1995, "Diesel", 105, 77, "2015-12", "2023-12", 11095),
+    type(119468, "2.0 EcoBlue", 1995, "Diesel", 105, 77, "2016-03", null, 11953),
+  ];
+  const lines: PickerSeries[] = [
+    { id: "11095", label: "Transit Custom V362 Van (FY, FZ)", kind: "commercial", body: null, unit: unit("transit-custom-v362", "Transit Custom V362", "2012–günümüz"), dateFrom: "2012-09" },
+    { id: "11953", label: "Transit V363 Van (FCD, FDD)", kind: "commercial", body: null, unit: unit("transit-v363", "Transit V363", "2013–günümüz"), dateFrom: "2013-08" },
+  ];
+  const question = nextQuestion(transit, lines, { fuel: "Diesel", engine: "Diesel|1995|77" }, 2018, now);
+  assert.equal(question && "level" in question ? question.level : null, "unit");
+  assert.deepEqual(question && "options" in question && question.options.map(option => option.label),
+    ["Transit Custom V362 · 2012–günümüz", "Transit V363 · 2013–günümüz"]);
+});

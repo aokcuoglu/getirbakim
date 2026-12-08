@@ -462,6 +462,8 @@ const fitGroupsConcurrency=3;
 export async function categoryFitGroups(typeIds:number[],category:StoreCategory,all:StoreCategory[]):Promise<number[][]>{
  if(category.id===legacyCategoryIds['yedek-parca'])return typeIds.map(id=>[id]);
  const listing=categoryListingIds(category,all);
+ // Awaited after the workers: a worker that rejects first must not leave this read's rejection unhandled.
+ listing.catch(()=>undefined);
  const fitted=new Array<string[]>(typeIds.length);
  let next=0;
  await Promise.all(Array.from({length:Math.min(fitGroupsConcurrency,typeIds.length)},async()=>{
