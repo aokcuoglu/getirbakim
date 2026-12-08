@@ -5,10 +5,11 @@
 // flight. A client wrapper keyed by icon name makes the flight carry only the name and the plain props, and the
 // server HTML stays identical. Pass serialisable props only (no functions, no refs). Client components import lucide
 // directly. Keep this file's only export StoreIcon: every extra client export a server file imports is another module row.
-import { ArrowRight, CalendarCheck, CarFront, Check, ChevronDown, ChevronRight, CircleAlert, CircleCheck, ClipboardCheck, Clock, CreditCard, Headphones, Images, Info, Layers, LockKeyhole, MapPin, Package, PackageCheck, RotateCcw, Search, ShieldCheck, ShoppingCart, Trash2, Truck, Undo2, UserRound, Wrench, X, type LucideProps } from "lucide-react";
+import { ArrowRight, BookOpen, CalendarCheck, CarFront, Check, ChevronDown, ChevronRight, CircleAlert, CircleCheck, ClipboardCheck, Clock, CreditCard, Factory, Headphones, Images, Info, Layers, LockKeyhole, MapPin, Package, PackageCheck, RotateCcw, Search, ShieldCheck, ShoppingCart, Trash2, Truck, Undo2, UserRound, Wrench, X, type LucideProps } from "lucide-react";
 
 const icons = {
   "arrow-right": ArrowRight,
+  "book-open": BookOpen,
   "calendar-check": CalendarCheck,
   "car-front": CarFront,
   check: Check,
@@ -19,6 +20,7 @@ const icons = {
   "clipboard-check": ClipboardCheck,
   clock: Clock,
   "credit-card": CreditCard,
+  factory: Factory,
   headphones: Headphones,
   images: Images,
   info: Info,

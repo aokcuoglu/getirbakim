@@ -23,7 +23,7 @@
   .model-link > span { @apply text-muted-foreground; }
 
   /* Product page: OEM and equivalent numbers (ProductReferences: the page's section title, the scroll box, a brand row
-     with its numbers, a linked number and the count of numbers left out, #1211), specification rows. */
+     with its numbers, a linked number and the count of numbers left out, #1211). */
   .reference-title { @apply mb-7 text-[26px] leading-[34px] font-semibold tracking-[-.6px] max-[750px]:mb-5 max-[750px]:text-[23px] max-[750px]:leading-[30px]; }
   .reference-list { @apply m-0 max-h-[420px] overflow-y-auto overscroll-contain rounded-lg border border-[#dce2e9] bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0065c3] max-[750px]:max-h-[360px]; }
   .reference-row { @apply grid grid-cols-[180px_minmax(0,1fr)] gap-6 border-b border-[#e0e5eb] px-5 py-[15px] last:border-0 max-[750px]:grid-cols-[100px_minmax(0,1fr)] max-[750px]:gap-4 max-[750px]:p-3.5 max-[750px]:text-[13px]; }
@@ -31,7 +31,6 @@
   .reference-row > dd { @apply m-0 flex flex-wrap gap-x-[22px] gap-y-2 font-medium wrap-anywhere; }
   .reference-link { @apply text-[#0065c3] hover:underline focus-visible:underline; }
   .reference-more { @apply font-normal whitespace-nowrap text-muted-foreground; }
-  .spec-row { @apply grid grid-cols-[45%_minmax(0,1fr)] items-start gap-3 border-b border-[#e0e5eb] py-[11px] max-[1000px]:grid-cols-1 max-[1000px]:gap-1 max-[750px]:grid-cols-[45%_minmax(0,1fr)] max-[750px]:gap-3; }
 
   /* Product page "Uyumlu araçlar" (ProductFitment): a model group, its trigger with the chevron and row count, and the
      model page link. The chevron and the link's arrow are masks of lucide's chevron-right / arrow-right over the text
@@ -90,6 +89,10 @@
   .buy-button { @apply inline-flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md border border-primary bg-primary bg-clip-padding px-2 py-[13px] text-sm font-semibold whitespace-nowrap text-white transition-all outline-none select-none hover:border-brand-strong hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:border-[#e6e9ec] disabled:bg-[#e6e9ec] disabled:text-muted-foreground disabled:opacity-100 max-[600px]:group-data-[view=grid]/listing:px-1 max-[360px]:group-data-[view=grid]/listing:px-0.5 max-[360px]:group-data-[view=grid]/listing:leading-4 max-[360px]:group-data-[view=grid]/listing:whitespace-normal; }
   /* The disabled background is repeated so it still wins over this hover, as it did in the utility order. */
   .buy-button-product { @apply w-60 flex-none rounded-[5px] text-base disabled:bg-[#e6e9ec] disabled:text-[#7a8490] max-[750px]:w-auto max-[750px]:flex-1; }
+  /* The product page's purchase card (#1757): the button fills the card beside the quantity. */
+  .buy-form-card { @apply mb-0; }
+  .buy-form-card .buy-button-product { @apply w-auto flex-1 rounded-lg; }
+  .buy-form-card .buy-quantity-product { @apply rounded-lg; }
 
   /* SiteHeader: top band, main row and category nav. The nav is 8px taller at the top (-top-2, pt-2, -mb-2 keep its flow height and
      bottom edge) so the 44px ::before hit areas of the strip are not clipped by its overflow-x; no -mt-: it would collapse into the
