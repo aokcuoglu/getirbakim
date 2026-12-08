@@ -6,7 +6,8 @@ import { turkishTypeName } from "../src/modules/store/suggestion-names";
 // npm run seo:title-sample (#1743): prints the product page title before (productSeoTitle with the confirmed vehicles) and
 // after (productPageTitle) for a small sample of the catalog, then counts titles over the 60 character budget and titles
 // that lost their brand or part number. Read-only (the session is set read-only; a development database via the tunnel);
-// exits 1 when a counter is above 0. The sample is repeatable: the three issue rows and a few table samples.
+// exits 1 when a counter is above 0. It covers the supplier-name path only: the admin's and the enrichment's display names
+// (`curatedName`) are not read here. The sample is repeatable: the three issue rows and a few table samples.
 const issueRows = ["43d57a83-37cc-4eb4-bb82-2d76942e209e", "29506738-7030-457a-ab3a-b2a49548dc40", "e13a008c-1f01-446f-ae03-8b68e35d5016"];
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is not set");

@@ -406,3 +406,30 @@ test("an admin's SEO title still wins over the page title, and the description f
   const description = productSeoDescription({ brand: "VALEO", name: "Silecek Süpürgesi", supplierName: "SILECEK SUPURGESI 3008-5008", partNumber: "577930", vehicles: valeoVehicles });
   assert.ok(description.includes("Uyumlu araçlar: Peugeot 3008"), description);
 });
+
+test("page title review fixes (#1743): sizes, units, English names, models carried by the type, longest match", () => {
+  const title = (supplierName: string, vehicles: string[] = [], extra: Partial<Parameters<typeof productPageTitle>[0]> = {}) =>
+    productPageTitle({ brand: "X", partNumber: "1", supplierName, vehicles, hint: "", ...extra });
+  // Sizes are no years in the fallback title.
+  assert.equal(title("KELEPCE 12-22"), "X 1 Kelepçe 12-22");
+  assert.equal(title("RAKOR 10-12 MM"), "X 1 Rakor 10-12 MM");
+  assert.equal(title("HORTUM KELEPCESI 25/40"), "X 1 Hortum Kelepçesi 25/40");
+  // A make-only model has one label, without a double space.
+  assert.equal(title("KAPUT", ["MINI MINI (R50, R53)"]), "X 1 Kaput – Mini uyumlu");
+  // A size or a year bound is no model; an English type name holds part words.
+  const fiat = ["FIAT 500 (312)", "FIAT PUNTO (188)"];
+  assert.equal(namedVehicle(fiat, "SILECEK SUPURGESI 500 MM"), null);
+  assert.equal(namedVehicle(["AUDI 200 (44)", "AUDI A4 (8E)"], "DEBRIYAJ SETI 200 MM"), null);
+  assert.equal(namedVehicle(["AUDI 100 (4A)", "AUDI A4 (8E)"], "MARS MOTORU 12V 100 AMP"), null);
+  assert.equal(namedVehicle(["PEUGEOT 2008 I", "CITROËN C4 (LC_)"], "FAR SOL 2008 SONRASI C4")?.model, "CITROËN C4 (LC_)");
+  assert.equal(namedVehicle(["RENAULT MASTER III Van", "FIAT DUCATO"], "BRAKE MASTER CYLINDER"), null);
+  assert.equal(namedVehicle(["RENAULT MASTER III Van", "FIAT DUCATO"], "ON TAMPON MASTER"), null);
+  // A model word that is the name's last word stays in the type, which then carries the model.
+  assert.equal(title("COIL SPRING", ["DACIA SPRING (BE)", "DACIA DUSTER"]), "X 1 Coil Spring");
+  assert.equal(title("INTERCOOLER, CHARGER", ["DODGE CHARGER (LX)", "DODGE CALIBER"]), "X 1 Intercooler, Charger");
+  // A type that carries the model needs no suffix.
+  assert.equal(title("GOLF IV FAR SOL", ["VW GOLF IV (1J1)"]), "X 1 Golf IV Far Sol");
+  assert.equal(title("E-CLASS W211 FAR SOL", ["MERCEDES-BENZ E-CLASS (W211)"]), "X 1 E-Class W211 Far Sol");
+  // At the same position the model with more of its label in the name wins.
+  assert.equal(namedVehicle(["FORD TRANSIT Van", "FORD TRANSIT CONNECT Van"], "YAG FILTRESI TRANSIT CONNECT 1.8 TDCI")?.model, "FORD TRANSIT CONNECT Van");
+});

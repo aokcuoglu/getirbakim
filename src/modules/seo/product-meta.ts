@@ -1,5 +1,5 @@
 import { commonMake, foldText, modelAnchors, modelFamily, modelKeyword, modelMake, namedVehicle, primaryVehicle, readableProductName, titleWithoutIdentity, vehicleLabel, withoutYears } from "@/modules/store/product-name";
-import { turkishTypeName } from "@/modules/store/suggestion-names";
+import { isEnglishTypeName, turkishTypeName } from "@/modules/store/suggestion-names";
 import { descriptionMin } from "./meta-text";
 
 // The page part of a search title stays within 60 characters: the root template appends " | Getirbakim" to it, and
@@ -116,15 +116,20 @@ const romanNumerals = new Set(["i", "ii", "iii", "iv", "v", "vi", "vii", "viii",
 
 /**
  * The part type a supplier name starts with: its words up to the first bracket group, number-bearing word, bare mark or
- * (after the first word) vehicle word; "SILECEK SUPURGESI (680+425M) 3008-5008" → "SILECEK SUPURGESI".
+ * (after the first word) vehicle word; "SILECEK SUPURGESI (680+425M) 3008-5008" → "SILECEK SUPURGESI". `vehicleWords` are
+ * makes and chassis codes; `modelWords` (a fitment's model words, which may be ordinary part words: "Spring", "Charger")
+ * cut the type only when more name follows them and the name is no English type name.
  */
-export function supplierPartType(supplierName: string, vehicleWords: Set<string>): { type: string; rest: string } {
+export function supplierPartType(supplierName: string, vehicleWords: Set<string>, modelWords = new Set<string>()): { type: string; rest: string } {
   const words = supplierName.trim().split(/\s+/).filter(Boolean);
+  const cutByModel = !isEnglishTypeName(supplierName);
   let end = 0;
   for (; end < words.length; end++) {
     const word = words[end];
     if (/^[([]/.test(word) || /\d/.test(word) || /^[>+\-/:.]+$/.test(word)) break;
-    if (end > 0 && wordsOf(word).some(part => vehicleWords.has(part))) break;
+    if (end === 0) continue;
+    const parts = wordsOf(word);
+    if (parts.some(part => vehicleWords.has(part)) || (cutByModel && end < words.length - 1 && parts.some(part => modelWords.has(part)))) break;
   }
   return { type: words.slice(0, end).join(" ").replace(/[\s,;:+\-/]+$/, ""), rest: words.slice(end).join(" ") };
 }
@@ -147,17 +152,19 @@ export function productPageTitle(input: { brand: string; partNumber: string; sup
   const room = max - identity.length - 1;
   const join = (body: string) => [identity, body].filter(Boolean).join(" ");
   const curated = input.curatedName?.trim() ? titleWithoutIdentity(input.curatedName.trim(), input.brand, input.partNumber) : "";
-  const vehicleWords = new Set([...makeWordList, ...input.vehicles.flatMap(model => { const { first, codes, makeWords } = modelAnchors(model); return [...makeWords, first, ...codes]; })]
-    .filter(word => word.length > 1 && !romanNumerals.has(word)));
+  const anchors = input.vehicles.map(modelAnchors);
+  const notRoman = (word: string) => word.length > 1 && !romanNumerals.has(word);
+  const vehicleWords = new Set([...makeWordList, ...anchors.flatMap(anchor => [...anchor.makeWords, ...anchor.codes])].filter(notRoman));
+  const modelWords = new Set(anchors.map(anchor => anchor.first).filter(notRoman));
   const known = turkishTypeName(input.supplierName);
-  const type = curated || known || readableProductName(supplierPartType(input.supplierName, vehicleWords).type) || input.categoryName || "";
+  const type = curated || known || readableProductName(supplierPartType(input.supplierName, vehicleWords, modelWords).type) || input.categoryName || "";
   const named = namedVehicle(input.vehicles, input.supplierName);
   const model = named?.model ?? primaryVehicle(input.vehicles, input.hint);
   const labels = model ? vehicleLabels(model, named?.code ?? null, input.vehicles) : commonMakeLabel(input);
   if (type && labels.length) {
     const keyword = model ? modelKeyword(model) : null;
-    // A curated name that already carries the model needs no suffix.
-    if (!(curated && keyword && wordsOf(curated).includes(keyword))) {
+    // A type that already carries the model ("GOLF IV FAR SOL", a curated name) needs no suffix.
+    if (!(keyword && wordsOf(type).includes(keyword))) {
       const head = join(type);
       const label = labels.find(text => `${head} – ${text} uyumlu`.length <= max);
       if (label) return `${head} – ${label} uyumlu`;
@@ -184,6 +191,8 @@ function vehicleLabels(model: string, code: string | null, models: string[]): st
   const { full, short } = vehicleLabel(model);
   if (!short) return [full];
   const make = full.slice(0, full.length - short.length).trim();
+  // "MINI MINI" names the make twice: the label is the make alone.
+  if (!make) return [full];
   const family = modelFamily(model);
   const generations = new Set(models.filter(other => modelMake(other) === modelMake(model) && foldText(modelFamily(other)) === foldText(family)).map(other => vehicleLabel(other).short));
   const singleGeneration = generations.size <= 1;

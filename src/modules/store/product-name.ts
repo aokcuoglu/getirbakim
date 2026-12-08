@@ -5,7 +5,7 @@
 
 import { GENERIC } from "./description-fitment";
 import { foldText } from "./fold-text";
-import { turkishTypeName } from "./suggestion-names";
+import { isEnglishTypeName, turkishTypeName } from "./suggestion-names";
 
 export { foldText };
 
@@ -287,11 +287,15 @@ export function commonMake(models: string[]): string | null {
 }
 
 const romanWords = new Set(["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"]);
-const genericWords = new Set([...GENERIC].map(word => word.toLowerCase()).concat("super"));
-// Year patterns of supplier names: "2008>2015", "16>20", "09>", ">05", "99-06", "2003-2010", "97/02", "94->".
-const yearPattern = /(?<![\w.,])(?:(?:19|20)?\d{2}\s*-?>+\s*(?:(?:19|20)?\d{2})?|>+\s*(?:19|20)?\d{2}|(?:19|20)\d{2}\s*[-/]\s*(?:19|20)\d{2}|\d{2}\s*[-/]\s*\d{2})(?![\w.,])/g;
+const genericWords = new Set([...GENERIC].map(word => word.toLowerCase()).concat("super", "master"));
+// Year patterns of supplier names: "2008>2015", "16>20", "09>", ">05", "2003-2010", "94->" (a year needs its ">" or four digits).
+const yearPattern = /(?<![\w.,])(?:(?:19|20)?\d{2}\s*-?>+\s*(?:(?:19|20)?\d{2})?|>+\s*(?:19|20)?\d{2}|(?:19|20)\d{2}\s*[-/]\s*(?:19|20)\d{2})(?![\w.,])/g;
+// "99-06", "97/02" also read as years when a model is looked for; in a title they could be sizes ("12-22", "25/40").
+const looseYearPattern = /(?<![\w.,])\d{2}\s*[-/]\s*\d{2}(?![\w.,])/g;
+// A number followed by one of these is a size, a rating or a year bound, never a model ("500 MM", "100 AMP", "2008 SONRASI").
+const unitWords = new Set(["mm", "cm", "amp", "a", "v", "w", "ah", "lt", "bar", "hp", "bg", "sonrasi", "oncesi", "model"]);
 
-/** A supplier name without its year ranges ("CRUZE 2008>2015" → "CRUZE"). */
+/** A supplier name without its unambiguous year ranges ("CRUZE 2008>2015" → "CRUZE"; "12-22" stays). */
 export const withoutYears = (name: string) => name.replace(yearPattern, " ");
 
 /** The words of a model's short label before its generation, body word or first digit-bearing word after the first ("3008 II" → "3008", "DAILY III" → "Daily"). */
@@ -325,10 +329,13 @@ function strongWord(word: string, makeNamed: boolean, fewMakes: boolean): boolea
  * are no model; "P206" is a Peugeot 206. The earliest named model wins; at a tie the one with the shortest name.
  */
 export function namedVehicle(models: string[], supplierName: string): { model: string; code: string | null } | null {
+  // An English type name ("COIL SPRING", "BRAKE MASTER CYLINDER") holds part words, not models.
+  if (turkishTypeName(supplierName) || isEnglishTypeName(supplierName)) return null;
   const peugeot = models.some(model => /^PEUGEOT/i.test(model));
-  const tokens = wordsOf(withoutYears(supplierName)).map(token => peugeot && /^p\d{3,4}$/.test(token) ? token.slice(1) : token);
+  const words = wordsOf(withoutYears(supplierName).replace(looseYearPattern, " ")).map(token => peugeot && /^p\d{3,4}$/.test(token) ? token.slice(1) : token);
+  const tokens = words.map((token, index) => /^\d+$/.test(token) && unitWords.has(words[index + 1] ?? "") ? "" : token);
   const fewMakes = new Set(models.map(modelMake)).size <= 2;
-  let best: { at: number; length: number; named: { model: string; code: string | null } } | null = null;
+  let best: { at: number; matched: number; length: number; named: { model: string; code: string | null } } | null = null;
   for (const model of models) {
     const { first, codes, makeWords } = modelAnchors(model);
     const code = codes.map(value => ({ value, at: tokens.indexOf(value) })).filter(item => item.at >= 0).sort((a, b) => a.at - b.at)[0];
@@ -336,8 +343,14 @@ export function namedVehicle(models: string[], supplierName: string): { model: s
     const wordAt = strongWord(first, makeNamed, fewMakes) ? tokens.indexOf(first) : -1;
     if (!code && wordAt < 0) continue;
     const at = Math.min(code?.at ?? Infinity, wordAt < 0 ? Infinity : wordAt);
+    // Further words of the short label that follow the first in the name ("Transit Connect" over "Transit").
+    const rest = wordsOf(vehicleLabel(model).short).filter(word => !romanWords.has(word));
+    let matched = 0;
+    if (wordAt >= 0 && wordAt === at) while (matched + 1 < rest.length && tokens[wordAt + matched + 1] === rest[matched + 1]) matched++;
     const length = vehicleLabel(model).full.length;
-    if (!best || at < best.at || (at === best.at && length < best.length)) best = { at, length, named: { model, code: code ? code.value.toUpperCase() : null } };
+    if (!best || at < best.at || (at === best.at && (matched > best.matched || (matched === best.matched && length < best.length)))) {
+      best = { at, matched, length, named: { model, code: code ? code.value.toUpperCase() : null } };
+    }
   }
   return best?.named ?? null;
 }
