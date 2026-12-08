@@ -218,7 +218,7 @@
 @layer components {
   /* Listing markup repeated per category, filter group or model family (#642). Each class is the exact utility list the
      element carried before; the -related, -open and -folded classes follow their base class and override it. */
-  .facet-tree-link { @apply flex min-h-[30px] items-center justify-between py-[5px] pr-[35px] pl-[25px] text-sm leading-5 font-medium text-foreground transition-colors hover:text-brand aria-[current=page]:bg-[#f8f9f9] aria-[current=page]:text-foreground; }
+  .facet-tree-link { @apply flex min-h-[30px] items-center justify-between py-[5px] pr-[35px] pl-[25px] text-sm leading-5 font-medium text-foreground transition-colors hover:text-brand aria-[current=page]:mx-2 aria-[current=page]:rounded-lg aria-[current=page]:bg-[#eef7fd] aria-[current=page]:pr-[27px] aria-[current=page]:pl-[17px] aria-[current=page]:font-semibold aria-[current=page]:text-[#0063b4]; }
   .facet-trigger { @apply flex min-h-[50px] w-full cursor-pointer rounded-none border-0 bg-transparent text-foreground items-center justify-between px-[25px] py-[15px] max-[768px]:px-5 text-left text-base leading-5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset; }
   .facet-search { @apply relative mx-[25px] mb-[15px] block pt-[5px]; }
   .facet-search-input { @apply h-10 w-full max-[768px]:h-11 rounded-md border border-input bg-white py-2 pr-2.5 pl-8 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50; }
@@ -233,7 +233,8 @@
   .category-chip { @apply flex min-h-11 items-center rounded-full border border-border bg-white px-4 text-sm whitespace-nowrap text-foreground transition-colors hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring; }
 
   /* Catalog popular-make list items and a make page's model families (VehicleModelList). */
-  .make-list-item { @apply text-[13px] leading-[18px] not-last:after:ml-px not-last:after:content-[',']; }
+  /* "Popüler araç markaları" (#1767): chips on the soft canvas instead of a comma-separated line. */
+  .make-list-item { @apply inline-flex min-h-10 items-center rounded-full bg-[#f3f5f8] px-3.5 text-[13px] leading-[18px] font-medium transition-colors hover:bg-[#eef7fd] hover:text-[#0063b4] max-[768px]:min-h-11; }
   .model-family { @apply mb-4 break-inside-avoid; }
   .model-family-title { @apply mb-1 text-sm leading-5 font-semibold; }
   .model-family-list { @apply text-[13px] leading-[18px]; }
