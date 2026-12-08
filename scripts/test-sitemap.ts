@@ -403,7 +403,8 @@ describe("sitemap queries", () => {
     assert.equal(await pageAdminContent(ids.adminHideOnly), false);
     const listed = new Set((await allChunks()).map(row => row.id));
     assert.ok(!listed.has(ids.fitOnly) && !listed.has(ids.offerPrimary) && !listed.has(ids.adminHideOnly));
-    assert.equal(listed.size, 12);
+    // The 15 listed rows (canonical-address test) less fitOnly and offerPrimary; adminHideOnly was never listed.
+    assert.equal(listed.size, 13);
     for (const [key, id] of Object.entries(ids)) {
       const { product } = await catalog.getStoreProduct(id);
       const indexable = product ? productIndexable(product, productContent({
