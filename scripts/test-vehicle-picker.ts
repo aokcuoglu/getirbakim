@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   collapseByFitGroups, engineRowLabel, engineRows, familyYears, fitsModelYear, modelYearRange, nextQuestion, remainingTypes,
-  representative, seriesBodyWord, seriesKind, type PickerAnswers, type PickerSeries, type PickerType,
+  groupBySignature, parseFitTypeIds, representative, seriesBodyWord, seriesKind, type PickerAnswers, type PickerSeries, type PickerType,
 } from "../src/modules/store/vehicle-picker";
 
 const now = 2026;
@@ -179,4 +179,20 @@ test("series of one generation are told apart by their body, same-series duplica
 
 test("a model year no type can carry has no question", () => {
   assert.equal(ask(2000), null);
+});
+
+test("types fitting the same listed products group; a type fitting none stays alone", () => {
+  const listed = new Set(["a", "b", "c"]);
+  // Types 1 and 2 fit {a, b} (extra unlisted products are ignored), 3 fits {c}, 4 and 5 fit nothing listed.
+  const fitted = [["b", "a", "x"], ["a", "b"], ["c"], ["x"], []];
+  assert.deepEqual(groupBySignature([1, 2, 3, 4, 5], fitted, listed), [[1, 2], [3], [4], [5]]);
+  assert.deepEqual(groupBySignature([1, 2], [["a"], ["b"]], listed), [[1], [2]]);
+  assert.deepEqual(groupBySignature([], [], listed), []);
+});
+
+test("the fitGroups parameter is 1 to 12 positive integer ids", () => {
+  assert.deepEqual(parseFitTypeIds("1,2,2,30"), ["1", "2", "30"]);
+  assert.equal(parseFitTypeIds(Array.from({ length: 12 }, (_, i) => i + 1).join(","))?.length, 12);
+  assert.equal(parseFitTypeIds(Array.from({ length: 13 }, (_, i) => i + 1).join(",")), null);
+  for (const bad of ["", "1,", "0", "-1", "1,x", "1.5", "2147483648", "12345678901", " 1"]) assert.equal(parseFitTypeIds(bad), null, bad);
 });

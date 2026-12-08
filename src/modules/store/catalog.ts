@@ -17,6 +17,7 @@ import { listingWaitMs, stockMaxServeMs } from "./listing-wait";
 import { idCount, packIds, SearchOrderBuildError, searchFacetsEnabled, searchPriceOrderEnabled, searchPriceOrderMaxIds, searchRankOrderEnabled, unpackIds, type SearchOrder } from "./search-price-order";
 import { defaultListingLimitMs, listingStatementTimeoutMs, searchFailureHoldMs, suggestStatementTimeoutMs } from "./listing-timeout";
 export type { CatalogQuery } from "./catalog-query";
+import {groupBySignature} from './vehicle-picker';
 import type { CatalogQuery } from "./catalog-query";
 import {getStoreCategories} from './categories';
 import {legacyCategoryIds,type StoreCategory} from './category-tree';
@@ -451,22 +452,22 @@ export async function cardSeriesFits(ids:string[],modelIds:string[]):Promise<Map
 }
 /** Ids of the products linked to one vehicle type (cached per process). */
 export const typeFittedIds=(typeId:number)=>cachedFitted(`type:${typeId}`,()=>fittedProductIds([typeId],`type=${typeId}`));
+/** At most this many types read their fitted products at once: a picker question must not fill the listing lane (#1741). */
+const fitGroupsConcurrency=3;
 /**
  * Vehicle types that fit exactly the same products of a category listing, grouped (#1741): the picker asks no question
  * between types of one group, since the category cannot tell them apart. The root category lists everything, so each
- * type stands alone there. A type fitting no listed product forms a group with the other such types.
+ * type stands alone there, and so does a type fitting no listed product (no evidence it equals another).
  */
 export async function categoryFitGroups(typeIds:number[],category:StoreCategory,all:StoreCategory[]):Promise<number[][]>{
  if(category.id===legacyCategoryIds['yedek-parca'])return typeIds.map(id=>[id]);
- const [fitted,listing]=await Promise.all([Promise.all(typeIds.map(typeFittedIds)),categoryListingIds(category,all)]);
- const listed=new Set(listing);
- const groups=new Map<string,number[]>();
- typeIds.forEach((typeId,index)=>{
-  const signature=fitted[index].filter(id=>listed.has(id)).sort().join(',');
-  const group=groups.get(signature);
-  if(group)group.push(typeId);else groups.set(signature,[typeId]);
- });
- return [...groups.values()];
+ const listing=categoryListingIds(category,all);
+ const fitted=new Array<string[]>(typeIds.length);
+ let next=0;
+ await Promise.all(Array.from({length:Math.min(fitGroupsConcurrency,typeIds.length)},async()=>{
+  while(next<typeIds.length){const index=next++;fitted[index]=await typeFittedIds(typeIds[index]);}
+ }));
+ return groupBySignature(typeIds,fitted,new Set(await listing));
 }
 /**
  * The admin's category (#575) replaces the automatic ones: true for an item whose product the admin put in a category

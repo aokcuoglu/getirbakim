@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { clearCatalogVehicle, garageVehicles, removeGarageVehicle, selectCatalogVehicle, switchGarageVehicle, type ShownGarageEntry } from "@/app/(store)/garaj/actions";
 import { minSearchLength, searchTooShort } from "@/modules/search/min-length";
 import { splitPopularBrands, vehicleModelFamilies, vehicleModelFamilyKey, vehicleModelYears, vehicleProductionDates, type CatalogVehicle, type ShownVehicle, type VehicleImage } from "@/modules/store/vehicle-catalog";
-import { collapseByFitGroups, familyYears, fitsModelYear, fuelLabel, nextQuestion, remainingTypes, type PickerAnswers, type PickerLevel } from "@/modules/store/vehicle-picker";
+import { collapseByFitGroups, familyYears, fitsModelYear, fuelLabel, maxFitTypes, nextQuestion, remainingTypes, type PickerAnswers, type PickerLevel } from "@/modules/store/vehicle-picker";
 import type { GenerationPickNotes } from "@/modules/store/generation-pick";
 import { oilCapacity } from "@/modules/store/vehicle-oil";
 import { useVehicleCatalog } from "./use-vehicle-catalog";
@@ -26,8 +26,6 @@ import { storeButton } from "@/components/store-button";
 type Step = "brand" | "family" | "year" | "unit" | "ask" | "confirm";
 type Tab = "search" | "garage";
 const titles: Record<Step, string> = { brand: "Marka seç", family: "Model seç", year: "Model yılı seç", unit: "Nesil seç", ask: "Araç seç", confirm: "Aracını onayla" };
-// A category cannot tell types apart that fit the same products: the picker asks the server about at most this many at once.
-const maxFitTypes = 12;
 const idleRequest = { loading: false, error: undefined, retry: () => undefined };
 const breadcrumbButton = cn(storeButton({ intent: "link", size: "md" }), "max-w-full px-0 text-left whitespace-normal");
 
@@ -129,7 +127,7 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, unit
   }, [types, series, fitGroups, stage, year]);
   const question = fitGroups && pool && series ? nextQuestion(pool, series, answerMap, year, now) : asked;
   const resolvedTypeId = question && "typeId" in question ? question.typeId : null;
-  const skippedBody = Boolean(fitGroups && resolvedTypeId && asked && "level" in asked);
+  const skipped = Boolean(fitGroups && resolvedTypeId && asked && "level" in asked);
   const chosenRequest = useVehicleCatalog(resolvedTypeId && !fitLoading ? `/api/vehicles?vehicleId=${encodeURIComponent(resolvedTypeId)}` : null);
   const selected = picked ?? (resolvedTypeId ? chosenRequest.data?.vehicles?.[0] ?? null : null);
   const shown: Step = resolvedTypeId ? "confirm" : step;
@@ -143,7 +141,7 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, unit
   useEffect(() => {
     if (firstStep.current) { firstStep.current = false; return; }
     content.current?.scrollTo(0, 0); heading.current?.focus();
-  }, [step, answers.length]);
+  }, [step, answers.length, showAll, shown]);
   useEffect(() => { content.current?.scrollTo(0, 0); }, [tab]);
   // Saved vehicles load when the garage tab opens; the active vehicle itself comes from the page.
   useEffect(() => {
@@ -171,7 +169,7 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, unit
   function restart() { setAnswers([]); setPicked(null); setShowAll(false); }
   function pick(v: CatalogVehicle) {
     setBrandId(v.brandId); setFamilyKey(vehicleModelFamilyKey(v.model)); restart();
-    setPicked(v); setYear(vehicleModelYears(v)[0]); go("confirm");
+    setPicked(v); setYear(v.to); go("confirm");
   }
   function pickYear(value: number) { setYear(value); restart(); go(unitsFor(value).length ? "unit" : "ask"); }
   function answer(level: PickerLevel, key: string) { setAnswers(list => [...list, { level, key }]); go("ask"); }
@@ -197,9 +195,9 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, unit
   function rows(items: { key: string; label: string; action?: () => void; href?: string; detail?: string; image?: VehicleImage; picture?: boolean }[]) {
     const detailed = items.some(item => item.detail);
     const pictured = items.some(item => item.picture);
-    const rowClass = cn(storeButton({ intent: "ghost", size: "md" }), "-mx-2 w-full justify-between gap-3 px-2 text-left font-normal whitespace-normal [&>svg]:shrink-0");
+    const rowClass = cn(storeButton({ intent: "ghost", size: "md" }), "-mx-2 w-full justify-between gap-3 px-2 text-left font-normal whitespace-normal [&>svg]:shrink-0", pictured && "max-[600px]:flex-wrap");
     return <ul className="m-0 list-none p-0">{items.map(({ key, label, action, href, detail, image }) => {
-      const content = <>{pictured && <span className="block w-28 shrink-0"><VehicleHeroImage image={image} alt={label} /></span>}<span className="min-w-0 flex-1">{label}{detail && <small className="mt-[3px] block text-xs leading-[18px] text-muted-foreground">{detail}</small>}</span><ChevronRight size={14} aria-hidden="true" /></>;
+      const content = <>{pictured && <span className="block w-28 shrink-0 max-[600px]:w-full"><VehicleHeroImage image={image} thumbnail alt="" /></span>}<span className="min-w-0 flex-1">{label}{detail && <small className="mt-[3px] block text-xs leading-[18px] text-muted-foreground">{detail}</small>}</span><ChevronRight size={14} aria-hidden="true" /></>;
       return <li key={key} className={detailed ? "border-b border-[#f1f3f5]" : undefined}>
         {href ? <Button nativeButton={false} render={<Link href={href} onClick={onClose} />} className={rowClass}>{content}</Button>
           : <Button type="button" onClick={action} className={rowClass}>{content}</Button>}
@@ -219,7 +217,7 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, unit
     </div>
     <div ref={content} className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:thin]">
       <TabsContent value="search">
-        <div className="p-5">
+        <div className="p-5" aria-busy={fitLoading || undefined}>
           <label className="mb-8 flex h-[46px] items-center gap-3 rounded-[5px] border border-input px-3 text-foreground focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand [&>svg]:shrink-0">
             <Search size={19} aria-hidden="true" />
             <input aria-label="Marka, model veya yakıt türü ara" placeholder="Marka, model, yakıt türü ara" value={query} maxLength={120} onChange={event => { setQuery(event.target.value); setSearchOffset(0); }}
@@ -228,7 +226,7 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, unit
           </label>
           <div className="mb-[18px] flex items-center gap-3">
             {step !== "brand" && !query.trim() && <Button type="button" aria-label="Önceki seçim adımına dön" onClick={back} className={cn(storeButton({ intent: "ghost", size: "icon" }), "-ml-2.5")}><ArrowLeft size={18} className="size-[18px]" /></Button>}
-            <h3 ref={heading} tabIndex={-1} className={stepHeading}>{query.trim() ? "Arama sonuçları" : shown === "ask" ? questionTitle : titles[shown]}</h3>
+            <h3 ref={heading} tabIndex={-1} className={stepHeading}>{query.trim() ? "Arama sonuçları" : fitLoading ? "Seçenekler hazırlanıyor" : shown === "ask" ? questionTitle : titles[shown]}</h3>
           </div>
           {!query.trim() && step !== "brand" && <nav className="mb-[22px] flex flex-wrap items-center gap-x-1.5 gap-y-0 text-muted-foreground" aria-label="Araç seçim adımları">
             <Button type="button" className={breadcrumbButton} onClick={() => go("brand")}>{brand?.label ?? brand?.name}</Button>
@@ -257,12 +255,13 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, unit
                 setFamilyKey(f.key); setYear(0); restart(); go("year");
               }, detail: vehicleProductionDates(f.dateFrom, f.dateTo) })))}
               {step === "year" && <>
-                <p className="mt-0 mb-3 text-xs leading-5 text-muted-foreground">Ruhsatındaki Model yılı alanına bak.</p>
-                <div className="grid grid-cols-4 gap-2">{years.map(value => <Button key={value} type="button" className={cn(storeButton({ intent: "outline", size: "md" }), "w-full px-0")} onClick={() => pickYear(value)}>{value}</Button>)}</div>
+                <p className="mt-0 mb-3 text-xs leading-5 text-muted-foreground">Ruhsatında Model yılı yazar.</p>
+                {years.length ? <div className="grid grid-cols-4 gap-2">{years.map(value => <Button key={value} type="button" className={cn(storeButton({ intent: "outline", size: "md" }), "w-full px-0")} onClick={() => pickYear(value)}>{value}</Button>)}</div>
+                  : <div className={emptyBox}><CarFront size={28} /><p>Bu model için model yılı bulunamadı.</p><small>Başka bir model seç.</small></div>}
               </>}
               {step === "unit" && yearUnits.length > 0 && <>
                 {unitNotes?.lead && <p className="mt-0 mb-3 text-xs leading-5 text-muted-foreground">{unitNotes.lead}</p>}
-                {rows(yearUnits.map(u => ({ key: u.slug, label: u.label, href: u.href, detail: [u.years, u.modelIds.length > 1 && `${u.modelIds.length} kasa tipi`].filter(Boolean).join(" · ") })))}
+                {rows(yearUnits.map(u => ({ key: u.slug, label: u.label, href: u.href, detail: [u.years, u.modelIds.length > 1 && `${u.modelIds.length} gövde tipi`].filter(Boolean).join(" · ") })))}
                 <Button type="button" className={cn(storeButton({ intent: "outline", size: "lg" }), "mt-5 w-full whitespace-normal text-center")} onClick={() => go("ask")}>Motorunu seçip aracını garajına kaydet</Button>
                 {unitNotes?.caution && <p className="mt-3 mb-0 text-xs leading-5 text-muted-foreground">{unitNotes.caution}</p>}
               </>}
@@ -273,12 +272,13 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, unit
               {step === "ask" && !question && <div className={emptyBox}><CarFront size={28} /><p>Bu model yılı için araç bulunamadı.</p><small>Başka bir model yılı dene.</small></div>}
               {shown === "confirm" && selected && <div>
                 <div className={summaryBox}><VehicleHeroImage image={selected.image} alt={`${selected.makeLabel} ${selected.modelLabel}`} /><div className="min-w-0"><strong>{selected.makeLabel} {selected.modelLabel}</strong><p>{vehicleProductionDates(selected.dateFrom, selected.dateTo)}</p><small>{selected.engine} · {selected.fuel}<br />{selected.power}{selected.cc ? ` · ${selected.cc} cm³` : ""}</small></div></div>
-                <label className="mb-2 block text-[13px] font-medium" htmlFor={`${id}-year`}>Model yılı</label>
+                {picked ? <><label className="mb-2 block text-[13px] font-medium" htmlFor={`${id}-year`}>Model yılı</label>
                 <NativeSelect id={`${id}-year`} value={year} onChange={event => setYear(Number(event.target.value))} className="mb-5 w-full [&>select]:h-[52px] [&>select]:rounded-[5px] [&>select]:bg-white [&>select]:pl-3.5 [&>select]:text-sm [&>select]:text-foreground">
                   {vehicleModelYears(selected).map(value => <NativeSelectOption key={value} value={value}>{value}</NativeSelectOption>)}
-                </NativeSelect>
+                </NativeSelect></> : <p className="mb-5 text-[13px] leading-5"><span className="font-medium">Model yılı:</span> {year}</p>}
                 <Button className={cn(storeButton({ intent: "primary", size: "lg" }), "mt-4 w-full gap-2.5")} type="button" disabled={pending} onClick={save}><Check size={18} />{pending ? "Kaydediliyor…" : "Aracımı seç"}</Button>
-                {skippedBody && <p className="mt-[18px] mb-0 text-xs leading-5 text-muted-foreground">Bu kategoride kasa tipi fark etmediği için sormadık. <Button type="button" className={cn(storeButton({ intent: "link", size: "md" }), "inline p-0 whitespace-normal")} onClick={() => setShowAll(true)}>Kasa tipini kendim seçeyim</Button></p>}
+                {skipped && <><p className="mt-[18px] mb-0 text-xs leading-5 text-muted-foreground">Bu kategoride bu seçim ürünleri değiştirmediği için kasa veya nesil sormadık; gösterilen araç örnektir.</p>
+                  <Button type="button" className={cn(storeButton({ intent: "link", size: "md" }), "flex w-fit px-0 text-left whitespace-normal")} onClick={() => setShowAll(true)}>Kasa tipini kendim seçeyim</Button></>}
                 <p className="mt-[18px] mb-0 text-xs leading-5 text-muted-foreground">Parça uyumluluğunu OEM kodu ve araç özellikleriyle ayrıca kontrol et.</p>
               </div>}
             </>}

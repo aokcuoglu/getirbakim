@@ -160,6 +160,31 @@ export function collapseByFitGroups(types: PickerType[], groups: string[][], ser
   return types.filter(type => kept.has(type.id) || !grouped.has(type.id));
 }
 
+/** How many types the picker asks the server to group at once. */
+export const maxFitTypes = 12;
+
+/** The type ids of a `?fitGroups=` value (1 to `maxFitTypes` positive integer ids, duplicates dropped), or null when it is malformed. */
+export function parseFitTypeIds(raw: string): string[] | null {
+  const ids = raw.split(",");
+  if (ids.length > maxFitTypes || !ids.every(id => /^\d{1,10}$/.test(id) && Number(id) > 0 && Number(id) <= 2147483647)) return null;
+  return [...new Set(ids)];
+}
+
+/**
+ * Types grouped by the products of a category listing they fit: the same non-empty set makes one group. A type fitting
+ * none of them has no evidence it equals another and stays alone.
+ */
+export function groupBySignature(typeIds: number[], fitted: string[][], listed: ReadonlySet<string>): number[][] {
+  const groups = new Map<string, number[]>(), alone: number[][] = [];
+  typeIds.forEach((typeId, index) => {
+    const signature = fitted[index].filter(id => listed.has(id)).sort().join(",");
+    if (!signature) { alone.push([typeId]); return; }
+    const group = groups.get(signature);
+    if (group) group.push(typeId); else groups.set(signature, [typeId]);
+  });
+  return [...groups.values(), ...alone];
+}
+
 const productionDates = (type: Pick<PickerType, "dateFrom" | "dateTo">) =>
   `${type.dateFrom.split("-").reverse().join(".")} – ${type.dateTo ? type.dateTo.split("-").reverse().join(".") : "devam ediyor"}`;
 
@@ -202,8 +227,8 @@ function levelOptions(level: PickerLevel, candidates: PickerType[], seriesById: 
       return { modelId, types, full, label: (item && (seriesBodyWord(item.label) ?? (item.body && repxpertBody(item.body)))) || withoutCodes(full) || full };
     });
     return entries.map(entry => ({
-      key: entry.modelId, label: entries.filter(other => other.label === entry.label).length > 1 ? `${entry.label} (${entry.full})` : entry.label,
-      seriesId: entry.modelId, typeIds: ids(entry.types),
+      key: entry.modelId, label: entries.filter(other => other.label === entry.label).length > 1 ? `${entry.label} (${withoutCodes(entry.full) || entry.full})` : entry.label,
+      detail: entry.full, seriesId: entry.modelId, typeIds: ids(entry.types),
     }));
   }
   return candidates.map(type => ({ key: type.id, label: withoutCodes(type.name) || type.name, detail: productionDates(type), typeIds: [type.id] }));
@@ -212,9 +237,9 @@ function levelOptions(level: PickerLevel, candidates: PickerType[], seriesById: 
 const questions: Record<PickerLevel, { title: string; hint?: string }> = {
   fuel: { title: "Yakıt türü seç" },
   engine: { title: "Motor seç", hint: "Ruhsatında Silindir hacmi ve Motor gücü (kW) yazar." },
-  kind: { title: "Aracının cinsini seç", hint: "Ruhsatında Cinsi alanında yazar." },
-  unit: { title: "Kasa tipini seç", hint: "Fotoğraftan aracınla aynı olanı seç." },
-  body: { title: "Kasa tipini seç", hint: "Aracının gövde şeklini seç." },
+  kind: { title: "Aracının cinsini seç", hint: "Ruhsatında Cinsi yazar." },
+  unit: { title: "Kasanı seç", hint: "Fotoğraftan aracınla aynı olanı seç." },
+  body: { title: "Gövde tipini seç", hint: "Aracının gövde şeklini seç." },
   version: { title: "Versiyonunu seç", hint: "Aynı motor için birden fazla kayıt var; üretim tarihine bak." },
 };
 

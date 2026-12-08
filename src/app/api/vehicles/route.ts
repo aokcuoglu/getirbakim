@@ -5,10 +5,10 @@ import { slugPattern } from "@/modules/seo/paths";
 import { categoryFitGroups } from "@/modules/store/catalog";
 import { getStoreCategories } from "@/modules/store/categories";
 import { withinBudget } from "@/modules/store/generation-pick";
+import { parseFitTypeIds } from "@/modules/store/vehicle-picker";
 
 // The picker's category question is optional: past this the types stay separate choices.
 const fitGroupsBudgetMs = 2500;
-const maxFitTypes = 12;
 
 /** Vehicle type ids that fit the same products of the category, as groups; each id alone when the category or the read is not available. */
 async function fitGroups(ids: string[], categorySlug: string | null) {
@@ -34,9 +34,9 @@ export async function GET(request: Request) {
     const modelId = params.get("modelId"), brandId = params.get("brandId"), vehicleId = params.get("vehicleId");
     const fitIds = params.get("fitGroups");
     if (fitIds) {
-      const ids = fitIds.split(",");
-      if (ids.length > maxFitTypes || !ids.every(id => /^\d{1,10}$/.test(id) && Number(id) > 0 && Number(id) <= 2147483647)) return Response.json({ error: "Geçersiz araç listesi." }, { status: 400 });
-      return Response.json({ fitGroups: await fitGroups([...new Set(ids)], params.get("category")) });
+      const ids = parseFitTypeIds(fitIds);
+      if (!ids) return Response.json({ error: "Geçersiz araç listesi." }, { status: 400 });
+      return Response.json({ fitGroups: await fitGroups(ids, params.get("category")) });
     }
     if (vehicleId) {
       const vehicle = await getCatalogVehicle(vehicleId);
