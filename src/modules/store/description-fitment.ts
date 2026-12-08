@@ -15,7 +15,7 @@ export const BODY = new Set(["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "
   "T-MODEL", "SHOOTING", "BRAKE", "LIMOUSINE", "ROADSTER", "SPORTS", "ALL-TERRAIN", "GRAN", "COMBI", "FLATBED/CHASSIS", "CLOSED", "OFF-ROAD",
   "VEHICLE", "TOURING", "SPORTWAGON", "SW", "BREAK", "CROSSOVER", "TRUCK"]);
 // Model families that are ordinary words in a part description.
-const GENERIC = new Set(["SPORT", "CLASSIC", "CITY", "STAR", "LINE", "CARGO", "COMBO", "ONE", "PLUS", "MAX", "PRO", "NEW", "GT", "GTI", "RS", "LX",
+export const GENERIC = new Set(["SPORT", "CLASSIC", "CITY", "STAR", "LINE", "CARGO", "COMBO", "ONE", "PLUS", "MAX", "PRO", "NEW", "GT", "GTI", "RS", "LX",
   "SE", "EV", "E", "S", "X", "ID", "UP", "KA", "UNO"]);
 // Dinamik's `kull1s` groups; any other value is the catalog make itself.
 const MAKES: Record<string, string[]> = { VAG: ["VW", "AUDI", "SEAT", "SKODA", "PORSCHE", "CUPRA"], PSA: ["PEUGEOT", "CITROEN", "DS"],

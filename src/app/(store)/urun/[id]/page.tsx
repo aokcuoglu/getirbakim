@@ -13,7 +13,7 @@ import { PartArt } from "@/components/part-art";
 import { LoginButton } from "@/components/auth/login-button";
 import { getProductEnrichment } from "@/modules/store/product-enrichment";
 import { shownProductName, titleWithoutIdentity } from "@/modules/store/product-name";
-import { productSeoDescription, productSeoTitle } from "@/modules/seo/product-meta";
+import { productPageTitle, productSeoDescription } from "@/modules/seo/product-meta";
 import { brandedTitle } from "@/modules/seo/meta-text";
 import { getItemOverride } from "@/modules/store/product-overrides";
 import { getItemReferences } from "@/modules/store/product-references";
@@ -82,8 +82,9 @@ const storeProduct = cache(getStoreProduct);
 const productEnrichment = cache((id: string, code: string, brand: string) => getProductEnrichment({ id, code, brand }));
 // The vehicle models of the supplier's description: an index signal of the metadata (#641) and a section of the page.
 const descriptionFitments = cache(getDescriptionFitments);
-// The vehicle models of the search metadata: the enrichment's (`confirmed`, they may name the title's "uyumlu" vehicle) and,
-// without them, the models read from the supplier's description, which name no engine and only feed the description text.
+// The vehicle models of the search metadata: the enrichment's and, without them, the models read from the supplier's
+// description, which name no engine. Both feed the title and the description; the supplier's name decides which model the
+// title names (#1743).
 // The admin's added and removed vehicles (#583) apply here as on the page: the shown vehicles, and the description's models
 // only where the page falls back to them.
 async function vehicleModels(enrichment: { vehicleModels: string[]; vehicles: { model: string; vehicleTypeId: number | null }[] } | null,
@@ -155,15 +156,19 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   if (`/urun/${segment}` !== path) return {};
   // An admin's SEO title and description (#575) replace the automatic ones, which follow the page's title and description;
   // the template's text is the admin's short description (#697) before the long description.
-  const [override, enrichment, uploads, fitmentOverrides] = await Promise.all([getItemOverride(product.id),
-    productEnrichment(product.id, product.code, product.brand), getItemImages(product.id), getItemFitments(product.id)]);
+  const [override, enrichment, uploads, fitmentOverrides, storeCategories] = await Promise.all([getItemOverride(product.id),
+    productEnrichment(product.id, product.code, product.brand), getItemImages(product.id), getItemFitments(product.id), getStoreCategories()]);
   const description = productDescription(override, enrichment?.description, product.description);
   const name = productTitle(override, enrichment?.displayName, shownProductName(product));
   const vehicles = await vehicleModels(enrichment, product.id, fitmentOverrides);
   const hint = `${product.name} ${product.description}`;
+  // The search title names the part type: an admin's or the enrichment's name as written, else the supplier name's own type, else the category's.
+  const curatedName = override?.name || enrichment?.displayName || (product.name_overridden ? product.name : undefined);
+  const leafId = override?.category_id ?? enrichment?.categories[0]?.id;
+  const categoryName = leafId ? categoryPath(storeCategories, leafId).at(-1)?.name : undefined;
   const meta = productMeta(override, {
-    title: productSeoTitle({ brand: product.display_brand, name, partNumber: product.display_code, oem: product.oem, vehicles: vehicles.confirmed, hint }),
-    description: productSeoDescription({ brand: product.display_brand, name, partNumber: product.display_code, oem: product.oem, vehicles: vehicles.all, text: productSeoText(override, description), hint }),
+    title: productPageTitle({ brand: product.display_brand, partNumber: product.display_code, supplierName: product.name, curatedName, categoryName, oem: product.oem, vehicles: vehicles.all, hint }),
+    description: productSeoDescription({ brand: product.display_brand, name, supplierName: product.name, partNumber: product.display_code, oem: product.oem, vehicles: vehicles.all, text: productSeoText(override, description), hint }),
   });
   const images = galleryImages(uploads.images,
     enrichment?.imagePath ? { src: enrichment.imagePath, width: enrichment.imageWidth, height: enrichment.imageHeight } : null, uploads.hideAutomatic);
