@@ -90,7 +90,7 @@
   /* The disabled background is repeated so it still wins over this hover, as it did in the utility order. */
   .buy-button-product { @apply w-60 flex-none rounded-[5px] text-base disabled:bg-[#e6e9ec] disabled:text-[#7a8490] max-[750px]:w-auto max-[750px]:flex-1; }
   /* The product page's purchase card (#1757): the button fills the card beside the quantity. */
-  .buy-form-card { @apply mb-3; }
+  .buy-form-card { @apply mb-0; }
   .buy-form-card .buy-button-product { @apply w-auto flex-1 rounded-lg; }
   .buy-form-card .buy-quantity-product { @apply rounded-lg; }
 

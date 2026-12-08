@@ -20,7 +20,7 @@ export function ProductInfoDialog({ label, icon, title, description, href, linkL
 }) {
   const Icon = icons[icon];
   return <Dialog>
-    <DialogTrigger render={<Button variant="ghost" className={cn(storeButton({ intent: "ghost", size: "md" }), "w-full justify-start gap-3 px-2 text-left whitespace-normal")}/>}>
+    <DialogTrigger render={<Button variant="ghost" className={cn(storeButton({ intent: "ghost", size: "md" }), "-mx-2 w-[calc(100%+16px)] justify-start gap-3 px-2 text-left whitespace-normal")}/>}>
       <Icon className="size-[18px] shrink-0 text-muted-foreground" aria-hidden="true"/>
       <span className="flex-1">{label}</span>
       <ChevronRight className="size-[15px] shrink-0 text-muted-foreground" aria-hidden="true"/>

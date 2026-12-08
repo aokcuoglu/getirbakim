@@ -72,6 +72,7 @@ import { partTypeArticle } from "@/content/part-type-notes";
 import { brandNote, brandNoteKey } from "@/content/brand-notes";
 import { guidePath } from "@/content/guides";
 import { productSummary } from "@/modules/store/product-summary";
+import { storeButton } from "@/components/store-button";
 import { ProductInfoDialog } from "@/components/product-info-dialog";
 import { LegalBlocks } from "@/components/legal-page";
 import { legalDocument } from "@/content/legal";
@@ -330,7 +331,10 @@ export default async function Detail({ params, searchParams }: { params: Promise
   const shell = "mx-auto w-full max-w-[1440px] px-3.5 min-[1450px]:px-8 max-[750px]:px-4";
   const card = "rounded-xl border border-[#e0e5eb] bg-white";
   const garageNote = "flex items-start gap-2 text-[13px] leading-5 [&>svg]:mt-0.5 [&>svg]:shrink-0";
-  const quickLink = "flex min-h-11 items-center gap-3 border-t border-[#e8ecf0] py-2.5 text-sm leading-5 transition-colors hover:text-[#0065c3]";
+  // Every quick link row has the dialog trigger's look (ProductInfoDialog: storeButton ghost/md), links included, so the
+  // four rows line up; each sits in a slot with a top rule.
+  const quickSlot = "border-t border-[#e8ecf0] py-1";
+  const quickLink = cn(storeButton({ intent: "ghost", size: "md" }), "-mx-2 flex w-[calc(100%+16px)] items-center justify-start gap-3 px-2 text-left whitespace-normal");
   const sections = [
     ["#urun-aciklamasi", "Açıklama", true],
     ["#product-specifications", "Teknik özellikler", specificationRows.length > 0],
@@ -377,8 +381,8 @@ export default async function Detail({ params, searchParams }: { params: Promise
           </div>
           {keyFacts.length > 0 && <dl className="mt-4 grid grid-cols-2 gap-2 max-[400px]:grid-cols-1">{keyFacts.map(([label, value]) => <div key={label} className="min-w-0 rounded-lg bg-[#f3f5f8] px-3 py-2.5"><dt className="text-xs leading-4 text-[#53677d]">{label}</dt><dd className="mt-1 font-medium wrap-anywhere">{value}</dd></div>)}</dl>}
           {(hasFitment || rows.length > 0) && <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-2">
-            {hasFitment && <a href="#uyumlu-araclar" className="group flex min-h-11 items-center gap-3 rounded-lg border border-[#e0e5eb] px-3 py-2.5 transition-colors hover:border-primary"><StoreIcon name="car-front" size={18} className="shrink-0 text-primary"/><span className="min-w-0 flex-1"><strong className="block font-medium">{modelCount} araç modeliyle uyumlu</strong><small className="block truncate text-[13px] text-[#53677d]">{fitmentSummary.slice(0, 3).map(vehicleSeriesLabel).join(", ")}</small></span><StoreIcon name="chevron-right" size={16} className="shrink-0 text-[#53677d] group-hover:text-primary"/></a>}
-            {rows.length > 0 && <a href="#oem-numaralari" className="group flex min-h-11 items-center gap-3 rounded-lg border border-[#e0e5eb] px-3 py-2.5 transition-colors hover:border-primary"><StoreIcon name="layers" size={18} className="shrink-0 text-primary"/><span className="min-w-0 flex-1"><strong className="block font-medium">{rows.length} markanın OEM ve muadil numarası</strong><small className="block truncate text-[13px] text-[#53677d]">{product.oem ? `OEM: ${product.oem}` : rows.slice(0, 4).map(([name]) => name).join(", ")}</small></span><StoreIcon name="chevron-right" size={16} className="shrink-0 text-[#53677d] group-hover:text-primary"/></a>}
+            {hasFitment && <a href="#uyumlu-araclar" className="group flex min-h-11 items-center gap-3 rounded-xl bg-[#eef7fd] px-3.5 py-3 transition-colors hover:bg-[#e1f0fb]"><StoreIcon name="car-front" size={18} className="shrink-0 text-primary"/><span className="min-w-0 flex-1"><strong className="block font-medium">{modelCount} araç modeliyle uyumlu</strong><small className="block truncate text-[13px] text-[#53677d]">{fitmentSummary.slice(0, 3).map(vehicleSeriesLabel).join(", ")}</small></span><StoreIcon name="chevron-right" size={16} className="shrink-0 text-[#53677d] group-hover:text-primary"/></a>}
+            {rows.length > 0 && <a href="#oem-numaralari" className="group flex min-h-11 items-center gap-3 rounded-xl bg-[#eef7fd] px-3.5 py-3 transition-colors hover:bg-[#e1f0fb]"><StoreIcon name="layers" size={18} className="shrink-0 text-primary"/><span className="min-w-0 flex-1"><strong className="block font-medium">{rows.length} markanın OEM ve muadil numarası</strong><small className="block truncate text-[13px] text-[#53677d]">{product.oem ? `OEM: ${product.oem}` : rows.slice(0, 4).map(([name]) => name).join(", ")}</small></span><StoreIcon name="chevron-right" size={16} className="shrink-0 text-[#53677d] group-hover:text-primary"/></a>}
           </div>}
         </div>
       </div>
@@ -403,29 +407,29 @@ export default async function Detail({ params, searchParams }: { params: Promise
             <p className="mt-1 mb-4 text-[13px] text-[#53677d]">KDV dahil · <Link className="hover:text-[#0065c3] hover:underline" href="/bilgi/teslimat">kargo ücreti hariç</Link></p>
             <PurchaseForm productId={product.offer_id ?? product.id} name={product.display_code} available={product.available} maxQuantity={product.max_quantity} variant="product" price={price!} className="buy-form-card"/>
           </>}
-          {!product.unavailable && <p className={cn("flex min-h-6 items-center gap-2 text-[13px]", product.available ? "text-[#26734d]" : "text-[#66778a]")}><StoreIcon name="package-check" size={17}/>{product.stock_label}</p>}
+          {!product.unavailable && <p className={cn("mt-3 flex min-h-9 items-center gap-2 rounded-lg px-3 text-[13px]", product.available ? "bg-[#eef8f1] text-[#26734d]" : "bg-[#f7f8fa] text-[#66778a]")}><StoreIcon name="package-check" size={17}/>{product.stock_label}</p>}
           {paymentOptions.length > 1 && <PaymentOptions options={paymentOptions}/>}
           <nav className="mt-3" aria-label="Ürün hakkında kısayollar">
-            <div className="border-t border-[#e8ecf0] py-0.5"><ProductInfoDialog icon="truck" label={product.source === "supplier" ? "Teslimat: stok ve sevk süresi siparişte teyit edilir" : "Teslimat bilgileri"}
+            <div className={quickSlot}><ProductInfoDialog icon="truck" label={product.source === "supplier" ? "Teslimat: stok ve sevk süresi siparişte teyit edilir" : "Teslimat bilgileri"}
               title="Teslimat bilgileri" description="Siparişin hazırlanması ve teslim süresi · Teslimat ve İade Koşulları" href="/teslimat-ve-iade" linkLabel="Tüm teslimat ve iade koşulları">
               <PolicySections titles={deliverySections}/></ProductInfoDialog></div>
-            <div className="border-t border-[#e8ecf0] py-0.5"><ProductInfoDialog icon="rotate-ccw" label="İade ve değişim koşulları"
+            <div className={quickSlot}><ProductInfoDialog icon="rotate-ccw" label="İade ve değişim koşulları"
               title="İade ve değişim koşulları" description="Cayma hakkı, geri gönderim ve bedel iadesi · Mesafeli Sözleşmeler Yönetmeliği kapsamında" href="/teslimat-ve-iade" linkLabel="Tüm teslimat ve iade koşulları">
               <PolicySections titles={returnSections}/></ProductInfoDialog></div>
-            {hasFitment && <a className={quickLink} href="#uyumlu-araclar"><StoreIcon name="car-front" size={18} className="shrink-0 text-[#53677d]"/><span className="flex-1">Bu parça hangi araçlara uyumlu?</span><StoreIcon name="chevron-right" size={15} className="shrink-0 text-[#53677d]"/></a>}
-            <a className={quickLink} href="#product-specifications"><StoreIcon name="clipboard-check" size={18} className="shrink-0 text-[#53677d]"/><span className="flex-1">Tüm teknik özellikler</span><StoreIcon name="chevron-right" size={15} className="shrink-0 text-[#53677d]"/></a>
+            {hasFitment && <div className={quickSlot}><a className={quickLink} href="#uyumlu-araclar"><StoreIcon name="car-front" size={18} className="shrink-0 text-muted-foreground"/><span className="flex-1">Bu parça hangi araçlara uyumlu?</span><StoreIcon name="chevron-right" size={15} className="shrink-0 text-muted-foreground"/></a></div>}
+            <div className={quickSlot}><a className={quickLink} href="#product-specifications"><StoreIcon name="clipboard-check" size={18} className="shrink-0 text-muted-foreground"/><span className="flex-1">Tüm teknik özellikler</span><StoreIcon name="chevron-right" size={15} className="shrink-0 text-muted-foreground"/></a></div>
           </nav>
           {!account && <div className="mt-2 border-t border-[#e8ecf0] pt-3"><LoginButton accountEmail={accountEmailEnabled()}>B2B hesabınla özel fiyatlarını gör →</LoginButton></div>}
         </div>
       </aside>
       <div className="min-w-0">
-        <nav className="sticky top-0 z-10 -mx-1 mb-8 flex gap-1 overflow-x-auto border-b border-[#e0e5eb] bg-white px-1 [scrollbar-width:none] max-[750px]:static max-[750px]:mb-6 [&::-webkit-scrollbar]:hidden" aria-label="Ürün bilgileri">{sections.map(([href, label]) => <a key={String(href)} href={String(href)} className="inline-flex min-h-12 shrink-0 items-center border-b-2 border-transparent px-3 text-sm font-medium whitespace-nowrap text-[#465a70] transition-colors hover:border-primary hover:text-foreground">{label}</a>)}</nav>
+        <nav className="sticky top-0 z-10 -mx-1 mb-8 flex gap-1 overflow-x-auto border-b border-[#e0e5eb] bg-white px-1 [scrollbar-width:none] max-[750px]:static max-[750px]:mb-6 [&::-webkit-scrollbar]:hidden" aria-label="Ürün bilgileri">{sections.map(([href, label]) => <a key={String(href)} href={String(href)} className="my-1.5 inline-flex min-h-11 shrink-0 items-center rounded-lg px-3.5 text-sm font-medium whitespace-nowrap text-[#465a70] transition-colors hover:bg-[#eef7fd] hover:text-[#0063b4]">{label}</a>)}</nav>
         <section className="scroll-mt-16" id="urun-aciklamasi" aria-labelledby="description-title">
           <h2 id="description-title" className={sectionTitle}>Ürün açıklaması</h2>
           <div className="rounded-xl bg-[#f3f8fd] p-5 max-[750px]:p-4"><p className="mb-1 flex items-center gap-2 text-[13px] font-semibold tracking-[.3px] text-[#0065c3] uppercase"><StoreIcon name="info" size={16}/>Kısaca bu ürün</p><p className="text-[15px] leading-6 text-[#2c3a4a]">{summary.join(" ")}</p></div>
           {description && <p className="mt-5 text-[15px] leading-[26px] whitespace-pre-line text-[#465a70]">{description}</p>}
           {(partArticle || brand) && <div className={cn("mt-6 grid items-start gap-4", partArticle && brand && "grid-cols-2 max-[900px]:grid-cols-1")}>
-            {partArticle && <article className={cn(card, "p-5 max-[750px]:p-4")} aria-labelledby="part-type-title">
+            {partArticle && <article className="rounded-xl bg-[#f7f8fa] p-5 max-[750px]:p-4" aria-labelledby="part-type-title">
               <p className="mb-1 flex items-center gap-2 text-[13px] font-semibold tracking-[.3px] text-[#0065c3] uppercase"><StoreIcon name="book-open" size={16}/>Parça rehberi</p>
               {"note" in partArticle ? <>
                 <h3 id="part-type-title" className="mb-3 text-lg leading-6 font-semibold">{partArticle.note.name} nedir, ne zaman değişir?</h3>
@@ -436,13 +440,13 @@ export default async function Detail({ params, searchParams }: { params: Promise
                 <h3 id="part-type-title" className="mb-2 text-lg leading-6 font-semibold">{partArticle.fallback.heading}</h3>
                 <p className="leading-6 text-[#465a70]">{partArticle.fallback.text}</p>
               </>}
-              {partArticle.guides.length > 0 && <ul className="mt-4 flex flex-col border-t border-[#e8ecf0] pt-2">{partArticle.guides.map(guide => <li key={guide.slug}><Link prefetch={false} href={guidePath(guide.slug)} className="flex min-h-11 items-center gap-2 py-1 font-medium text-[#0065c3] hover:underline"><StoreIcon name="arrow-right" size={15} className="shrink-0"/>{guide.title}</Link></li>)}</ul>}
+              {partArticle.guides.length > 0 && <ul className="mt-4 flex flex-col border-t border-[#e3e8ee] pt-2">{partArticle.guides.map(guide => <li key={guide.slug}><Link prefetch={false} href={guidePath(guide.slug)} className="flex min-h-11 items-center gap-2 py-1 font-medium text-[#0065c3] hover:underline"><StoreIcon name="arrow-right" size={15} className="shrink-0"/>{guide.title}</Link></li>)}</ul>}
             </article>}
-            {brand && <article className={cn(card, "p-5 max-[750px]:p-4")} aria-labelledby="brand-note-title">
+            {brand && <article className="rounded-xl bg-[#f7f8fa] p-5 max-[750px]:p-4" aria-labelledby="brand-note-title">
               <p className="mb-1 flex items-center gap-2 text-[13px] font-semibold tracking-[.3px] text-[#0065c3] uppercase"><StoreIcon name="factory" size={16}/>Marka</p>
               <h3 id="brand-note-title" className="mb-2 text-lg leading-6 font-semibold">{brandNoteKey(brand) === "ORIJINAL" ? "Orijinal parça nedir?" : `${brand} hakkında`}</h3>
               <p className="leading-6 text-[#465a70]">{brandInfo?.text ?? `${brand} ürünlerinin teknik bilgileri ve uyumluluk listeleri üretici kataloğuna dayanır.`}</p>
-              <p className="mt-3 rounded-lg bg-[#f7f8fa] px-3 py-2 text-[13px] leading-5 text-[#53677d]">Ürün bilgileri bilgilendirme amaçlıdır; üretici ürün özelliklerinde ve ambalajında değişiklik yapabilir.</p>
+              <p className="mt-3 rounded-lg bg-white px-3 py-2 text-[13px] leading-5 text-[#53677d]">Ürün bilgileri bilgilendirme amaçlıdır; üretici ürün özelliklerinde ve ambalajında değişiklik yapabilir.</p>
               {manufacturerHref && <Link prefetch={false} href={manufacturerHref} className="mt-2 inline-flex min-h-11 items-center gap-1.5 font-medium text-[#0065c3] hover:underline">Tüm {brand} ürünlerini gör<StoreIcon name="chevron-right" size={15}/></Link>}
             </article>}
           </div>}
