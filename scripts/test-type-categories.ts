@@ -386,6 +386,31 @@ test("PostgreSQL: a parts2world enrichment without a stored part type takes the 
   }
 });
 
+test("PostgreSQL: fetch-types --uncategorized asks only articles no category and no crawl name covers (#1749)", { skip }, async () => {
+  const articles = [9300000000001, 9300000000002, 9300000000003, 9300000000004];
+  const items: string[] = [];
+  for (const code of ["UNCAT1", "UNCAT2", "UNCAT3", "UNCAT4"]) items.push((await schema.pool.query<{ id: string }>(`INSERT INTO supplier_items(supplier,company,list_group,warehouse,code,
+    product_data,price_data,stock_data,product_count,price_count,stock_count,conflicting,presence,first_seen_at,last_seen_at,changed_at)
+    VALUES('basbug',$1,'G','MRK',$2,'{"uk":"BOSCH","ac":"PARCA","ac2":"","dc":"TL"}','{"nf":100}','{"stok":2}',1,1,1,false,'present',now(),now(),now())
+    RETURNING id::text`, [basbug, code])).rows[0].id);
+  const write = (index: number, categories: unknown) => schema.pool.query(`INSERT INTO product_enrichments(supplier_item_id,supplier_code,
+    supplier_brand,source_url,source_method,manufacturer,manufacturer_part_number,payload,imported_at) VALUES($1,'X','BOSCH',$2,'test','BOSCH',$3,$4,now()-interval '1 day')`,
+    [items[index], productUrl({ articleId: articles[index], linkId: articles[index] + 1, vehicleTypeId: 5 }), `P${index}`, JSON.stringify({ specifications: [], categories })]);
+  try {
+    await write(0, []);                                                   // no category, not in the catalog: asked
+    await write(1, [category(10)]);                                       // has a category: not asked
+    await write(2, []);                                                   // the catalog names it: not asked
+    await write(3, []);                                                   // in the catalog without a name: asked
+    await schema.pool.query(`INSERT INTO parts2world.articles(article_id,first_link_id,first_car_id,first_group_id,brand,part_number,brand_key,part_key,spare_info)
+      VALUES($1,$2,1,1,'BOSCH','P2','BOSCH','P2','Oil Filter'),($3,$4,1,1,'BOSCH','P3','BOSCH','P3',NULL)`, [articles[2], articles[2] + 1, articles[3], articles[3] + 1]);
+    const asked = async (options: { uncategorized?: boolean }) => (await pendingArticleTypes(schema.pool, options)).map(p => p.articleId).filter(id => articles.includes(id)).sort();
+    assert.deepEqual(await asked({}), articles);
+    assert.deepEqual(await asked({ uncategorized: true }), [articles[0], articles[3]]);
+  } finally {
+    await schema.pool.query("DELETE FROM parts2world.articles WHERE article_id=ANY($1::bigint[])", [articles]);
+  }
+});
+
 test("PostgreSQL: the curated list maps and writes types the learned dictionary does not know", { skip }, async () => {
   const [item] = (await schema.pool.query<{ id: string }>(`INSERT INTO supplier_items(supplier,company,list_group,warehouse,code,
     product_data,price_data,stock_data,product_count,price_count,stock_count,conflicting,presence,first_seen_at,last_seen_at,changed_at)

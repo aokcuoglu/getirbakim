@@ -23,15 +23,20 @@ export async function saveArticleType(db:Db,a:ArticleType){
 
 export type PendingArticle={articleId:number;linkId:number;vehicleTypeId:number;rows:number};
 /** Articles of stored parts2world enrichments without a stored answer (retry: also those answered without a name),
- *  one per article in a hashed order, so a sample is not one brand. */
-export async function pendingArticleTypes(db:Db,{retry=false}:{retry?:boolean}={}):Promise<PendingArticle[]>{
+ *  one per article in a hashed order, so a sample is not one brand. `uncategorized` (#1749) keeps only the articles of
+ *  enrichments without categories whose type the crawl catalog does not name either: asking the others again would not
+ *  give a product a category it lacks (production: ~36k articles instead of ~154k). */
+export async function pendingArticleTypes(db:Db,{retry=false,uncategorized=false}:{retry?:boolean;uncategorized?:boolean}={}):Promise<PendingArticle[]>{
+ const crawl=uncategorized&&await crawlCatalogReadable(db);
  const rows=(await db.query<{article_id:string;link_id:string;vehicle_type_id:string;rows:number}>(`WITH ids AS (
-   SELECT regexp_match(source_url,$1) AS m FROM product_enrichments WHERE source_url LIKE $3),
+   SELECT regexp_match(source_url,$1) AS m FROM product_enrichments WHERE source_url LIKE $3
+    AND (NOT $4::boolean OR COALESCE(payload->'categories','[]'::jsonb)='[]'::jsonb)),
   articles AS (SELECT m[3]::bigint AS article_id,m[2]::bigint AS link_id,min(m[1]::bigint) AS vehicle_type_id,count(*)::int AS rows
    FROM ids WHERE m IS NOT NULL GROUP BY 1,2)
   SELECT a.article_id::text,a.link_id::text,a.vehicle_type_id::text,a.rows FROM articles a
   WHERE NOT EXISTS(SELECT 1 FROM parts2world_article_types t WHERE t.article_id=a.article_id AND t.link_id=a.link_id AND (NOT $2::boolean OR t.spare_info IS NOT NULL))
-  ORDER BY md5(a.article_id::text||'/'||a.link_id::text)`,[urlPattern,retry,typedSourceUrlLike('parts2world')])).rows;
+  ${crawl?'AND NOT EXISTS(SELECT 1 FROM parts2world.articles c WHERE c.article_id=a.article_id AND c.spare_info IS NOT NULL)':''}
+  ORDER BY md5(a.article_id::text||'/'||a.link_id::text)`,[urlPattern,retry,typedSourceUrlLike('parts2world'),uncategorized])).rows;
  return rows.map(r=>({articleId:Number(r.article_id),linkId:Number(r.link_id),vehicleTypeId:Number(r.vehicle_type_id),rows:r.rows}));
 }
 

@@ -25,11 +25,13 @@
 //                    a healthy canary records them, a 529 canary stops the run and leaves them open (#1484; a dry run asks it too).
 //                    The article's TecDoc part type name (spareInfo) is stored in parts2world_article_types and
 //                    mapped to Trodo categories through product_type_categories (#852).
-//   fetch-types [--limit N] [--retry]  asks article-info again for the articles of stored enrichments (default 50, in a
+//   fetch-types [--limit N] [--retry] [--uncategorized]  asks article-info again for the articles of stored enrichments (default 50, in a
 //                    hashed order) and stores only their part type names; no enrichment is written. Then
 //                    enrichment:categories -- backfill-types --source parts2world writes the categories. Holds the same
 //                    locks as collect; --retry re-asks articles answered without a name. A 404, an empty or an invalid
 //                    answer is stored without a name; 10 transient errors in a row stop the run.
+//                    --uncategorized (#1749) asks only the articles of enrichments without categories that the crawl
+//                    catalog (parts2world.articles) does not name either.
 //   --via-proxy      (fetch-types and collect) sends every request through SUPPLIER_EGRESS_PROXY (a forward proxy that allows
 //                    www.parts2world.com; the VPS squid was removed in #1561) and takes the locks parts2world-collect:proxy / parts2world-source:proxy,
 //                    so it runs beside a direct run (the site limits per IP); without the proxy variable it refuses to start.
@@ -413,7 +415,7 @@ async function fetchTypes(){
   await client.preflight();
   const dictionary=await loadTypeCategoriesOrEmpty(pool),limit=Number(option('limit')||50);
   if(!Number.isInteger(limit)||limit<1)throw Error('--limit must be a positive integer');
-  const pending=await pendingArticleTypes(pool,{retry:args.includes('--retry')});
+  const pending=await pendingArticleTypes(pool,{retry:args.includes('--retry'),uncategorized:args.includes('--uncategorized')});
   counts.remainingBefore=pending.length;
   const jobs=pending.slice(0,limit);
   console.log(JSON.stringify({fetching:jobs.length,egress,remainingBefore:pending.length,intervalMs:client.intervalMs}));
@@ -467,5 +469,5 @@ try{
  if(command==='index')await index();else if(command==='match')await match();else if(command==='index-oems')await indexOems();
  else if(command==='collect')await collect();else if(command==='trim-oem-vehicles')await trimOemVehicles();
  else if(command==='probe')await probe();else if(command==='fetch-types')await fetchTypes();else if(command==='report')await report();
- else throw Error('Usage: parts2world-enrichment.ts index --file F|match|index-oems --file F|collect --status partial|pending|not_found [--max-minutes N]|probe|fetch-types [--limit N] [--retry]|trim-oem-vehicles|report');
+ else throw Error('Usage: parts2world-enrichment.ts index --file F|match|index-oems --file F|collect --status partial|pending|not_found [--max-minutes N]|probe|fetch-types [--limit N] [--retry] [--uncategorized]|trim-oem-vehicles|report');
 }finally{await pool.end();}

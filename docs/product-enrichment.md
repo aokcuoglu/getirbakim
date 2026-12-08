@@ -267,9 +267,11 @@ parts2world `article-info` yanıtı makalenin TecDoc genel makale adını `data.
 - `collect` her yanıtta adı tabloya yazar (kimlik kontrolünden önce; makalenin kendi bilgisi) ve sözlükteki
   kategorileri pakete koyar (`· kategori N`). Her yazım `product_source_categories`'i yeniden kurduğu için şarttır.
   Tablo yoksa bir kez uyarır ve o koşu boyunca adları saklamadan devam eder.
-- `enrichment:parts2world -- fetch-types [--limit N] [--retry]` eski kayıtların makalelerini yeniden sorar ve
+- `enrichment:parts2world -- fetch-types [--limit N] [--retry] [--uncategorized]` eski kayıtların makalelerini yeniden sorar ve
   yalnız adı saklar; zenginleştirmeye, görsele, deneme kayıtlarına dokunmaz. Varsayılan 50 makale, marka kümelenmesin
-  diye karma sırayla. Sonunda `remainingBefore`, `named`, `noArticle`, `errors`, `rowsCovered` (adı alınan makalelerin
+  diye karma sırayla. `--uncategorized` (#1749) yalnız kategorisiz kayıtların, crawl kataloğunun da adını vermediği
+  makalelerini sorar (üretimde ~154 bin yerine ~36 bin); koşu `collect` kilitlerini tuttuğu için büyük işler
+  `--limit` ile partilere bölünür, aralarda `collect` çalışır. Sonunda `remainingBefore`, `named`, `noArticle`, `errors`, `rowsCovered` (adı alınan makalelerin
   kayıt sayısı), `mapped`/`mappedShare` (sözlükte karşılığı olanlar; kimlik kontrolünden önceki tahmin) ve sözlükte
   olmayan en sık 50 adı basar. 404, boş yanıt (`noArticle`) ve şemaya uymayan yanıt (`invalid`) kalıcı sayılır ve adsız
   satır olarak yazılır (`--retry` yeniden sorar); adı olan satır adsız bir yanıtla ezilmez. HTTP 403/429/503'te durur
