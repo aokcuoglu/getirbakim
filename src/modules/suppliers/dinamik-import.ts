@@ -2,7 +2,7 @@ import { request } from "node:https";
 import { rootCertificates } from "node:tls";
 import { z } from "zod";
 import type { Pool, PoolClient } from "pg";
-import { applySupplierSnapshot, failedCatalogRunSql, nextCatalogRunSql, rejectionReason, type ObservationItem } from "./sync";
+import { applySupplierSnapshot, failedCatalogRunSql, nextCatalogRunSql, approvalNote, approvedRejection, rejectionReason, SupplierApprovalError, type ObservationItem } from "./sync";
 import { EgressProxyError, egressProxyFor, TunnelAgent } from "./egress-proxy";
 import { dinamikCost } from "./dinamik-pricing";
 import { CHECKOUT_LOCK_TIMEOUT, CHECKOUT_REFRESH_BUDGET_MS, fallbackReason, type FallbackReason } from "./checkout-fallback";
@@ -72,6 +72,7 @@ const offerFields = ["fiyat", "kampanyaOrani"] as const;
 export const dinamikImportOptions = z.object({
   brand: z.string().regex(dinamikBrandPattern),
   acceptAnomaly: z.string().trim().min(10).max(500).optional(),
+  approval: z.object({ importId: z.uuid(), accountId: z.uuid() }).optional(),
 });
 
 export class DinamikImportError extends Error {
@@ -332,7 +333,7 @@ export async function discoverDinamikBrands(pool: Pool, fetchJson: DinamikFetch 
 }
 
 export async function importDinamik(pool: Pool, options: z.input<typeof dinamikImportOptions>, fetchJson?: DinamikFetch) {
-  const { brand, acceptAnomaly } = dinamikImportOptions.parse(options);
+  const { brand, acceptAnomaly, approval } = dinamikImportOptions.parse(options);
   const company = DINAMIK_COMPANY, warehouse = DINAMIK_WAREHOUSE;
   const connection = await pool.connect();
   let locked = false, inTransaction = false, stage = "Bağlantı", runId: string | undefined;
@@ -340,6 +341,8 @@ export async function importDinamik(pool: Pool, options: z.input<typeof dinamikI
   try {
     locked = (await connection.query("SELECT pg_try_advisory_lock(20261001,$1) AS locked", [DINAMIK_LOCK])).rows[0].locked;
     if (!locked) throw new DinamikImportError("busy");
+    // Before the run row: an invalid approval writes nothing and does not count as a failure.
+    const approved = approval ? await approvedRejection(connection, { supplier: "dinamik", company, group: brand, warehouse }, approval.importId) : undefined;
     runId = (await connection.query<{ id: string }>(
       `INSERT INTO supplier_imports(supplier,company,list_group,warehouse,started_at,status,observations,quality,groups_data,currencies_data,run_kind)
        VALUES('dinamik',$1,$2,$3,clock_timestamp(),'running','{}','{}','{}','{}','full') RETURNING id`, [company, brand, warehouse],
@@ -366,10 +369,12 @@ export async function importDinamik(pool: Pool, options: z.input<typeof dinamikI
     )).rows[0]?.quality;
     const observedAt = new Date();
     let stats = { added: 0, changed: 0, unchanged: 0, missing: 0, inactive: 0, restored: 0 };
+    let byApproval = false;
     // A brand that never had products may legitimately list nothing; one that had them may not silently empty.
     if (prepared.items.length || previous) {
       const rejection = rejectionReason(prepared.quality, previous);
-      if (rejection && !acceptAnomaly) {
+      byApproval = Boolean(rejection && approved && !rejectionReason(prepared.quality, approved.quality));
+      if (rejection && !acceptAnomaly && !byApproval) {
         await connection.query("ROLLBACK"); inTransaction = false;
         await connection.query("UPDATE supplier_imports SET quality=$2,observations=$3,error_reason=$4 WHERE id=$1",
           [runId, JSON.stringify(prepared.quality), JSON.stringify(observations), rejection]);
@@ -377,8 +382,10 @@ export async function importDinamik(pool: Pool, options: z.input<typeof dinamikI
       }
       if (prepared.items.length) stats = await applySupplierSnapshot(connection, { supplier: "dinamik", company, group: brand, warehouse }, runId, prepared.items, observedAt, true);
     }
-    await connection.query(`UPDATE supplier_imports SET status='succeeded',completed_at=$2,observations=$3,quality=$4,stats=$5,review_note=$6 WHERE id=$1`,
-      [runId, observedAt, JSON.stringify(observations), JSON.stringify(prepared.quality), JSON.stringify(stats), acceptAnomaly ?? null]);
+    await connection.query(`UPDATE supplier_imports SET status='succeeded',completed_at=$2,observations=$3,quality=$4,stats=$5,review_note=$6,
+      approved_import_id=$7,approved_by=$8,approved_at=CASE WHEN $7::uuid IS NULL THEN NULL ELSE $2 END WHERE id=$1`,
+      [runId, observedAt, JSON.stringify(observations), JSON.stringify(prepared.quality), JSON.stringify(stats),
+        acceptAnomaly ?? (approval && byApproval ? approvalNote(approval.importId) : null), approval?.importId ?? null, approval?.accountId ?? null]);
     await connection.query(`INSERT INTO supplier_sync_scopes(supplier,company,list_group,warehouse,enabled,daily_at,stale_minutes,last_success_at,next_run_at)
       VALUES('dinamik',$1,$2,$3,true,'04:00',2160,$4,((($4::timestamptz AT TIME ZONE 'Europe/Istanbul')::date+1)+time '04:00') AT TIME ZONE 'Europe/Istanbul')
       ON CONFLICT(supplier,company,list_group,warehouse) DO UPDATE SET last_success_at=$4,consecutive_failures=0,next_run_at=${nextCatalogRunSql("$4")}`,
@@ -386,6 +393,7 @@ export async function importDinamik(pool: Pool, options: z.input<typeof dinamikI
     await connection.query("COMMIT"); inTransaction = false;
     return { id: runId, ...prepared.quality, stats };
   } catch (error) {
+    if (error instanceof SupplierApprovalError) throw error;
     if (inTransaction) await connection.query("ROLLBACK");
     const reason = error instanceof DinamikImportError ? error.reason : error instanceof z.ZodError ? "contract" : "upstream";
     if (runId) {

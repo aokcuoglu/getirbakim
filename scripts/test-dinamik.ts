@@ -6,6 +6,7 @@ import { Pool } from "pg";
 import { dinamikCost } from "../src/modules/suppliers/dinamik-pricing";
 import { DinamikImportError, discoverDinamikBrands, importDinamik, prepareDinamikImport, refreshDinamikItems, type DinamikFetch } from "../src/modules/suppliers/dinamik-import";
 import { supplierHealth, supplierSyncAlerts } from "../src/modules/suppliers/health";
+import { applyRejectedImport } from "../src/modules/suppliers/rejected-import";
 
 // Shapes copied from live getStockList / getPriceList responses (FEBI, 2026-10-11).
 const stockRow = (code: string, fiyat = 106.09, varyok1 = "YOK") => ({ $type: "customer", varyok1, varyok2: "YOK", varyok3: "YOK", varyok4: "VAR", kaporta: "YOK", varyokAll: "VAR",
@@ -378,4 +379,95 @@ test("PostgreSQL: discovery, import lifecycle, empty brands and anomaly rejectio
   } finally {
     await pool.end(); await root.query(`DROP SCHEMA ${namespace} CASCADE`); await root.end();
   }
+});
+
+test("PostgreSQL: a rejected Dinamik run is applied by one approved fresh fetch (#1766)", { skip: !process.env.DATABASE_URL && "DATABASE_URL not set" }, async () => {
+  const root = new Pool({ connectionString: process.env.DATABASE_URL });
+  const namespace = `dinamik_test_${randomBytes(8).toString("hex")}`;
+  await root.query(`CREATE SCHEMA ${namespace}`);
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL, options: `-c search_path=${namespace}` });
+  const list = (count: number) => ({ stock: [], prices: Array.from({ length: count }, (_, i) => priceRow(`FEBI ${i + 1}`)) });
+  let current = list(10);
+  const fake: DinamikFetch = async path => {
+    const [kind] = path.split("/");
+    if (kind === "getStockList") return current.stock;
+    if (kind === "getPriceList") return current.prices;
+    throw new Error(`unexpected ${path}`);
+  };
+  const imports = async () => (await pool.query("SELECT count(*)::int AS n FROM supplier_imports")).rows[0].n as number;
+  const rejectedId = async () => (await pool.query("SELECT id FROM supplier_imports WHERE status='rejected' ORDER BY started_at DESC,id DESC LIMIT 1")).rows[0].id as string;
+  const rejects = (reason = "rejected") => (error: unknown) => error instanceof DinamikImportError && error.reason === reason;
+  try {
+    await pool.query(await readFile("db/schema.sql", "utf8"));
+    const admin = (await pool.query("INSERT INTO accounts(name,email,password_hash,role) VALUES('Admin','admin@example.test','x','admin') RETURNING id")).rows[0].id as string;
+    await importDinamik(pool, { brand: "FEBI" }, fake);
+
+    // (1) A list that shrank by half is rejected, and the gate holds without an approval.
+    current = list(5);
+    await assert.rejects(importDinamik(pool, { brand: "FEBI" }, fake), rejects());
+    await assert.rejects(importDinamik(pool, { brand: "FEBI" }, fake), rejects());
+    const firstRejected = (await pool.query("SELECT id FROM supplier_imports WHERE status='rejected' ORDER BY started_at,id LIMIT 1")).rows[0].id as string;
+    const secondRejected = await rejectedId();
+
+    // (4) A newer rejected run supersedes the older one: no run row written.
+    const before = await imports();
+    assert.deepEqual(await applyRejectedImport(pool, { importId: firstRejected, accountId: admin }, { dinamikFetch: fake }), { ok: false, code: "superseded" });
+    assert.equal(await imports(), before);
+
+    // (6) Unknown id and a succeeded run are missing.
+    assert.deepEqual(await applyRejectedImport(pool, { importId: "00000000-0000-4000-8000-000000000000", accountId: admin }, { dinamikFetch: fake }), { ok: false, code: "missing" });
+    const succeededId = (await pool.query("SELECT id FROM supplier_imports WHERE status='succeeded' LIMIT 1")).rows[0].id as string;
+    assert.deepEqual(await applyRejectedImport(pool, { importId: succeededId, accountId: admin }, { dinamikFetch: fake }), { ok: false, code: "missing" });
+
+    // (7) A failed upstream run after the rejection does not supersede it.
+    const broken: DinamikFetch = async () => { throw new DinamikImportError("upstream", "getStockList HTTP 500"); };
+    await assert.rejects(importDinamik(pool, { brand: "FEBI" }, broken), rejects("upstream"));
+    const failedRuns = (await pool.query("SELECT count(*)::int AS n FROM supplier_imports WHERE status='failed' AND started_at>(SELECT started_at FROM supplier_imports WHERE id=$1)", [secondRejected])).rows[0].n;
+    assert.equal(failedRuns, 1);
+
+    // (5) Drift: the fresh list is smaller than the approved numbers allow, so it is rejected again and nothing changes.
+    current = list(2);
+    const drift = await applyRejectedImport(pool, { importId: secondRejected, accountId: admin }, { dinamikFetch: fake });
+    assert.deepEqual(drift, { ok: false, code: "rejected" });
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM supplier_items WHERE presence='present'")).rows[0].n, 10);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM supplier_imports WHERE approved_import_id IS NOT NULL")).rows[0].n, 0);
+    // The drift run is itself a newer rejection, so the earlier approval is superseded.
+    assert.deepEqual(await applyRejectedImport(pool, { importId: secondRejected, accountId: admin }, { dinamikFetch: fake }), { ok: false, code: "superseded" });
+
+    // (2) Approved at 5 products while the supplier still lists 5: applied.
+    current = list(5);
+    await assert.rejects(importDinamik(pool, { brand: "FEBI" }, fake), rejects());
+    const driftRejected = await rejectedId();
+    const applied = await applyRejectedImport(pool, { importId: driftRejected, accountId: admin }, { dinamikFetch: fake });
+    assert.equal(applied.ok && !applied.already ? applied.products : -1, 5);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM supplier_items WHERE presence='pending_missing'")).rows[0].n, 5);
+    const run = (await pool.query("SELECT status,approved_import_id,approved_by,approved_at,review_note FROM supplier_imports WHERE approved_import_id=$1", [driftRejected])).rows[0];
+    assert.equal(run.status, "succeeded"); assert.equal(run.approved_by, admin); assert.ok(run.approved_at);
+    assert.equal(run.review_note, `Panel onayı: reddedilen çekim #${driftRejected.slice(0, 8)}`);
+    assert.equal((await pool.query("SELECT consecutive_failures FROM supplier_sync_scopes WHERE list_group='FEBI'")).rows[0].consecutive_failures, 0);
+
+    // (3) The same approval again is idempotent and writes no run.
+    const afterApply = await imports();
+    assert.deepEqual(await applyRejectedImport(pool, { importId: driftRejected, accountId: admin }, { dinamikFetch: fake }), { ok: true, already: true });
+    assert.equal(await imports(), afterApply);
+
+    // (6) An empty list is rejected as empty-products and can never be approved.
+    current = { stock: [], prices: [] };
+    await assert.rejects(importDinamik(pool, { brand: "FEBI" }, fake), rejects());
+    const emptyId = await rejectedId();
+    assert.equal((await pool.query("SELECT error_reason FROM supplier_imports WHERE id=$1", [emptyId])).rows[0].error_reason, "empty-products");
+    const beforeEmpty = await imports();
+    assert.deepEqual(await applyRejectedImport(pool, { importId: emptyId, accountId: admin }, { dinamikFetch: fake }), { ok: false, code: "unsupported" });
+    assert.equal(await imports(), beforeEmpty);
+  } finally {
+    await pool.end(); await root.query(`DROP SCHEMA ${namespace} CASCADE`); await root.end();
+  }
+});
+
+test("only the panel's rejected-import module passes an approval to an importer (#1766)", async () => {
+  const { readdir } = await import("node:fs/promises");
+  const files = ["scripts/sync-suppliers.ts", "src/app/yonetim/tedarikciler/actions.ts",
+    ...(await readdir("scripts")).filter(name => /^import-.*\.ts$/.test(name)).map(name => `scripts/${name}`)];
+  for (const file of files) assert.doesNotMatch(await readFile(file, "utf8"), /\bapproval\b/, `${file} must not pass an approval`);
+  assert.match(await readFile("src/modules/suppliers/rejected-import.ts", "utf8"), /\bapproval\b/);
 });

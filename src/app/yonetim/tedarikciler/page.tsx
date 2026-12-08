@@ -2,11 +2,12 @@ import Link from "next/link";
 import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react";
 import { Suspense, type ReactNode } from "react";
 import { requireAdmin } from "@/modules/auth/session";
-import { adminPriceAnomalies, adminSupplierCatalogMetrics, adminSupplierFeeds, adminSupplierRefreshPlan } from "@/modules/admin/data";
+import { adminPriceAnomalies, adminRejectedImports, adminSupplierCatalogMetrics, adminSupplierFeeds, adminSupplierRefreshPlan } from "@/modules/admin/data";
 import { adminManualLists } from "@/modules/admin/manual";
 import { supplierSchedulerManual } from "@/modules/suppliers/health";
 import { feedIssueCount, feedStateLabels, feedStateTones, importErrorLabel, type FeedStatus } from "@/modules/suppliers/data-status";
 import { SupplierRefreshRunner, type SupplierRefreshScopes } from "@/components/admin/supplier-refresh-runner";
+import { SupplierRejectedImports } from "@/components/admin/supplier-rejected-imports";
 import { SupplierPriceAnomalies } from "@/components/admin/supplier-price-anomalies";
 import { formatAgo, formatDate, formatInterval, formatNumber } from "@/modules/admin/format";
 import { StatusBadge } from "@/components/admin/status-badge";
@@ -62,7 +63,7 @@ export default async function Suppliers() {
     console.error("Supplier catalog metrics failed", error);
     return null;
   });
-  const [{ status, metrics, attempts, scheduler }, manualLists, plan, anomalies] = await Promise.all([adminSupplierFeeds(), adminManualLists(), adminSupplierRefreshPlan(), adminPriceAnomalies()]);
+  const [{ status, metrics, attempts, scheduler }, manualLists, plan, anomalies, rejected] = await Promise.all([adminSupplierFeeds(), adminManualLists(), adminSupplierRefreshPlan(), adminPriceAnomalies(), adminRejectedImports()]);
   const now = new Date();
   const feeds = [
     { key: "basbug" as const, name: "Başbuğ", source: "API · ürün, NF maliyet, MRK stoğu, döviz kuru", unit: "grup", href: "/yonetim/tedarikciler/basbug", feed: status.basbug },
@@ -179,14 +180,17 @@ export default async function Suppliers() {
       <CardHeader><CardTitle><h2 id="supplier-issues">Açık sorunlar</h2></CardTitle>
         <CardDescription>Yalnız şu an geçerli olanlar. Sonradan başarıyla yenilenen kapsamların eski hataları burada yer almaz.</CardDescription></CardHeader>
       <CardContent>
-        {issues.length ? <ItemGroup>{issues.map(issue => {
+        {issues.length || rejected.length ? <div className="flex flex-col gap-3">
+        {issues.length > 0 && <ItemGroup>{issues.map(issue => {
           const { icon: Icon, color } = issueLooks[issue.tone];
           return <Item key={issue.key} variant="outline" size="sm">
             <ItemMedia variant="icon"><Icon aria-hidden="true" className={color}/></ItemMedia>
             <ItemContent><ItemTitle>{issue.title}</ItemTitle><ItemDescription>{issue.description}</ItemDescription></ItemContent>
             <ItemActions><Button variant="outline" size="sm" nativeButton={false} render={<Link href={issue.href}/>}>{issue.action}</Button></ItemActions>
           </Item>;
-        })}</ItemGroup>
+        })}</ItemGroup>}
+        <SupplierRejectedImports rows={rejected} showSupplier/>
+        </div>
         : <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><CircleCheck aria-hidden="true" className="text-success"/></EmptyMedia>
             <EmptyTitle>Açık sorun yok</EmptyTitle><EmptyDescription>Tüm akışlar güncellik süresi içinde ve son denemeler başarılı.</EmptyDescription></EmptyHeader></Empty>}
       </CardContent>
