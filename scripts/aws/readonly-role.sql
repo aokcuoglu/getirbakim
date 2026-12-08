@@ -7,7 +7,8 @@
 -- Creates `getirbakim_readonly` (LOGIN) if missing and (re)sets its password,
 -- grants CONNECT / USAGE ON SCHEMA public / SELECT on every table, view and
 -- sequence, and adds default privileges so tables the app role creates later
--- are readable too. `default_transaction_read_only = on` is a second guard;
+-- are readable too. The same for schema parts2world (the parts2world crawl
+-- catalog, #1507) when it exists and the app role owns it (#1750). `default_transaction_read_only = on` is a second guard;
 -- the real guard is the missing INSERT/UPDATE/DELETE/TRUNCATE privilege.
 -- statement_timeout 5min, idle_in_transaction_session_timeout 10min and
 -- CONNECTION LIMIT 5 bound what a forgotten session can hold. Advisory locks
@@ -76,6 +77,12 @@ FROM pg_roles r
 LEFT JOIN pg_roles a ON a.rolname = :'app_role'
 WHERE r.rolname = current_user \gset
 
+-- The parts2world crawl catalog (#1507) lives in a schema of its own; db:setup
+-- creates it as the app role. Granted only when it exists and the app role owns it.
+SELECT n.oid IS NOT NULL AS p2w_exists,
+       COALESCE(pg_get_userbyid(n.nspowner) = :'app_role', false) AS p2w_owned
+FROM (SELECT 1) one LEFT JOIN pg_namespace n ON n.nspname = 'parts2world' \gset
+
 \echo 'runner:' :runner ' database:' :database ' app role:' :app_role
 \echo 'log_statement:' :log_statement ' log_min_duration_statement:' :log_min_duration_statement '(only the verifier can appear in logs)'
 \if :app_role_exists
@@ -134,13 +141,23 @@ GRANT SELECT ON ALL TABLES IN SCHEMA public TO getirbakim_readonly;
 GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO getirbakim_readonly;
 ALTER DEFAULT PRIVILEGES FOR ROLE :"app_role" IN SCHEMA public GRANT SELECT ON TABLES TO getirbakim_readonly;
 ALTER DEFAULT PRIVILEGES FOR ROLE :"app_role" IN SCHEMA public GRANT SELECT ON SEQUENCES TO getirbakim_readonly;
+\if :p2w_owned
+  GRANT USAGE ON SCHEMA parts2world TO getirbakim_readonly;
+  GRANT SELECT ON ALL TABLES IN SCHEMA parts2world TO getirbakim_readonly;
+  GRANT SELECT ON ALL SEQUENCES IN SCHEMA parts2world TO getirbakim_readonly;
+  ALTER DEFAULT PRIVILEGES FOR ROLE :"app_role" IN SCHEMA parts2world GRANT SELECT ON TABLES TO getirbakim_readonly;
+  ALTER DEFAULT PRIVILEGES FOR ROLE :"app_role" IN SCHEMA parts2world GRANT SELECT ON SEQUENCES TO getirbakim_readonly;
+\elif :p2w_exists
+  \echo 'WARN: schema parts2world is not owned by' :app_role '; its grants are skipped (grant them as its owner).'
+\endif
 RESET ROLE;
 
 COMMIT;
 
 -- 6. Verification. Expected: login t, connection_limit 5, the three settings,
---    every count 0 except readable_tables, and default ACLs listing r (tables)
---    and S (sequences).
+--    every count 0 except readable_tables (per schema), parts2world_usage t
+--    when the schema exists, and default ACLs listing r (tables) and S
+--    (sequences) for both schemas.
 \echo
 \echo 'Role:'
 SELECT r.rolname, r.rolcanlogin AS login, r.rolsuper AS superuser, r.rolcreaterole AS createrole,
@@ -149,22 +166,26 @@ FROM pg_roles r
 LEFT JOIN pg_db_role_setting s ON s.setrole = r.oid AND s.setdatabase = 0
 WHERE r.rolname = 'getirbakim_readonly';
 
-\echo 'Privileges in schema public:'
-SELECT count(*) FILTER (WHERE has_table_privilege('getirbakim_readonly', c.oid, 'SELECT')) AS readable_tables,
+\echo 'Privileges in schemas public and parts2world:'
+SELECT n.nspname AS schema,
+       count(*) FILTER (WHERE has_table_privilege('getirbakim_readonly', c.oid, 'SELECT')) AS readable_tables,
        count(*) FILTER (WHERE NOT has_table_privilege('getirbakim_readonly', c.oid, 'SELECT')) AS unreadable_tables,
        count(*) FILTER (WHERE has_table_privilege('getirbakim_readonly', c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE')) AS writable_tables,
        count(*) FILTER (WHERE c.relowner = 'getirbakim_readonly'::regrole) AS owned_by_readonly
-FROM pg_class c
-WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S');
+FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname IN ('public', 'parts2world') AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S')
+GROUP BY n.nspname ORDER BY n.nspname;
 
 SELECT has_database_privilege('getirbakim_readonly', current_database(), 'CONNECT') AS can_connect,
        has_schema_privilege('getirbakim_readonly', 'public', 'USAGE') AS schema_usage,
+       CASE WHEN :'p2w_exists'::boolean THEN has_schema_privilege('getirbakim_readonly', 'parts2world', 'USAGE') END AS parts2world_usage,
        has_schema_privilege('getirbakim_readonly', 'public', 'CREATE') AS schema_create;
 
 \echo 'Default privileges (future tables):'
-SELECT pg_get_userbyid(d.defaclrole) AS for_role, d.defaclobjtype AS object_type, d.defaclacl AS acl
+SELECT d.defaclnamespace::regnamespace AS schema, pg_get_userbyid(d.defaclrole) AS for_role, d.defaclobjtype AS object_type, d.defaclacl AS acl
 FROM pg_default_acl d
-WHERE d.defaclnamespace = 'public'::regnamespace AND d.defaclacl::text LIKE '%getirbakim_readonly%';
+WHERE d.defaclnamespace IN (SELECT oid FROM pg_namespace WHERE nspname IN ('public', 'parts2world'))
+  AND d.defaclacl::text LIKE '%getirbakim_readonly%';
 
 \echo 'schema_create = t: PUBLIC may still create in schema public (PostgreSQL < 15);'
 \echo 'default_transaction_read_only blocks it unless the session turns the setting off.'
