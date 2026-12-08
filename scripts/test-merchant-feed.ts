@@ -318,7 +318,7 @@ describe("feed queries and run", () => {
   test("the chunks hold the indexable rows only, once each", async () => {
     const { sources, checked, missing } = await allSources();
     assert.equal(checked, sources.length);
-    // The price-only card (#1068) is a listed, indexed page, yet neither read nor counted as missing.
+    // The price-only card (#1068) is a listed page (noindex since #1742), neither read nor counted as missing.
     assert.equal((await catalog.getStorefrontProduct(ids.priceOnly))?.price_only, true);
     assert.equal(missing, 0);
     assert.deepEqual(sources.map(source => source.id).sort(), ["full", "barcode", "twoBarcodes", "noImage", "smallImage", "outOfStock", "stale", "groupPrimary"]
