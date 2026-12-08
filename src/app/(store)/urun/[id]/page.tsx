@@ -59,6 +59,7 @@ import { catalogItem } from "@/modules/analytics/events";
 import { breadcrumbJsonLd, productJsonLd, productTrail } from "@/modules/seo/structured-data";
 import { campaignEndText, listPrice, saleUntil } from "@/modules/store/best-offer";
 import { hasAdminContent, hasMinimumContent, productContent, productIndexable } from "@/modules/seo/indexing";
+import { productPriced } from "@/modules/seo/sitemap.server";
 import { productPath } from "@/modules/seo/product-path";
 import { productIdFromSegment, productIdPath } from "@/modules/seo/product-id";
 import { catalogPath, listingPath } from "@/modules/seo/paths";
@@ -99,17 +100,18 @@ async function vehicleModels(enrichment: { vehicleModels: string[]; vehicles: { 
 }
 // The signals are read in stages, cheapest first: what the metadata already holds (enrichment, OEM, the admin's text, uploads
 // and added vehicles), then the admin's references and specifications (#664), then the description models; the metadata and
-// the page share the cached reads.
+// the page share the cached reads. A supplier row without a price (#1742) is checked first and ends the staging.
 type AdminEditsInHand = { override: Awaited<ReturnType<typeof getItemOverride>>; uploads: Awaited<ReturnType<typeof getItemImages>>;
   fitmentOverrides: Awaited<ReturnType<typeof getItemFitments>> };
 async function indexable(product: Parameters<typeof productIndexable>[0] & { id: string; oem: string }, enrichment: unknown, edits: AdminEditsInHand) {
+  if (product.source === "supplier" && !product.unavailable && !await productPriced(product.id)) return false;
   const inHand = { override: edits.override, images: edits.uploads.images, addedVehicles: edits.fitmentOverrides.added };
   const content = productContent({ enrichment, descriptionModels: [], oem: product.oem, adminContent: hasAdminContent({ ...inHand, specs: [], references: [] }) });
-  if (product.source === "store" || hasMinimumContent(content)) return productIndexable(product, content);
+  if (product.source === "store" || hasMinimumContent(content)) return productIndexable(product, content, true);
   const [references, specs] = await Promise.all([getItemReferences(product.id), getItemSpecs(product.id)]);
   const withAdmin = { ...content, adminContent: hasAdminContent({ ...inHand, specs, references }) };
-  if (hasMinimumContent(withAdmin)) return productIndexable(product, withAdmin);
-  return productIndexable(product, { ...withAdmin, descriptionFitment: (await descriptionFitments(product.id)).length > 0 });
+  if (hasMinimumContent(withAdmin)) return productIndexable(product, withAdmin, true);
+  return productIndexable(product, { ...withAdmin, descriptionFitment: (await descriptionFitments(product.id)).length > 0 }, true);
 }
 
 // A product the store no longer sells (#1728, getDiscontinuedProduct): what its page prints, shared by the metadata and

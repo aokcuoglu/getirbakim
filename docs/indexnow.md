@@ -11,7 +11,7 @@ Mağazanın dizine açık ürün sayfalarından içeriği değişenler günde bi
 ### Ne bildirilir
 
 - Dizine yeni giren ürün (yeni ürün ya da asgari içerik eşiğini yeni geçen).
-- Dizinden çıkan ürün: pasif, çelişkili, gizlenen, birleştirmeyle ikincil teklif olan, asgari içeriğini yitiren. Sayfa artık `noindex`, 404 ya da yönlendirme döner; motor yeniden tarayıp düşürür.
+- Dizinden çıkan ürün: pasif, çelişkili, gizlenen, birleştirmeyle ikincil teklif olan, asgari içeriğini yitiren, fiyatı kalmayan (#1742). Sayfa artık `noindex`, 404 ya da yönlendirme döner; motor yeniden tarayıp düşürür.
 - Parmak izi değişen ürün: görünen ad, marka, parça no, açıklama, mağazada görünen OEM ve zenginleştirme içe aktarımı (`imported_at`: görsel, özellik, uyumluluk); ayrıca yöneticinin fiyat dışı son düzenlemesi (görsel, özellik, referans, araç, gizleme: `product_override_changes`, #767) ve açıklamadan okunan model uyumluluğunun içerik özeti (model ve yıllar; `derived_at` değil, çünkü türetme her satırı yeniden yazar). Mağaza (`store_products`) satırlarında ad, marka, kod, açıklama.
 - Adresi değişen ürün: eski ve yeni adres birlikte.
 

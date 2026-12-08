@@ -5,9 +5,11 @@ import { legacyCategoryIds } from "@/modules/store/category-tree";
  * Which product pages search engines may index (#634, #641). Demo rows and unavailable cards (no supplier sells the
  * product now, #475) stay `noindex,follow`; store rows are indexed. A supplier catalog page is indexed only with
  * minimum content: besides its name, brand and part number, at least one distinguishing, verifiable fact.
- * `priceOnly` (#1068): the unavailable card of a Dinamik price-list-only code (storefront_price_only_items) is listed only
- * with an enrichment and a Turkish category, and is indexed for search and AI answers (SEO/GEO) with the same minimum
- * content; it never enters the merchant feed (no price, never orderable).
+ * `priceOnly` (#1068, off since #1742): the unavailable card of a Dinamik price-list-only code (storefront_price_only_items)
+ * was indexed with the same minimum content; it has no price and is never orderable, so it is now `noindex,follow` and out
+ * of the sitemap and IndexNow like the other unavailable cards (about 51k cards, 2026-12). A supplier catalog page is also
+ * indexed only while it is priced (#1742, `pricedSql`): a cost above zero and no open price anomaly. About 2.4k supplier
+ * rows with content had no cost (manual 1,617, Basbug 360, Dinamik 321, SETA 57) and 3 an open anomaly.
  *
  * - `enrichment`: an enrichment matched to the supplier's code and brand (OEM / cross references, vehicles, specs).
  * - `descriptionFitment`: vehicle models read from the supplier's description of the product or its grouped offers (#392).
@@ -29,7 +31,7 @@ import { legacyCategoryIds } from "@/modules/store/category-tree";
 export const productIndexPolicy = {
   supplierCatalog: true,
   unavailable: false,
-  priceOnly: true,
+  priceOnly: false,
   // The OR's order is the SQL's: the cheap row-local conditions first, the admin lookup last.
   minimumContent: ["enrichment", "descriptionFitment", "supplierOem", "adminContent"],
 } as const satisfies { supplierCatalog: boolean; unavailable: boolean; priceOnly: boolean; minimumContent: readonly (keyof ProductContent)[] };
@@ -96,11 +98,19 @@ export function minimumContentSql(): string {
   return `(${productIndexPolicy.minimumContent.map(signal => contentSignals[signal].sql).join("\n  OR ")})`;
 }
 
-export function productIndexable(product: { supplier: string; source: "store" | "supplier"; unavailable?: boolean; price_only?: boolean }, content: ProductContent): boolean {
+/**
+ * "Priced" as a SQL condition over the supplier row `i`: a stable cost above zero and no open price anomaly. It mirrors the
+ * `priced` CTE of commerce_supplier_catalog (db/commerce.sql) without freshness, rate age and stock: in live mode a sync
+ * outage over 36 h nulls every live price, which would empty the sitemap, trip IndexNow's removalAnomaly and noindex the
+ * catalog (the same reasoning that kept stock out in #641).
+ */
+export const pricedSql = "((i.price_data->>'nf')::numeric>0 AND NOT EXISTS (SELECT 1 FROM supplier_price_anomalies pa WHERE pa.supplier_item_id=i.id AND pa.status='open'))";
+
+export function productIndexable(product: { supplier: string; source: "store" | "supplier"; unavailable?: boolean; price_only?: boolean }, content: ProductContent, priced: boolean): boolean {
   if (product.supplier === "demo") return false;
   if (product.unavailable) return product.price_only ? productIndexPolicy.priceOnly && hasMinimumContent(content) : productIndexPolicy.unavailable;
   if (product.source === "store") return true;
-  return productIndexPolicy.supplierCatalog && hasMinimumContent(content);
+  return productIndexPolicy.supplierCatalog && priced && hasMinimumContent(content);
 }
 
 /**
