@@ -126,6 +126,7 @@
     "test:ads-tags": "node --import tsx --test scripts/test-ads-tags.ts",
     "test:cart-count": "node --import tsx --test scripts/test-cart-count.ts",
     "test:vehicle-families": "node --import tsx --test scripts/test-vehicle-families.ts",
+    "test:vehicle-picker": "node --import tsx --test scripts/test-vehicle-picker.ts",
     "test:home": "node --import tsx --test scripts/test-home.ts",
     "test:home-reads": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-home-reads.ts",
     "test:store-button": "node --import tsx --test scripts/test-store-button.ts",

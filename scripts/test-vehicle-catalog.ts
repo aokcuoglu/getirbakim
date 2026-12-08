@@ -3,7 +3,7 @@ import { after, test } from "node:test";
 import { db } from "../src/lib/db";
 import { getVehicleModels, getModelVehicles, savedCatalogVehicle, searchVehicleCatalog } from "../src/modules/store/vehicle-catalog.server";
 import { readVehicleCatalogImport, parseVehicleCsv } from "../src/modules/store/vehicle-catalog-import";
-import { vehicleProductionDates } from "../src/modules/store/vehicle-catalog";
+import { vehicleModelFamilyKey, vehicleProductionDates } from "../src/modules/store/vehicle-catalog";
 import { vehicleSchema } from "../src/modules/store/garage";
 import { GET } from "../src/app/api/vehicles/route";
 
@@ -67,7 +67,9 @@ test("selection resolves a DB TecDoc ID and rejects missing IDs and invalid year
   assert.equal(saved?.vehicleId, "1"); assert.equal(saved?.make, "OPEL");
   assert.equal(saved?.engine, "1.4 (L08, L68)");
   assert.equal(await savedCatalogVehicle("1", 2005), null);
-  assert.equal(await savedCatalogVehicle("1", 2015), null);
+  // A closed type carries one model year past its last production year (#1741): 2006-07..2014-08 → 2006..2015.
+  assert.equal((await savedCatalogVehicle("1", 2015))?.year, 2015);
+  assert.equal(await savedCatalogVehicle("1", 2016), null);
   assert.equal(await savedCatalogVehicle("1", 2010.5), null);
   assert.equal(await savedCatalogVehicle("vw-0-1", 2018), null);
   assert.equal(await savedCatalogVehicle("2147483648", 2018), null);
@@ -102,6 +104,17 @@ test("catalog API queries the DB and validates identifiers and pagination", asyn
   assert.equal((await (await get("?q=benzin")).json()).vehicles.length, 60);
   assert.equal((await get("?modelId=missing")).status, 404);
   assert.equal((await get("?brandId=2147483648")).status, 404);
+  const brandId = models.models[0].brandId, family = vehicleModelFamilyKey(models.models[0].name);
+  const familyData = (await (await get(`?brandId=${brandId}&family=${encodeURIComponent(family)}`)).json()).family;
+  assert.ok(familyData.series.length > 0 && familyData.types.length > 0);
+  assert.ok(familyData.series.every((s: { kind: string }) => s.kind === "passenger" || s.kind === "commercial"));
+  assert.equal((await get(`?brandId=${brandId}&family=no-such-family-987`)).status, 404);
+  assert.equal((await get(`?brandId=${brandId}&family=${"a".repeat(61)}`)).status, 404);
+  const typeIds = familyData.types.slice(0, 2).map((t: { id: string }) => t.id);
+  assert.deepEqual((await (await get(`?fitGroups=${typeIds.join(",")}`)).json()).fitGroups, typeIds.map((id: string) => [id]));
+  assert.deepEqual((await (await get(`?fitGroups=${typeIds[0]}&category=no-such-category`)).json()).fitGroups, [[typeIds[0]]]);
+  assert.equal((await get("?fitGroups=1,2,3,4,5,6,7,8,9,10,11,12,13")).status, 400);
+  assert.equal((await get("?fitGroups=1,x")).status, 400);
   assert.equal((await get("?offset=-1")).status, 400);
   assert.equal((await get("?offset=NaN")).status, 400);
   assert.equal((await get(`?q=${"a".repeat(121)}`)).status, 400);
