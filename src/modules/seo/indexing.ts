@@ -127,6 +127,10 @@ export function productIndexable(product: { supplier: string; source: "store" | 
  * | 20       | 2,884       | 2,955            | 669             |
  * | 50       | 2,326       | 1,055            | 243             |
  *
+ * Re-measured on the dev catalog (2026-12-01): at 10 there were 3,789 model pages, 77,012 model × category (the sitemap
+ * truncated at sitemapUrlLimit 45,000) and 5,655 make × category; at 24, 28,293 and 3,465. A category listing now needs
+ * `minIndexableCategoryListingProducts` (24, one full first page); model pages stay at 10.
+ *
  * (Numbered code-less series later became units of their own: 4,442 units; the table keeps its measured counts.)
  *
  * At 10, 74% of the model pages stay indexable (283 have no product: 404) while the one- and two-product
@@ -135,6 +139,11 @@ export function productIndexable(product: { supplier: string; source: "store" | 
  * The indexable pages of all three kinds are listed in models.xml, model-categories.xml and make-categories.xml (#1224).
  */
 export const minIndexableListingProducts = 10;
+
+/** The fewest products a model × category or make × category listing needs (#1742): one full first page (catalogPageSize). */
+export const minIndexableCategoryListingProducts = 24;
+
+export const minListingProducts = (query: Pick<CatalogQuery, "category">) => query.category ? minIndexableCategoryListingProducts : minIndexableListingProducts;
 
 /** Listings held to the product minimum (#639, #673): a model page, with or without a category, and a make × category page. */
 export const isGatedListing = (query: Pick<CatalogQuery, "make" | "model" | "category">) => Boolean(query.model || (query.make && query.category));
@@ -150,10 +159,10 @@ export const rootCategoryId = legacyCategoryIds[rootCategorySlug];
 export const isRootCategoryListing = (query: Pick<CatalogQuery, "category">) => query.category === rootCategorySlug;
 
 /**
- * A plain listing (isIndexableListing) that, when gated, lists at least `minIndexableListingProducts` without its
+ * A plain listing (isIndexableListing) that, when gated, lists at least `minListingProducts` without its
  * filters; the root category is never indexed.
  */
 export function listingIndexable(query: CatalogQuery, total: number): boolean {
   if (isRootCategoryListing(query)) return false;
-  return isIndexableListing(query) && (!isGatedListing(query) || total >= minIndexableListingProducts);
+  return isIndexableListing(query) && (!isGatedListing(query) || total >= minListingProducts(query));
 }
