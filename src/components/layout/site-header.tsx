@@ -9,6 +9,16 @@ import { SiteIcon } from "@/components/site/site-icon";
 import { RouteFrame } from "@/components/layout/store-route";
 import { getStoreCategoriesOrEmpty } from "@/modules/store/categories-degraded";
 import { headerCategoryLinks } from "@/modules/store/category-tree";
+import { MakeMenu, type MakeMenuMake } from "@/components/navigation/make-menu";
+import { popularVehicleMakes, vehicleBrandSlug } from "@/modules/store/vehicle-catalog";
+import { vehicleMakeLabel } from "@/modules/store/vehicle-label";
+import { getVehicleLogo } from "@/modules/store/storefront-logos";
+
+// The make menu's list (#1772): the popular makes, static (names, slugs, logos), so the header reads no vehicle data.
+const menuMakes: MakeMenuMake[] = popularVehicleMakes.slice(0, 16).map(name => {
+  const logo = getVehicleLogo(name);
+  return { slug: vehicleBrandSlug(name), label: vehicleMakeLabel(name), ...logo ? { logo: [logo.src, logo.width, logo.height] as [string, number, number] } : {} };
+});
 
 /**
  * The one site header: every storefront route renders this; the administration workspace has its own shell.
@@ -37,7 +47,7 @@ export async function SiteHeader() {
         <HeaderTools/>
       </div>
       <nav aria-label="Kategoriler" className="site-header-nav">
-        <CategoryMenu links={headerCategoryLinks(categories)} account={<SheetAccount/>}/>
+        <CategoryMenu links={headerCategoryLinks(categories)} account={<SheetAccount/>} after={<MakeMenu makes={menuMakes}/>}/>
         <Link className="site-nav-robot" href="/bakim-robotu" prefetch={false}><StoreIcon name="wrench" size={14}/> Bakım Robotu</Link>
         <Link className="site-nav-help" href="/bilgi/yardim" prefetch={false}><SiteIcon name="help" size={14}/> Yardım al</Link>
       </nav>
