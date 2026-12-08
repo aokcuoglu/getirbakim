@@ -12,7 +12,7 @@ import { markListingWarm } from "@/lib/listing-warm-render";
 import { isCrawlerUserAgent } from "@/lib/crawler-user-agent";
 import { recordSearch } from "@/modules/search/analytics";
 import { typeNameFirstPage } from "@/modules/search/type-names";
-import { browseProducts,isPlainSearch,catalogFacets,vehicleFitCount,vehicleLead,productsFittingVehicle,servicePrice } from "@/modules/store/catalog";
+import { browseProducts,isPlainSearch,catalogFacets,productsFittingVehicle,servicePrice } from "@/modules/store/catalog";
 import { fitmentVehicle } from "@/modules/store/fitment-level.server";
 import { currentAccount } from "@/modules/auth/session";
 import { currentVehicle } from "@/modules/store/garage";
@@ -94,21 +94,18 @@ function CatalogFinder({compact,home,query,vehicle,unitCategory,unitNotes,catego
 export async function CatalogView({params,make,model,plainTotal,manufacturer,manufacturerTotal}:{params:CatalogQuery;make?:VehicleBrand;model?:VehicleModelGroup;plainTotal?:number;manufacturer?:{name:string;slug:string};manufacturerTotal?:number}) {
  const vehicle=await currentVehicle();
  const vehicleTypeId=(await fitmentVehicle(vehicle))?.typeId ?? null;
- // Page 1 without the fit filter puts the garage vehicle's fits first (#884): the first cards of the fits=vehicle listing
- // above the results, which stay unfiltered (DESIGN.md: the vehicle does not filter the catalog). Later pages keep the
- // offer box and its count only; both counts are the fits=vehicle listing's, every filter kept. The lead is read next to
- // the listing when the URL asks for page 1, afterwards when the listing clamps another page number to 1 (?page=99).
+ // A garage vehicle narrows the listing to its fits (#1761): the listing, its count, facets and pages are the fits=vehicle
+ // listing whenever it holds a product, read next to the plain listing's other data. When nothing in the listing fits, the
+ // plain listing is read instead and the fit note says so. The URL stays the plain listing's (its links, chips, canonical).
  const askedFirstPage=!(Number(params.page)>1);
- const vehicleFits=async(typeId:string)=>askedFirstPage?vehicleLead(params,typeId):{items:[],total:await vehicleFitCount(params,typeId)};
- const [result,facetData,account,vehicleBrands,fitsRead,oilSpec]=await Promise.all([browseProducts(params,{vehicleTypeId}),catalogFacets(params,{vehicleTypeId}),currentAccount(),getVehicleBrands(),vehicleTypeId&&!params.fits?vehicleFits(vehicleTypeId):{items:[],total:0},getVehicleOilSpec(vehicleTypeId)]);
+ const autoFits=Boolean(vehicleTypeId&&!params.fits);
+ const listing=async(query:CatalogQuery)=>Promise.all([browseProducts(query,{vehicleTypeId}),catalogFacets(query,{vehicleTypeId})]);
+ const [[fitsResult,fitsFacets],account,vehicleBrands,oilSpec]=await Promise.all([listing(autoFits?{...params,fits:"vehicle"}:params),currentAccount(),getVehicleBrands(),getVehicleOilSpec(vehicleTypeId)]);
+ const narrowed=autoFits&&fitsResult.total>0;
+ const [result,facetData]=autoFits&&!narrowed?await listing(params):[fitsResult,fitsFacets];
  // The listing data loaded without throwing: the proxy may admit this URL while the gate is saturated (#1485).
  await markListingWarm();
- const leadPage=!params.fits&&result.page===1;
- const fits=vehicleTypeId&&leadPage&&!askedFirstPage?await vehicleLead(params,vehicleTypeId):fitsRead;
- // When every listed product fits, the lead would only repeat the results' first cards.
- const products=result.items,fitCount=fits.total,leadProducts=leadPage&&fitCount<result.total?fits.items:[];
- // The cards of both lists; a product of the lead is listed again in the results.
- const cards=[...new Map([...products,...leadProducts].map(product=>[product.id,product])).values()];
+ const products=result.items;
  // Search analytics (#822): a plain search's first page, counted after the response; crawlers and prefetches are not shoppers.
  if(isPlainSearch(params)&&result.page===1){
   const request=await headers();
@@ -131,8 +128,8 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
  const filtered=Boolean(params.q || params.brand || params.brands || params.attributes || params.availability || params.fits || params.oil);
  // A category name inside a sentence keeps its all-caps words (ABS, LED).
  const parts=category&&categoryNameInText(category.name);
- const [images,logos,details,fitting,seriesNotes,scopeCounts,categoryModels]=await Promise.all([getCatalogProductImages(cards),getManufacturerLogos(cards.map(product=>product.display_brand)),getCatalogProductDetails(cards),vehicleTypeId?productsFittingVehicle(cards.map(product=>product.id),vehicleTypeId):new Set<string>(),
-  model&&make&&category&&unitCategory?listingSeriesNotes(cards,model,make.id,category):new Map<string,string>(),
+ const [images,logos,details,fitting,seriesNotes,scopeCounts,categoryModels]=await Promise.all([getCatalogProductImages(products),getManufacturerLogos(products.map(product=>product.display_brand)),getCatalogProductDetails(products),vehicleTypeId?productsFittingVehicle(products.map(product=>product.id),vehicleTypeId):new Set<string>(),
+  model&&make&&category&&unitCategory?listingSeriesNotes(products,model,make.id,category):new Map<string,string>(),
   // On a make or model listing only the categories holding its products are linked: an empty one would be a 404 (#673).
   make?scopeCategoryCounts({make:params.make,model:params.model}):undefined,
   // A make × category page lists the make's generations with a product in it (#1706); the read is per category and persisted (#1709), the root guard is in categoryModelSections.
@@ -157,27 +154,10 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
  const home=listingPath({makeSlug:params.make,modelSlug,categorySlug:params.category,manufacturerSlug}),allProducts=listingPath({makeSlug:params.make,modelSlug,manufacturerSlug});
  // Same URL shape as the sidebar filters: make and category stay in the path, a page number is dropped.
  const listingHref=(updates:Partial<CatalogQuery>)=>listingUrl(params,updates);
- const fitsHref=(fits:"vehicle"|undefined)=>listingHref({fits});
  const shown=shownVehicle(vehicle),vehicleName=shown&&vehicleText(shown);
- // The fit filter itself shows as a removable chip ("Aracına uyanlar"); this box only offers it, on pages without the lead.
- const fitFilter=vehicleTypeId&&!params.fits&&!leadProducts.length&&fitCount>0&&fitCount<result.total&&<div className="mb-4 flex flex-wrap items-center gap-2.5 rounded-[5px] border border-[#cfe8d9] bg-[#f3faf6] px-3.5 py-2.5 text-[13px] leading-[18px] text-[#1e5e3e] [&>p]:m-0 [&>p]:min-w-[220px] [&>p]:flex-1 [&>p]:text-foreground" role="status"><StoreIcon name="circle-check" size={18}/>
-  <p>Bu listede garajındaki <strong>{vehicleName}</strong> aracına bağlı {fitCount.toLocaleString("tr-TR")} ürün var.</p>
-  <Link className="font-semibold whitespace-nowrap text-primary hover:underline" href={fitsHref("vehicle")} scroll={false}>Yalnızca aracıma uyanları göster</Link></div>;
- const card=(product:(typeof cards)[number])=><CatalogProduct key={product.id} product={product} details={details.get(product.id)} image={images.get(product.id)} logo={logos.get(product.display_brand)} account={account} fitsVehicle={fitting.has(product.id)} vehicleChecked={Boolean(vehicleTypeId)} seriesNote={seriesNotes.get(product.id)} bulbType={bulbPage?bulbTypeFromSpecifications(details.get(product.id)?.specifications??[])??undefined:undefined}/>;
- // The vehicle's fits before the results (#884): one sideways-scrolling row on phones and tablets, two columns from 769px and
- // one row of three from 993px (the fourth card hidden there when the link leads to it); always grid cards (its own
- // `group/listing`), whatever view the results take. Then "Tüm sonuçlar" with its toolbar and chips (CatalogResults).
- const leadTotal=fitCount.toLocaleString("tr-TR"),moreFits=fitCount>leadProducts.length;
- const lead=leadProducts.length>0&&<>
-  <section aria-labelledby="aracina-uyanlar" className="mb-8 max-[768px]:mb-6">
-   <h2 id="aracina-uyanlar" className="mb-3 flex items-start gap-2 text-lg leading-6 font-semibold max-[600px]:text-base max-[600px]:leading-[22px]"><StoreIcon name="car-front" size={20} className="mt-0.5 shrink-0 text-foreground"/><span><strong>{vehicleName}</strong> aracına uyanlar · {leadTotal} ürün</span></h2>
-   <div className="group/listing relative max-[768px]:after:pointer-events-none max-[768px]:after:absolute max-[768px]:after:inset-y-0 max-[768px]:after:right-0 max-[768px]:after:w-4 max-[768px]:after:bg-linear-to-l max-[768px]:after:from-white" data-view="grid">
-    <div role="region" aria-label={`${vehicleName} aracına uyan ürünler`} className={cn("flex snap-x snap-mandatory gap-2 overflow-x-auto pb-1 max-[768px]:*:w-[46vw] max-[768px]:*:min-w-40 max-[768px]:*:shrink-0 max-[768px]:*:snap-start min-[769px]:mx-[-2px] min-[769px]:grid min-[769px]:grid-cols-2 min-[769px]:gap-x-4 min-[769px]:gap-y-6 min-[769px]:overflow-visible min-[769px]:pb-0 min-[993px]:grid-cols-3",moreFits&&"min-[993px]:[&>:nth-child(n+4)]:hidden")}>{leadProducts.map(card)}</div>
-   </div>
-   {moreFits&&<Link className="mt-3 inline-flex min-h-11 items-center gap-1 font-semibold text-primary hover:underline" href={fitsHref("vehicle")} scroll={false}>Uyan {leadTotal} ürünün tümünü göster<StoreIcon name="chevron-right" size={16}/></Link>}
-  </section>
-  <h2 className="mb-4 text-lg leading-6 font-semibold max-[600px]:text-base max-[600px]:leading-[22px]">Tüm sonuçlar</h2>
- </>;
+ // The listing is the vehicle's fits (#1761): say so, the vehicle being a cookie the URL does not show.
+ const fitFilter=narrowed&&<p className="mb-4 flex items-start gap-2.5 rounded-[5px] border border-[#cfe8d9] bg-[#f3faf6] px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground" role="status"><StoreIcon name="circle-check" size={18} className="mt-px shrink-0 text-[#1e5e3e]"/><span>Garajındaki <strong>{vehicleName}</strong> aracına bağlı {result.total.toLocaleString("tr-TR")} ürün listeleniyor.</span></p>;
+ const card=(product:(typeof products)[number])=><CatalogProduct key={product.id} product={product} details={details.get(product.id)} image={images.get(product.id)} logo={logos.get(product.display_brand)} account={account} fitsVehicle={fitting.has(product.id)} vehicleChecked={Boolean(vehicleTypeId)} seriesNote={seriesNotes.get(product.id)} bulbType={bulbPage?bulbTypeFromSpecifications(details.get(product.id)?.specifications??[])??undefined:undefined}/>;
  // Chips name a selected value the facets no longer offer the way the sidebar would.
  const chipFacets=withSelectedOptions(facetData.attributes,selectedAttributes(params));
  const chips=activeFilters(params,chipFacets,{vehicleName:vehicleName||undefined}).map(item=>({key:item.key,label:item.label,href:listingHref(item.remove)}));
@@ -186,7 +166,7 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
  const oilListing=oilFilters.size>0||Boolean(category&&(category.path.includes(engineOilCategoryId)||category.id===legacyCategoryIds.yag))||/motor\s*ya[gğ]|\b\d{1,2}w-?\d{2}\b/i.test(params.q??"");
  const fitNoteClass="mb-4 flex items-start gap-2.5 rounded-[5px] border border-border bg-[#f8fafc] px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground";
  const fitNote=vehicle&&!result.searchTooShort&&(vehicleTypeId
-  ?!(params.fits||fitCount>0)&&products.length>0&&!result.vehicleScope&&<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span>Bu listede garajındaki <strong>{vehicleName}</strong> aracına bağlı ürün bulunamadı. Ürünlerin uyumunu ürün sayfasında veya OEM numarasıyla kontrol et.</span></p>
+  ?!(params.fits||narrowed)&&products.length>0&&!result.vehicleScope&&<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span>Bu listede garajındaki <strong>{vehicleName}</strong> aracına bağlı ürün bulunamadı. Ürünlerin uyumunu ürün sayfasında veya OEM numarasıyla kontrol et.</span></p>
   :<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span>Garajındaki <strong>{vehicleName}</strong> için uyum kontrolü yapılamıyor; aracını marka ve modelden seçersen uyan ürünleri gösterebiliriz.</span></p>);
  const oilBanner=oilSpec&&oilListing&&vehicleName&&<VehicleOilBanner spec={oilSpec} vehicleName={vehicleName} active={oilFilters} total={result.total}
   href={(filters:OilFilter[])=>listingHref({oil:oilFilterParam(new Set(filters))})}/>;
@@ -246,7 +226,7 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
     {!filtered&&!manufacturer&&<><CatalogCategoryChips categories={subcategories} makeSlug={params.make} modelSlug={modelSlug}/><CategoryCards className="mt-0 mb-8 max-[768px]:hidden" categories={subcategories} makeSlug={params.make} modelSlug={modelSlug}/></>}
      <CatalogResults count={result.total} page={result.page} pages={result.pages} pageSize={result.pageSize} params={params} defaultView={defaultListingView(account)}
       filters={<CatalogFilterSheet brands={facetData.brands} facets={facetData.attributes} chipFacets={chipFacets} params={params} count={result.total} vehicleName={vehicleName||undefined}/>}
-      active={<CatalogActiveFilters items={chips} clearHref={listingHref(clearAllFilters)}/>} lead={lead||undefined}>
+      active={<CatalogActiveFilters items={chips} clearHref={listingHref(clearAllFilters)}/>}>
       {products.length ? products.map(card) :
        <div className="col-span-full min-h-[300px] rounded-md border border-border px-6 py-16 text-center"><StoreIcon name="search" size={38} className="mx-auto mb-5 text-muted-foreground"/><h2 className="mb-3 text-[22px] leading-[30px] font-semibold">{params.fits ? "Bu listede aracına bağlı ürün bulunamadı." : params.oil ? "Aracının yağ önerisine uyan ürün bulunamadı." : filtered ? "Aramana uygun ürün bulunamadı." : "Bu kategoride şu an ürün bulunmuyor."}</h2><p className="mb-6 text-sm leading-[22px] text-muted-foreground">{params.fits ? "Tüm ürünlerde OEM numarasıyla arayabilir veya araç filtresini kaldırabilirsin." : params.oil ? "Yağ filtrelerinden birini kaldırarak benzer özellikteki yağları görebilirsin." : filtered ? "Farklı bir ürün kodu deneyebilir veya filtreleri temizleyebilirsin." : "Diğer kategorileri inceleyebilir veya aradığın parça için bize ulaşabilirsin."}</p><Button className={storeButton({intent:"primary",size:"lg"})} nativeButton={false} render={<Link href={allProducts}/>}>Tüm ürünlere göz at</Button></div>}
      </CatalogResults>
