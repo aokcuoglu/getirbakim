@@ -346,7 +346,7 @@ test("PostgreSQL: a parts2world enrichment without a stored part type takes the 
   // parts2world.articles is a schema of its own, shared by the database (db/parts2world-catalog.sql): synthetic ids, deleted after.
   const articles = [9200000000001, 9200000000002, 9200000000003, 9200000000004];
   const items: string[] = [];
-  for (const code of ["C1", "C2", "C3", "C4"]) items.push((await schema.pool.query<{ id: string }>(`INSERT INTO supplier_items(supplier,company,list_group,warehouse,code,
+  for (const code of ["CRAWL1", "CRAWL2", "CRAWL3", "CRAWL4"]) items.push((await schema.pool.query<{ id: string }>(`INSERT INTO supplier_items(supplier,company,list_group,warehouse,code,
     product_data,price_data,stock_data,product_count,price_count,stock_count,conflicting,presence,first_seen_at,last_seen_at,changed_at)
     VALUES('basbug',$1,'G','MRK',$2,'{"uk":"BOSCH","ac":"PARCA","ac2":"","dc":"TL"}','{"nf":100}','{"stok":2}',1,1,1,false,'present',now(),now(),now())
     RETURNING id::text`, [basbug, code])).rows[0].id);
