@@ -100,10 +100,10 @@ export function MakeMenu({makes}:{makes:MakeMenuMake[]}) {
      wide?"inset-x-[max(15px,calc((100vw-1320px)/2))] rounded-b-[4px] border border-t-0 border-border shadow-[0_12px_24px_#0002]":"inset-x-0 bottom-0 border-t border-border")}>
     <Button type="button" variant="ghost" size="icon" aria-label="Araç markalarını kapat" onClick={close} className={cn(storeButton({intent:"ghost",size:"icon"}),"absolute top-1 right-1 z-1")}><X size={18} aria-hidden="true"/></Button>
     <nav data-step="make" tabIndex={-1} aria-label="Popüler araç markaları" className={cn(column("make","border-r border-border"),"py-3")}>
-     <p className="px-4 pt-1 pb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Markalar</p>
+     <p className="px-4 pb-2 text-xs font-semibold text-muted-foreground uppercase">Markalar</p>
      {makes.map(item=><button key={item.slug} type="button" aria-current={item.slug===make?"true":undefined} aria-controls="make-menu-models"
       onMouseEnter={hover(()=>chooseMake(item.slug,false))} onFocus={hover(()=>chooseMake(item.slug,false))} onClick={()=>chooseMake(item.slug,!desktop())} className={row}>
-      <span className="grid size-8 shrink-0 place-items-center">{item.logo?<Image src={item.logo[0]} width={item.logo[1]} height={item.logo[2]} alt="" unoptimized className="max-h-7 w-auto max-w-8 object-contain"/>:<span aria-hidden="true" className="text-xs font-semibold text-muted-foreground">{item.label.slice(0,2).toUpperCase()}</span>}</span>
+      <span className="grid size-8 shrink-0 place-items-center">{item.logo?<Image src={item.logo[0]} width={item.logo[1]} height={item.logo[2]} alt="" unoptimized className="h-7 w-auto max-w-8 object-contain"/>:<span aria-hidden="true" className="text-xs font-semibold text-muted-foreground">{item.label.slice(0,2).toUpperCase()}</span>}</span>
       <span>{item.label}</span><ChevronRight size={14} aria-hidden="true"/>
      </button>)}
      <Link className={moreLink} href={makesPath} prefetch={false} onClick={close}>Tüm markalar <ChevronRight size={14} aria-hidden="true"/></Link>
@@ -125,7 +125,7 @@ export function MakeMenu({makes}:{makes:MakeMenuMake[]}) {
       :(["popular","other","commercial","classic","motorcycle"] as const).map(section=>{
        const items=shown.filter(item=>item.section===section);
        return items.length>0&&<section key={section} aria-label={sectionTitles[section]}>
-        {(section!=="popular"||items.length<shown.length)&&<p className="px-4 pt-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{sectionTitles[section]}</p>}
+        {(section!=="popular"||items.length<shown.length)&&<p className="px-4 pt-3 pb-1 text-xs font-semibold text-muted-foreground uppercase">{sectionTitles[section]}</p>}
         {items.map(item=><button key={item.key} type="button" aria-current={item.key===selected?.key?"true":undefined} aria-controls="make-menu-units"
          onMouseEnter={hover(()=>chooseFamily(item.key,false))} onFocus={hover(()=>chooseFamily(item.key,false))} onClick={()=>chooseFamily(item.key,!desktop())} className={row}>
          <span>{item.label}</span><ChevronRight size={14} aria-hidden="true"/>
@@ -148,7 +148,7 @@ export function MakeMenu({makes}:{makes:MakeMenuMake[]}) {
          {unit.years&&<span className="text-[13px] text-muted-foreground">{unit.years}</span>}
         </Link></li>)}
        </ul>
-      </>:current?.state==="ready"?null:<div aria-hidden="true" className={cn("grid gap-3",cards)}>{Array.from({length:6},(_,index)=><Skeleton key={index} className="h-[170px]"/>)}</div>}
+      </>:current?.state==="ready"?null:<div aria-hidden="true" className={cn("grid gap-3",cards)}>{Array.from({length:6},(_,index)=><Skeleton key={index} className="h-40"/>)}</div>}
      </div>
     </div>
    </div>
