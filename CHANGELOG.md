@@ -2,6 +2,42 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.57.0 — 2026-12-08
+
+Release of `dev` since v0.56.0 (4 pull requests). This release:
+- builds product page titles the way people search for parts: brand, part number, part type and the vehicle;
+- keeps the vehicle list out of product card reads, so listings transfer and validate far less data;
+- lets `backfill-types` take a parts2world enrichment's part type from the crawl catalog, so ~12.5k uncategorized products can join their category pages;
+- lets the read-only tunnel role read the parts2world schema.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`.
+
+### Added
+- **Search-shaped product page titles** ([#1745](https://github.com/aokcuoglu/getirbakim/pull/1745), [#1743](https://github.com/aokcuoglu/getirbakim/issues/1743)):
+  - The product page `<title>` is now `brand + part number + part type – vehicle uyumlu` (e.g. `VALEO 585490 Hava Filtresi – Mercedes-Benz C-Class uyumlu`) instead of the supplier's abbreviated name.
+  - The identity (brand and part number) is never cut. The part type comes from the supplier name's leading words, with the category label as fallback. The vehicle is the model the supplier name names first, then the existing primary vehicle / make fallback. The budget is 60 characters; the #659 rules and the OEM suffix of short titles stay.
+  - The meta description lists the title's vehicle first.
+  - The Merchant feed title, H1, on-page name, JSON-LD `name`, admin SEO override and the discontinued-page title are unchanged.
+  - `npm run seo:title-sample` (read-only) prints before/after titles and fails when a title is over budget or loses its brand or number.
+
+### Fixed
+- **Uncategorized parts2world products** ([#1748](https://github.com/aokcuoglu/getirbakim/pull/1748), [#1747](https://github.com/aokcuoglu/getirbakim/issues/1747)):
+  - 48,903 production parts2world enrichments had no category, so 65,170 storefront rows were on no category page. Example: BOSCH F 026 407 327 was missing from `/kategori/yag-filtreleri-242`, with or without "Aracıma uyanlar". Their part type was unknown on production: `parts2world_article_types` holds 730 articles there.
+  - `backfill-types --source parts2world` now also reads the type from the crawl catalog (`parts2world.articles.spare_info`) when no named answer is stored. The same brand and part number check applies, and a stored named answer wins. Without the schema, or without read access to it, only stored answers are used.
+  - Measured on production: 12,507 of the uncategorized enrichments get a type this way. The other ~36k need `fetch-types` ([#1749](https://github.com/aokcuoglu/getirbakim/issues/1749)).
+- **Read-only tunnel role and parts2world** ([#1751](https://github.com/aokcuoglu/getirbakim/pull/1751), [#1750](https://github.com/aokcuoglu/getirbakim/issues/1750)): `scripts/aws/readonly-role.sql` grants `getirbakim_readonly` USAGE and SELECT on schema `parts2world`, with default privileges, when the schema exists and the app role owns it. The verification lists both schemas.
+
+### Changed
+- **Product card payload** ([#1746](https://github.com/aokcuoglu/getirbakim/pull/1746), [#1744](https://github.com/aokcuoglu/getirbakim/issues/1744)): the card reads (`getAutomaticProductImages`, `getCatalogProductDetails`: home, catalog, cart, partner catalog, maintenance kits, merchant feed) keep only the first vehicle of the enrichment payload, which is ~14 KB of its ~15 KB. On a sample of 800 products the checks gave identical results and the data shrank from 14.7 MB to 1.18 MB. The product page and the fitment reads still read the full payload.
+
+### Deploy and operations
+- No `db:setup` change.
+- After `release-aws`, write the parts2world categories as a one-off operations task. Each step needs owner approval:
+  1. `npm run enrichment:categories -- backfill-types --source parts2world --dry-run` (expect ~12.5k `mapped`).
+  2. The same command without `--dry-run`. `imported_at` moves only for rows whose categories changed.
+  3. Check that `/kategori/yag-filtreleri-242?q=F026407327` lists the BOSCH filter.
+- `scripts/aws/readonly-role.sql` is not run by the deploy. Apply it by hand as the RDS master through the write tunnel (`docs/aws-db-tunnel.md`). It also rotates the read-only password, so this needs owner approval.
+
 ## v0.56.0 — 2026-12-05
 
 Release of `dev` since v0.55.0 (3 pull requests). This release:
