@@ -4,8 +4,10 @@ All notable changes to this project are documented here. Versions follow [SemVer
 
 ## v0.58.0 — 2026-12-08
 
-Release of `dev` since v0.57.0 (2 pull requests). This release:
-- asks for the model year right after the model in the vehicle picker, in the words of the registration (ruhsat), and asks about the body or generation only when the answer matters;
+Release of `dev` since v0.57.0 (5 pull requests). This release:
+- turns the vehicle picker into a four-field form (Marka → Model yılı → Model → Motor), asks the year before the model in the words of the registration (ruhsat), and asks about the body or generation only when the answer matters;
+- lists only the garage vehicle's fitting products on a listing while a vehicle is selected;
+- redesigns the product page for shoppers, with part-type and brand notes;
 - lets `fetch-types` ask parts2world only the articles of uncategorized enrichments.
 
 It does not deploy; AWS production is released separately through `release-aws.yml`.
@@ -18,6 +20,18 @@ It does not deploy; AWS production is released separately through `release-aws.y
   - Binek/ticari, old/new body (with the series photos) and body style are asked in plain words, never with a TecDoc code as the main label.
   - Opened from a category page, the picker skips a question that cannot change the category's products. It checks at most 12 types, 3 at a time, within 2.5 s; otherwise it asks. "Kasa ve nesli kendim seçeyim" brings the question back.
   - Generation-pick categories (wipers…) list only the units with a type for the chosen year.
+- **Vehicle picker as a four-field form** ([#1763](https://github.com/aokcuoglu/getirbakim/pull/1763), [#1759](https://github.com/aokcuoglu/getirbakim/issues/1759)):
+  - One compact form instead of the long model list: a centred dialog on desktop, full screen under 600 px. The fields are **Marka → Model yılı → Model → Motor**, each a native select; a field with one option reads as chosen, and each field restarts the ones after it.
+  - With the year chosen first, the model field lists only the families with a series that can carry that year (Renault 2019: 23 families instead of 62). Passenger and commercial families are separate option groups.
+  - The engine rows are the #1741 registration-language rows, grouped by fuel. The remaining #1741 questions, the category-aware skip and the generation units (silecek) stay below the form. Quick search, the garage tab, storage, URLs and SEO are unchanged.
+- **Listings narrowed to the garage vehicle** ([#1762](https://github.com/aokcuoglu/getirbakim/pull/1762), [#1761](https://github.com/aokcuoglu/getirbakim/issues/1761)):
+  - While a garage vehicle is selected, a listing shows only the products linked to it: its count, facets and pages are the `fits=vehicle` listing's, with a status line naming the vehicle. The #884 lead row and the unfiltered "Tüm sonuçlar" list are gone.
+  - When nothing in the listing fits, the full listing stays with the existing "aracına bağlı ürün bulunamadı" note. Without a vehicle (crawlers included) nothing changes; URLs and canonicals stay the plain listing's. DESIGN.md's vehicle rule is updated.
+- **Consumer-friendly product page** ([#1758](https://github.com/aokcuoglu/getirbakim/pull/1758), [#1757](https://github.com/aokcuoglu/getirbakim/issues/1757)):
+  - Gallery, key facts and a sticky purchase card on desktop; one column on phones with the existing bottom buy bar. A horizontal section nav replaces the side nav.
+  - The facts column shows the brand and part number (copyable), the garage box, four key specification tiles and links to the compatible vehicles and the OEM/equivalent numbers. The purchase card holds one price ("KDV dahil · kargo ücreti hariç"), quantity, "Sepete ekle", stock, payment options and quick links.
+  - New static content: notes for 36 part types (`src/content/part-type-notes.ts`), ~55 brand notes (`src/content/brand-notes.ts`) and a "Kısaca bu ürün" summary built only from the page's own data.
+  - Metadata, indexing, JSON-LD and the purchase/cart logic are unchanged.
 - **`fetch-types --uncategorized`** ([#1760](https://github.com/aokcuoglu/getirbakim/pull/1760), [#1749](https://github.com/aokcuoglu/getirbakim/issues/1749)):
   - Without the flag, `fetch-types` asks every parts2world article without a stored answer. On production that is ~154k articles, about 110 h under collect's locks.
   - With the flag it asks only the articles of enrichments without categories that the crawl catalog does not name either: ~36k.
