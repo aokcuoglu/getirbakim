@@ -72,6 +72,9 @@ import { partTypeArticle } from "@/content/part-type-notes";
 import { brandNote, brandNoteKey } from "@/content/brand-notes";
 import { guidePath } from "@/content/guides";
 import { productSummary } from "@/modules/store/product-summary";
+import { ProductInfoDialog } from "@/components/product-info-dialog";
+import { LegalBlocks } from "@/components/legal-page";
+import { legalDocument } from "@/content/legal";
 
 // Metadata and the page read the same enrichment once per request. The enrichment is looked up by the supplier's code
 // and brand; display_code / display_brand (an admin's part number and store brand, #602) are only printed.
@@ -132,6 +135,22 @@ const discontinuedView = cache(async (id: string) => {
     trail: productTrail({ categories: trailCategories, title, path: productIdPath(id) }),
     similar: deepest ? { href: listingPath({ categorySlug: deepest.slug }), label: "Benzer ürünleri gör" } : { href: catalogPath, label: "Kataloğa göz at" } } };
 });
+
+// The purchase card's delivery and return dialogs (#1757) print these sections of the reviewed "Teslimat ve İade
+// Koşulları" text as they stand: no copy of our own, so the dialog never says more or less than the document.
+const deliverySections = ["Siparişin Hazırlanması", "Teslimat Süresi ve Satıcının Sorumluluğu"];
+const returnSections = ["Cayma Hakkı ve Bildirim", "Ürünün Geri Gönderilmesi ve İade Giderleri", "Bedel İadesi", "Cayma Hakkının İstisnaları ve Ürünün İncelenmesi"];
+function PolicySections({ titles }: { titles: string[] }) {
+  const sections = legalDocument("teslimat-ve-iade")?.sections ?? [];
+  return <ol className="flex flex-col gap-5">{titles.flatMap(title => {
+    const index = sections.findIndex(section => section.title === title);
+    if (index < 0) return [];
+    return [<li key={title} className="border-b border-border pb-5 last:border-b-0 last:pb-0">
+      <h3 className="mb-2 flex items-center gap-2.5 text-base leading-6 font-semibold"><span className="grid size-6 shrink-0 place-items-center rounded-md bg-[#eef7fd] text-xs text-[#0063b4]">{index + 1}</span>{title}</h3>
+      <div className="text-sm leading-6 text-[#465a70] [&_a]:text-[#0065c3] [&_a]:underline [&_li]:mb-1 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-2 [&_strong]:font-semibold [&_strong]:text-foreground [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5"><LegalBlocks blocks={sections[index].blocks}/></div>
+    </li>];
+  })}</ol>;
+}
 
 // The route segment is "<slug>-<id>" (#640): only the id at its end finds the product, the slug is for people and engines.
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
@@ -387,8 +406,12 @@ export default async function Detail({ params, searchParams }: { params: Promise
           {!product.unavailable && <p className={cn("flex min-h-6 items-center gap-2 text-[13px]", product.available ? "text-[#26734d]" : "text-[#66778a]")}><StoreIcon name="package-check" size={17}/>{product.stock_label}</p>}
           {paymentOptions.length > 1 && <PaymentOptions options={paymentOptions}/>}
           <nav className="mt-3" aria-label="Ürün hakkında kısayollar">
-            <Link className={quickLink} href="/bilgi/teslimat"><StoreIcon name="truck" size={18} className="shrink-0 text-[#53677d]"/><span className="flex-1">{product.source === "supplier" ? "Teslimat: stok ve sevk süresi siparişte teyit edilir" : "Teslimat bilgileri"}</span><StoreIcon name="chevron-right" size={15} className="shrink-0 text-[#53677d]"/></Link>
-            <Link className={quickLink} href="/bilgi/teslimat"><StoreIcon name="rotate-ccw" size={18} className="shrink-0 text-[#53677d]"/><span className="flex-1">İade ve değişim koşulları</span><StoreIcon name="chevron-right" size={15} className="shrink-0 text-[#53677d]"/></Link>
+            <div className="border-t border-[#e8ecf0] py-0.5"><ProductInfoDialog icon="truck" label={product.source === "supplier" ? "Teslimat: stok ve sevk süresi siparişte teyit edilir" : "Teslimat bilgileri"}
+              title="Teslimat bilgileri" description="Siparişin hazırlanması ve teslim süresi · Teslimat ve İade Koşulları" href="/teslimat-ve-iade" linkLabel="Tüm teslimat ve iade koşulları">
+              <PolicySections titles={deliverySections}/></ProductInfoDialog></div>
+            <div className="border-t border-[#e8ecf0] py-0.5"><ProductInfoDialog icon="rotate-ccw" label="İade ve değişim koşulları"
+              title="İade ve değişim koşulları" description="Cayma hakkı, geri gönderim ve bedel iadesi · Mesafeli Sözleşmeler Yönetmeliği kapsamında" href="/teslimat-ve-iade" linkLabel="Tüm teslimat ve iade koşulları">
+              <PolicySections titles={returnSections}/></ProductInfoDialog></div>
             {hasFitment && <a className={quickLink} href="#uyumlu-araclar"><StoreIcon name="car-front" size={18} className="shrink-0 text-[#53677d]"/><span className="flex-1">Bu parça hangi araçlara uyumlu?</span><StoreIcon name="chevron-right" size={15} className="shrink-0 text-[#53677d]"/></a>}
             <a className={quickLink} href="#product-specifications"><StoreIcon name="clipboard-check" size={18} className="shrink-0 text-[#53677d]"/><span className="flex-1">Tüm teknik özellikler</span><StoreIcon name="chevron-right" size={15} className="shrink-0 text-[#53677d]"/></a>
           </nav>

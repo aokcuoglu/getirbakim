@@ -62,3 +62,13 @@ test("the summary states only what the data holds", () => {
   assert.equal(full[2], "2 araç üreticisinin OEM numarası ve 1 markanın muadil numarasıyla eşleşir.");
   assert.match(productSummary({ ...base, models: ["FIAT DOBLO"], modelsFromDescription: true })[1], /motor tipi doğrulanmadığından/);
 });
+
+test("the delivery and return dialogs print sections that exist in the reviewed text", async () => {
+  const { legalDocument } = await import("../src/content/legal");
+  const { readFileSync } = await import("node:fs");
+  const page = readFileSync("src/app/(store)/urun/[id]/page.tsx", "utf8");
+  const titles = new Set(legalDocument("teslimat-ve-iade")!.sections.map(section => section.title));
+  const lists = [...page.matchAll(/const (?:delivery|return)Sections = \[([^\]]+)\]/g)].map(match => [...match[1].matchAll(/"([^"]+)"/g)].map(m => m[1]));
+  assert.equal(lists.length, 2);
+  for (const title of lists.flat()) assert.ok(titles.has(title), title);
+});
