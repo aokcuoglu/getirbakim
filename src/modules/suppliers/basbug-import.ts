@@ -257,9 +257,9 @@ export async function importBasbug(pool: Pool, options: z.input<typeof importOpt
     const observedAt = new Date();
     const stats = await applySupplierSnapshot(connection, { supplier: "basbug", company, group, warehouse }, runId, prepared.items, observedAt, mode === "full");
     await connection.query(`UPDATE supplier_imports SET status='succeeded',completed_at=$2,observations=$3,quality=$4,groups_data=$5,currencies_data=$6,stats=$7,review_note=$8,
-      approved_import_id=$9,approved_by=$10,approved_at=CASE WHEN $9::uuid IS NULL THEN NULL ELSE $2 END WHERE id=$1`,
+      approved_import_id=$9,approved_by=$10,approved_at=CASE WHEN $9::uuid IS NULL THEN NULL ELSE $2::timestamptz END WHERE id=$1`,
       [runId,observedAt,JSON.stringify(observations),JSON.stringify(prepared.quality),JSON.stringify(groups),JSON.stringify(currencies),JSON.stringify(stats),
-        acceptAnomaly ?? (byApproval && approval ? approvalNote(approval.importId) : null),approval?.importId ?? null,approval?.accountId ?? null]);
+        acceptAnomaly ?? (approval ? approvalNote(approval.importId, byApproval) : null),approval?.importId ?? null,approval?.accountId ?? null]);
     if (mode === "full") {
       await connection.query(`INSERT INTO supplier_sync_scopes(supplier,company,list_group,warehouse,enabled,last_success_at,next_run_at)
         VALUES('basbug',$1,$2,$3,true,$4,((($4::timestamptz AT TIME ZONE 'Europe/Istanbul')::date+1)+time '03:00') AT TIME ZONE 'Europe/Istanbul') ON CONFLICT(supplier,company,list_group,warehouse)

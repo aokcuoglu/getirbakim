@@ -381,7 +381,7 @@ export async function adminRejectedImports(supplier?: FeedSupplier) {
     LEFT JOIN LATERAL (SELECT i.quality,i.completed_at FROM supplier_imports i
       WHERE i.supplier=s.supplier AND i.company=s.company AND i.list_group=s.list_group AND i.warehouse=s.warehouse
         AND i.run_kind='full' AND i.status='succeeded' AND (i.quality->>'uniqueProducts')::int>0 ORDER BY i.completed_at DESC,i.id DESC LIMIT 1) p ON true
-    WHERE s.consecutive_failures>0 AND (s.supplier,s.company) IN (('basbug',$1),('dinamik',$2),('seta',$3)) AND ($4::text IS NULL OR s.supplier=$4)
+    WHERE s.enabled AND s.consecutive_failures>0 AND (s.supplier,s.company) IN (('basbug',$1),('dinamik',$2),('seta',$3)) AND ($4::text IS NULL OR s.supplier=$4)
     ORDER BY r.started_at DESC,r.id DESC LIMIT 50`, [companies.basbug, companies.dinamik, companies.seta, supplier ?? null])).rows;
 }
 

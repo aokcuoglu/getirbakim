@@ -164,7 +164,9 @@ export class SupplierApprovalError extends Error {
   }
 }
 
-export const approvalNote = (importId: string) => `Panel onayı: reddedilen çekim #${importId.slice(0, 8)}`;
+export const approvalNote = (importId: string, bypassed: boolean) => bypassed
+  ? `Panel onayı: reddedilen çekim #${importId.slice(0, 8)}`
+  : `Panel onayı: liste kalite kontrolünden kendiliğinden geçti (#${importId.slice(0, 8)})`;
 
 /**
  * Validates an admin's approval of a rejected full run for `scope` and returns that run's quality, the baseline the
@@ -184,7 +186,8 @@ export async function approvedRejection(client: PoolClient, scope: SupplierScope
     [importId, scope.supplier, scope.company, scope.group, scope.warehouse])).rows[0];
   if (row?.applied) throw new SupplierApprovalError("applied");
   if (!row || row.status !== "rejected") throw new SupplierApprovalError("missing");
-  if (row.run_kind !== "full" || row.error_reason === "empty-products") throw new SupplierApprovalError("unsupported");
+  // An empty or missing baseline would turn the approval into a bypass of the whole gate.
+  if (row.run_kind !== "full" || row.error_reason === "empty-products" || !(Number(row.quality?.uniqueProducts) > 0)) throw new SupplierApprovalError("unsupported");
   if (row.superseded) throw new SupplierApprovalError("superseded");
   return { quality: row.quality };
 }

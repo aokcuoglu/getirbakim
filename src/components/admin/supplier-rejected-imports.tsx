@@ -18,17 +18,18 @@ import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 const names = { basbug: "Başbuğ", dinamik: "Dinamik", seta: "SETA" } as const;
+const unexpected = "Beklenmeyen bir hata oluştu; yeniden deneyin.";
 const errors: Record<string, string> = {
   superseded: "Bu kapsam için daha yeni bir çekim var; sayfayı yenileyip güncel sonucu inceleyin.",
   rejected: "Yeni çekilen liste onaylanan sayılardan farklı; çekim yeniden reddedildi. Güncel sayıları inceleyin.",
   busy: "Bu tedarikçide başka bir çekim sürüyor; biraz sonra yeniden deneyin.",
   missing: "Bu çekim artık uygulanamaz.",
   unsupported: "Bu çekim artık uygulanamaz.",
-  paused: "API çekimleri durduruldu",
-  config: "Bağlantı ayarları eksik",
-  contract: "İstek veya yanıt doğrulanamadı",
-  upstream: "Tedarikçiden veri alınamadı; önceki veriler korundu",
-  forbidden: "Tedarikçi bu sunucunun IP adresine izin vermiyor",
+  paused: "API çekimleri durduruldu.",
+  config: "Bağlantı ayarları eksik.",
+  contract: "İstek veya yanıt doğrulanamadı.",
+  upstream: "Tedarikçiden veri alınamadı; önceki veriler korundu.",
+  forbidden: "Tedarikçi bu sunucunun IP adresine izin vermiyor.",
 };
 
 const share = (part: number, whole: number) => whole ? ` (%${new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 1 }).format(Math.round(part / whole * 1000) / 10)})` : "";
@@ -45,17 +46,19 @@ function ApplyDialog({ row, scope }: { row: AdminRejectedImport; scope: string }
     startTransition(async () => {
       let result: Awaited<ReturnType<typeof applyRejectedImport>>;
       try { result = await applyRejectedImport(row.import_id); }
-      catch { setError(errors.upstream); return; }
+      catch { setError(unexpected); return; }
       if (result.ok) { setOpen(false); router.refresh(); return; }
-      setError(errors[result.code] ?? errors.upstream);
+      setError(errors[result.code] ?? unexpected);
+      // A rejection or a newer run changes the numbers shown; the item is keyed by scope, so the dialog stays open on its Alert.
+      if (result.code === "rejected" || result.code === "superseded") router.refresh();
     });
   }
   return <AlertDialog open={open} onOpenChange={next => { if (!pending) { setOpen(next); if (!next) setError(null); } }}>
-    <AlertDialogTrigger render={<Button variant="outline" size="sm"/>}>Yine de uygula</AlertDialogTrigger>
+    <AlertDialogTrigger render={<Button variant="outline" size="sm" aria-label={`${scope}: reddedilen çekimi yine de uygula`}/>}>Yine de uygula</AlertDialogTrigger>
     <AlertDialogContent>
       <AlertDialogHeader>
         <AlertDialogTitle>{scope} için reddedilen çekim yine de uygulansın mı?</AlertDialogTitle>
-        <AlertDialogDescription>Tedarikçiden liste yeniden çekilir ve kalite kontrolü bu kapsam için bir kez atlanır. Yeni listede olmayan ürünler mağazadan kalkar; stok bilgisi gelmeyen ürünler satışa kapanır. Yeni liste aşağıdaki sayılardan belirgin biçimde farklıysa çekim yeniden reddedilir.</AlertDialogDescription>
+        <AlertDialogDescription>Liste tedarikçiden yeniden çekilir; bu kapsam için kalite kontrolü bir kez atlanır. Yeni listede olmayan ürünler mağazadan kalkar, stok bilgisi gelmeyenler satışa kapatılır. Yeni liste aşağıdaki sayılardan çok farklıysa çekim yeniden reddedilir.</AlertDialogDescription>
       </AlertDialogHeader>
       {row.error_reason && <div><StatusBadge tone="warning">{supplierRunError(row.error_reason, row.supplier)}</StatusBadge></div>}
       <Table controls={false}>
@@ -87,7 +90,7 @@ export function SupplierRejectedImports({ rows, showSupplier = false }: { rows: 
   return <ItemGroup>{rows.map(row => {
     const scope = row.supplier === "seta" ? "SETA" : row.list_group;
     const title = `${showSupplier ? `${names[row.supplier]} · ` : ""}${scope}: çekim kalite kontrolünde reddedildi`;
-    return <Item key={row.import_id} variant="outline" size="sm">
+    return <Item key={`${row.supplier}:${row.list_group}`} variant="outline" size="sm">
       <ItemMedia variant="icon"><TriangleAlert aria-hidden="true" className="text-warning"/></ItemMedia>
       <ItemContent>
         <ItemTitle>{title}</ItemTitle>

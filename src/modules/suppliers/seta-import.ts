@@ -171,9 +171,9 @@ export async function importSeta(pool: Pool, options: z.input<typeof optionsSche
     const observedAt = new Date();
     const stats = await applySupplierSnapshot(connection, setaScope, runId, prepared.items, observedAt, mode === "full");
     await connection.query(`UPDATE supplier_imports SET status='succeeded',completed_at=$2,observations=$3,quality=$4,stats=$5,review_note=$6,
-      approved_import_id=$7,approved_by=$8,approved_at=CASE WHEN $7::uuid IS NULL THEN NULL ELSE $2 END WHERE id=$1`,
+      approved_import_id=$7,approved_by=$8,approved_at=CASE WHEN $7::uuid IS NULL THEN NULL ELSE $2::timestamptz END WHERE id=$1`,
       [runId,observedAt,JSON.stringify(observations),JSON.stringify(prepared.quality),JSON.stringify(stats),
-        acceptAnomaly ?? (byApproval && approval ? approvalNote(approval.importId) : null),approval?.importId ?? null,approval?.accountId ?? null]);
+        acceptAnomaly ?? (approval ? approvalNote(approval.importId, byApproval) : null),approval?.importId ?? null,approval?.accountId ?? null]);
     if (mode === "full") {
       await connection.query(`INSERT INTO supplier_sync_scopes(supplier,company,list_group,warehouse,enabled,last_success_at,next_run_at)
         VALUES($1,$2,$3,$4,true,$5,((($5::timestamptz AT TIME ZONE 'Europe/Istanbul')::date+1)+time '03:00') AT TIME ZONE 'Europe/Istanbul') ON CONFLICT(supplier,company,list_group,warehouse)

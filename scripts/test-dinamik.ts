@@ -414,6 +414,11 @@ test("PostgreSQL: a rejected Dinamik run is applied by one approved fresh fetch 
     assert.deepEqual(await applyRejectedImport(pool, { importId: firstRejected, accountId: admin }, { dinamikFetch: fake }), { ok: false, code: "superseded" });
     assert.equal(await imports(), before);
 
+    // A rejected run without a usable baseline cannot be approved: it would bypass the whole gate.
+    await pool.query("UPDATE supplier_imports SET quality='{}'::jsonb WHERE id=$1", [firstRejected]);
+    assert.deepEqual(await applyRejectedImport(pool, { importId: firstRejected, accountId: admin }, { dinamikFetch: fake }), { ok: false, code: "unsupported" });
+    assert.equal(await imports(), before);
+
     // (6) Unknown id and a succeeded run are missing.
     assert.deepEqual(await applyRejectedImport(pool, { importId: "00000000-0000-4000-8000-000000000000", accountId: admin }, { dinamikFetch: fake }), { ok: false, code: "missing" });
     const succeededId = (await pool.query("SELECT id FROM supplier_imports WHERE status='succeeded' LIMIT 1")).rows[0].id as string;
@@ -466,8 +471,10 @@ test("PostgreSQL: a rejected Dinamik run is applied by one approved fresh fetch 
 
 test("only the panel's rejected-import module passes an approval to an importer (#1766)", async () => {
   const { readdir } = await import("node:fs/promises");
-  const files = ["scripts/sync-suppliers.ts", "src/app/yonetim/tedarikciler/actions.ts",
-    ...(await readdir("scripts")).filter(name => /^import-.*\.ts$/.test(name)).map(name => `scripts/${name}`)];
-  for (const file of files) assert.doesNotMatch(await readFile(file, "utf8"), /\bapproval\b/, `${file} must not pass an approval`);
+  const walk = async (dir: string): Promise<string[]> => (await readdir(dir, { withFileTypes: true })).flatMap(entry =>
+    entry.isDirectory() ? [] : [`${dir}/${entry.name}`]).concat(...await Promise.all((await readdir(dir, { withFileTypes: true })).filter(entry => entry.isDirectory()).map(entry => walk(`${dir}/${entry.name}`))));
+  const files = [...await walk("scripts"), ...await walk("src")].filter(file => /\.tsx?$/.test(file)
+    && file !== "src/modules/suppliers/rejected-import.ts" && !file.startsWith("scripts/test-"));
+  for (const file of files) assert.doesNotMatch(await readFile(file, "utf8"), /(?<!function )\bimport(?:Dinamik|Basbug|Seta)\s*\([^;]*?\bapproval\b/, `${file} must not pass an approval`);
   assert.match(await readFile("src/modules/suppliers/rejected-import.ts", "utf8"), /\bapproval\b/);
 });
