@@ -8,8 +8,10 @@
 
 /* shadcn/ui theme keys; the values come from :root (storefront, globals.css) and :root:has(.admin-app) (admin.css). */
 @theme inline {
-  --font-sans: Inter, "Inter Fallback", "Inter Fallback Roboto", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Family stacks come from :root (storefront: Manrope / Plus Jakarta Sans, globals.css) and :root:has(.admin-app) (Inter, admin.css), #1779. */
+  --font-sans: var(--font-body);
   --font-heading: var(--font-sans);
+  --font-display: var(--font-display-face);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -33,6 +35,8 @@
   --color-warning-subtle: var(--warning-subtle);
   --color-info-subtle: var(--info-subtle);
   --color-destructive-subtle: var(--destructive-subtle);
+  --color-selected: var(--selected);
+  --color-tint: var(--tint);
   --color-destructive-strong: var(--destructive-strong);
   --color-brand: var(--brand);
   --color-brand-strong: var(--brand-strong);
@@ -53,6 +57,10 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  /* Storefront elevation (#1779): long, negative-spread halos; values in globals.css :root. */
+  --shadow-cta: var(--elev-cta);
+  --shadow-card-hover: var(--elev-card-hover);
+  --shadow-popover: var(--elev-popover);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);

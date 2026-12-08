@@ -147,7 +147,7 @@ function PolicySections({ titles }: { titles: string[] }) {
     const index = sections.findIndex(section => section.title === title);
     if (index < 0) return [];
     return [<li key={title} className="border-b border-border pb-5 last:border-b-0 last:pb-0">
-      <h3 className="mb-2 flex items-center gap-2.5 text-base leading-6 font-semibold"><span className="grid size-6 shrink-0 place-items-center rounded-md bg-[#eef7fd] text-xs text-[#0063b4]">{index + 1}</span>{title}</h3>
+      <h3 className="mb-2 flex items-center gap-2.5 text-base leading-6 font-semibold"><span className="grid size-6 shrink-0 place-items-center rounded-md bg-accent text-xs text-[#0063b4]">{index + 1}</span>{title}</h3>
       <div className="text-sm leading-6 text-[#465a70] [&_a]:text-[#0065c3] [&_a]:underline [&_li]:mb-1 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-2 [&_strong]:font-semibold [&_strong]:text-foreground [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5"><LegalBlocks blocks={sections[index].blocks}/></div>
     </li>];
   })}</ol>;
@@ -329,7 +329,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
   const crumbSeparator = <BreadcrumbSeparator className="max-[750px]:shrink-0 [&>svg]:size-[13px]"><StoreIcon name="chevron-right"/></BreadcrumbSeparator>;
   const sectionTitle = "mb-5 text-[22px] leading-[30px] font-semibold tracking-[-.4px] max-[750px]:mb-4 max-[750px]:text-xl max-[750px]:leading-7";
   const shell = "mx-auto w-full max-w-[1440px] px-3.5 min-[1450px]:px-8 max-[750px]:px-4";
-  const card = "rounded-xl border border-[#e0e5eb] bg-white";
+  const card = "rounded-xl border border-border bg-white";
   const garageNote = "flex items-start gap-2 text-[13px] leading-5 [&>svg]:mt-0.5 [&>svg]:shrink-0";
   // Every quick link row has the dialog trigger's look (ProductInfoDialog: storeButton ghost/md), links included, so the
   // four rows line up; each sits in a slot with a top rule.
@@ -381,13 +381,13 @@ export default async function Detail({ params, searchParams }: { params: Promise
           </div>
           {keyFacts.length > 0 && <dl className="mt-4 grid grid-cols-2 gap-2 max-[400px]:grid-cols-1">{keyFacts.map(([label, value]) => <div key={label} className="min-w-0 rounded-lg bg-[#f3f5f8] px-3 py-2.5"><dt className="text-xs leading-4 text-[#53677d]">{label}</dt><dd className="mt-1 font-medium wrap-anywhere">{value}</dd></div>)}</dl>}
           {(hasFitment || rows.length > 0) && <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-2">
-            {hasFitment && <a href="#uyumlu-araclar" className="group flex min-h-11 items-center gap-3 rounded-xl bg-[#eef7fd] px-3.5 py-3 transition-colors hover:bg-[#e1f0fb]"><StoreIcon name="car-front" size={18} className="shrink-0 text-primary"/><span className="min-w-0 flex-1"><strong className="block font-medium">{modelCount} araç modeliyle uyumlu</strong><small className="block truncate text-[13px] text-[#53677d]">{fitmentSummary.slice(0, 3).map(vehicleSeriesLabel).join(", ")}</small></span><StoreIcon name="chevron-right" size={16} className="shrink-0 text-[#53677d] group-hover:text-primary"/></a>}
-            {rows.length > 0 && <a href="#oem-numaralari" className="group flex min-h-11 items-center gap-3 rounded-xl bg-[#eef7fd] px-3.5 py-3 transition-colors hover:bg-[#e1f0fb]"><StoreIcon name="layers" size={18} className="shrink-0 text-primary"/><span className="min-w-0 flex-1"><strong className="block font-medium">{rows.length} markanın OEM ve muadil numarası</strong><small className="block truncate text-[13px] text-[#53677d]">{product.oem ? `OEM: ${product.oem}` : rows.slice(0, 4).map(([name]) => name).join(", ")}</small></span><StoreIcon name="chevron-right" size={16} className="shrink-0 text-[#53677d] group-hover:text-primary"/></a>}
+            {hasFitment && <a href="#uyumlu-araclar" className="group flex min-h-11 items-center gap-3 rounded-xl bg-accent px-3.5 py-3 transition-colors hover:bg-[#e1f0fb]"><StoreIcon name="car-front" size={18} className="shrink-0 text-primary"/><span className="min-w-0 flex-1"><strong className="block font-medium">{modelCount} araç modeliyle uyumlu</strong><small className="block truncate text-[13px] text-[#53677d]">{fitmentSummary.slice(0, 3).map(vehicleSeriesLabel).join(", ")}</small></span><StoreIcon name="chevron-right" size={16} className="shrink-0 text-[#53677d] group-hover:text-primary"/></a>}
+            {rows.length > 0 && <a href="#oem-numaralari" className="group flex min-h-11 items-center gap-3 rounded-xl bg-accent px-3.5 py-3 transition-colors hover:bg-[#e1f0fb]"><StoreIcon name="layers" size={18} className="shrink-0 text-primary"/><span className="min-w-0 flex-1"><strong className="block font-medium">{rows.length} markanın OEM ve muadil numarası</strong><small className="block truncate text-[13px] text-[#53677d]">{product.oem ? `OEM: ${product.oem}` : rows.slice(0, 4).map(([name]) => name).join(", ")}</small></span><StoreIcon name="chevron-right" size={16} className="shrink-0 text-[#53677d] group-hover:text-primary"/></a>}
           </div>}
         </div>
       </div>
       <aside className="min-w-0 min-[1101px]:sticky min-[1101px]:top-6 min-[1101px]:col-start-2 min-[1101px]:row-span-2 min-[1101px]:row-start-1" aria-label="Satın alma">
-        <div className={cn(card, "p-5 shadow-[0_2px_12px_#212b360d] max-[750px]:p-4")}>
+        <div className={cn(card, "p-5 shadow-card-hover max-[750px]:p-4")}>
           {brand && <div className="mb-4 flex min-h-9 items-center justify-between gap-3 border-b border-[#e8ecf0] pb-4">
             <ManufacturerBadge brand={brand} logo={logos.get(brand)} className="inline-flex items-center text-[15px] font-semibold"/>
             {manufacturerHref && <Link prefetch={false} href={manufacturerHref} className="inline-flex min-h-11 items-center gap-1 text-[13px] text-[#0065c3] hover:underline">Tüm {brand} ürünleri<StoreIcon name="chevron-right" size={14}/></Link>}
@@ -423,7 +423,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
         </div>
       </aside>
       <div className="min-w-0">
-        <nav className="sticky top-0 z-10 -mx-1 mb-8 flex gap-1 overflow-x-auto border-b border-[#e0e5eb] bg-white px-1 [scrollbar-width:none] max-[750px]:static max-[750px]:mb-6 [&::-webkit-scrollbar]:hidden" aria-label="Ürün bilgileri">{sections.map(([href, label]) => <a key={String(href)} href={String(href)} className="my-1.5 inline-flex min-h-11 shrink-0 items-center rounded-lg px-3.5 text-sm font-medium whitespace-nowrap text-[#465a70] transition-colors hover:bg-[#eef7fd] hover:text-[#0063b4]">{label}</a>)}</nav>
+        <nav className="sticky top-0 z-10 -mx-1 mb-8 flex gap-1 overflow-x-auto border-b border-border bg-white px-1 [scrollbar-width:none] max-[750px]:static max-[750px]:mb-6 [&::-webkit-scrollbar]:hidden" aria-label="Ürün bilgileri">{sections.map(([href, label]) => <a key={String(href)} href={String(href)} className="my-1.5 inline-flex min-h-11 shrink-0 items-center rounded-lg px-3.5 text-sm font-medium whitespace-nowrap text-[#465a70] transition-colors hover:bg-accent hover:text-[#0063b4]">{label}</a>)}</nav>
         <section className="scroll-mt-16" id="urun-aciklamasi" aria-labelledby="description-title">
           <h2 id="description-title" className={sectionTitle}>Ürün açıklaması</h2>
           <div className="rounded-xl bg-[#f3f8fd] p-5 max-[750px]:p-4"><p className="mb-1 flex items-center gap-2 text-[13px] font-semibold tracking-[.3px] text-[#0065c3] uppercase"><StoreIcon name="info" size={16}/>Kısaca bu ürün</p><p className="text-[15px] leading-6 text-[#2c3a4a]">{summary.join(" ")}</p></div>

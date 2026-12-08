@@ -53,7 +53,7 @@ test("storefront button labels are never under 14px", () => {
     for (const size of Object.keys(storeButtonSizes) as (keyof typeof storeButtonSizes)[])
       assert.doesNotMatch(storeButton({ intent, size }), small, `${intent}/${size}`);
   assert.match(storeButton({ intent: "primary", size: "lg" }), /(^|\s)text-base(\s|$)/);
-  assert.match(storeButton({ intent: "primary", size: "lg" }), /(^|\s)font-semibold(\s|$)/);
+  assert.match(storeButton({ intent: "primary", size: "lg" }), /(^|\s)font-bold(\s|$)/);
 });
 
 test("every storefront button has a 2px primary focus outline", () => {
