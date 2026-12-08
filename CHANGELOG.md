@@ -2,6 +2,32 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.58.0 — 2026-12-08
+
+Release of `dev` since v0.57.0 (2 pull requests). This release:
+- asks for the model year right after the model in the vehicle picker, in the words of the registration (ruhsat), and asks about the body or generation only when the answer matters;
+- lets `fetch-types` ask parts2world only the articles of uncategorized enrichments.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`.
+
+### Added
+- **Year-first vehicle picker** ([#1755](https://github.com/aokcuoglu/getirbakim/pull/1755), [#1741](https://github.com/aokcuoglu/getirbakim/issues/1741)):
+  - The flow is Marka → Model → **Model yılı** → Yakıt → Motor, then only if still ambiguous binek/ticari → kasa (nesil) → gövde → versiyon → Onay.
+  - The year grid carries the hint "Ruhsatında Model yılı yazar". A model year runs one year past a closed type's production, and to next year for open types. The garage check uses the same window, so saved vehicles stay valid.
+  - Engine rows are in registration language ("2.0 dizel · 110 kW (150 hp)") and filtered by the chosen year.
+  - Binek/ticari, old/new body (with the series photos) and body style are asked in plain words, never with a TecDoc code as the main label.
+  - Opened from a category page, the picker skips a question that cannot change the category's products. It checks at most 12 types, 3 at a time, within 2.5 s; otherwise it asks. "Kasa ve nesli kendim seçeyim" brings the question back.
+  - Generation-pick categories (wipers…) list only the units with a type for the chosen year.
+- **`fetch-types --uncategorized`** ([#1760](https://github.com/aokcuoglu/getirbakim/pull/1760), [#1749](https://github.com/aokcuoglu/getirbakim/issues/1749)):
+  - Without the flag, `fetch-types` asks every parts2world article without a stored answer. On production that is ~154k articles, about 110 h under collect's locks.
+  - With the flag it asks only the articles of enrichments without categories that the crawl catalog does not name either: ~36k.
+
+### Deploy and operations
+- No `db:setup` change; no vehicle data change.
+- After `release-aws`, #1749 runs as one-off operations tasks. Each step needs owner approval:
+  1. `node --import tsx scripts/parts2world-enrichment.ts fetch-types --uncategorized --limit 5000`, repeated batch by batch (~3.5 h each). Collect runs between the batches.
+  2. Then `npm run enrichment:categories -- backfill-types --source parts2world --dry-run`, followed by the write.
+
 ## v0.57.0 — 2026-12-08
 
 Release of `dev` since v0.56.0 (4 pull requests). This release:
