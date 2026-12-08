@@ -152,17 +152,13 @@ export function CatalogFilterSheet({brands,facets,chipFacets,params,count,vehicl
 }
 // `filters`: the phone filter button (CatalogFilterSheet), first in the toolbar's top row with the sort beside it; `active`:
 // the selected filters as removable chips (CatalogActiveFilters), under the toolbar.
-// `lead`: shown above the results' toolbar and chips, which belong to the results (the garage vehicle's fits and the
-// "Tüm sonuçlar" heading, #884), inside the comparison provider so its cards' compare boxes work. Only the results take the list / grid switch (`group/listing`): the lead
-// keeps its own grid, and a nested group would match the outer one's view too.
-export function CatalogResults({count,page,pages,pageSize,params,children,defaultView="grid",filters,active,lead}:{count:number;page:number;pages:number;pageSize:number;params:Query;children:ReactNode;defaultView?:"list"|"grid";filters?:ReactNode;active?:ReactNode;lead?:ReactNode}) {
+export function CatalogResults({count,page,pages,pageSize,params,children,defaultView="grid",filters,active}:{count:number;page:number;pages:number;pageSize:number;params:Query;children:ReactNode;defaultView?:"list"|"grid";filters?:ReactNode;active?:ReactNode}) {
  const [view,setView]=useState(defaultView);const router=useRouter();
  // 44px touch targets on a phone (#878).
  // Phones (≤768px): filter and sort share the top row, the range and the view buttons the second (the right-hand group
  // dissolves into the toolbar so its items can be ordered).
  const half="max-[768px]:order-1 max-[768px]:grow max-[768px]:basis-[calc(50%-6px)]";
  return <ComparisonProvider><div className="min-w-0">
- {lead}
  <div className="mb-[25px] flex min-h-11 items-center justify-between gap-4 max-[768px]:mb-4 max-[768px]:flex-wrap max-[768px]:gap-3"><span className="text-sm leading-5 text-foreground max-[768px]:order-2 max-[768px]:flex-1 max-[600px]:text-xs">{listingRangeLabel(count,page,pageSize)}</span>
  <div className="flex items-center gap-[15px] max-[768px]:contents">
   <div className="flex items-center gap-1 max-[768px]:order-2">
