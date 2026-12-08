@@ -314,9 +314,9 @@ test("about page references the organization instead of reprinting it", () => {
 
 test("a noindex listing has no CollectionPage: the view's gate is the robots rule (#1241)", () => {
   const modelCategory = { category: "fren", make: "vw", model: "golf-7" };
-  assert.equal(listingViewIndexable(modelCategory, { plainTotal: 9 }), false);
-  assert.equal(listingViewIndexable(modelCategory, { plainTotal: 10 }), true);
-  assert.equal(listingViewIndexable({ category: "fren", make: "vw" }, { plainTotal: 9 }), false);
+  assert.equal(listingViewIndexable(modelCategory, { plainTotal: 23 }), false);
+  assert.equal(listingViewIndexable(modelCategory, { plainTotal: 24 }), true);
+  assert.equal(listingViewIndexable({ category: "fren", make: "vw" }, { plainTotal: 23 }), false);
   assert.equal(listingViewIndexable({ make: "vw", model: "golf-7" }, { plainTotal: 9 }), false);
   assert.equal(listingViewIndexable({ category: "yedek-parca" }, {}), false);
   for (const query of [{}, { category: "fren" }, { make: "vw" }]) assert.equal(listingViewIndexable(query, {}), true);

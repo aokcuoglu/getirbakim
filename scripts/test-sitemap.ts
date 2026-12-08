@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { isolatedSchema } from "./isolated-schema";
-import { contentSignals, hasAdminContent, hasMinimumContent, minimumContentSql, productContent, productIndexable, productIndexPolicy, type ProductContent }
+import { contentSignals, hasAdminContent, hasMinimumContent, minimumContentSql, pricedSql, productContent, productIndexable, productIndexPolicy, type ProductContent }
   from "../src/modules/seo/indexing";
 import { absoluteUrl, categoryPath, makePath } from "../src/modules/seo/paths";
 import { productPath } from "../src/modules/seo/product-path";
@@ -20,22 +20,24 @@ describe("sitemap helpers", () => {
   test("productIndexable: demo and unavailable cards are noindex, store rows are indexed, supplier rows need minimum content", () => {
     const bare: ProductContent = { enrichment: false, descriptionFitment: false, supplierOem: false, adminContent: false };
     const full: ProductContent = { enrichment: true, descriptionFitment: true, supplierOem: true, adminContent: true };
-    assert.equal(productIndexable({ supplier: "demo", source: "store" }, full), false);
-    assert.equal(productIndexable({ supplier: "basbug", source: "store" }, bare), true);
-    assert.equal(productIndexable({ supplier: "basbug", source: "supplier", unavailable: true }, full), false);
-    assert.equal(productIndexable({ supplier: "basbug", source: "supplier" }, bare), false);
-    assert.equal(productIndexable({ supplier: "dinamik", source: "supplier", unavailable: false }, full), true);
+    assert.equal(productIndexable({ supplier: "demo", source: "store" }, full, true), false);
+    assert.equal(productIndexable({ supplier: "basbug", source: "store" }, bare, true), true);
+    assert.equal(productIndexable({ supplier: "basbug", source: "supplier", unavailable: true }, full, true), false);
+    assert.equal(productIndexable({ supplier: "basbug", source: "supplier" }, bare, true), false);
+    assert.equal(productIndexable({ supplier: "dinamik", source: "supplier", unavailable: false }, full, true), true);
+    // #1742: content without a price is not indexed.
+    assert.equal(productIndexable({ supplier: "dinamik", source: "supplier", unavailable: false }, full, false), false);
     for (const signal of ["enrichment", "descriptionFitment", "supplierOem", "adminContent"] as const) {
-      assert.equal(productIndexable({ supplier: "basbug", source: "supplier" }, { ...bare, [signal]: true }), true, signal);
+      assert.equal(productIndexable({ supplier: "basbug", source: "supplier" }, { ...bare, [signal]: true }, true), true, signal);
     }
     assert.deepEqual(productIndexPolicy.minimumContent, ["enrichment", "descriptionFitment", "supplierOem", "adminContent"]);
     assert.equal(productIndexPolicy.supplierCatalog, true);
     assert.equal(productIndexPolicy.unavailable, false);
-    // Dinamik price-list-only cards (#1068): indexed with minimum content, unlike other unavailable cards.
-    assert.equal(productIndexPolicy.priceOnly, true);
-    assert.equal(productIndexable({ supplier: "dinamik", source: "supplier", unavailable: true, price_only: true }, { ...bare, enrichment: true }), true);
-    assert.equal(productIndexable({ supplier: "dinamik", source: "supplier", unavailable: true, price_only: true }, bare), false);
-    assert.equal(productIndexable({ supplier: "dinamik", source: "supplier", unavailable: true, price_only: false }, full), false);
+    // Dinamik price-list-only cards (#1068) are noindex since #1742, like other unavailable cards.
+    assert.equal(productIndexPolicy.priceOnly, false);
+    assert.equal(productIndexable({ supplier: "dinamik", source: "supplier", unavailable: true, price_only: true }, { ...bare, enrichment: true }, true), false);
+    assert.equal(productIndexable({ supplier: "dinamik", source: "supplier", unavailable: true, price_only: true }, full, false), false);
+    assert.equal(productIndexable({ supplier: "dinamik", source: "supplier", unavailable: true, price_only: false }, full, true), false);
   });
 
   test("productContent reads the page's loaders; the SQL condition holds every minimum-content signal", () => {
@@ -170,6 +172,8 @@ describe("sitemap queries", () => {
     ids[key] = (await schema.pool.query<{ id: string }>(`INSERT INTO store_products(supplier,code,name,brand,price_kurus,stock)
       VALUES($1,$2,'MAGAZA PARCA','BOSCH',1000,3) RETURNING id::text`, [supplier, code])).rows[0].id;
   }
+  // The page's price check (#1742): supplier rows that are for sale; store rows and unavailable cards skip it.
+  const pagePriced = async (product: { id: string; source: string; unavailable?: boolean }) => product.source === "supplier" && !product.unavailable ? queries.productPriced(product.id) : true;
   const allChunks = async () => {
     const rows = [];
     for (let index = 0; index < productChunks; index++) {
@@ -199,12 +203,21 @@ describe("sitemap queries", () => {
     await item("offerPrimary", { code: "FEB 175566", brand: "FEBI" });
     await item("offerSecondary", { supplier: "dinamik", code: "FEBI 175566", brand: "FEBI" });
     await item("oemHidden", { code: "LMI 6666", brand: "LEMFORDER", oe: "6Q0 407 151" });
+    // Content but no price (#1742): no cost, and an open price anomaly.
+    await item("noCost", { code: "NCO 1111", brand: "NOCOST", oe: "1111" });
+    await schema.pool.query("UPDATE supplier_items SET price_data='{}' WHERE id=$1", [ids.noCost]);
+    await item("anomaly", { code: "ANO 2222", brand: "ANOMALY", oe: "2222" });
+    await schema.pool.query("INSERT INTO supplier_price_anomalies(supplier_item_id,supplier,evidence) VALUES($1,'basbug','{}')", [ids.anomaly]);
+    // A group whose primary has no cost but whose secondary offer is priced: the page is priced from the offer (#1742).
+    await item("groupPrimary", { code: "GRP 3333", brand: "GROUPED", oe: "3333" });
+    await schema.pool.query("UPDATE supplier_items SET price_data='{}' WHERE id=$1", [ids.groupPrimary]);
+    await item("groupSecondary", { supplier: "dinamik", code: "GROUPED 3333", brand: "GROUPED" });
     // Its enrichment link names another brand than the row: the page shows no enrichment.
     await item("staleLink", { code: "MAH 7777", brand: "MAHLE" });
     await storeProduct("store", "basbug", "STORE 1");
     await storeProduct("demo", "demo", "DEMO 1");
-    await schema.pool.query("INSERT INTO product_offers(item_id,primary_id) VALUES($1,$1),($2,$1),($3,$3),($4,$3)",
-      [ids.primary, ids.secondary, ids.offerPrimary, ids.offerSecondary]);
+    await schema.pool.query("INSERT INTO product_offers(item_id,primary_id) VALUES($1,$1),($2,$1),($3,$3),($4,$3),($5,$5),($6,$5)",
+      [ids.primary, ids.secondary, ids.offerPrimary, ids.offerSecondary, ids.groupPrimary, ids.groupSecondary]);
     await schema.pool.query("INSERT INTO commerce_item_overrides(supplier_item_id,product_id,hidden) VALUES($1,$1,true)", [ids.hidden]);
     // An admin's name, brand and part number (#602, #575) move the address with the page's shown values.
     await schema.pool.query("INSERT INTO commerce_item_overrides(supplier_item_id,product_id,name,brand,part_number) VALUES($1,$1,'YAG FILTRESI GENEL','ÖZEL MARKA','ÖZ 1')", [ids.listed]);
@@ -287,13 +300,32 @@ describe("sitemap queries", () => {
   test("the product files list each listed product exactly once", async () => {
     const listed = (await allChunks()).map(row => row.id);
     assert.equal(new Set(listed).size, listed.length);
-    assert.deepEqual(listed.sort(), [ids.listed, ids.dinamik, ids.primary, ids.store, ids.fitOnly, ids.offerPrimary,
+    assert.deepEqual(listed.sort(), [ids.listed, ids.dinamik, ids.primary, ids.store, ids.fitOnly, ids.offerPrimary, ids.groupPrimary,
       ids.adminName, ids.adminDescription, ids.adminShort, ids.adminImage, ids.adminSpec, ids.adminRef, ids.adminVehicle, ids.adminSecondary].sort());
+  });
+
+  test("a supplier row without a price is not listed and its page is noindex (#1742)", async () => {
+    assert.ok(queries.indexableProductsSql({ supplier: "i.id", store: "p.id" }).includes(pricedSql));
+    const listed = new Set((await allChunks()).map(row => row.id));
+    for (const key of ["noCost", "anomaly"]) {
+      assert.ok(!listed.has(ids[key]), `${key} is not listed`);
+      assert.equal(await queries.productPriced(ids[key]), false, key);
+      // It has content (a supplier OEM): the price alone keeps it out.
+      assert.equal(productIndexable({ supplier: "basbug", source: "supplier" }, { enrichment: false, descriptionFitment: false, supplierOem: true, adminContent: false }, false), false);
+    }
+    assert.equal(await queries.productPriced(ids.listed), true);
+    // A cost-less primary is priced through its priced offer.
+    assert.equal(await queries.productPriced(ids.groupPrimary), true);
+    assert.ok(listed.has(ids.groupPrimary));
+    // A dismissed anomaly no longer counts.
+    await schema.pool.query("UPDATE supplier_price_anomalies SET status='dismissed' WHERE supplier_item_id=$1", [ids.anomaly]);
+    assert.ok((await allChunks()).some(row => row.id === ids.anomaly));
+    await schema.pool.query("UPDATE supplier_price_anomalies SET status='open' WHERE supplier_item_id=$1", [ids.anomaly]);
   });
 
   test("a listed product's address is the page's canonical one, overrides and store rows included", async () => {
     const rows = await allChunks();
-    assert.equal(rows.length, 14);
+    assert.equal(rows.length, 15);
     for (const row of rows) {
       const product = await catalog.getStorefrontProduct(row.id);
       assert.ok(product, row.id);
@@ -315,7 +347,7 @@ describe("sitemap queries", () => {
       // The page's loaders: its enrichment, the description's models, the OEM it shows and the admin's edits.
       const indexable = product ? productIndexable(product, productContent({
         enrichment: await enrichments.getProductEnrichment({ id: product.id, code: product.code, brand: product.brand }),
-        descriptionModels: await fitments.getDescriptionFitments(product.id), oem: product.oem, adminContent: await pageAdminContent(product.id) })) : false;
+        descriptionModels: await fitments.getDescriptionFitments(product.id), oem: product.oem, adminContent: await pageAdminContent(product.id) }), await pagePriced(product)) : false;
       assert.equal(indexable, listed.has(id), `${key}: page indexable ⇔ in the sitemap`);
     }
   });
@@ -371,12 +403,13 @@ describe("sitemap queries", () => {
     assert.equal(await pageAdminContent(ids.adminHideOnly), false);
     const listed = new Set((await allChunks()).map(row => row.id));
     assert.ok(!listed.has(ids.fitOnly) && !listed.has(ids.offerPrimary) && !listed.has(ids.adminHideOnly));
-    assert.equal(listed.size, 12);
+    // The 15 listed rows (canonical-address test) less fitOnly and offerPrimary; adminHideOnly was never listed.
+    assert.equal(listed.size, 13);
     for (const [key, id] of Object.entries(ids)) {
       const { product } = await catalog.getStoreProduct(id);
       const indexable = product ? productIndexable(product, productContent({
         enrichment: await enrichments.getProductEnrichment({ id: product.id, code: product.code, brand: product.brand }),
-        descriptionModels: await fitments.getDescriptionFitments(product.id), oem: product.oem, adminContent: await pageAdminContent(product.id) })) : false;
+        descriptionModels: await fitments.getDescriptionFitments(product.id), oem: product.oem, adminContent: await pageAdminContent(product.id) }), await pagePriced(product)) : false;
       assert.equal(indexable, listed.has(id), `${key}: page indexable ⇔ in the sitemap`);
     }
     // VOLKSWAGEN's description fits are all hidden now.
@@ -399,7 +432,7 @@ describe("sitemap queries", () => {
     assert.match(after!, /^\/urun\/zf-sachs-/);
   });
 
-  test("Dinamik price-list-only cards with content are listed under their page's address; bare ones are not (#1068)", async () => {
+  test("price-only cards are not listed and their page is noindex (#1742)", async () => {
     const priceOnly = async (key: string, code: string) => {
       ids[key] = (await schema.pool.query<{ id: string }>(`INSERT INTO supplier_items(supplier,company,list_group,warehouse,code,product_data,price_data,stock_data,
         product_count,price_count,stock_count,conflicting,presence,first_seen_at,last_seen_at,changed_at)
@@ -415,13 +448,7 @@ describe("sitemap queries", () => {
     await schema.pool.query("INSERT INTO product_source_categories(supplier_item_id,source,category_id) VALUES($1,'trodo',100),($1,'trodo',102)", [ids.priceOnly]);
     await schema.pool.query("SELECT storefront_price_only_refresh()");
     const rows = await allChunks();
-    const listed = rows.find(row => row.id === ids.priceOnly);
-    assert.equal(listed?.path, `/urun/trw-disk-df4185-${ids.priceOnly}`);
-    assert.equal(listed?.path, productPath((await catalog.getStorefrontProduct(ids.priceOnly))!));
-    // lastmod: the newest of the row's change, its enrichment import and the time it qualified.
-    const qualified = (await schema.pool.query<{ at: string }>(`SELECT to_char(qualified_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS at
-      FROM storefront_price_only_items WHERE supplier_item_id=$1`, [ids.priceOnly])).rows[0].at;
-    assert.equal(listed?.lastmod, qualified);
+    assert.ok(!rows.some(row => row.id === ids.priceOnly));
     assert.ok(!rows.some(row => row.id === ids.priceOnlyBare));
     // Same rule as the page.
     const inSitemap = new Set(rows.map(row => row.id));
@@ -429,7 +456,7 @@ describe("sitemap queries", () => {
       const { product } = await catalog.getStoreProduct(id);
       const indexable = product ? productIndexable(product, productContent({
         enrichment: await enrichments.getProductEnrichment({ id: product.id, code: product.code, brand: product.brand }),
-        descriptionModels: await fitments.getDescriptionFitments(product.id), oem: product.oem, adminContent: await pageAdminContent(product.id) })) : false;
+        descriptionModels: await fitments.getDescriptionFitments(product.id), oem: product.oem, adminContent: await pageAdminContent(product.id) }), await pagePriced(product)) : false;
       assert.equal(indexable, inSitemap.has(id), `${key}: page indexable ⇔ in the sitemap`);
     }
     // Hidden by an admin: no card, no sitemap entry.

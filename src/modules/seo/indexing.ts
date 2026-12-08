@@ -5,9 +5,11 @@ import { legacyCategoryIds } from "@/modules/store/category-tree";
  * Which product pages search engines may index (#634, #641). Demo rows and unavailable cards (no supplier sells the
  * product now, #475) stay `noindex,follow`; store rows are indexed. A supplier catalog page is indexed only with
  * minimum content: besides its name, brand and part number, at least one distinguishing, verifiable fact.
- * `priceOnly` (#1068): the unavailable card of a Dinamik price-list-only code (storefront_price_only_items) is listed only
- * with an enrichment and a Turkish category, and is indexed for search and AI answers (SEO/GEO) with the same minimum
- * content; it never enters the merchant feed (no price, never orderable).
+ * `priceOnly` (#1068, off since #1742): the unavailable card of a Dinamik price-list-only code (storefront_price_only_items)
+ * was indexed with the same minimum content; it has no price and is never orderable, so it is now `noindex,follow` and out
+ * of the sitemap and IndexNow like the other unavailable cards (about 51k cards, 2026-12). A supplier catalog page is also
+ * indexed only while it is priced (#1742, `pricedSql`): a cost above zero and no open price anomaly. About 2.4k supplier
+ * rows with content had no cost (manual 1,617, Basbug 360, Dinamik 321, SETA 57) and 3 an open anomaly.
  *
  * - `enrichment`: an enrichment matched to the supplier's code and brand (OEM / cross references, vehicles, specs).
  * - `descriptionFitment`: vehicle models read from the supplier's description of the product or its grouped offers (#392).
@@ -29,7 +31,7 @@ import { legacyCategoryIds } from "@/modules/store/category-tree";
 export const productIndexPolicy = {
   supplierCatalog: true,
   unavailable: false,
-  priceOnly: true,
+  priceOnly: false,
   // The OR's order is the SQL's: the cheap row-local conditions first, the admin lookup last.
   minimumContent: ["enrichment", "descriptionFitment", "supplierOem", "adminContent"],
 } as const satisfies { supplierCatalog: boolean; unavailable: boolean; priceOnly: boolean; minimumContent: readonly (keyof ProductContent)[] };
@@ -96,11 +98,26 @@ export function minimumContentSql(): string {
   return `(${productIndexPolicy.minimumContent.map(signal => contentSignals[signal].sql).join("\n  OR ")})`;
 }
 
-export function productIndexable(product: { supplier: string; source: "store" | "supplier"; unavailable?: boolean; price_only?: boolean }, content: ProductContent): boolean {
+/** A supplier row `alias` with a stable cost above zero and no open price anomaly. */
+const pricedRow = (alias: string) => `(jsonb_typeof(${alias}.price_data->'nf')='number' AND (${alias}.price_data->>'nf')::numeric>0
+   AND NOT EXISTS (SELECT 1 FROM supplier_price_anomalies pa WHERE pa.supplier_item_id=${alias}.id AND pa.status='open'))`;
+
+/**
+ * "Priced" as a SQL condition over the supplier row `i`: its own stable cost above zero and no open price anomaly, or, for the
+ * primary of a grouped product, one of its offers having one (the page is priced from the cheapest sellable offer, and the
+ * primary is not chosen by price). It mirrors the `priced` CTE of commerce_supplier_catalog (db/commerce.sql) without
+ * freshness, rate age (the currency's exchange_rate>0) and stock: in live mode a sync outage over 36 h nulls every live price,
+ * which would empty the sitemap, trip IndexNow's removalAnomaly and noindex the catalog (the same reasoning that kept stock
+ * out in #641).
+ */
+export const pricedSql = `(${pricedRow("i")}
+  OR EXISTS (SELECT 1 FROM product_offers o JOIN commerce_supplier_items s ON s.id=o.item_id WHERE o.primary_id=i.id AND ${pricedRow("s")}))`;
+
+export function productIndexable(product: { supplier: string; source: "store" | "supplier"; unavailable?: boolean; price_only?: boolean }, content: ProductContent, priced: boolean): boolean {
   if (product.supplier === "demo") return false;
   if (product.unavailable) return product.price_only ? productIndexPolicy.priceOnly && hasMinimumContent(content) : productIndexPolicy.unavailable;
   if (product.source === "store") return true;
-  return productIndexPolicy.supplierCatalog && hasMinimumContent(content);
+  return productIndexPolicy.supplierCatalog && priced && hasMinimumContent(content);
 }
 
 /**
@@ -117,6 +134,10 @@ export function productIndexable(product: { supplier: string; source: "store" | 
  * | 20       | 2,884       | 2,955            | 669             |
  * | 50       | 2,326       | 1,055            | 243             |
  *
+ * Re-measured on the dev catalog (2026-12-01): at 10 there were 3,789 model pages, 77,012 model × category (the sitemap
+ * truncated at sitemapUrlLimit 45,000) and 5,655 make × category; at 24, 28,293 and 3,465. A category listing now needs
+ * `minIndexableCategoryListingProducts` (24, one full first page); model pages stay at 10.
+ *
  * (Numbered code-less series later became units of their own: 4,442 units; the table keeps its measured counts.)
  *
  * At 10, 74% of the model pages stay indexable (283 have no product: 404) while the one- and two-product
@@ -125,6 +146,11 @@ export function productIndexable(product: { supplier: string; source: "store" | 
  * The indexable pages of all three kinds are listed in models.xml, model-categories.xml and make-categories.xml (#1224).
  */
 export const minIndexableListingProducts = 10;
+
+/** The fewest products a model × category or make × category listing needs (#1742): one full first page (catalogPageSize). */
+export const minIndexableCategoryListingProducts = 24;
+
+export const minListingProducts = (query: Pick<CatalogQuery, "category">) => query.category ? minIndexableCategoryListingProducts : minIndexableListingProducts;
 
 /** Listings held to the product minimum (#639, #673): a model page, with or without a category, and a make × category page. */
 export const isGatedListing = (query: Pick<CatalogQuery, "make" | "model" | "category">) => Boolean(query.model || (query.make && query.category));
@@ -140,10 +166,10 @@ export const rootCategoryId = legacyCategoryIds[rootCategorySlug];
 export const isRootCategoryListing = (query: Pick<CatalogQuery, "category">) => query.category === rootCategorySlug;
 
 /**
- * A plain listing (isIndexableListing) that, when gated, lists at least `minIndexableListingProducts` without its
+ * A plain listing (isIndexableListing) that, when gated, lists at least `minListingProducts` without its
  * filters; the root category is never indexed.
  */
 export function listingIndexable(query: CatalogQuery, total: number): boolean {
   if (isRootCategoryListing(query)) return false;
-  return isIndexableListing(query) && (!isGatedListing(query) || total >= minIndexableListingProducts);
+  return isIndexableListing(query) && (!isGatedListing(query) || total >= minListingProducts(query));
 }

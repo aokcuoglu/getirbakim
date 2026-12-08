@@ -4,7 +4,7 @@ import { GET } from "../src/app/llms.txt/route";
 import { aiCrawlers, privatePaths, robotsPolicy } from "../src/modules/seo/crawlers";
 import { llmsTxt } from "../src/modules/seo/llms";
 import { guides } from "../src/content/guides";
-import { isGatedListing, listingIndexable, minIndexableListingProducts } from "../src/modules/seo/indexing";
+import { isGatedListing, listingIndexable, minIndexableCategoryListingProducts, minIndexableListingProducts, minListingProducts } from "../src/modules/seo/indexing";
 import { categoryNameInText, categorySlug } from "../src/modules/store/category-tree";
 import { modelListingTitle, vehicleModelCategoryLabels, vehicleModelLabels, withModelYears } from "../src/modules/store/vehicle-model-groups";
 import { legalLinks } from "../src/content/legal";
@@ -82,11 +82,14 @@ test("a model listing is indexed only as a plain listing with enough products", 
   assert.equal(listingIndexable({ q: "fren" }, 500), false);
 });
 
-test("model × category and make × category listings share the model pages' product minimum (#673)", () => {
+test("model × category and make × category listings need one full first page of products (#673, #1742)", () => {
+  assert.equal(minIndexableCategoryListingProducts, 24);
+  assert.equal(minListingProducts({ category: "fren" }), 24);
+  assert.equal(minListingProducts({}), 10);
   for (const query of [{ category: "fren", make: "volkswagen", model: "golf-7" }, { category: "fren", make: "volkswagen" }]) {
     assert.equal(isGatedListing(query), true);
-    assert.equal(listingIndexable(query, 9), false);
-    assert.equal(listingIndexable(query, 10), true);
+    assert.equal(listingIndexable(query, 23), false);
+    assert.equal(listingIndexable(query, 24), true);
     assert.equal(listingIndexable({ ...query, page: "2" }, 500), false);
     assert.equal(listingIndexable({ ...query, brands: '["BOSCH"]' }, 500), false);
   }
