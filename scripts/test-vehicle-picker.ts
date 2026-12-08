@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   collapseByFitGroups, engineRowLabel, engineRows, familyYears, fitsModelYear, modelYearRange, nextQuestion, remainingTypes,
-  groupBySignature, parseFitTypeIds, representative, seriesBodyWord, seriesKind, type PickerAnswers, type PickerSeries, type PickerType,
+  brandYears, engineRowFuel, familiesForYear, groupBySignature, parseFitTypeIds, seriesFitsYear, splitCommercialFamilies, representative, seriesBodyWord, seriesKind, type PickerAnswers, type PickerSeries, type PickerType,
 } from "../src/modules/store/vehicle-picker";
 
 const now = 2026;
@@ -212,4 +212,30 @@ test("two lines built side by side keep their names instead of old and new body 
   assert.equal(question && "level" in question ? question.level : null, "unit");
   assert.deepEqual(question && "options" in question && question.options.map(option => option.label),
     ["Transit Custom V362 · 2012–günümüz", "Transit V363 · 2013–günümüz"]);
+});
+
+test("the year before the model keeps only the families built that year (Renault 4 of 1962 and of 2025)", () => {
+  // Real series dates of Renault (vehicle_models): the 4 family holds the 1962–1993 car and the 2025 one.
+  const family = (key: string, models: { dateFrom: string | null; dateTo: string | null }[]) => ({ key, models });
+  const renault = [
+    family("4", [{ dateFrom: "2025-01", dateTo: null }, { dateFrom: "1962-04", dateTo: "1993-12" }]),
+    family("clio", [{ dateFrom: "2019-05", dateTo: null }, { dateFrom: "2012-07", dateTo: "2019-12" }]),
+    family("undated", [{ dateFrom: null, dateTo: null }]),
+  ];
+  assert.deepEqual(familiesForYear(renault, 2019, now).map(item => item.key), ["clio", "undated"]);
+  assert.deepEqual(familiesForYear(renault, 1994, now).map(item => item.key), ["4", "undated"]);
+  assert.equal(seriesFitsYear({ dateFrom: "1962-04", dateTo: "1993-12" }, 1995, now), false);
+  const years = brandYears(renault.flatMap(item => item.models), now);
+  assert.equal(years[0], now + 1);
+  assert.equal(years.at(-1), 1962);
+  assert.equal(years.includes(1994), true);
+  assert.equal(years.includes(2000), false);
+  assert.equal(engineRowFuel("Diesel|1461|85"), "Diesel");
+});
+
+test("families whose every series is commercial form the commercial group", () => {
+  const family = (key: string, names: string[]) => ({ key, models: names.map(name => ({ name })) });
+  const groups = splitCommercialFamilies([family("clio", ["CLIO V (B7_)", "CLIO IV Grandtour (KH_)"]), family("master", ["MASTER III Van (FV)", "MASTER III Platform/Chassis (EV, HV, UV)"]), family("kangoo", ["KANGOO (KC0/1_)", "KANGOO Express (FC0/1_)"])]);
+  assert.deepEqual(groups.passenger.map(item => item.key), ["clio", "kangoo"]);
+  assert.deepEqual(groups.commercial.map(item => item.key), ["master"]);
 });
