@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, Building2, ChevronRight, CircleAlert, CircleCheck, CircleX, Layers3, PackageCheck, ReceiptText, RotateCcw, Star, Tags, TrendingDown, TrendingUp, Truck, UserRound, Wallet } from "lucide-react";
+import { AlertTriangle, Building2, ChevronRight, CircleAlert, CircleCheck, CircleX, Layers3, ReceiptText, RotateCcw, Star, Tags, TrendingDown, TrendingUp, Truck, UserRound } from "lucide-react";
 import { adminDashboard, adminOverview, adminSupplierFeedStatus } from "@/modules/admin/data";
 import { summarizeFeedTones } from "@/modules/admin/feed-summary";
 import { feedIssueCount, feedNavTone, feedStateLabels } from "@/modules/suppliers/data-status";
@@ -20,13 +20,14 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { PageHelp } from "@/components/admin/page-help";
 import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from "@/components/ui/item";
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const number = formatNumber;
 const today = () => new Date().toLocaleDateString("tr-TR", { timeZone: "Europe/Istanbul", weekday: "long", day: "numeric", month: "long" });
@@ -36,7 +37,7 @@ type Tone = keyof typeof navTones;
 
 export default async function Admin({ searchParams }: { searchParams: Promise<SearchParams> }) {
   await requireAdmin();
-  const { approved, rejected, error } = normalizeSearchParams(await searchParams);
+  const { approved, rejected, error, tab } = normalizeSearchParams(await searchParams);
   const [{ accounts }, data, feeds, pendingReviews] = await Promise.all([adminOverview(), adminDashboard(), adminSupplierFeedStatus().catch(() => null), reviewPendingCount()]);
   // Supplier tones follow the supplier overview: data freshness and open feed problems, not the scheduler heartbeat.
   const dinamikTone: Tone = feeds ? feedNavTone(feeds.dinamik) : "danger";
@@ -68,6 +69,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Se
   const open = attention.filter(item => item.count > 0);
 
   const reviewed = enrichmentTotal - (enrichment.pending || 0);
+  const detailsTab = tab === "ayrintilar";
 
   return <div className="flex flex-col gap-6">
     <div className="flex flex-wrap items-end justify-between gap-4">
@@ -82,59 +84,43 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Se
     {error && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>Başvuru işlenemedi; indirim %0–50 olmalı ya da başvuru zaten sonuçlanmış.</AlertDescription></Alert>}
 
     <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Özet">
-      <Card>
+      <Card size="sm">
         <CardHeader>
           <CardDescription>Ciro · son 30 gün</CardDescription>
           <CardTitle className="text-2xl font-semibold tabular-nums">{money(revenue)}</CardTitle>
-          {delta !== null && <CardAction><StatusBadge tone={delta >= 0 ? "success" : "error"} icon={delta >= 0 ? TrendingUp : TrendingDown}>%{Math.abs(delta).toLocaleString("tr-TR", { maximumFractionDigits: 1 })}</StatusBadge></CardAction>}
+          {delta !== null && <CardAction><StatusBadge tone={delta >= 0 ? "success" : "error"} icon={delta >= 0 ? TrendingUp : TrendingDown}><span className="sr-only">Önceki 30 güne göre {delta >= 0 ? "artış" : "düşüş"} </span>%{Math.abs(delta).toLocaleString("tr-TR", { maximumFractionDigits: 1 })}</StatusBadge></CardAction>}
         </CardHeader>
-        <CardFooter className="flex-col items-start gap-1 text-sm">
-          <div className="flex items-center gap-2 font-medium"><Wallet className="size-4" aria-hidden="true"/>{number(orders.paid_30d)} ödenmiş sipariş · {number(orders.on_account_30d)} cari hesap siparişi</div>
-          {orders.on_account_30d > 0 && <div className="text-muted-foreground">Cari hesap (partner) siparişleri iptal edilmedikçe sipariş tarihine göre sayılır.</div>}
-          <div className="text-muted-foreground">{delta !== null ? `Önceki 30 güne göre ${delta >= 0 ? "artış" : "düşüş"}` : "Karşılaştırma için önceki dönem yok"}</div>
-        </CardFooter>
       </Card>
-      <Card>
+      <Card size="sm">
         <CardHeader>
           <CardDescription>İşlem bekleyen sipariş</CardDescription>
           <CardTitle className="text-2xl font-semibold tabular-nums">{number(waiting)}</CardTitle>
           <CardAction><StatusBadge tone={waiting ? "warning" : "success"}>{waiting ? "Bekliyor" : "Güncel"}</StatusBadge></CardAction>
         </CardHeader>
-        <CardFooter className="flex-col items-start gap-1 text-sm">
-          <div className="flex items-center gap-2 font-medium"><ReceiptText className="size-4" aria-hidden="true"/>{number(orders.action)} teyit · {number(orders.cancel_request)} iptal talebi · {number(orders.refund)} iade · {number(orders.awaiting_payment)} ödeme bekliyor</div>
-          <Link className="text-muted-foreground underline-offset-4 hover:underline" href="/yonetim/siparisler?status=action">Siparişlere git</Link>
-        </CardFooter>
       </Card>
-      <Card>
+      <Card size="sm">
         <CardHeader>
           <CardDescription>Katalogdaki ürün</CardDescription>
           <CardTitle className="text-2xl font-semibold tabular-nums">{number(data.catalog.items)}</CardTitle>
         </CardHeader>
-        <CardFooter className="flex-col items-start gap-1 text-sm">
-          <div className="flex items-center gap-2 font-medium"><PackageCheck className="size-4" aria-hidden="true"/>Başbuğ güncel listesinde bulunan kayıtlar</div>
-          <Link className="text-muted-foreground underline-offset-4 hover:underline" href="/yonetim/tedarikciler/basbug">Ürünleri incele</Link>
-        </CardFooter>
       </Card>
-      <Card>
+      <Card size="sm">
         <CardHeader>
           <CardDescription>Tedarikçi akışları</CardDescription>
           <CardTitle className="text-2xl font-semibold tabular-nums">{feedSummary ? `${feedSummary.current} / 3 güncel` : "Okunamadı"}</CardTitle>
           <CardAction><StatusBadge tone={feedSummary?.badge ?? "error"}>{!feedSummary ? "Okunamadı" : feedSummary.badge === "success" ? "Güncel" : feedSummary.badge === "error" ? "Hata var" : "Dikkat"}</StatusBadge></CardAction>
         </CardHeader>
-        <CardFooter className="flex-col items-start gap-2 text-sm">
-          {feedSummary && <div className="flex flex-wrap gap-1">
-            {feedSummary.current > 0 && <StatusBadge tone="success" className="tabular-nums">{feedSummary.current} güncel</StatusBadge>}
-            {feedSummary.attention > 0 && <StatusBadge tone="warning" className="tabular-nums">{feedSummary.attention} dikkat</StatusBadge>}
-            {feedSummary.error > 0 && <StatusBadge tone="error" className="tabular-nums">{feedSummary.error} hata</StatusBadge>}
-            {feedSummary.idle > 0 && <StatusBadge tone="neutral" className="tabular-nums">{feedSummary.idle} çekilmedi</StatusBadge>}
-          </div>}
-          <div className="text-muted-foreground">Başbuğ · Dinamik · SETA</div>
-          <Link className="text-muted-foreground underline-offset-4 hover:underline" href="/yonetim/tedarikciler">Durumu gör</Link>
-        </CardFooter>
       </Card>
     </section>
 
-    <div className="grid gap-4 xl:grid-cols-2">
+    <Tabs value={detailsTab ? "ayrintilar" : "simdi"}>
+      <TabsList aria-label="Genel bakış görünümü" activateOnFocus={false}>
+        <TabsTrigger value="simdi" nativeButton={false} render={<Link href="/yonetim" scroll={false}/>}>Bekleyen işler{open.length > 0 && <Badge variant="warning" className="tabular-nums">{open.length}</Badge>}</TabsTrigger>
+        <TabsTrigger value="ayrintilar" nativeButton={false} render={<Link href="/yonetim?tab=ayrintilar" scroll={false}/>}>Ayrıntılar</TabsTrigger>
+      </TabsList>
+    </Tabs>
+
+    {!detailsTab && <>
       <Card>
         <CardHeader>
           <CardTitle><h2>Dikkat gerektirenler</h2></CardTitle>
@@ -157,9 +143,39 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Se
           </Empty>}
         </CardContent>
       </Card>
+
+      {pending.length > 0 && <Card>
+        <CardHeader>
+          <CardTitle><h2>Onay bekleyen servis başvuruları</h2></CardTitle>
+          <CardDescription>{pending.length} başvuru</CardDescription>
+          <CardAction className="flex items-center gap-2"><PageHelp><p>Onay, servise fiyat ve sepet erişimini hemen açar. Mevcut müşteri onaylanınca aynı hesap servis hesabına dönüşür.</p></PageHelp><Button variant="outline" nativeButton={false} render={<Link href="/yonetim/servisler"/>}>Tüm servisler</Button></CardAction>
+        </CardHeader>
+        <CardContent>
+          <ItemGroup>{pending.map((a, index) => <div key={a.id}>
+            {index > 0 && <ItemSeparator/>}
+            <Item>
+              <ItemContent>
+                <ItemTitle className="flex-wrap">{a.name}{a.upgrade && <Badge variant="info"><UserRound data-icon="inline-start" aria-hidden="true"/>Mevcut müşteri</Badge>}</ItemTitle>
+                <ItemDescription>{a.email}{a.contact_name && ` · ${a.contact_name} · ${a.phone} · ${a.city}`}{a.upgrade && ` · Müşteri hesabı: ${a.account_name}`}</ItemDescription>
+              </ItemContent>
+              <ItemActions className="flex-wrap items-end">
+                <form action={approveService} className="flex flex-wrap items-end gap-2"><input type="hidden" name="id" value={a.id}/>
+                  <Field className="w-36"><FieldLabel htmlFor={`discount-${a.id}`}>Özel indirim (%)</FieldLabel><Input id={`discount-${a.id}`} name="discount" type="number" min={0} max={50} defaultValue={0} required/></Field>
+                  <SubmitButton>Başvuruyu onayla</SubmitButton>
+                </form>
+                {a.upgrade && <ServiceRejectDialog accountId={a.id} name={a.name}/>}
+              </ItemActions>
+            </Item>
+          </div>)}</ItemGroup>
+        </CardContent>
+      </Card>}
+    </>}
+
+    {detailsTab && <>
       <Card>
         <CardHeader>
           <CardTitle><h2>Son siparişler</h2></CardTitle>
+          <CardDescription>{number(orders.paid_30d)} ödenmiş · {number(orders.on_account_30d)} cari hesap siparişi (son 30 gün)</CardDescription>
           <CardAction><Button variant="outline" nativeButton={false} render={<Link href="/yonetim/siparisler"/>}>Tümü</Button></CardAction>
         </CardHeader>
         <CardContent>
@@ -173,83 +189,55 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Se
           </TableBody></Table> : <Empty><EmptyHeader><EmptyTitle>Henüz sipariş yok</EmptyTitle></EmptyHeader></Empty>}
         </CardContent>
       </Card>
-    </div>
-
-    <div className="grid gap-4 xl:grid-cols-2">
-      <Card>
-        <CardHeader>
-          <CardTitle><h2>Siparişler · son 14 gün</h2></CardTitle>
-          <CardDescription>Oluşturulma gününe göre · toplam {number(days.reduce((sum, day) => sum + day.orders, 0))} sipariş</CardDescription>
-          <CardAction><Button variant="outline" nativeButton={false} render={<Link href="/yonetim/siparisler"/>}>Tüm siparişler</Button></CardAction>
-        </CardHeader>
-        <CardContent><OrdersChart days={days}/></CardContent>
-      </Card>
-      <div className="flex min-w-0 flex-col gap-4">
+      <div className="grid gap-4 xl:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle><h2>Ürün zenginleştirme</h2></CardTitle>
-            <CardDescription>{number(reviewed)} / {number(enrichmentTotal)} ürün incelendi</CardDescription>
-            <CardAction><Button variant="outline" nativeButton={false} render={<Link href="/yonetim/urun-verileri"/>}>Aç</Button></CardAction>
+            <CardTitle><h2>Siparişler · son 14 gün</h2></CardTitle>
+            <CardDescription>Toplam {number(days.reduce((sum, day) => sum + day.orders, 0))} sipariş</CardDescription>
           </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <Progress value={enrichmentTotal ? Math.round(reviewed / enrichmentTotal * 100) : 0}>
-              <ProgressLabel>Zenginleştirme ilerlemesi</ProgressLabel>
-              <ProgressValue/>
-            </Progress>
-            <div className="flex flex-wrap gap-2">
-              <StatusBadge tone="success" className="tabular-nums">{number(enrichment.complete || 0)} tamam</StatusBadge>
-              <StatusBadge tone="warning" className="tabular-nums">{number(enrichment.partial || 0)} kısmi</StatusBadge>
-              <StatusBadge tone={enrichmentAttention ? "warning" : "neutral"} className="tabular-nums">{number(enrichmentAttention)} kontrol</StatusBadge>
-              <StatusBadge tone={enrichment.not_found ? "error" : "neutral"} className="tabular-nums">{number(enrichment.not_found || 0)} eşleşmeyen</StatusBadge>
-            </div>
-          </CardContent>
+          <CardContent><OrdersChart days={days}/></CardContent>
         </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle><h2>Tedarikçi bağlantıları</h2></CardTitle>
-            <CardAction><Button variant="outline" nativeButton={false} render={<Link href="/yonetim/tedarikciler"/>}>Yönet</Button></CardAction>
-          </CardHeader>
-          <CardContent>
-            <ItemGroup>{supplierStatuses().map((s, index) => {
-              const isBasbug = s.name === "Başbuğ", isDinamik = s.name === "Dinamik", isSeta = s.name === "SETA";
-              const tone: Tone = isBasbug ? basbugTone : isDinamik ? dinamikTone : isSeta ? setaTone : s.verified ? "success" : "neutral";
-              return <div key={s.name}>
-                {index > 0 && <ItemSeparator/>}
-                <Item size="sm" render={<Link href={s.href}/>}>
-                  <ItemContent><ItemTitle>{s.name}</ItemTitle><ItemDescription>{isBasbug ? `Son çekim ${formatAgo(data.lastImport?.started_at)}${data.lastImport ? ` · ${data.lastImport.list_group}` : ""}` : !s.configured ? "Bağlantı değişkenleri eksik" : isDinamik ? `Son çekim ${formatAgo(feeds?.dinamik.lastSuccess)} · ${feeds?.dinamik.tracked ?? 0} marka` : s.verified ? "Bağlantı doğrulandı" : "Değişkenler tanımlı · bağlantı doğrulanmadı"}</ItemDescription></ItemContent>
-                  <ItemActions><StatusBadge tone={navTones[tone]}>{isBasbug ? feedLabel("basbug") : isDinamik ? feedLabel("dinamik") : isSeta ? feedLabel("seta") : s.verified ? "Bağlı" : "Doğrulanmadı"}</StatusBadge></ItemActions>
-                </Item>
-              </div>;
-            })}</ItemGroup>
-          </CardContent>
-        </Card>
+        <div className="flex min-w-0 flex-col gap-4">
+          <Card>
+            <CardHeader>
+              <CardTitle><h2>Ürün zenginleştirme</h2></CardTitle>
+              <CardDescription>{number(reviewed)} / {number(enrichmentTotal)} ürün incelendi</CardDescription>
+              <CardAction><Button variant="outline" nativeButton={false} render={<Link href="/yonetim/urun-verileri"/>}>Aç</Button></CardAction>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4">
+              <Progress value={enrichmentTotal ? Math.round(reviewed / enrichmentTotal * 100) : 0}>
+                <ProgressLabel>Zenginleştirme ilerlemesi</ProgressLabel>
+                <ProgressValue/>
+              </Progress>
+              <div className="flex flex-wrap gap-2">
+                <StatusBadge tone="success" className="tabular-nums">{number(enrichment.complete || 0)} tamam</StatusBadge>
+                <StatusBadge tone="warning" className="tabular-nums">{number(enrichment.partial || 0)} kısmi</StatusBadge>
+                <StatusBadge tone={enrichmentAttention ? "warning" : "neutral"} className="tabular-nums">{number(enrichmentAttention)} kontrol</StatusBadge>
+                <StatusBadge tone={enrichment.not_found ? "error" : "neutral"} className="tabular-nums">{number(enrichment.not_found || 0)} eşleşmeyen</StatusBadge>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle><h2>Tedarikçi bağlantıları</h2></CardTitle>
+              <CardAction><Button variant="outline" nativeButton={false} render={<Link href="/yonetim/tedarikciler"/>}>Yönet</Button></CardAction>
+            </CardHeader>
+            <CardContent>
+              <ItemGroup>{supplierStatuses().map((s, index) => {
+                const isBasbug = s.name === "Başbuğ", isDinamik = s.name === "Dinamik", isSeta = s.name === "SETA";
+                const tone: Tone = isBasbug ? basbugTone : isDinamik ? dinamikTone : isSeta ? setaTone : s.verified ? "success" : "neutral";
+                return <div key={s.name}>
+                  {index > 0 && <ItemSeparator/>}
+                  <Item size="sm" render={<Link href={s.href}/>}>
+                    <ItemContent><ItemTitle>{s.name}</ItemTitle><ItemDescription>{isBasbug ? `Son çekim ${formatAgo(data.lastImport?.started_at)}${data.lastImport ? ` · ${data.lastImport.list_group}` : ""}` : !s.configured ? "Bağlantı değişkenleri eksik" : isDinamik ? `Son çekim ${formatAgo(feeds?.dinamik.lastSuccess)} · ${feeds?.dinamik.tracked ?? 0} marka` : s.verified ? "Bağlantı doğrulandı" : "Değişkenler tanımlı · bağlantı doğrulanmadı"}</ItemDescription></ItemContent>
+                    <ItemActions><StatusBadge tone={navTones[tone]}>{isBasbug ? feedLabel("basbug") : isDinamik ? feedLabel("dinamik") : isSeta ? feedLabel("seta") : s.verified ? "Bağlı" : "Doğrulanmadı"}</StatusBadge></ItemActions>
+                  </Item>
+                </div>;
+              })}</ItemGroup>
+            </CardContent>
+          </Card>
+        </div>
       </div>
-    </div>
-
-    {pending.length > 0 && <Card>
-      <CardHeader>
-        <CardTitle><h2>Onay bekleyen servis başvuruları</h2></CardTitle>
-        <CardDescription>{pending.length} başvuru</CardDescription>
-        <CardAction className="flex items-center gap-2"><PageHelp><p>Onay, servise fiyat ve sepet erişimini hemen açar. Mevcut müşteri onaylanınca aynı hesap servis hesabına dönüşür.</p></PageHelp><Button variant="outline" nativeButton={false} render={<Link href="/yonetim/servisler"/>}>Tüm servisler</Button></CardAction>
-      </CardHeader>
-      <CardContent>
-        <ItemGroup>{pending.map((a, index) => <div key={a.id}>
-          {index > 0 && <ItemSeparator/>}
-          <Item>
-            <ItemContent>
-              <ItemTitle className="flex-wrap">{a.name}{a.upgrade && <Badge variant="info"><UserRound data-icon="inline-start" aria-hidden="true"/>Mevcut müşteri</Badge>}</ItemTitle>
-              <ItemDescription>{a.email}{a.contact_name && ` · ${a.contact_name} · ${a.phone} · ${a.city}`}{a.upgrade && ` · Müşteri hesabı: ${a.account_name}`}</ItemDescription>
-            </ItemContent>
-            <ItemActions className="flex-wrap items-end">
-              <form action={approveService} className="flex flex-wrap items-end gap-2"><input type="hidden" name="id" value={a.id}/>
-                <Field className="w-36"><FieldLabel htmlFor={`discount-${a.id}`}>Özel indirim (%)</FieldLabel><Input id={`discount-${a.id}`} name="discount" type="number" min={0} max={50} defaultValue={0} required/></Field>
-                <SubmitButton>Başvuruyu onayla</SubmitButton>
-              </form>
-              {a.upgrade && <ServiceRejectDialog accountId={a.id} name={a.name}/>}
-            </ItemActions>
-          </Item>
-        </div>)}</ItemGroup>
-      </CardContent>
-    </Card>}
+    </>}
   </div>;
 }
