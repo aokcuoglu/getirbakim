@@ -20,7 +20,7 @@ export function PartnerWebhooks({ webhooks }: { webhooks: Awaited<ReturnType<typ
         <CardDescription>Sipariş değişince partnere gönderilen bildirimler.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        {webhooks.parseError && <Alert variant="warning" role="alert"><TriangleAlert aria-hidden="true"/><AlertTitle>Webhook ayarı okunamadı</AlertTitle><AlertDescription>PARTNER_WEBHOOKS_JSON geçerli bir JSON nesnesi değil. Bildirimler gönderilmiyor, 72 saat boyunca bekletiliyor; sistem yöneticisine bildirin.</AlertDescription></Alert>}
+        {webhooks.parseError && <Alert variant="warning" role="alert"><TriangleAlert aria-hidden="true"/><AlertTitle>Webhook ayarı okunamadı</AlertTitle><AlertDescription>PARTNER_WEBHOOKS_JSON geçersiz; bildirimler 72 saat bekletiliyor, sistem yöneticisine bildirin.</AlertDescription></Alert>}
         {webhooks.configured ? <Table controls={false}>
           <TableHeader><TableRow>
             <TableHead>Partner</TableHead><TableHead>Uç nokta</TableHead><TableHead className="text-right">Bekleyen</TableHead>
@@ -49,7 +49,7 @@ export function PartnerWebhooks({ webhooks }: { webhooks: Awaited<ReturnType<typ
           <EmptyHeader>
             <EmptyMedia variant="icon"><Webhook/></EmptyMedia>
             <EmptyTitle>Webhook uç noktası tanımlı değil</EmptyTitle>
-            <EmptyDescription>Uç noktalar PARTNER_WEBHOOKS_JSON ortam değişkeniyle tanımlanır. Tanımlamak için sistem yöneticisine bildirin.</EmptyDescription>
+            <EmptyDescription>Uç noktalar PARTNER_WEBHOOKS_JSON ile tanımlanır.</EmptyDescription>
           </EmptyHeader>
         </Empty>}
         <div className="flex flex-col gap-1">

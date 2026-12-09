@@ -1,9 +1,10 @@
 import Link from "next/link";
+import { PageHelp } from "@/components/admin/page-help";
 import { Info } from "lucide-react";
 import { setPriceAnomalyStatus } from "@/app/yonetim/tedarikciler/actions";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { SubmitButton } from "@/components/admin/submit-button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { AdminPriceAnomaly } from "@/modules/admin/data";
 import { formatExact, formatNumber } from "@/modules/admin/format";
@@ -56,12 +57,12 @@ export function priceAnomalyReopened(evidence: PriceAnomalyEvidence): string | n
 export function SupplierPriceAnomalies({ rows }: { rows: AdminPriceAnomaly[] }) {
   return <Card id="fiyat-anomalileri" role="region" aria-labelledby="price-anomalies">
     <CardHeader><CardTitle><h2 id="price-anomalies">Fiyat anomalileri</h2></CardTitle>
-      <CardDescription className="flex flex-col gap-1">
+      <CardDescription>Katalogda kalır ama fiyatlanmaz; veriyi tedarikçi düzeltir.</CardDescription>
+      <CardAction><PageHelp>
         <p>Para birimi: satırın para birimi markanın geri kalanıyla uyuşmuyor; çevrilmiş maliyet marka medyanından en az {formatNumber(priceAnomalyThresholds.RATIO)} kat yüksek ya da düşük.</p>
         <p>Teklif sapması: maliyet aynı ürünün diğer tedarikçi tekliflerinden en az {formatNumber(priceAnomalyThresholds.RATIO)} kat uzak; değer markanın kullandığı başka bir para birimi olarak okunursa tekliflerle uyuşuyor.</p>
-        <p>Bu satırlar katalogda kalır ama fiyatlanmaz; veriyi tedarikçi düzeltir.</p>
         <p>“Anomali değil” kararı, tedarikçi değeri karar verilen değerin {formatNumber(priceAnomalyThresholds.REOPEN_FACTOR)} katına çıkar ya da 1/{formatNumber(priceAnomalyThresholds.REOPEN_FACTOR)}’ine düşerse veya para birimi değişirse yeniden açılır.</p>
-      </CardDescription></CardHeader>
+      </PageHelp></CardAction></CardHeader>
     <CardContent>
       <Table controls={false}>
         <caption className="sr-only">Fiyat anomalileri</caption>

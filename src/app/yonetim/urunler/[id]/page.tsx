@@ -129,10 +129,10 @@ export default async function MasterProduct({ params, searchParams }: { params: 
       </div>
     </div>
     {query.split && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>Kayıt ayrıldı ve <Link className="underline underline-offset-4" href={`/yonetim/urunler/${query.split}`}>ayrı bir ürün</Link> oldu; mağazada ayrı listeleniyor.</AlertDescription></Alert>}
-    {query.joined && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>Ayırma kaldırıldı; kayıt bu ürüne döndü. Mağazada bir sonraki eşleştirme yenilemesinde birleşir.</AlertDescription></Alert>}
-    {query.merged && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>Ürünler birleştirildi; tüm kaynaklar bu üründe ve mağazada tek ürün olarak satılıyor. Yanlışsa ilgili kaynağı “Geri al” ile ayırın.</AlertDescription></Alert>}
-    {query.merged === "hidden" && <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>Birleşen ürün mağazada gizliydi; gizlilik bu ürüne taşındı ve ürün artık mağazada görünmüyor. Satışa açmak için “Mağazada yayında”yı açıp kaydedin.</AlertDescription></Alert>}
-    {query.merged && query.oem === "hidden" && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>Birleşen üründen tedarikçi OEM alanı gizliliği taşındı; tedarikçi OEM numaraları mağazada görünmüyor. “Referans numaraları”ndan yeniden gösterebilirsiniz.</AlertDescription></Alert>}
+    {query.joined && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>Ayırma kaldırıldı; kayıt sonraki eşleştirme yenilemesinde bu ürüne birleşir.</AlertDescription></Alert>}
+    {query.merged && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>Ürünler birleştirildi; yanlışsa ilgili kaynağı “Geri al” ile ayırın.</AlertDescription></Alert>}
+    {query.merged === "hidden" && <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>Birleşen ürün gizliydi; bu ürün de artık mağazada gizli. Açmak için mağaza bilgilerinden “Mağazada yayında”yı açın.</AlertDescription></Alert>}
+    {query.merged && query.oem === "hidden" && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>Tedarikçi OEM gizliliği de taşındı; “Referans numaraları”ndan yeniden gösterebilirsiniz.</AlertDescription></Alert>}
     {query.merged && query.images && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>{query.images === "kept"
       ? "Birleşen ürünün görselleri, bu üründe görsel olduğu için taşınmadı."
       : `${Number(query.images) || 0} görsel birleşen üründen taşındı; birleştirme geri alınırsa kaldırılır.`}</AlertDescription></Alert>}
@@ -147,9 +147,9 @@ export default async function MasterProduct({ params, searchParams }: { params: 
       <AlertDescription>Kayıtları <Link className="underline underline-offset-4" href={`/yonetim/urunler/${merged.id}`}>{fitmentSourceLabel(merged.brand_label, merged.code)}</Link> ürününe taşındı (marka eşleştirme kararı).</AlertDescription></Alert>}
     {edit?.hidden && <Alert variant="warning"><TriangleAlert aria-hidden="true"/><AlertTitle>Mağazada gizli</AlertTitle>
       <AlertDescription>Ürün mağazada, sepette, bayi API&apos;sinde ve bakım setlerinde görünmez; kaynaklar satışa kapalı görünür.{recentReviews > 0
-        && ` Son bir yılda onaylanmış ${formatNumber(recentReviews)} değerlendirmesi olduğu için ürün sayfası, “Bu ürün artık satılmıyor” notu ve değerlendirmelerle açık kalır; satın alınamaz ve arama motorlarında görünmez.`}</AlertDescription></Alert>}
+        && ` Onaylı değerlendirmeleri olduğu için sayfası “artık satılmıyor” notuyla açık kalır.`}</AlertDescription></Alert>}
     {!edit?.hidden && recentReviews > 0 && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertTitle>Yayındaki değerlendirmeler</AlertTitle>
-      <AlertDescription>Bu ürünün son bir yılda onaylanmış {formatNumber(recentReviews)} değerlendirmesi var. Gizlerseniz ürün satışa kapanır; sayfası yalnızca değerlendirmelerle açık kalır, çünkü onaylı değerlendirmeler en az bir yıl yayında kalmalıdır.</AlertDescription></Alert>}
+      <AlertDescription>Son bir yılda {formatNumber(recentReviews)} onaylı değerlendirme var; gizlenirse sayfa yalnız değerlendirmelerle açık kalır.</AlertDescription></Alert>}
 
     <Tabs value={tab}><ScrollArea className="w-full pb-2">
       <TabsList variant="line" aria-label="Ürün bölümleri">{visibleProductTabs(Boolean(merged)).map(item =>
@@ -162,7 +162,7 @@ export default async function MasterProduct({ params, searchParams }: { params: 
     {!merged && <Card id="magaza">
       <CardHeader><CardTitle><h2>Mağaza bilgileri</h2></CardTitle>
         <CardDescription>Boş alanlar otomatik kaynaktan gelir.</CardDescription>
-        <CardAction><EditDialog title="Mağaza bilgileri" description="Elle girilen değer tedarikçi ve zenginleştirme verisinin yerine geçer; boş bırakılan alan otomatik kaynaktan gelir.">
+        <CardAction><EditDialog title="Mağaza bilgileri" description="Elle girilen değer otomatik verinin yerine geçer; boş alan otomatik kalır.">
         <ProductOverrideForm productId={product.id} values={edit && { name: edit.name, description: edit.description, short_description: edit.short_description, seo_title: edit.seo_title,
           seo_description: edit.seo_description, category_id: edit.category_id, hidden: edit.hidden, brand: edit.brand, part_number: edit.part_number }}
           version={edit?.version ?? automaticVersion} categories={categoryOptions} brands={brandOptions}
@@ -252,7 +252,7 @@ export default async function MasterProduct({ params, searchParams }: { params: 
         <CardDescription>Otomatik eşleşmenin kaçırdığı aynı ürünü bul ve birleştir.</CardDescription></CardHeader>
       <CardContent className="flex flex-col gap-4">
         {edit && <Alert variant="warning"><TriangleAlert aria-hidden="true"/>
-          <AlertDescription>Bu ürünün elle düzenlenmiş mağaza bilgileri veya fiyatı{edit.hidden ? " (mağazada gizli)" : ""} var. Birleşince kimliğini koruyan üründe düzenleme yoksa bu düzenlemeler ona taşınır{edit.hidden ? " ve birleşen ürün gizli kalır" : ""}; varsa onunkiler geçerli olur.</AlertDescription></Alert>}
+          <AlertDescription>Bu ürünün elle düzenlenmiş mağaza bilgileri veya fiyatı{edit.hidden ? " (mağazada gizli)" : ""} var. Birleşince hedefte düzenleme yoksa bunlar taşınır{edit.hidden ? " (gizlilik dahil)" : ""}; varsa hedefinkiler geçerli olur.</AlertDescription></Alert>}
         <form className="flex flex-wrap items-center gap-2" action={`/yonetim/urunler/${product.id}#birlestir`}>
           <input type="hidden" name="tab" value="eslestirme"/>
           {query.eq_q !== undefined && <input type="hidden" name="eq_q" value={equivalentSearch.q}/>}

@@ -36,7 +36,7 @@ export function PartnerPaymentDialog({ invoice, today }: { invoice: CollectableI
     <DialogContent className="sm:max-w-lg">
       <DialogHeader>
         <DialogTitle>{invoice.partner} · {invoice.invoiceRef} için tahsilat</DialogTitle>
-        <DialogDescription>{formatDay(invoice.invoiceDate)} tarihli faturaya partnerin yaptığı ödemeyi girin. Kısmi ödeme girilebilir; tahsilat cari limiti değiştirmez.</DialogDescription>
+        <DialogDescription>{formatDay(invoice.invoiceDate)} tarihli faturaya ödeme girin; kısmi ödeme olabilir, limit değişmez.</DialogDescription>
       </DialogHeader>
       {/* Remounted on each open: fields start from the current balance and the last result is not shown again. */}
       {open && <PaymentForm invoice={invoice} today={today} onSaved={() => setOpen(false)}/>}

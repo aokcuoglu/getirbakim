@@ -46,7 +46,7 @@ export default async function PartnerCustomers({ searchParams }: { searchParams:
   return <div className="flex min-w-0 flex-col gap-6">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Partner müşterileri</h1><PageHelp><p>Partner, kendi müşterisini <code>X-Partner-Customer-Id</code> başlığıyla bildirir; referans ilk görüldüğünde buraya otomatik kaydedilir ve partnerin oranıyla fiyatlanır. Müşteriye kendi oranınızı verirseniz o oran geçerli olur. Oran sırası: müşteri, partner, varsayılan.</p></PageHelp></div>
+        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Partner müşterileri</h1><PageHelp><p>Partner, kendi müşterisini <code>X-Partner-Customer-Id</code> başlığıyla bildirir; referans ilk görüldüğünde buraya otomatik kaydedilir ve partnerin oranıyla fiyatlanır. Müşteriye kendi oranınızı verirseniz o oran geçerli olur. Oran sırası: müşteri, partner, varsayılan.</p><p>Başlık zorunluluğu açıkken <code>X-Partner-Customer-Id</code> göndermeyen ürün, teklif ve sipariş istekleri 400 VALIDATION_ERROR ile reddedilir; böylece hiçbir sipariş yanlışlıkla partner oranıyla fiyatlanmaz.</p></PageHelp></div>
         <p className="text-muted-foreground">Partnerlerin kendi müşterileri ve oranları.</p>
       </div>
       <Button variant="outline" nativeButton={false} render={<Link href="/yonetim/partnerler"/>}><ArrowLeft data-icon="inline-start" aria-hidden="true"/>Partnerler</Button>
@@ -58,17 +58,17 @@ export default async function PartnerCustomers({ searchParams }: { searchParams:
       <ScrollBar orientation="horizontal"/>
     </ScrollArea></Tabs>}
 
-    {saved && partner && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{saved} kaydedildi; teklifler ve siparişler hemen, ürün fiyatları en geç {partnerDiscountTtlMs / 1000} saniye içinde bu oranla hesaplanır.</AlertDescription></Alert>}
-    {requiredSwitch === "on" && partner && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{partner} için müşteri başlığı zorunlu; başlıksız istekler 400 hatasıyla reddedilir (ürün aramasında en geç {partnerDiscountTtlMs / 1000} saniye içinde).</AlertDescription></Alert>}
-    {requiredSwitch === "off" && partner && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{partner} için müşteri başlığı artık isteğe bağlı (ürün aramasında en geç {partnerDiscountTtlMs / 1000} saniye içinde).</AlertDescription></Alert>}
+    {saved && partner && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{saved} kaydedildi; ürün fiyatlarına en geç {partnerDiscountTtlMs / 1000} saniyede yansır.</AlertDescription></Alert>}
+    {requiredSwitch === "on" && partner && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{partner} için müşteri başlığı artık zorunlu.</AlertDescription></Alert>}
+    {requiredSwitch === "off" && partner && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{partner} için müşteri başlığı artık isteğe bağlı.</AlertDescription></Alert>}
     {params.error === "required" && <Alert variant="destructive"><CircleAlert aria-hidden="true"/><AlertDescription>Ayar kaydedilemedi. Sayfayı yenileyip yeniden deneyin.</AlertDescription></Alert>}
-    {summary.unregisteredRefs > 0 && <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>{formatNumber(summary.unregisteredOrders)} sipariş, kayıtlı olmayan {formatNumber(summary.unregisteredRefs)} müşteri referansı taşıyor. Bu müşteriler {formatNumber(summary.cap)} müşteri sınırı dolduğu için kaydedilmedi ve partnerin oranıyla fiyatlandırıldı; listede görünmezler.</AlertDescription></Alert>}
-    {atCap && summary.unregisteredRefs === 0 && <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>Müşteri sınırına ulaşıldı ({formatNumber(summary.cap)}). Yeni referanslar kaydedilmez ve partnerin oranıyla fiyatlanır.</AlertDescription></Alert>}
+    {summary.unregisteredRefs > 0 && <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>{formatNumber(summary.unregisteredOrders)} sipariş, kayıtlı olmayan {formatNumber(summary.unregisteredRefs)} müşteri referansı taşıyor; sınır ({formatNumber(summary.cap)}) dolduğu için partner oranıyla fiyatlandı.</AlertDescription></Alert>}
+    {atCap && summary.unregisteredRefs === 0 && <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>Müşteri sınırına ulaşıldı ({formatNumber(summary.cap)}); yeni referanslar partner oranıyla fiyatlanır.</AlertDescription></Alert>}
 
     {partner && <Card size="sm">
       <CardHeader>
         <CardTitle>Müşteri başlığı zorunluluğu</CardTitle>
-        <CardDescription>Açıkken <code>X-Partner-Customer-Id</code> göndermeyen ürün, teklif ve sipariş istekleri 400 VALIDATION_ERROR ile reddedilir; hiçbir sipariş yanlışlıkla partner oranıyla fiyatlanmaz. Kapalıyken başlık isteğe bağlıdır.</CardDescription>
+        <CardDescription>Açıkken başlıksız istekler reddedilir.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-wrap items-center justify-between gap-2">
         {required.on ? <>
@@ -131,7 +131,7 @@ export default async function PartnerCustomers({ searchParams }: { searchParams:
           <EmptyHeader>
             <EmptyMedia variant="icon"><Users/></EmptyMedia>
             <EmptyTitle>{filtered ? "Aramayla eşleşen müşteri yok" : "Henüz müşteri yok"}</EmptyTitle>
-            <EmptyDescription>{filtered ? "Aramayı ya da oran filtresini değiştirin." : "Partner X-Partner-Customer-Id başlığıyla istek gönderince müşteriler burada belirir."}</EmptyDescription>
+            <EmptyDescription>{filtered ? "Aramayı ya da oran filtresini değiştirin." : "Partner müşteri başlığıyla istek gönderince burada belirir."}</EmptyDescription>
           </EmptyHeader>
           {filtered && <Button variant="outline" nativeButton={false} render={<Link href={partnerCustomersHref({ partner })}/>}>Filtreyi temizle</Button>}
         </Empty>}

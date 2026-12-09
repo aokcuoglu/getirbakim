@@ -84,7 +84,7 @@ export function BrandLogoField({ brandId, brandName, state }: { brandId: string;
       <FieldLabel htmlFor={fileId}>Logo dosyası</FieldLabel>
       <Input id={fileId} type="file" accept={brandLogoTypes.join(",")} disabled={pending}
         onChange={event => { upload(event.target.files?.[0]); event.target.value = ""; }}/>
-      <FieldDescription>PNG, SVG, WebP veya JPEG · en çok {maxMegabytes} MB. Logo WebP&apos;ye çevrilir, kenar boşluğu kırpılır ve en çok {brandLogoLimits.maxWidth}×{brandLogoLimits.maxHeight} piksele sığdırılır.</FieldDescription>
+      <FieldDescription>PNG, SVG, WebP veya JPEG · en çok {maxMegabytes} MB. WebP&apos;ye çevrilip kırpılır.</FieldDescription>
     </Field>
     <form noValidate onSubmit={fetchUrl}>
       <Field>

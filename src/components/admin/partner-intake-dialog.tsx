@@ -15,7 +15,7 @@ export function PartnerIntakeDialog({ partner }: { partner: string }) {
     <AlertDialogContent>
       <AlertDialogHeader>
         <AlertDialogTitle>{partner} için sipariş alımı durdurulsun mu?</AlertDialogTitle>
-        <AlertDialogDescription>Partner yeni teklif alamaz ve yeni sipariş veremez. Mevcut siparişler etkilenmez; partner siparişlerini izlemeye ve iptal etmeye devam eder. İstediğiniz zaman yeniden açabilirsiniz.</AlertDialogDescription>
+        <AlertDialogDescription>Partner yeni teklif alamaz ve sipariş veremez; mevcut siparişler etkilenmez.</AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>
         <AlertDialogCancel>Vazgeç</AlertDialogCancel>

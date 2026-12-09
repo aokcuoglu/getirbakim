@@ -7,7 +7,7 @@ import { StatusBadge } from "@/components/admin/status-badge";
 import { SupplierPagination } from "@/components/admin/supplier-pagination";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -31,12 +31,12 @@ export default async function SharedImages({ searchParams }: { searchParams: Pro
 
   return <div className="flex flex-col gap-6">
     <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-      <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Ortak görseller</h1><PageHelp><p>Birden çok parça numarasında kullanılan otomatik (zenginleştirme) görselleri. Çoğu gerçek ürün ailesi fotoğrafıdır. Yer tutucu, filigranlı veya yanlış bir görseli buradan engelleyebilirsiniz. Engellenen görsel onu kullanan bütün ürünlerde mağazada gizlenir; engel kaldırılınca geri gelir. Tek bir üründe gerçek fotoğraf yüklemek veya otomatik görseli gizlemek için ürüne girin.</p></PageHelp></div>
+      <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Ortak görseller</h1><PageHelp><p>Birden çok parça numarasında kullanılan otomatik (zenginleştirme) görselleri. Çoğu gerçek ürün ailesi fotoğrafıdır. Yer tutucu, filigranlı veya yanlış bir görseli buradan engelleyebilirsiniz. Engellenen görsel onu kullanan bütün ürünlerde mağazada gizlenir; engel kaldırılınca geri gelir; zenginleştirme kaydı silinmez. Tek bir üründe gerçek fotoğraf yüklemek veya otomatik görseli gizlemek için ürüne girin.</p></PageHelp></div>
       <p className="text-muted-foreground">Birden çok üründe kullanılan otomatik görseller.</p>
     </div>
     {placeholders.inUse.images > 0 && <Alert variant="warning"><TriangleAlert aria-hidden="true"/>
       <AlertTitle>{formatNumber(placeholders.inUse.images)} yer tutucu görsel temizlik bekliyor</AlertTitle>
-      <AlertDescription>Bu görseller mağazada gizleniyor; zenginleştirme kaydı veya mağaza satırı temizlik ve senkronizasyondan sonra düşer. Ayrıntı için sayfanın altındaki yer tutucu listesine bakın.</AlertDescription></Alert>}
+      <AlertDescription>Mağazada gizleniyor; kayıtlar sonraki temizlik ve senkronizasyonda düşer.</AlertDescription></Alert>}
     <Card>
       <CardHeader>
         <Tabs value={tabHref(data.min)}><ScrollArea className="w-full pb-2">
@@ -86,7 +86,7 @@ export default async function SharedImages({ searchParams }: { searchParams: Pro
     </Card>
     <Card>
       <CardHeader><CardTitle><h2>Engellenen görseller</h2></CardTitle>
-        <CardDescription>Bu panelden engellenen görseller onları kullanan bütün ürünlerde mağazada gizlenir; zenginleştirme kaydı silinmez, engel kaldırılınca görsel geri gelir.</CardDescription></CardHeader>
+        <CardDescription>Kullanan bütün ürünlerde mağazada gizlenir.</CardDescription></CardHeader>
       <CardContent>
         {blocks.length ? <Table><caption className="sr-only">Engellenen görseller</caption>
           <TableHeader><TableRow>
@@ -116,7 +116,7 @@ export default async function SharedImages({ searchParams }: { searchParams: Pro
     </Card>
     <Card>
       <CardHeader><CardTitle><h2>Yer tutucu listesi</h2></CardTitle>
-        <CardDescription>{formatNumber(placeholders.entries.length)} yer tutucu görsel mağazada gizlenir. Bu liste panelden değiştirilmez; kod sabitinden gelir ve sürümle güncellenir. Notlar kaynak dilindedir.</CardDescription></CardHeader>
+        <CardDescription>{formatNumber(placeholders.entries.length)} yer tutucu görsel mağazada gizlenir.</CardDescription><CardAction><PageHelp><p>Bu liste panelden değiştirilmez; kod sabitinden gelir ve sürümle güncellenir. Notlar kaynak dilindedir.</p></PageHelp></CardAction></CardHeader>
       <CardContent>
         {placeholders.entries.length ? <Table><caption className="sr-only">Yer tutucu listesi</caption>
           <TableHeader><TableRow>

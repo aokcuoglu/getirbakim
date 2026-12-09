@@ -72,6 +72,10 @@ export default async function DinamikAdmin({ searchParams }: { searchParams: Pro
   ];
   return <SupplierPage title="Dinamik API" tabsLabel="Dinamik yönetimi"
     description="Marka bazlı stok ve fiyat listeleri."
+    help={<>
+      <p>Her marka tek istekle çekilir; stok ve fiyat listesi birlikte gelir. Zamanlayıcı kapalıyken veriler Senkronizasyon sekmesinden tazelenir.</p>
+      <p>Toplu yenileme en eski markadan başlar (marka başına birkaç saniye); tek markanın hatası turu durdurmaz.</p>
+    </>}
     badge={<SupplierActivityBadge supplier="dinamik" initial={activity} unit="marka"><FeedStatusBadge status={feeds?.dinamik}/></SupplierActivityBadge>}
     attention={Boolean(params.error) || params.updated === "1"} hasData={items.present > 0} tabKey={[params.error, params.updated, params.brand].join("|")}
     alerts={<>
@@ -87,23 +91,23 @@ export default async function DinamikAdmin({ searchParams }: { searchParams: Pro
         lastRun={lastRun ? { at: lastRun.started_at, status: lastRun.status, scope: lastRun.status === "running" ? `${lastRun.list_group} · çekiliyor` : `${lastRun.list_group}${lastRun.status === "succeeded" ? ` · ${formatNumber(lastRun.quality.uniqueProducts)} ürün` : ""}` } : null}
         notes={{ scheduler: schedule, run: [lastRun?.error_reason && runError(lastRun.error_reason)] }}/>
       {health && <SupplierHealthStatus health={health} supplier="dinamik" name="Dinamik" unit="marka" refresh={refreshDinamik} refreshField="brand"
-        liveCheckout={checkoutMode === "live"} refreshDescription="Seçilen markanın stok ve fiyat listesi birlikte yenilenir. Tüm güncel olmayan markalar için Senkronizasyon sekmesini kullanın."/>}
+        liveCheckout={checkoutMode === "live"} refreshDescription="Seçilen markanın stok ve fiyatı birlikte yenilenir."/>}
       <SupplierRejectedImports rows={rejected}/>
     </>}
     sync={<div className="flex flex-col gap-4">
-      <SupplierSourceCard description="Her marka tek istekle çekilir (stok ve fiyat listesi birlikte). Zamanlayıcı kapalıyken veriler buradan tazelenir."
+      <SupplierSourceCard description="Marka başına tek istek; stok ve fiyat birlikte."
         badge={<Badge variant="outline">API · marka bazlı</Badge>} schedule={schedule}
         footer={<SupplierRefreshRunner scopes={[{ supplier: "dinamik", groups: plan.dinamikStale }]} label={`Güncel olmayan ${formatNumber(plan.dinamikStale.length)} markayı yenile`}
-          description="En eskiden başlayarak sırayla yenilenir (marka başına birkaç saniye); sayfayı açık tutun. Tek markanın hatası turu durdurmaz." ariaLabel="Güncel olmayan Dinamik markalarını güncelle"/>}>
+          description="En eskiden başlayarak sırayla yenilenir; sayfayı açık tutun." ariaLabel="Güncel olmayan Dinamik markalarını güncelle"/>}>
         <form action={refreshDinamik}><Field>
           <FieldLabel htmlFor="refresh-brand">Tek marka</FieldLabel>
           <div className="flex flex-wrap gap-2"><ScopeCombobox id="refresh-brand" name="brand" label="Tek marka" placeholder="Marka ara…" className="w-64" values={plan.dinamikBrands} empty="Eşleşen marka yok." defaultValue={params.brand && plan.dinamikBrands.includes(params.brand) ? params.brand : plan.dinamikStale[0] ?? plan.dinamikBrands[0]}/><SubmitButton icon={<RefreshCw data-icon="inline-start" aria-hidden="true"/>} pendingLabel="Dinamik verileri çekiliyor…">Seçili markayı API’den güncelle</SubmitButton></div>
-          <FieldDescription>{formatNumber(plan.dinamikBrands.length)} etkin marka · {formatNumber(plan.dinamikStale.length)} marka son 24 saatte güncellenmedi.</FieldDescription>
+          <FieldDescription>{formatNumber(plan.dinamikBrands.length)} etkin · {formatNumber(plan.dinamikStale.length)} marka 24 saattir güncellenmedi</FieldDescription>
         </Field></form>
       </SupplierSourceCard>
       <SupplierQualityCard quality={lastSucceeded?.quality} completedAt={lastSucceeded?.completed_at} scope={lastSucceeded?.list_group}
         filters={{ brand: lastSucceeded?.list_group }}>
-        {lastSucceeded && <p className="text-muted-foreground tabular-nums">Yalnız son çekilen marka · Stok satırı: {formatNumber(lastSucceeded.quality.stockRows)} · Fiyat satırı: {formatNumber(lastSucceeded.quality.priceRows)} · Tüm markalarda çelişkili kod: {formatNumber(items.conflicting)}</p>}
+        {lastSucceeded && <p className="text-muted-foreground tabular-nums">Son marka · Stok satırı: {formatNumber(lastSucceeded.quality.stockRows)} · Fiyat satırı: {formatNumber(lastSucceeded.quality.priceRows)} · Çelişkili kod (tümü): {formatNumber(items.conflicting)}</p>}
       </SupplierQualityCard>
       <SupplierRunHistory runs={data.recent} supplier="dinamik" name="Dinamik" emptyDescription="Zamanlayıcı marka listesini okuyup markaları sırayla çeker."/>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" role="region" aria-label="Dinamik marka kapsamı">

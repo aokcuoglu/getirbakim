@@ -29,7 +29,7 @@ export function InstallmentSettingsCard({ settings }: { settings: InstallmentSet
           : <Badge variant="secondary"><CircleMinus data-icon="inline-start" aria-hidden="true"/>Taksit kapalı</Badge>}</CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
-        {feeOffered && <Alert variant="warning" role="alert"><TriangleAlert aria-hidden="true"/><AlertDescription>Sözleşme metinleri taksiti vade farksız anlatıyor. Vade farkı olan bir taksit seçeneği açıksa yasal metni güncellemeden kaydetmeyin.</AlertDescription></Alert>}
+        {feeOffered && <Alert variant="warning" role="alert"><TriangleAlert aria-hidden="true"/><AlertDescription>Sözleşme taksiti vade farksız anlatıyor; vade farklı taksit için önce yasal metni güncelleyin.</AlertDescription></Alert>}
         <FieldGroup className="grid gap-6 md:grid-cols-2">
           <Field orientation="horizontal" className="md:col-span-2">
             <Switch id="installments-enabled" name="enabled" defaultChecked={settings.enabled}/>

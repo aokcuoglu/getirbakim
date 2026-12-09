@@ -99,7 +99,7 @@ export function EnrichmentVehicles({ productId }: { productId: string }) {
           {filtered > fitmentPageSize && <Button variant="outline" className="mt-2 w-full sm:w-auto" aria-busy={loadingMore} disabled={loadingMore || current.rows.length >= filtered} onClick={loadMore}>{current.rows.length >= filtered ? "Tümü yüklendi" : loadingMore ? "Yükleniyor…" : `Daha fazla göster (${Math.min(fitmentPageSize, filtered - current.rows.length)} satır)`}</Button>}
         </>}
       </div>
-      <p className="text-sm text-muted-foreground">Eşleşen kayıtlar araç kataloğuna bağlıdır. Teknik bilgiler kaynak satırını gösterir; motor kodları katalogda ayrıca doğrulanmaz.</p>
+      <p className="text-sm text-muted-foreground">Eşleşen kayıtlar araç kataloğuna bağlıdır; motor kodları ayrıca doğrulanmaz.</p>
     </>}
   </section>;
 }

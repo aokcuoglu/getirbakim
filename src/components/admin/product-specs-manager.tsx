@@ -17,6 +17,8 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
+const formatCount = (value: number) => value.toLocaleString("tr-TR");
+
 type Row = { key: string; value: string | null; automatic: string[]; status: "added" | "edited" | "hidden" | "automatic"; carried: boolean; id?: string };
 
 // Fixed display order, so a refresh after a change never moves rows under the pointer.
@@ -32,6 +34,7 @@ export function ProductSpecsManager({ productId, specs }: { productId: string; s
   const [pending, startTransition] = useTransition();
   const [key, setKey] = useState("");
   const [value, setValue] = useState("");
+  const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<{ key: string; value: string; several: boolean } | null>(null);
   const [result, setResult] = useState<ProductSpecActionResult | null>(null);
   const full = specs.rows.length >= productSpecLimit;
@@ -47,7 +50,7 @@ export function ProductSpecsManager({ productId, specs }: { productId: string; s
   };
   const add = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    mutate(() => setProductSpec({ productId, key, value }), () => { setKey(""); setValue(""); });
+    mutate(() => setProductSpec({ productId, key, value }), () => { setKey(""); setValue(""); setAdding(false); });
   };
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -64,31 +67,41 @@ export function ProductSpecsManager({ productId, specs }: { productId: string; s
   ].map((row, index) => ({ row, index })).sort((a, b) => statusOrder[a.row.status] - statusOrder[b.row.status] || a.index - b.index).map(({ row }) => row);
 
   return <div className="flex flex-col gap-4">
-    <form className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:items-end" onSubmit={add}>
-      <Field>
-        <FieldLabel htmlFor={ids.key}>Özellik</FieldLabel>
-        <Input id={ids.key} value={key} maxLength={200} required disabled={pending || full} placeholder="Örn. Montaj konumu" autoComplete="off"
-          onChange={event => setKey(event.target.value)}/>
-      </Field>
-      <Field>
-        <FieldLabel htmlFor={ids.value}>Değer</FieldLabel>
-        <Input id={ids.value} value={value} maxLength={500} required disabled={pending || full} placeholder="Örn. Ön aks" autoComplete="off"
-          onChange={event => setValue(event.target.value)}/>
-      </Field>
-      <Button type="submit" disabled={pending || full}>
-        {pending ? <><Spinner data-icon="inline-start"/>Kaydediliyor…</> : <><Plus data-icon="inline-start" aria-hidden="true"/>Ekle</>}</Button>
-      <FieldDescription className="sm:col-span-2 lg:col-span-3">
-        Özellik adını Türkçe (“Montaj konumu”) ya da kaynaktaki İngilizce adıyla (“Fitting Position”) yazabilirsiniz; aynı özellik tek ada çevrilir ve otomatik değerin yerine geçer.
-        Şu özellik adları katalog süzgeçlerinde de kullanılır: {facetSpecificationKeys.map(specificationLabel).join(", ")}.
-        {full && ` Bu ürün ${productSpecLimit} kayıt sınırına ulaştı; yeni özellik için önce birini kaldırın.`}
-      </FieldDescription>
-    </form>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <p className="text-muted-foreground">{full ? `${productSpecLimit} kayıt sınırına ulaşıldı; yeni özellik için önce birini kaldırın.` : `${formatCount(specs.rows.length)} elle karar · ${formatCount(automatic.size)} otomatik özellik`}</p>
+      <Button type="button" disabled={pending || full} onClick={() => { setResult(null); setAdding(true); }}><Plus data-icon="inline-start" aria-hidden="true"/>Özellik ekle</Button>
+    </div>
+    <Dialog open={adding} onOpenChange={open => { setAdding(open); if (!open) setResult(null); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader><DialogTitle>Özellik ekle</DialogTitle>
+          <DialogDescription>Değer otomatik değerin yerine geçer ya da yeni özellik ekler.</DialogDescription></DialogHeader>
+        <form className="flex flex-col gap-4" onSubmit={add}>
+          <Field>
+            <FieldLabel htmlFor={ids.key}>Özellik</FieldLabel>
+            <Input id={ids.key} value={key} maxLength={200} required disabled={pending || full} placeholder="Örn. Montaj konumu" autoComplete="off"
+              onChange={event => setKey(event.target.value)}/>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor={ids.value}>Değer</FieldLabel>
+            <Input id={ids.value} value={value} maxLength={500} required disabled={pending || full} placeholder="Örn. Ön aks" autoComplete="off"
+              onChange={event => setValue(event.target.value)}/>
+          </Field>
+          <FieldDescription>Türkçe ya da kaynaktaki İngilizce adı yazılabilir; aynı özellik tek ada çevrilir. Süzgeçte kullanılanlar: {facetSpecificationKeys.map(specificationLabel).join(", ")}.</FieldDescription>
+          {result?.status === "error" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>{result.message}</AlertDescription></Alert>}
+          <DialogFooter>
+            <DialogClose render={<Button type="button" variant="outline"/>}>Vazgeç</DialogClose>
+            <Button type="submit" disabled={pending || full}>
+              {pending ? <><Spinner data-icon="inline-start"/>Kaydediliyor…</> : <><Plus data-icon="inline-start" aria-hidden="true"/>Ekle</>}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
 
     <div aria-live="polite" className="empty:hidden">
       {result?.status === "success" && <Alert variant="success"><CircleCheck aria-hidden="true"/><AlertDescription>{result.message}</AlertDescription></Alert>}
     </div>
     {/* While the edit dialog is open, its own alert shows the error. */}
-    {result?.status === "error" && !editing && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>{result.message}</AlertDescription></Alert>}
+    {result?.status === "error" && !editing && !adding && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>{result.message}</AlertDescription></Alert>}
 
     {rows.length ? <Table controls={false}><caption className="sr-only">Teknik özellikler</caption>
       <TableHeader><TableRow><TableHead>Özellik</TableHead><TableHead>Değer</TableHead><TableHead>Durum</TableHead><TableHead><span className="sr-only">İşlem</span></TableHead></TableRow></TableHeader>
@@ -138,7 +151,7 @@ export function ProductSpecsManager({ productId, specs }: { productId: string; s
       <DialogContent>
         <form className="flex flex-col gap-4" onSubmit={save}>
           <DialogHeader><DialogTitle>{editing ? `${specificationLabel(editing.key)} özelliğini düzenle` : "Özelliği düzenle"}</DialogTitle>
-            <DialogDescription>Kaydedilen değer otomatik değerin yerine geçer; tedarikçi güncellemeleri onu değiştirmez.{editing?.several && " Birden çok otomatik değer tek değerle değişir."}</DialogDescription></DialogHeader>
+            <DialogDescription>Değer otomatik değerin yerine geçer.{editing?.several && " Birden çok otomatik değer tek değerle değişir."}</DialogDescription></DialogHeader>
           <Field>
             <FieldLabel htmlFor={ids.edit}>Değer</FieldLabel>
             <Input id={ids.edit} value={editing?.value ?? ""} maxLength={500} required disabled={pending} autoComplete="off"

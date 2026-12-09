@@ -31,7 +31,7 @@ export function PartnerInvoiceChangeDialog({ invoice, today }: { invoice: Marked
     <DialogContent className="sm:max-w-lg">
       <DialogHeader>
         <DialogTitle>{invoice.partner} · {invoice.invoiceRef} faturasını düzelt</DialogTitle>
-        <DialogDescription>{formatDay(invoice.invoiceDate)} tarihli bu fatura ile işaretlenen siparişlerin fatura bilgisini düzeltin ya da işareti gerekçeyle geri alın. Değişiklik kayıt altına alınır.</DialogDescription>
+        <DialogDescription>{formatDay(invoice.invoiceDate)} tarihli faturanın bilgisini düzeltin ya da işareti gerekçeyle geri alın.</DialogDescription>
       </DialogHeader>
       {/* Remounted on each open: fields start from the current invoice and the last result is not shown again. */}
       {open && <ChangeForm invoice={invoice} today={today} onSaved={() => setOpen(false)}/>}
@@ -119,7 +119,7 @@ function ChangeForm({ invoice, today, onSaved }: { invoice: MarkedInvoice; today
       </Field>
     </FieldGroup></fieldset>
     {undo
-      ? <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>{summary} yeniden partnerin alacağına ve limitine eklenir. Verilmiş siparişler etkilenmez; yeni siparişler limit dolarsa reddedilir.</AlertDescription></Alert>
+      ? <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>{summary} yeniden partnerin alacağına ve limitine eklenir.</AlertDescription></Alert>
       : <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>{summary} yeni fatura bilgisini alır; alacak değişmez.{collected && " Girilen tahsilatlar da yeni fatura bilgisine taşınır."}</AlertDescription></Alert>}
     {result.message && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>{result.message}</AlertDescription></Alert>}
     <DialogFooter>

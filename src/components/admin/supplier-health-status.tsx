@@ -57,7 +57,7 @@ export function SupplierHealthStatus({ health, supplier, name, unit, warehouse, 
     return <Alert variant="info" role="status">
       <Info aria-hidden="true"/>
       <AlertTitle>Otomatik güncelleme kapalı</AlertTitle>
-      <AlertDescription>Bu ortamda zamanlayıcı bilerek çalıştırılmıyor; {name} verileri elle yenileniyor. Son yenileme zamanı yukarıdaki kartlarda.</AlertDescription>
+      <AlertDescription>Bu ortamda zamanlayıcı bilerek kapalı; {name} verileri elle yenilenir.</AlertDescription>
     </Alert>;
   }
   const commerceStale = affected.filter(scope => scope.commerce_stale).length;
@@ -82,7 +82,7 @@ export function SupplierHealthStatus({ health, supplier, name, unit, warehouse, 
     <AlertTitle id={titleId}>{staleScopes ? `${name} verileri ${staleLabel}; güncelleme gerekiyor` : affected.length ? `${name} güncellemeleri yeniden deneme bekliyor` : "Otomatik güncelleme çalışmıyor"}</AlertTitle>
     <AlertDescription className="flex flex-col gap-2">
       <div role="status" className="flex flex-col gap-1">
-        <p>{affected.length > 0 ? `${number(affected.length)} ${words.locative} güncelleme sorunu var. Son başarılı veriler gösteriliyor.` : "Veriler güncel; ancak zamanlayıcıdan sinyal gelmediği için kendiliğinden yenilenmeyecek. Gerekirse elle güncelleyin."}{health.manual && " Otomatik güncelleme kapalı; veriyi elle yenileyin."}{liveCheckout && (commerceStale > 0 || catalogStale > 0) && " Canlı API kipinde güncelliği aşılan ürünlerin fiyatları satışta gizlenir."}</p>
+        <p>{affected.length > 0 ? `${number(affected.length)} ${words.locative} güncelleme sorunu var. Son başarılı veriler gösteriliyor.` : "Veriler güncel ama zamanlayıcıdan sinyal yok; kendiliğinden yenilenmez."}{health.manual && " Otomatik güncelleme kapalı; veriyi elle yenileyin."}{liveCheckout && (commerceStale > 0 || catalogStale > 0) && " Canlı API kipinde süresi aşılan fiyatlar satışta gizlenir."}</p>
         {(commerceStale > 0 || catalogStale > 0) && <p>{commerceStale > 0 && `${commerceLabel}: ${number(commerceStale)} ${words.locative} güncellik süresi aşıldı. `}{catalogStale > 0 && `Ürün listesi: ${number(catalogStale)} ${words.locative} güncellik süresi aşıldı.`}</p>}
         <p>Zamanlayıcı: {health.manual ? "Kapalı (elle yenileme)" : schedulerAlive ? "Çalışma sinyali güncel" : "Çalışma sinyali yok"} · {health.manual ? "Otomatik deneme yok" : nextRetry ? `${schedulerAlive ? "Sonraki deneme" : "Planlanan deneme"}: ${date(nextRetry)}${nextRetry.getTime() <= health.checked_at.getTime() ? " (çalıştırılması bekleniyor)" : ""}` : "Güncel zamanlama kaydı yok"} · İstanbul saati</p>
       </div>

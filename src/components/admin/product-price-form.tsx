@@ -121,7 +121,7 @@ export function ProductPriceForm({ productId, values, version, sources, now }: {
               {state(fixed, "price_kurus", productOverrideLabels.price_kurus)}
             </div>
             {money("price", selling?.auto != null ? `Formül: ${priceText(selling.auto)}` : "Formül fiyatı yok")}
-            <FieldDescription id={`${id("price")}-hint`}>KDV dahil; boş bırakılırsa formül uygulanır, oranlar kaynak satırındaki “Kâr ve KDV oranları” penceresinden yönetilir.</FieldDescription>
+            <FieldDescription id={`${id("price")}-hint`}>KDV dahil; boş bırakılırsa kâr ve KDV formülü uygulanır.</FieldDescription>
             {error("price")}
           </Field>
           <Field data-invalid={Boolean(errors.sale_price)} className="md:col-span-2">
@@ -130,7 +130,7 @@ export function ProductPriceForm({ productId, values, version, sources, now }: {
               {state(campaign, "sale_price_kurus", productOverrideLabels.sale_price_kurus)}
             </div>
             {money("sale_price", "Kampanya yok")}
-            <FieldDescription id={`${id("sale_price")}-hint`}>KDV dahil. Mağazada normal fiyat üstü çizili gösterilir. Normal fiyattan düşük değilse uygulanmaz.</FieldDescription>
+            <FieldDescription id={`${id("sale_price")}-hint`}>KDV dahil; normal fiyattan düşükse üstü çizili gösterilir.</FieldDescription>
             {error("sale_price")}
           </Field>
           <Field data-invalid={Boolean(errors.sale_from)}>

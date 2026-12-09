@@ -52,7 +52,7 @@ export async function DinamikItemDetail({ id, modal = false }: { id: string; mod
             "Kampanya alanı": item.price_data?.kampanyaOrani !== undefined ? formatExact(item.price_data.kampanyaOrani) : null,
             "Stok listesi fiyatı": !item.stock_data ? "Stok satırı yok" : typeof item.source_variants.stockListPrice === "number" ? `${money(Math.round(item.source_variants.stockListPrice * 100))} · fiyat listesiyle farklı` : "Fiyat listesiyle aynı",
           }} numeric={["Kampanya alanı"]}/>
-          <p className="mt-3 text-xs text-muted-foreground">Maliyet, liste fiyatından iskontolar sırayla düşülerek bulunur (KDV hariç); satış fiyatı bunun üstüne kâr ve KDV ekler. Tüm tarihler İstanbul saatindedir.</p>
+          <p className="mt-3 text-xs text-muted-foreground">Maliyet = liste fiyatı − sıralı iskontolar (KDV hariç) · İstanbul saati</p>
         </div>
       </div>}/>;
 }
