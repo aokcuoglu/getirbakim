@@ -22,7 +22,7 @@ export function ProductGallery({ images, alt, compact = false }: { images: Catal
       <Image key={image.src} className="block size-full object-contain" src={image.src} alt={label} width={image.width} height={image.height} sizes="(max-width: 750px) 95vw, 600px" preload={index === 0} />
       <span className="absolute right-5 bottom-4 opacity-0 transition-opacity group-hover/zoom:opacity-100 group-focus-visible/zoom:opacity-100 motion-reduce:transition-none"><ZoomIn size={19}/></span>
     </DialogTrigger>
-    <DialogContent showCloseButton={false} overlayClassName="bg-[#172331b3] supports-backdrop-filter:backdrop-blur-none" className="w-[min(900px,95vw)] max-w-none rounded-lg bg-white p-10 ring-0 sm:max-w-none max-[750px]:px-3 max-[750px]:pt-10 max-[750px]:pb-3 data-open:zoom-in-100">
+    <DialogContent showCloseButton={false} overlayClassName="bg-[#131419b3] supports-backdrop-filter:backdrop-blur-none" className="w-[min(900px,95vw)] max-w-none rounded-lg bg-white p-10 ring-0 sm:max-w-none max-[750px]:px-3 max-[750px]:pt-10 max-[750px]:pb-3 data-open:zoom-in-100">
       <DialogTitle className="sr-only">{label}</DialogTitle>
       <DialogClose render={<Button variant="ghost" size="icon" className={cn(storeButton({intent:"ghost",size:"icon"}),"absolute top-2 right-2")}/>} aria-label="Görseli kapat"><X className="size-6"/></DialogClose>
       <Image className="block h-[min(700px,72vh)] w-full object-contain" src={image.src} alt={label} width={image.width} height={image.height} sizes="90vw" />

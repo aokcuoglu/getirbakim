@@ -78,7 +78,7 @@ export function PurchaseForm({productId,name,available,maxQuantity=99,className,
       {/* ui/button's markup with one class (storefront.css) instead of ~940 characters per card. */}
       <ButtonPrimitive type="submit" data-slot="button" disabled={!available || pending} className={cn("buy-button",product&&"buy-button-product")}>{pending ? "Ekleniyor…" : "Sepete ekle"}</ButtonPrimitive>
     </form>;
-  const error=state.error && <p className={cn("my-2 max-w-[420px] text-[13px] leading-5 text-[#ae3025]",sticky&&"max-[600px]:mt-2 max-[600px]:mb-0")} role="alert">{state.error} <Link className="text-[#0065a5] underline" href="/sepet">Sepeti aç</Link></p>;
+  const error=state.error && <p className={cn("my-2 max-w-[420px] text-[13px] leading-5 text-destructive-strong",sticky&&"max-[600px]:mt-2 max-[600px]:mb-0")} role="alert">{state.error} <Link className="text-primary underline" href="/sepet">Sepeti aç</Link></p>;
   return <>
     {sticky ? <div className="buy-bar">{form}{error}</div> : <>{form}{error}</>}
     <Dialog open={open} onOpenChange={setOpen}>
@@ -89,25 +89,25 @@ export function PurchaseForm({productId,name,available,maxQuantity=99,className,
         {/* Outside the suggestions column, so it stays when the column (or its skeleton) goes; sr-only takes no grid cell. */}
         <p role="status" aria-live="polite" className="sr-only">{status}</p>
         <DialogClose render={<Button variant="ghost" size="icon" className={cn(storeButton({intent:"ghost",size:"icon"}),"absolute top-1 right-1 z-1")}/>} aria-label="Pencereyi kapat"><X className="size-5"/></DialogClose>
-        {(suggestions===null||suggestions.length>0) && <section aria-busy={suggestions===null} className="border-r border-[#e0e4e8] p-8 max-[760px]:border-t max-[760px]:border-r-0 max-[760px]:px-5 max-[760px]:py-6">
+        {(suggestions===null||suggestions.length>0) && <section aria-busy={suggestions===null} className="border-r border-border p-8 max-[760px]:border-t max-[760px]:border-r-0 max-[760px]:px-5 max-[760px]:py-6">
           <h2 className="mb-9 text-center text-2xl leading-8 font-semibold tracking-[-.5px] max-[760px]:mb-7 max-[760px]:text-left max-[760px]:text-xl">Bunları da inceleyebilirsin</h2>
-          {suggestions===null && <>{[0,1,2].map(i=><div key={i} aria-hidden className="grid grid-cols-[60px_1fr_auto] items-start gap-4 border-b border-[#dfe3e8] pt-[18px] pb-6 last:border-b-0 last:pb-0">
+          {suggestions===null && <>{[0,1,2].map(i=><div key={i} aria-hidden className="grid grid-cols-[60px_1fr_auto] items-start gap-4 border-b border-border pt-[18px] pb-6 last:border-b-0 last:pb-0">
             <Skeleton className="h-20 w-[60px]"/><div><Skeleton className="h-4 w-full"/><Skeleton className="mt-2 h-4 w-2/3"/><Skeleton className="mt-3 h-4 w-20"/></div><Skeleton className="h-[42px] w-[86px]"/>
           </div>)}</>}
-          {suggestions?.map(p=><article key={p.id} className="grid grid-cols-[60px_1fr_auto] items-start gap-4 border-b border-[#dfe3e8] pt-[18px] pb-6 last:border-b-0 last:pb-0">
+          {suggestions?.map(p=><article key={p.id} className="grid grid-cols-[60px_1fr_auto] items-start gap-4 border-b border-border pt-[18px] pb-6 last:border-b-0 last:pb-0">
           <Link className="flex h-20 items-center justify-center text-muted-foreground" href={p.href}>{p.image ? <Image className="max-h-20 max-w-[60px] object-contain" src={p.image} width={80} height={80} alt={p.name}/> : <Package size={36}/>}</Link>
-          <div><Link className="block text-sm leading-5 font-medium text-foreground hover:text-primary" href={p.href}>{p.name}</Link><strong className="mt-2.5 mb-1 block text-sm text-[#007bc4]">{money(p.price)}</strong><small className="text-[13px] text-muted-foreground">KDV dahil · Kargo hariç</small></div>
+          <div><Link className="block text-sm leading-5 font-medium text-foreground hover:text-primary" href={p.href}>{p.name}</Link><strong className="mt-2.5 mb-1 block text-sm text-primary">{money(p.price)}</strong><small className="text-[13px] text-muted-foreground">KDV dahil · Kargo hariç</small></div>
           <form action={action}><input type="hidden" name="productId" value={p.id}/><input type="hidden" name="quantity" value="1"/><Button type="submit" variant="outline" className={storeButton({intent:"outline",size:"md"})} disabled={pending}>Sepete ekle</Button></form>
         </article>)}</section>}
-        <section className="bg-[#f8f9f9] p-8 max-[760px]:row-start-1 max-[760px]:px-5 max-[760px]:py-7">
-          <DialogTitle id={titleId} className="mb-9 flex items-center gap-2.5 text-2xl leading-8 font-semibold tracking-[-.5px] max-[760px]:mb-7 max-[760px]:text-[22px] max-[760px]:leading-7"><CheckCircle2 size={30} className="shrink-0 text-[#459938]"/>Ürün sepetine eklendi</DialogTitle>
+        <section className="bg-muted p-8 max-[760px]:row-start-1 max-[760px]:px-5 max-[760px]:py-7">
+          <DialogTitle id={titleId} className="mb-9 flex items-center gap-2.5 text-2xl leading-8 font-semibold tracking-[-.5px] max-[760px]:mb-7 max-[760px]:text-[22px] max-[760px]:leading-7"><CheckCircle2 size={30} className="shrink-0 text-success"/>Ürün sepetine eklendi</DialogTitle>
           <div className="mb-8 flex items-start gap-6 text-sm leading-5">
             <Link className="grid size-20 shrink-0 place-items-center rounded-[5px] border border-input bg-white text-muted-foreground" href={state.added.href}>{state.added.image ? <Image className="size-16 object-contain" src={state.added.image} width={80} height={80} alt={state.added.name}/> : <Package size={36}/>}</Link>
             <div><Link className="mb-2.5 block font-medium text-foreground hover:text-primary" href={state.added.href}>{state.added.name}</Link><div className="flex items-center gap-6 [&_select]:h-8 [&_select]:min-h-8 [&_select]:w-[54px] max-md:[&_select]:h-11 max-md:[&_select]:min-h-11 max-md:[&_select]:w-[72px] [&_select]:rounded-[5px] [&_select]:border [&_select]:border-input [&_select]:bg-white [&_select]:px-2 [&_select]:py-1 [&_select]:text-sm"><CartQuantity key={`${state.added.id}-${state.added.quantity}`} productId={state.added.id} name={state.added.code} quantity={state.added.quantity} maxQuantity={state.added.maxQuantity} analyticsItem={catalogItem({id:state.added.itemId,name:state.added.itemName,brand:state.added.brand},state.added.price)}/><strong className="text-sm font-medium">{money(state.added.price)}</strong></div></div>
           </div>
           <DialogClose render={<Button variant="outline" className={cn(outline,"mb-4 w-full")}/>}>Alışverişe devam et</DialogClose>
           <Button className={cn(storeButton({intent:"primary",size:"lg"}),"w-full gap-2.5")} nativeButton={false} render={<Link href="/siparis-olustur"/>}><LockKeyhole className="size-[18px]"/>Siparişi tamamla</Button>
-          <Link className="mt-4 block text-center text-[13px] text-[#0065a5] hover:underline" href="/sepet">Sepeti görüntüle</Link>
+          <Link className="mt-4 block text-center text-[13px] text-primary hover:underline" href="/sepet">Sepeti görüntüle</Link>
         </section>
       </DialogContent>}
     </Dialog>
