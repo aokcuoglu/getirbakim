@@ -71,6 +71,8 @@ Manifest (`feeds/google.json`) ayrıca `imageRule: { replaced, dropped }` taşı
 
 Merchant Center "Resimde tanıtım amaçlı yer paylaşımı" reddi için ilk doldurma (2026-12-02): 1.232 reddedilen teklif, 525 ayrı otomatik görsele denk geldi (parts2world 446, spareto 78, trodo 1). Bu görseller toplam 2.830 mevcut üründe kullanılıyor (görselli ~290 bin ürünün yaklaşık %1'i); hiçbirinde yönetici yüklemesi yedeği yok, bu yüzden `noImage` ile beslemeden çıkarlar (%50 koruması çok uzakta). Neden: üreticinin görsele işlediği logo/yazılar (VALEO logosu, "Non-contractual picture, for illustration only"). Host başına sistematik değil (parts2world ~157 bin, spareto ~113 bin görsel), bu yüzden **host kuralı yok, sha256 listesi** var: `src/modules/seo/feed-image-denylist.ts` (sıralı, satır başına bir kayıt), `feedImageRules.sha256` bunu kullanır; `sources` boş.
 
+İkinci dışa aktarım (#1843, 2026-12-09): 7.044 yer paylaşımı reddi (5.049 ayrı otomatik görsel: parts2world 3.743, spareto 1.218, trodo 75, otoparcasan 13) ve 4 "Resim kodlaması geçersiz" reddi (24 karelik hareketli WebP, spareto) eklendi (toplam 5.053 yeni sha256, 14.212 mevcut üründe kullanılıyor). İlk 525 kayıttan hiçbiri bu dışa aktarımda tekrar görünmedi.
+
 Sonraki dışa aktarımdan sonra listeye **ekleme** yapılır: dışa aktarımda yalnız teklif kimliği (`Öğe Kimliği` = `supplier_items.id`) vardır; salt okunur tünelde şununla görsel hash'ine çevrilir:
 
 ```sql
