@@ -2,6 +2,32 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.61.0 — 2026-12-09
+
+Release of `dev` since v0.60.0 (8 pull requests). This release:
+- rebuilds the admin panel (`/yonetim`) around seven sections, with one job and one main table per page (epic [#1825](https://github.com/aokcuoglu/getirbakim/issues/1825));
+- lets a shopper on parts that fit a whole body generation (wipers, cabin filters, bulbs) skip the engine choice.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`.
+
+### Added
+- **Generation before engine** ([#1824](https://github.com/aokcuoglu/getirbakim/pull/1824), [#1823](https://github.com/aokcuoglu/getirbakim/issues/1823)): on categories whose fits are bound to the body generation, the vehicle picker lists the generation and hides the engine field; "Motorumu seçip aracımı garaja kaydet" still saves a full vehicle.
+
+### Changed
+- **Admin structure** (epic [#1825](https://github.com/aokcuoglu/getirbakim/issues/1825)):
+  - **Seven sections** ([#1827](https://github.com/aokcuoglu/getirbakim/pull/1827), [#1826](https://github.com/aokcuoglu/getirbakim/issues/1826)): the sidebar shows Genel bakış, Siparişler, Müşteriler, Ürünler, Katalog verisi, Tedarikçiler and Ayarlar, defined once in `adminNav`; each section's pages are tabs above the page with counts and status icons. A new page is a tab, not a sidebar entry.
+  - **Overview and orders** ([#1834](https://github.com/aokcuoglu/getirbakim/pull/1834), [#1828](https://github.com/aokcuoglu/getirbakim/issues/1828)): pending work first, history in "Ayrıntılar"; order delivery and payment details open in a dialog.
+  - **Customers** ([#1835](https://github.com/aokcuoglu/getirbakim/pull/1835), [#1832](https://github.com/aokcuoglu/getirbakim/issues/1832)): partners' six tables become one table with six tabs.
+  - **Products and matching** ([#1833](https://github.com/aokcuoglu/getirbakim/pull/1833), [#1831](https://github.com/aokcuoglu/getirbakim/issues/1831)) and **catalog data** ([#1836](https://github.com/aokcuoglu/getirbakim/pull/1836), [#1829](https://github.com/aokcuoglu/getirbakim/issues/1829)): at most four summary tiles and one main table; charts, source tables and diagnostics move to "Ayrıntılar".
+  - **Suppliers** ([#1837](https://github.com/aokcuoglu/getirbakim/pull/1837), [#1830](https://github.com/aokcuoglu/getirbakim/issues/1830)): "Güncelle" opens from the page header; run history, the duration chart, exchange rates and Dinamik brand coverage move to "Ayrıntılar"; the health alert above the tabs is one line, its scope table and retry form are on the sync tab.
+
+### Fixed
+- **Admin on phones** ([#1839](https://github.com/aokcuoglu/getirbakim/pull/1839), [#1838](https://github.com/aokcuoglu/getirbakim/issues/1838)): supplier filter toolbars wrap at 390 px instead of being clipped, and the products and shared-images tabs scroll.
+
+### Deploy and operations
+- No `db:setup` change; no vehicle or oil data change.
+- After `release-aws`, sign in to `/yonetim` and walk the seven sections on desktop and phone; on the storefront, pick a vehicle on `/kategori/silecek`.
+
 ## v0.60.0 — 2026-12-09
 
 Release of `dev` since v0.59.0 (4 pull requests). This release brings the admin panel (`/yonetim`) to the storefront's design language and makes it quieter (epic [#1806](https://github.com/aokcuoglu/getirbakim/issues/1806)): a title and at most one short line per page, rules behind a "Nasıl çalışır?" button, and edits in dialogs. The storefront is unchanged.
