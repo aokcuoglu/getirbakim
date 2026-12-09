@@ -23,12 +23,12 @@ export function DiscontinuedProduct({ title, brand, partNumber, images, art, tra
   title: string; brand: string; partNumber: string; images: CatalogProductImage[]; art?: string; trail: Crumb[];
   similar: { href: string; label: string }; reviews: ProductReviews | null; path: string;
 }) {
-  const crumbLink = "transition-colors hover:text-[#2d78c7] max-[750px]:inline-flex max-[750px]:min-h-11 max-[750px]:items-center";
+  const crumbLink = "transition-colors hover:text-brand-strong max-[750px]:inline-flex max-[750px]:min-h-11 max-[750px]:items-center";
   const sectionTitle = "mb-7 text-[26px] leading-[34px] font-semibold tracking-[-.6px] max-[750px]:mb-5 max-[750px]:text-[23px] max-[750px]:leading-[30px]";
   const shell = "mx-auto w-full max-w-[1440px] px-3.5 min-[1450px]:px-8 max-[750px]:px-4";
   return <div className="text-sm leading-5 text-foreground"><section className={shell}>
     <Breadcrumb aria-label="Sayfa yolu" className="py-3 max-[750px]:py-0">
-      <BreadcrumbList className="gap-[7px] text-[13px] leading-5 text-[#53677d] max-[750px]:flex-nowrap max-[750px]:overflow-x-auto max-[750px]:whitespace-nowrap max-[750px]:[scrollbar-width:none] max-[750px]:[&::-webkit-scrollbar]:hidden">
+      <BreadcrumbList className="gap-[7px] text-[13px] leading-5 text-muted-foreground max-[750px]:flex-nowrap max-[750px]:overflow-x-auto max-[750px]:whitespace-nowrap max-[750px]:[scrollbar-width:none] max-[750px]:[&::-webkit-scrollbar]:hidden">
         {trail.map((crumb, index) => index === trail.length - 1
           ? <BreadcrumbItem key={crumb.path} className="max-[750px]:shrink-0"><BreadcrumbPage className="text-inherit max-[750px]:block max-[750px]:max-w-[60vw] max-[750px]:truncate">{crumb.name}</BreadcrumbPage></BreadcrumbItem>
           : <Fragment key={crumb.path}><BreadcrumbItem className="max-[750px]:shrink-0"><BreadcrumbLink className={crumbLink} render={<Link href={crumb.path}/>}>{crumb.name}</BreadcrumbLink></BreadcrumbItem>
@@ -42,21 +42,21 @@ export function DiscontinuedProduct({ title, brand, partNumber, images, art, tra
       </div>
       <div className="pb-10 max-[750px]:pb-6">
         <h1 className="mb-2 text-[36px] leading-[42px] font-semibold tracking-[-1px] wrap-anywhere max-[1000px]:text-[30px] max-[1000px]:leading-9 max-[750px]:text-[27px] max-[750px]:leading-[34px] max-[750px]:tracking-[-.7px]">{title}</h1>
-        {reviews && <a className="mb-3 inline-flex min-h-11 items-center gap-2 text-[13px] text-[#0065c3] hover:underline" href={`#${reviewsAnchor}`}><RatingStars value={reviews.average} small/>{ratingText(reviews.average)} · {reviews.total} değerlendirme</a>}
+        {reviews && <a className="mb-3 inline-flex min-h-11 items-center gap-2 text-[13px] text-primary hover:underline" href={`#${reviewsAnchor}`}><RatingStars value={reviews.average} small/>{ratingText(reviews.average)} · {reviews.total} değerlendirme</a>}
         <dl className="my-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px]">
-          {brand && <div className="flex items-center gap-2"><dt className="text-[#53677d]">Marka</dt><dd className="m-0 font-semibold">{brand}</dd></div>}
-          {partNumber && <div className="flex min-w-0 items-center gap-2"><dt className="text-[#53677d]">Ürün kodu</dt><dd className="m-0 flex min-w-0 items-center gap-1"><span className="min-w-0 rounded-lg border border-border bg-[#f7f8fa] px-2.5 py-1 font-mono text-sm font-semibold wrap-anywhere">{partNumber}</span><CopyCodeButton code={partNumber}/></dd></div>}
+          {brand && <div className="flex items-center gap-2"><dt className="text-muted-foreground">Marka</dt><dd className="m-0 font-semibold">{brand}</dd></div>}
+          {partNumber && <div className="flex min-w-0 items-center gap-2"><dt className="text-muted-foreground">Ürün kodu</dt><dd className="m-0 flex min-w-0 items-center gap-1"><span className="min-w-0 rounded-lg border border-border bg-tint px-2.5 py-1 font-mono text-sm font-semibold wrap-anywhere">{partNumber}</span><CopyCodeButton code={partNumber}/></dd></div>}
         </dl>
-        <div className="my-5 flex items-start gap-3 rounded-[5px] border border-border bg-[#f8fafc] px-4 py-4">
-          <StoreIcon name="info" size={20} aria-hidden="true" className="mt-0.5 shrink-0 text-[#2e78c7]"/>
+        <div className="my-5 flex items-start gap-3 rounded-[5px] border border-border bg-tint px-4 py-4">
+          <StoreIcon name="info" size={20} aria-hidden="true" className="mt-0.5 shrink-0 text-primary"/>
           <div><h2 className="text-base leading-6 font-semibold">Bu ürün artık satılmıyor</h2>
-            <p className="mt-1 text-[#53677d]">Bu ürünü artık satışa sunmuyoruz.{reviews?.total ? " Daha önce satın alan müşterilerimizin değerlendirmelerini aşağıda okuyabilirsin." : ""}</p></div>
+            <p className="mt-1 text-muted-foreground">Bu ürünü artık satışa sunmuyoruz.{reviews?.total ? " Daha önce satın alan müşterilerimizin değerlendirmelerini aşağıda okuyabilirsin." : ""}</p></div>
         </div>
         <Button nativeButton={false} className={cn(storeButton({ intent: "primary" }), "max-[750px]:w-full")} render={<Link href={similar.href}/>}>{similar.label}<StoreIcon name="chevron-right" size={16} aria-hidden="true"/></Button>
       </div>
     </div>
   </section>
-  {reviews && <div className="border-t border-[#dce2e9] bg-[#f7f8fa] pt-2 pb-[60px] max-[750px]:pt-0 max-[750px]:pb-10"><div className={shell}>
+  {reviews && <div className="border-t border-border bg-tint pt-2 pb-[60px] max-[750px]:pt-0 max-[750px]:pb-10"><div className={shell}>
     <div className="max-w-[960px]"><ProductReviewsSection reviews={reviews} path={path} rulesHref={legalSectionHref("uyelik-ve-kullanim-kosullari", "Ürün Değerlendirmeleri")} titleClassName={sectionTitle}/></div>
   </div></div>}
   </div>;

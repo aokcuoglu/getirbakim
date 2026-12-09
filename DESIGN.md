@@ -40,6 +40,11 @@ References: the storefront redesign epic #1778 (owner decisions of 2026-12-08), 
 - Product card: 600 title, 800 price with slight negative tracking, primary compliance link, hover halo from the foundations. Category chips are 600 pills that hover to the accent tint with a primary border. The sidebar back tile is an accent square with primary text.
 - The brand-class badges (Premium red, Budget amber, standard green) keep their own colours: they are product semantics, not theme.
 
+### Product page (#1802)
+
+- The product name stays upright Manrope 700 (no display face on product names). The price is 800 with -0.02em tracking. Cards are `rounded-xl` with a hairline.
+- Secondary text is `text-muted-foreground`, links and code links `text-primary` (hover `brand-strong`), info and jump boxes `bg-accent` / `bg-tint`, tables and tabs hairline `--border` with `even:bg-tint` rows. Status copy uses `success` / `warning` / `destructive-strong` on their `-subtle` surfaces. The page and its components (purchase form, fitment, gallery, reviews, restock, discontinued) carry no hex colours.
+
 ### Buttons and controls
 
 Storefront buttons take their size and colour from `storeButton({intent,size})` (`src/components/store-button.ts`) on `ui/button`; `ui/button` itself stays the registry's.
