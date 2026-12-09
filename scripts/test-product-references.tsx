@@ -105,7 +105,7 @@ test("ProductReferences prints every row it is given, its links and the show-all
   const html = renderToStaticMarkup(<ProductReferences view={view} title="BOSCH 0 258 986 507 OEM ve muadil numaraları"/>);
   assert.ok(html.startsWith('<section class="mt-[42px] scroll-mt-[110px]" id="oem-numaralari"><h2 class="reference-title">BOSCH 0 258 986 507 OEM ve muadil numaraları</h2>'));
   // The scroll box is a labelled region holding the list.
-  assert.ok(html.includes('<div class="reference-list" tabindex="0" role="region" aria-label="OEM ve muadil numaraları"><dl>'));
+  assert.ok(html.includes('<div class="reference-list" tabindex="0" role="region" aria-label="OEM numaraları"><dl>'));
   assert.ok(html.includes('<p class="sr-only" role="status"></p>'));
   const printed = html.split('<div class="reference-row">').slice(1);
   assert.equal(printed.length, view.rows.length);

@@ -46,7 +46,7 @@ export function ProductReferences({ view, title }: { view: ReferenceView; title:
   const listed = everyBrand ? "Tüm numaralar listelendi" : `Tüm ${view.rowCount} marka listelendi`;
   return <section className="mt-[42px] scroll-mt-[110px]" id="oem-numaralari">
     <h2 className="reference-title">{title}</h2>
-    <div ref={listRef} className="reference-list" tabIndex={0} role="region" aria-label="OEM ve muadil numaraları"><dl>{(all ?? view.rows).map(([brand, codes, more]) => <div key={brand} className="reference-row">
+    <div ref={listRef} className="reference-list" tabIndex={0} role="region" aria-label="OEM numaraları"><dl>{(all ?? view.rows).map(([brand, codes, more]) => <div key={brand} className="reference-row">
       <dt>{brand}</dt>
       <dd>
         {codes.map(code => typeof code === "string" ? <span key={code}>{code}</span> : <Link key={code[0]} className="reference-link" href={code[1]}>{code[0]}</Link>)}

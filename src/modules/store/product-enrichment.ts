@@ -170,7 +170,7 @@ export function enrichmentFitmentRows(loaded: LoadedEnrichmentFitments, product:
 }
 
 export async function getCatalogProductDetails(products:{id:string;code:string;brand:string}[]){
- const details=new Map<string,{specifications:[string,string][];card:CardSpecification[];vehicleSpecific:boolean;partNumber:string}>();
+ const details=new Map<string,{specifications:[string,string][];card:CardSpecification[];vehicleSpecific:boolean;partNumber:string;curatedName?:string;categoryId?:number}>();
  if(!products.length)return details;
  // The enrichment is matched by the supplier's raw code and brand (#602); the admin's specifications (#603) apply on top.
  const [{rows},overrides]=await Promise.all([db.query<{supplier_item_id:string;supplier_code:string;supplier_brand:string;current_oem:string;donor_code:string;donor_brand:string;donor_item_id:string;donor_master_brand:string|null;manufacturer:string;manufacturer_part_number:string;payload:unknown;match_basis:unknown}>(`SELECT e.supplier_item_id,e.supplier_code,e.supplier_brand,e.manufacturer,e.manufacturer_part_number,${cardPayload},e.match_basis,
@@ -180,7 +180,9 @@ export async function getCatalogProductDetails(products:{id:string;code:string;b
   const product=products.find(p=>p.id===row.supplier_item_id),valid=product&&validEnrichment(row,product);
   if(!product||!valid)continue;
   const{data,basis}=valid;
-  details.set(product.id,{specifications:catalogSpecifications(data.specifications,basis.type==='exact_part'),card:[],vehicleSpecific:data.vehicles.length>0,partNumber:basis.type==='exact_part'?row.manufacturer_part_number:product.code});
+  // The shopper's part name (#1844) reads the enrichment's name and its category.
+  details.set(product.id,{specifications:catalogSpecifications(data.specifications,basis.type==='exact_part'),card:[],vehicleSpecific:data.vehicles.length>0,partNumber:basis.type==='exact_part'?row.manufacturer_part_number:product.code,
+   ...(data.displayName&&{curatedName:data.displayName}),...(data.categories[0]&&{categoryId:data.categories[0].id})});
  }
  for(const product of products){
   const own=overrides.get(product.id);

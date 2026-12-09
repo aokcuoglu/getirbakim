@@ -50,7 +50,7 @@ describe("feed items", () => {
   test("a known English supplier name: Turkish title and link (#915)", () => {
     const entry = item({ name: "BRAKE DISC" })!;
     assert.match(entry.title, /^BOSCH Fren Diski 0986479C20$/);
-    assert.equal(entry.link, `${base}/urun/bosch-fren-diski-0986479c20-${row.id}`);
+    assert.equal(entry.link, `${base}/urun/bosch-fren-diski-${row.id}`);
   });
 
   test("a running campaign: price is the regular price, sale_price the campaign's, with its window", () => {

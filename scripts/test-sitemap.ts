@@ -135,7 +135,7 @@ describe("sitemap helpers", () => {
   });
 
   test("page paths match the pages' canonicals; legal pages carry their date", () => {
-    assert.equal(productPath({ id: "abc", name: "Fren", name_overridden: false, display_brand: "BOSCH", display_code: "1" }), "/urun/bosch-fren-1-abc");
+    assert.equal(productPath({ id: "abc", name: "Fren", name_overridden: false, display_brand: "BOSCH", display_code: "1" }), "/urun/bosch-fren-abc");
     assert.equal(categoryPath("fren-252"), "/kategori/fren-252");
     assert.equal(makePath("alfa-romeo"), "/yedek-parca/alfa-romeo");
     assert.equal(absoluteUrl(siteUrl, "/katalog"), `${siteUrl}/katalog`);

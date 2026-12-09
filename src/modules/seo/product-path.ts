@@ -1,8 +1,7 @@
-// The storefront's one source of product addresses (#640): /urun/<slug>-<id>. The slug is brand, name and part number
+// The storefront's one source of product addresses (#640): /urun/<slug>-<id>. The slug is brand and shopper part name
 // as ASCII words; the id (a uuid) alone finds the product (product-id.ts). Server and store components import it; client
 // components get a finished href (it pulls in the name dictionary of readableProductName).
-import { shownProductName } from "@/modules/store/product-name";
-import { numberWithoutBrand } from "./product-meta";
+import { shopperPartName } from "@/modules/store/shopper-name";
 import { productIdPath } from "./product-id";
 
 /** What a product's address is built from: the catalog row's id, name (and whether an admin wrote it), brand and part number. */
@@ -34,24 +33,21 @@ function fitSlugWords(words: string[], limit: number, keepOne: boolean): string[
 }
 
 /**
- * "bosch-fren-balatasi-arka-0986494803": brand, name and part number as ASCII words. The name is the shown one
- * (shownProductName: an admin's as written, the Turkish name of a known English supplier name (#915: "BRAKE DISC" →
- * "fren-diski"), else a supplier's readable; the casing folds away, only the dropped "GENEL" and repeats remain). A changed
- * name changes the slug; the old address 308s to the new one (product page) and IndexNow reports both. Cut to 50
- * characters; brand and part number (without the brand's own prefix) are never cut, and the whole stays within 100
- * characters by shortening the name. "Belirtilmemiş" is no brand, a name equal to the part number is written once.
+ * "bosch-on-fren-balatasi": brand and the shopper's part name (shopperPartName, #1844) as ASCII words. The manufacturer's
+ * part number is left out (#1844: a shopper must not copy it from the address bar); the id at the end keeps addresses of
+ * one brand's same part apart. A changed name changes the slug; the old address 308s to the new one (product page) and
+ * IndexNow reports both. The name is cut to 50 characters and the whole stays within 100; "Belirtilmemiş" is no brand.
  * Empty when no word is left.
  */
 export function productSlug(product: Omit<ProductAddress, "id">): string {
   const brand = product.display_brand === unspecifiedBrand ? [] : slugWords(product.display_brand);
-  const number = slugWords(numberWithoutBrand(product.display_code, product.display_brand));
-  const name = slugWords(shownProductName(product));
-  const sameAsNumber = name.join("-") === number.join("-") || name.join("-") === slugWords(product.display_code).join("-");
-  const fixed = [...brand, ...number].join("-").length;
-  const room = Math.min(productSlugNameLimit, productSlugLimit - fixed - 2);
-  const shown = sameAsNumber ? [] : fitSlugWords(name, room, room >= productSlugNameLimit);
+  const code = new Set(slugWords(product.display_code).filter(word => /\d/.test(word)));
+  // A part name that is only the code (an unnamed row) prints nothing of it.
+  const name = slugWords(shopperPartName(product)).filter(word => !code.has(word));
+  const room = Math.min(productSlugNameLimit, productSlugLimit - brand.join("-").length - 2);
+  const shown = fitSlugWords(name, room, room >= productSlugNameLimit);
   const words: string[] = [];
-  for (const word of [...brand, ...shown, ...number]) if (words.at(-1) !== word) words.push(word);
+  for (const word of [...brand, ...shown]) if (words.at(-1) !== word) words.push(word);
   return words.join("-");
 }
 

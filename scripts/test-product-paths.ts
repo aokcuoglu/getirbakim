@@ -9,50 +9,46 @@ const id = "0000df72-b78a-4fca-92ec-700be2e7baf2";
 const product = (name: string, display_brand: string, display_code: string, name_overridden = false) => ({ id, name, name_overridden, display_brand, display_code });
 const slug = (name: string, brand: string, code: string) => productSlug({ name, name_overridden: false, display_brand: brand, display_code: code });
 
-test("brand, name and part number as ASCII words before the id", () => {
-  assert.equal(productPath(product("FREN BALATASI ARKA", "BOSCH", "BCH 0986494803")), `/urun/bosch-fren-balatasi-arka-bch-0986494803-${id}`);
-  // The brand's own prefix in the part number is dropped; a supplier prefix stays.
-  assert.equal(slug("AMORTISOR ARKA RL FIAT 500L EGEA 12>", "MONROE", "MONROE G1345"), "monroe-amortisor-arka-rl-fiat-500l-egea-12-g1345");
+test("brand and the shopper's part name as ASCII words before the id, never the part number (#1844)", () => {
+  assert.equal(productPath(product("FREN BALATASI ARKA", "BOSCH", "BCH 0986494803")), `/urun/bosch-arka-fren-balatasi-${id}`);
+  // The part type ends at the first number or vehicle make.
+  assert.equal(slug("AMORTISOR ARKA RL FIAT 500L EGEA 12>", "MONROE", "MONROE G1345"), "monroe-amortisor-arka-rl");
 });
 
 test("Turkish and accented letters fold by hand", () => {
-  assert.equal(slug("Yağ Filtresi", "FİLTRON", "OP 525/1"), "filtron-yag-filtresi-op-525-1");
-  assert.equal(slug("İç Çamurluk ISITMALI", "ÖZEL", "ŞĞ 1"), "ozel-ic-camurluk-isitmali-sg-1");
-  assert.equal(slug("YAG FILTRESI", "CITROËN", "1"), "citroen-yag-filtresi-1");
-  assert.equal(slug("INSIGNIA PARCA", "OPEL", "1"), "opel-insignia-parca-1");
+  assert.equal(slug("Yağ Filtresi", "FİLTRON", "OP 525/1"), "filtron-yag-filtresi");
+  assert.equal(slug("İç Çamurluk ISITMALI", "ÖZEL", "ŞĞ 1"), "ozel-ic-camurluk-isitmali");
+  assert.equal(slug("YAG FILTRESI", "CITROËN", "1"), "citroen-yag-filtresi");
+  assert.equal(slug("INSIGNIA PARCA", "OPEL", "1"), "opel-insignia-parca");
   assert.equal(slug("YAG FILTRESI", "X", "1"), slug("Yağ Filtresi", "X", "1"));
 });
 
 test("the readable name's dropped filler and repeats are dropped from the slug too", () => {
-  assert.equal(slug("YAG FILTRESI GENEL GENEL", "MANN", "W 712"), "mann-yag-filtresi-w-712");
-  assert.equal(slug("FILTRE FILTRE", "MANN", "W 712"), "mann-filtre-w-712");
-  assert.equal(slug("BOSCH FREN BALATASI", "BOSCH", "0986"), "bosch-fren-balatasi-0986");
+  assert.equal(slug("YAG FILTRESI GENEL GENEL", "MANN", "W 712"), "mann-yag-filtresi");
+  assert.equal(slug("FILTRE FILTRE", "MANN", "W 712"), "mann-filtre");
+  assert.equal(slug("BOSCH FREN BALATASI", "BOSCH", "0986"), "bosch-fren-balatasi");
 });
 
-test("an unspecified brand is left out; a name equal to the part number is written once", () => {
-  assert.equal(slug("FREN BALATASI", "Belirtilmemiş", "AB 12"), "fren-balatasi-ab-12");
-  assert.equal(slug("0986494803", "BOSCH", "0986494803"), "bosch-0986494803");
-  assert.equal(slug("BOSCH 0986494803", "BOSCH", "BOSCH 0986494803"), "bosch-0986494803");
+test("an unspecified brand is left out; a name that is only the part number reads as a spare part", () => {
+  assert.equal(slug("FREN BALATASI", "Belirtilmemiş", "AB 12"), "fren-balatasi");
+  assert.equal(slug("0986494803", "BOSCH", "0986494803"), "bosch-yedek-parca");
+  assert.equal(slug("BOSCH 0986494803", "BOSCH", "BOSCH 0986494803"), "bosch-yedek-parca");
 });
 
 test("long names are cut at a word to 50 characters and the whole stays within 100", () => {
   const name = "ON FREN BALATASI DISK TIPI HAVALANDIRMALI KALIN YUKSEK PERFORMANS SERAMIK KAPLAMALI TAKIM 4 LU";
   const long = slug(name, "FEBI BILSTEIN", "FEBI 123456");
-  // The brand's first word is dropped from the number; what stands between brand and number is the name.
-  assert.ok(long.startsWith("febi-bilstein-") && long.endsWith("-123456"), long);
-  const shown = long.slice("febi-bilstein-".length, -"-123456".length);
-  assert.ok(shown.length <= 50 && name.toLowerCase().replace(/ /g, "-").startsWith(shown), shown);
+  assert.ok(long.startsWith("febi-bilstein-") && !long.includes("123456"), long);
   assert.ok(long.length <= 100);
-  // A part number and brand that fill the budget leave no room: the name goes, brand and number stay whole.
-  const crowded = slug("FREN BALATASI", "A".repeat(40), `${"B".repeat(30)} ${"C".repeat(30)}`);
-  assert.equal(crowded, `${"a".repeat(40)}-${"b".repeat(30)}-${"c".repeat(30)}`);
-  // A single long word still stays within its own limit rule: the first word is kept when the name is the only part.
+  const crowded = slug("FREN BALATASI", "A".repeat(90), "B 1");
+  assert.equal(crowded, `${"a".repeat(90)}-fren`);
   assert.equal(slug("X".repeat(70), "Belirtilmemiş", ""), "x".repeat(70));
 });
 
 test("nothing left gives the bare id address", () => {
   assert.equal(productPath(product("!!!", "Belirtilmemiş", "")), `/urun/${id}`);
-  assert.equal(productPath(product("", "", "")), productIdPath(id));
+  assert.equal(productPath(product("", "", "")), `/urun/yedek-parca-${id}`);
+  assert.equal(productIdPath(id), `/urun/${id}`);
 });
 
 test("addresses are valid, idempotent paths", () => {
@@ -61,7 +57,7 @@ test("addresses are valid, idempotent paths", () => {
     assert.match(productPath(sample), pattern);
     assert.equal(productPath(sample), productPath(sample));
   }
-  assert.equal(slug("RADYATOR", "KALE RADYATOR", "KALE 12345"), "kale-radyator-12345");
+  assert.equal(slug("RADYATOR", "KALE RADYATOR", "KALE 12345"), "kale-radyator");
 });
 
 test("the id is read from the end of a segment, whatever comes before", () => {
@@ -94,11 +90,11 @@ test("round trip: the id of any address is the product's", () => {
 
 test("an admin's name is the slug as written; a supplier's name goes through readableProductName (#686)", () => {
   // The supplier's repeated "GENEL" is dropped by the readable form; an admin wrote it, so it stays.
-  assert.equal(productPath(product("YAG FILTRESI GENEL", "BOSCH", "1", true)), `/urun/bosch-yag-filtresi-genel-1-${id}`);
-  assert.equal(productPath(product("YAG FILTRESI GENEL", "BOSCH", "1")), `/urun/bosch-yag-filtresi-1-${id}`);
+  assert.equal(productPath(product("YAG FILTRESI GENEL", "BOSCH", "1", true)), `/urun/bosch-yag-filtresi-genel-${id}`);
+  assert.equal(productPath(product("YAG FILTRESI GENEL", "BOSCH", "1")), `/urun/bosch-yag-filtresi-${id}`);
   assert.equal(shownProductName(product("YAG FILTRESI GENEL", "BOSCH", "1", true)), "YAG FILTRESI GENEL");
   assert.equal(shownProductName(product("YAG FILTRESI GENEL", "BOSCH", "1")), "Yağ Filtresi");
-  assert.equal(productPath(product("ÖN FREN BALATASI", "BOSCH", "1", true)), `/urun/bosch-on-fren-balatasi-1-${id}`);
+  assert.equal(productPath(product("ÖN FREN BALATASI", "BOSCH", "1", true)), `/urun/bosch-on-fren-balatasi-${id}`);
 });
 
 test("a card prints the admin's all-caps name as written, with the store brand and part number (#686)", () => {
@@ -109,9 +105,9 @@ test("a card prints the admin's all-caps name as written, with the store brand a
 
 test("a known English supplier name is shown, carded and addressed in Turkish; an admin's name stays as written (#915)", () => {
   assert.equal(shownProductName(product("BRAKE PAD SET, DISC BRAKE", "BOSCH", "0986494803")), "Disk Fren Balata Seti");
-  assert.equal(productPath(product("BRAKE PAD SET, DISC BRAKE", "BOSCH", "0986494803")), `/urun/bosch-disk-fren-balata-seti-0986494803-${id}`);
+  assert.equal(productPath(product("BRAKE PAD SET, DISC BRAKE", "BOSCH", "0986494803")), `/urun/bosch-disk-fren-balata-seti-${id}`);
   assert.equal(shownProductName(product("BRAKE PAD SET, DISC BRAKE", "BOSCH", "1", true)), "BRAKE PAD SET, DISC BRAKE");
-  assert.equal(productPath(product("BRAKE PAD SET, DISC BRAKE", "BOSCH", "1", true)), `/urun/bosch-brake-pad-set-disc-brake-1-${id}`);
+  assert.equal(productPath(product("BRAKE PAD SET, DISC BRAKE", "BOSCH", "1", true)), `/urun/bosch-brake-pad-set-disc-brake-${id}`);
   const card = { code: "BCH 1", display_code: "BCH 1", brand: "BCH", display_brand: "BOSCH", name: "BRAKE DISC", name_overridden: false };
   assert.equal(catalogCardTitle(card), "Fren Diski BOSCH 1");
   // An unknown English name stays readable, never hidden.
