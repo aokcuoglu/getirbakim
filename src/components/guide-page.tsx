@@ -9,7 +9,7 @@ import { storeButton } from "@/components/store-button";
 import { cn } from "@/lib/utils";
 
 const date = new Intl.DateTimeFormat("tr-TR", { dateStyle: "long", timeZone: "UTC" });
-const prose = "text-[15px] leading-[1.9] text-muted-foreground [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-3 [&_h2]:mt-9 [&_h2]:mb-3 [&_h2]:text-[22px] [&_h2]:leading-8 [&_h2]:font-semibold [&_h2]:tracking-[-.4px] [&_h2]:text-foreground [&_li]:mb-1.5 [&_p]:mb-4 [&_table]:w-full [&_table]:min-w-[28rem] [&_table]:border-collapse [&_table]:text-left [&_table]:text-sm [&_td]:border [&_td]:border-border [&_td]:p-3 [&_th]:border [&_th]:border-border [&_th]:bg-[#f7f8fa] [&_th]:p-3 [&_th]:font-semibold [&_th]:text-foreground [&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-6";
+const prose = "text-[15px] leading-[1.9] text-muted-foreground [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-3 [&_h2]:mt-9 [&_h2]:mb-3 [&_h2]:text-[22px] [&_h2]:leading-8 [&_h2]:font-semibold [&_h2]:tracking-[-.4px] [&_h2]:text-foreground [&_li]:mb-1.5 [&_p]:mb-4 [&_table]:w-full [&_table]:min-w-[28rem] [&_table]:border-collapse [&_table]:text-left [&_table]:text-sm [&_td]:border [&_td]:border-border [&_td]:p-3 [&_th]:border [&_th]:border-border [&_th]:bg-tint [&_th]:p-3 [&_th]:font-semibold [&_th]:text-foreground [&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-6";
 
 /** One guide article: breadcrumb, H1, short answer, dates, body, sources, related categories and links. */
 export function GuidePage({ guide }: { guide: Guide }) {

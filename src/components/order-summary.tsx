@@ -41,14 +41,14 @@ export function OrderSummary({items,discount,shipping,checkout=false,className}:
     <p className="mb-4 text-[13px] text-muted-foreground">Sepetinde {quantity} ürün var</p>
     <div className="flex items-center gap-4 border-y border-border py-4 text-sm leading-5">
       <StoreIcon name="truck" className="size-6 shrink-0 text-muted-foreground"/>
-      <div><strong className="mb-1 block font-medium">Tek noktadan sevkiyat</strong><span className="block text-[13px] text-[#28652b]">Stok ve teslimat süresi teyit edilecek</span><small className="mt-1 block text-xs">{totals.freeShippingRemaining>0 ? `${money(totals.freeShippingRemaining)} daha ekle, kargo ücretsiz olsun.` : totals.shipping ? `Kargo ücreti ${money(totals.shipping)}.` : "Kargo ücretsiz."}</small></div>
+      <div><strong className="mb-1 block font-medium">Tek noktadan sevkiyat</strong><span className="block text-[13px] text-success">Stok ve teslimat süresi teyit edilecek</span><small className="mt-1 block text-xs">{totals.freeShippingRemaining>0 ? `${money(totals.freeShippingRemaining)} daha ekle, kargo ücretsiz olsun.` : totals.shipping ? `Kargo ücreti ${money(totals.shipping)}.` : "Kargo ücretsiz."}</small></div>
     </div>
     {snapshot && <p className="m-0 pt-3 text-xs leading-[18px] text-muted-foreground">Fiyat ve stok bilgileri son kayıtlara dayanır. Siparişin fiyat ve stok teyidi bekleyecek.</p>}
     {checkout && <SummaryLines items={items} discount={discount}/>}
     <SummaryTotals totals={totals} discount={discount} checkout={checkout}/>
     {!checkout && <div className="grid gap-4">
       {valid ? <Button nativeButton={false} className={cn(storeButton({ intent: "primary", size: "lg" }), "w-full gap-2.5 max-[760px]:hidden")} render={<Link href="/siparis-olustur"/>}><StoreIcon name="lock-keyhole" className="size-[18px]"/>Siparişi tamamla</Button>
-        : <p id="cart-invalid" className="my-2 max-w-[420px] text-[13px] leading-5 text-[#ae3025]">Siparişe devam etmek için uygun olmayan ürünleri kaldır veya adetlerini güncelle.</p>}
+        : <p id="cart-invalid" className="my-2 max-w-[420px] text-[13px] leading-5 text-destructive-strong">Siparişe devam etmek için uygun olmayan ürünleri kaldır veya adetlerini güncelle.</p>}
       <Button variant="outline" nativeButton={false} className={cn(storeButton({ intent: "outline", size: "lg" }), "w-full gap-2.5 max-[760px]:hidden")} render={<Link href={catalogPath}/>}>Alışverişe devam et</Button>
     </div>}
     <p className="mt-3.5 mb-0 text-center text-xs text-muted-foreground">{PAYMENT_NOTICE}</p>

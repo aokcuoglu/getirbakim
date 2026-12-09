@@ -39,7 +39,7 @@ export function FaqContent() {
         </div>;
       })}
     </section>)}
-    <section aria-labelledby="destek" className="mt-10 mb-8 rounded-lg border border-border bg-[#f7f8fa] p-5">
+    <section aria-labelledby="destek" className="mt-10 mb-8 rounded-lg border border-border bg-tint p-5">
       <h2 id="destek" className="mb-2 text-base leading-6 font-semibold">Aradığın yanıtı bulamadın mı?</h2>
       <p className="text-sm leading-[1.9] text-muted-foreground"><ContactLines/></p>
     </section>

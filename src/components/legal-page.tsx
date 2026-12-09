@@ -32,7 +32,7 @@ export function LegalBlocks({ blocks }: { blocks: LegalNode[] }) {
 }
 
 /** Body typography of legal texts (16px, docs/legal-content.md); shared by the order contract copy. */
-export const legalBodyClass = "[&_li]:text-base [&_li]:leading-[1.9] [&_li]:text-[#546371] [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-3 [&_p]:text-base [&_p]:leading-[1.9] [&_p]:text-[#546371] [&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-6";
+export const legalBodyClass = "[&_li]:text-base [&_li]:leading-[1.9] [&_li]:text-muted-foreground [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-3 [&_p]:text-base [&_p]:leading-[1.9] [&_p]:text-muted-foreground [&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-6";
 /** Bordered card and section heading of legal pages. */
 export const legalCardClass = "rounded-md border border-border p-[22px] max-[600px]:p-[18px]";
 export const legalHeadingClass = "m-0 mb-3.5 text-[19px] leading-[1.5] font-semibold";
@@ -46,7 +46,7 @@ export function legalMetadata(slug: string): Metadata {
 export function LegalPage({ slug }: { slug: string }) {
   const page = legalDocument(slug);
   if (!page) notFound();
-  const box = "rounded-md border border-border bg-[#f7f9fb] p-[22px] max-[600px]:p-[18px]";
+  const box = "rounded-md border border-border bg-tint p-[22px] max-[600px]:p-[18px]";
   const card = legalCardClass;
   const heading = legalHeadingClass;
   return <section className="mx-auto min-h-[55vh] w-full max-w-[1200px] px-8 pt-7 pb-14 max-[600px]:px-5 max-[600px]:pt-6 max-[600px]:pb-10 [&_a:not([data-back])]:text-primary [&_a:not([data-back])]:underline [&_a:not([data-back])]:underline-offset-3 [&_a:not([data-back])]:wrap-anywhere">
