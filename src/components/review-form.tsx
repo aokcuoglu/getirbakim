@@ -62,7 +62,7 @@ export function ReviewForm({orderId,productId,productName,saved,maskedDefault,ma
     </div>
     <div><Button type="submit" disabled={pending} className={cn(storeButton({intent:"primary",size:"lg"}),"max-[600px]:w-full disabled:cursor-wait")}>{saved?"Değerlendirmeyi güncelle":"Değerlendirmeyi gönder"}</Button></div>
     <p className="sr-only" role="status" aria-live="polite">{pending?"Değerlendirmen gönderiliyor…":""}</p>
-    {state.status==="success"&&<p className="rounded-[4px] bg-[#e8f4ec] px-3 py-2.5 text-[13px] leading-5 text-[#1e5e3e]" role="status">{state.message}</p>}
-    {state.status==="error"&&<p className="text-[13px] leading-5 text-[#ae3025]" role="alert">{state.message}</p>}
+    {state.status==="success"&&<p className="rounded-[4px] bg-success-subtle px-3 py-2.5 text-[13px] leading-5 text-success" role="status">{state.message}</p>}
+    {state.status==="error"&&<p className="text-[13px] leading-5 text-destructive-strong" role="alert">{state.message}</p>}
   </form>;
 }

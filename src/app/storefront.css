@@ -7,7 +7,7 @@
      with ui/checkbox's look and the store colours; lucide's check as a white background when checked. The label around
      it is the touch target (.facet-option is 44px tall on a phone). */
   .store-check {
-    @apply relative size-5 shrink-0 cursor-pointer appearance-none rounded-[4px] border border-input bg-white bg-center bg-no-repeat transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 checked:border-brand checked:bg-brand forced-colors:appearance-auto;
+    @apply relative size-5 shrink-0 cursor-pointer appearance-none rounded-[6px] border border-input bg-white bg-center bg-no-repeat transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 checked:border-brand checked:bg-brand forced-colors:appearance-auto;
     &:checked { background-size: 14px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E"); }
   }
   .facet-option { @apply mb-2.5 flex min-h-5 max-[768px]:mb-0 max-[768px]:min-h-11 cursor-pointer items-center gap-2 text-sm leading-5 font-normal has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60; }
@@ -25,34 +25,34 @@
   /* Product page: OEM and equivalent numbers (ProductReferences: the page's section title, the scroll box, a brand row
      with its numbers, a linked number and the count of numbers left out, #1211). */
   .reference-title { @apply mb-7 text-[26px] leading-[34px] font-semibold tracking-[-.6px] max-[750px]:mb-5 max-[750px]:text-[23px] max-[750px]:leading-[30px]; }
-  .reference-list { @apply m-0 max-h-[420px] overflow-y-auto overscroll-contain rounded-lg border border-[#dce2e9] bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0065c3] max-[750px]:max-h-[360px]; }
-  .reference-row { @apply grid grid-cols-[180px_minmax(0,1fr)] gap-6 border-b border-[#e0e5eb] px-5 py-[15px] last:border-0 max-[750px]:grid-cols-[100px_minmax(0,1fr)] max-[750px]:gap-4 max-[750px]:p-3.5 max-[750px]:text-[13px]; }
-  .reference-row > dt { @apply text-[#53677d]; }
+  .reference-list { @apply m-0 max-h-[420px] overflow-y-auto overscroll-contain rounded-lg border border-border bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-[750px]:max-h-[360px]; }
+  .reference-row { @apply grid grid-cols-[180px_minmax(0,1fr)] gap-6 border-b border-border px-5 py-[15px] last:border-0 max-[750px]:grid-cols-[100px_minmax(0,1fr)] max-[750px]:gap-4 max-[750px]:p-3.5 max-[750px]:text-[13px]; }
+  .reference-row > dt { @apply text-muted-foreground; }
   .reference-row > dd { @apply m-0 flex flex-wrap gap-x-[22px] gap-y-2 font-medium wrap-anywhere; }
-  .reference-link { @apply text-[#0065c3] hover:underline focus-visible:underline; }
+  .reference-link { @apply text-primary hover:underline focus-visible:underline; }
   .reference-more { @apply font-normal whitespace-nowrap text-muted-foreground; }
 
   /* Product page "Uyumlu araçlar" (ProductFitment): a model group, its trigger with the chevron and row count, and the
      model page link. The chevron and the link's arrow are masks of lucide's chevron-right / arrow-right over the text
      colour (#1211: no svg per group); the chevron turns with the trigger's own data-panel-open. */
-  .fitment-group { @apply border-t border-[#e0e5eb]; }
+  .fitment-group { @apply border-t border-border; }
   .fitment-trigger {
-    @apply flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-none border-0 bg-transparent px-4 py-5 text-left text-base leading-5 text-foreground outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#2e78c7];
-    &::before { @apply size-[18px] shrink-0 bg-[#53677d] transition-transform; content: ""; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat; }
+    @apply flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-none border-0 bg-transparent px-4 py-5 text-left text-base leading-5 text-foreground outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring;
+    &::before { @apply size-[18px] shrink-0 bg-muted-foreground transition-transform; content: ""; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat; }
     &[data-panel-open]::before { @apply rotate-90; }
   }
   .fitment-count { @apply ml-auto text-[11px] whitespace-nowrap text-muted-foreground max-[750px]:hidden; }
   .fitment-link {
-    @apply mr-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-[5px] px-2 text-[13px] leading-5 font-medium whitespace-nowrap text-[#0065c3] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2e78c7];
+    @apply mr-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[13px] leading-5 font-medium whitespace-nowrap text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring;
     &::after { @apply size-3.5 shrink-0 bg-current; content: ""; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14'/%3E%3Cpath d='m12 5 7 7-7 7'/%3E%3C/svg%3E") center / contain no-repeat; }
   }
   /* Its toolbar (make and model selects, "Sıfırla", search), status line and load-failure alert. The selects are native
      ones with ui/native-select's look as the page set it (40px, white, 5px corners), the chevron a mask of lucide's
      chevron-down; the select and search borders are the outline-control border (DESIGN.md, 3:1 on white). */
-  .fitment-toolbar { @apply flex flex-wrap items-center gap-2 rounded-t-lg border border-[#dce2e9] bg-white p-4; }
+  .fitment-toolbar { @apply flex flex-wrap items-center gap-2 rounded-t-lg border border-border bg-white p-4; }
   .fitment-select {
     @apply relative block w-[200px] max-[1000px]:w-40 max-[750px]:w-full;
-    & > select { @apply h-10 w-full min-w-0 appearance-none rounded-[5px] border border-control-border bg-white py-1 pr-8 pl-3 text-sm transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50; }
+    & > select { @apply h-10 w-full min-w-0 appearance-none rounded-lg border border-control-border bg-white py-1 pr-8 pl-3 text-sm transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50; }
     &::after { @apply pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 bg-foreground; content: ""; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat; }
   }
   /* Forced colours repaint backgrounds: the masked icons keep the system text colour instead. */
@@ -61,18 +61,18 @@
     .fitment-trigger::before, .fitment-link::after, .fitment-select::after { background-color: CanvasText; }
   }
   .fitment-search {
-    @apply flex h-10 min-w-40 flex-1 items-center gap-3 rounded-[5px] border border-control-border px-3.5 text-muted-foreground focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 max-[750px]:basis-full;
+    @apply flex h-10 min-w-40 flex-1 items-center gap-3 rounded-lg border border-control-border px-3.5 text-muted-foreground focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 max-[750px]:basis-full;
     & > input { @apply h-[38px] w-full min-w-0 border-0 bg-transparent py-2 text-[13px] text-foreground outline-none placeholder:text-muted-foreground; }
   }
-  .fitment-status { @apply m-0 border-x border-[#dce2e9] bg-white px-4 py-3 text-xs leading-5 text-muted-foreground; }
-  .fitment-alert { @apply flex flex-wrap items-center gap-x-3 border-x border-t border-[#dce2e9] bg-white px-4 text-sm leading-5; }
+  .fitment-status { @apply m-0 border-x border-border bg-white px-4 py-3 text-xs leading-5 text-muted-foreground; }
+  .fitment-alert { @apply flex flex-wrap items-center gap-x-3 border-x border-t border-border bg-white px-4 text-sm leading-5; }
   /* The product page's text buttons ("Sıfırla", "Tekrar dene", "Tüm … göster"; ProductFitment, ProductReferences):
      ui/button with storeButton({intent: "link", size: "md"}) and px-2 as rendered, like .store-cta (no icon-slot,
      invalid or dark states; the loading spinner keeps the svg rules). Busy (aria-disabled) shows the progress cursor. */
   .fitment-text-button { @apply inline-flex h-auto min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-transparent bg-transparent bg-clip-padding px-2 py-2.5 text-sm leading-5 font-medium whitespace-nowrap text-primary underline-offset-4 transition-all outline-none select-none hover:underline focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring active:not-aria-[haspopup]:translate-y-px aria-disabled:cursor-progress aria-disabled:no-underline [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4; }
 
   /* Product page, 600px and below (#876): the purchase form is a fixed bottom bar; the body keeps its height free. */
-  .buy-bar { @apply max-[600px]:fixed max-[600px]:inset-x-0 max-[600px]:bottom-0 max-[600px]:z-40 max-[600px]:border-t max-[600px]:border-border max-[600px]:bg-white max-[600px]:pr-[max(16px,env(safe-area-inset-right))] max-[600px]:pl-[max(16px,env(safe-area-inset-left))] max-[600px]:pt-3 max-[600px]:pb-[calc(12px+env(safe-area-inset-bottom))] max-[600px]:shadow-[0_-4px_16px_#212b3614]; }
+  .buy-bar { @apply max-[600px]:fixed max-[600px]:inset-x-0 max-[600px]:bottom-0 max-[600px]:z-40 max-[600px]:border-t max-[600px]:border-border max-[600px]:bg-white max-[600px]:pr-[max(16px,env(safe-area-inset-right))] max-[600px]:pl-[max(16px,env(safe-area-inset-left))] max-[600px]:pt-3 max-[600px]:pb-[calc(12px+env(safe-area-inset-bottom))] max-[600px]:shadow-[0_-8px_24px_-12px_rgb(19_35_94/0.3)]; }
   .buy-bar .buy-form.buy-form-product { @apply max-[600px]:mb-0; }
   .buy-bar-price { @apply hidden shrink-0 text-base leading-5 font-semibold text-foreground max-[600px]:block; }
   body:has(.buy-bar) { @apply max-[600px]:pb-[calc(72px+env(safe-area-inset-bottom))]; }
@@ -84,11 +84,11 @@
   .buy-form { @apply mb-4 flex gap-2; }
   .buy-form-product { @apply mb-5 items-center gap-2.5; }
   .buy-quantity { @apply h-12 w-[66px] flex-[0_0_66px] cursor-pointer rounded-md border border-control-border bg-white px-2.5 py-2 max-[767.98px]:w-[72px] max-[767.98px]:flex-[0_0_72px] text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed; }
-  .buy-quantity-product { @apply w-16 flex-[0_0_64px] rounded-[5px] py-2.5 max-[767.98px]:w-[72px] max-[767.98px]:flex-[0_0_72px]; }
+  .buy-quantity-product { @apply w-16 flex-[0_0_64px] rounded-lg py-2.5 max-[767.98px]:w-[72px] max-[767.98px]:flex-[0_0_72px]; }
   /* ui/button with the store override, minus the svg, icon, invalid and dark states a text-only submit never has. */
-  .buy-button { @apply inline-flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md border border-primary bg-primary bg-clip-padding px-2 py-[13px] text-sm font-semibold whitespace-nowrap text-white transition-all outline-none select-none hover:border-brand-strong hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:border-[#e6e9ec] disabled:bg-[#e6e9ec] disabled:text-muted-foreground disabled:opacity-100 max-[600px]:group-data-[view=grid]/listing:px-1 max-[360px]:group-data-[view=grid]/listing:px-0.5 max-[360px]:group-data-[view=grid]/listing:leading-4 max-[360px]:group-data-[view=grid]/listing:whitespace-normal; }
+  .buy-button { @apply inline-flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md border border-primary bg-primary bg-clip-padding px-2 py-[13px] text-sm font-semibold whitespace-nowrap text-white transition-all outline-none select-none hover:border-brand-strong hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:border-border disabled:bg-border disabled:text-muted-foreground disabled:opacity-100 max-[600px]:group-data-[view=grid]/listing:px-1 max-[360px]:group-data-[view=grid]/listing:px-0.5 max-[360px]:group-data-[view=grid]/listing:leading-4 max-[360px]:group-data-[view=grid]/listing:whitespace-normal; }
   /* The disabled background is repeated so it still wins over this hover, as it did in the utility order. */
-  .buy-button-product { @apply w-60 flex-none rounded-[5px] text-base disabled:bg-[#e6e9ec] disabled:text-[#7a8490] max-[750px]:w-auto max-[750px]:flex-1; }
+  .buy-button-product { @apply w-60 flex-none rounded-lg text-base disabled:bg-border disabled:text-muted-foreground max-[750px]:w-auto max-[750px]:flex-1; }
   /* The product page's purchase card (#1757): the button fills the card beside the quantity. */
   .buy-form-card { @apply mb-0; }
   .buy-form-card .buy-button-product { @apply w-auto flex-1 rounded-lg; }
@@ -103,6 +103,8 @@
      back in; the transparent header and the invisible category strip leave the logo/tools and search rows on a white card,
      the only part that takes taps (the frame and header pass them through to the page under the empty strip).
      Focus or an open menu inside keeps it in view. */
+  /* Home, Bakım Robotu and promo surfaces (#1792): the cobalt radial gradient behind white text. */
+  .hero-gradient { background: radial-gradient(120% 140% at 85% 0%, var(--hero-1) 0%, var(--hero-2) 48%, var(--hero-3) 100%); }
   .site-chrome {
     @apply text-sm leading-5 font-normal text-foreground;
     @apply max-[599.98px]:in-data-header-pin:pointer-events-none max-[599.98px]:in-data-header-pin:sticky max-[599.98px]:in-data-header-pin:top-0 max-[599.98px]:in-data-header-pin:z-41;
@@ -110,34 +112,34 @@
     @apply motion-safe:max-[599.98px]:in-data-[header-pin=shown]:transition-[translate] motion-safe:max-[599.98px]:in-data-[header-pin=shown]:duration-200 motion-safe:max-[599.98px]:in-data-[header-pin=hidden]:transition-[translate] motion-safe:max-[599.98px]:in-data-[header-pin=hidden]:duration-200;
     @apply max-[599.98px]:has-focus-visible:translate-none max-[599.98px]:has-aria-expanded:translate-none;
   }
-  .site-topbar { @apply h-[42px] border-b border-border bg-white max-[600px]:hidden group-data-[route=checkout]/route:hidden; }
+  .site-topbar { @apply h-[42px] border-b border-border bg-tint text-[13px] text-muted-foreground max-[600px]:hidden group-data-[route=checkout]/route:hidden; }
   .site-topbar-inner { @apply mx-auto flex h-full w-full max-w-[1350px] items-center justify-between gap-6 px-[15px]; }
-  .site-topbar-links { @apply flex h-full items-center gap-6 [&>a]:inline-flex [&>a]:items-center [&>a]:gap-1.5 [&>a:hover]:text-brand max-[850px]:[&>a:first-child]:hidden max-[640px]:[&>a:last-child]:hidden; }
+  .site-topbar-links { @apply flex h-full items-center gap-6 [&>a]:inline-flex [&>a]:items-center [&>a]:gap-1.5 [&>a:hover]:text-primary max-[850px]:[&>a:first-child]:hidden max-[640px]:[&>a:last-child]:hidden; }
   /* The country and currency are fixed (one option each), so they are plain text, sized like the select triggers they replaced. */
   .site-topbar-locale { @apply flex h-full items-center [&>span]:flex [&>span]:h-8 [&>span]:items-center [&>span]:py-1.5 [&>span]:pr-[25px] [&>span]:pl-2 [&>span]:text-sm [&>span]:leading-5 [&>span]:whitespace-nowrap [&>span:first-child]:w-[112px] [&>span:last-child]:w-20; }
   .site-logo { @apply w-[158px] max-[600px]:w-[148px] max-[370px]:w-[120px] group-data-[route=checkout]/route:w-[180px] group-data-[route=checkout]/route:max-[600px]:w-[148px] group-data-[route=checkout]/route:max-[370px]:w-[120px]; }
-  .site-nav-robot { @apply ml-auto inline-flex min-h-5 items-center gap-1.5 text-brand hover:underline hover:underline-offset-3 max-[600px]:min-h-11; }
-  .site-nav-help { @apply inline-flex min-h-5 items-center gap-1.5 text-[#923830] max-[1300px]:hidden; }
+  .site-nav-robot { @apply ml-auto inline-flex min-h-5 items-center gap-1.5 font-semibold text-primary hover:underline hover:underline-offset-3 max-[600px]:min-h-11; }
+  .site-nav-help { @apply inline-flex min-h-5 items-center gap-1.5 text-destructive-strong max-[1300px]:hidden; }
   /* 44px hit area without changing the drawn size (#1181): a centred ::before at least 44x44. */
   .tap-44, .site-nav-catalog, .site-nav-item, .site-nav-trigger, .site-nav-robot, .site-nav-help {
     @apply relative before:absolute before:top-1/2 before:left-1/2 before:h-11 before:w-full before:min-w-11 before:-translate-x-1/2 before:-translate-y-1/2 before:content-[''];
   }
   /* CategoryMenu: the bar's links and the buttons that open the mega menu (the buttons add the reset). */
   .site-nav-all { @apply w-[101px] shrink-0 border-r border-input max-[1100px]:w-[60px]; }
-  .site-nav-catalog { @apply flex h-7 min-h-7 w-[76px] items-center justify-center gap-2 rounded-none border-0 bg-white p-0 text-sm font-medium text-foreground hover:bg-muted hover:text-brand max-[1100px]:w-11 max-[600px]:h-11 max-[600px]:min-h-11; }
-  .site-nav-item { @apply inline-flex min-h-5 shrink-0 items-center gap-1.5 text-[length:inherit] leading-[inherit] font-medium hover:text-brand aria-expanded:text-brand max-[600px]:min-h-11 max-[600px]:min-w-11 max-[600px]:justify-center; }
-  .site-nav-trigger { @apply rounded-none border-0 bg-transparent p-0 text-inherit hover:bg-transparent inline-flex min-h-5 shrink-0 items-center gap-1.5 text-[length:inherit] leading-[inherit] font-medium hover:text-brand aria-expanded:text-brand max-[600px]:min-h-11 max-[600px]:min-w-11 max-[600px]:justify-center; }
-  .sheet-account-row { @apply flex w-full items-center gap-3 text-left text-foreground hover:bg-[#f4f5f6] hover:text-brand [&>svg:last-child]:ml-auto [&>svg:last-child]:shrink-0 min-h-[49px] border-b border-border px-4 py-3 text-sm font-normal; }
+  .site-nav-catalog { @apply flex h-7 min-h-7 w-[76px] items-center justify-center gap-2 rounded-none border-0 bg-white p-0 text-sm font-semibold text-foreground hover:bg-accent hover:text-primary max-[1100px]:w-11 max-[600px]:h-11 max-[600px]:min-h-11; }
+  .site-nav-item { @apply inline-flex min-h-5 shrink-0 items-center gap-1.5 text-[length:inherit] leading-[inherit] font-semibold text-secondary-foreground hover:text-primary aria-expanded:text-primary max-[600px]:min-h-11 max-[600px]:min-w-11 max-[600px]:justify-center; }
+  .site-nav-trigger { @apply rounded-none border-0 bg-transparent p-0 text-inherit hover:bg-transparent inline-flex min-h-5 shrink-0 items-center gap-1.5 text-[length:inherit] leading-[inherit] font-semibold text-secondary-foreground hover:text-primary aria-expanded:text-primary max-[600px]:min-h-11 max-[600px]:min-w-11 max-[600px]:justify-center; }
+  .sheet-account-row { @apply flex w-full items-center gap-3 text-left text-foreground hover:bg-tint hover:text-primary [&>svg:last-child]:ml-auto [&>svg:last-child]:shrink-0 min-h-[49px] border-b border-border px-4 py-3 text-sm font-normal; }
   /* SiteFooter (links variant), its link groups, social icons and the preferences button. */
   .site-footer { @apply border-t border-border bg-white pt-12 text-sm leading-5 text-foreground group-data-[route=home]/route:max-[600px]:pt-4; }
   .site-footer-grid { @apply mx-auto grid w-full max-w-[1350px] grid-cols-[2fr_1fr_1fr] gap-5 px-[15px] pb-10 group-data-[route=standard]/route:max-[768px]:grid-cols-2 group-data-[route=standard]/route:max-[768px]:[&>*:first-child]:col-span-full group-data-[route=home]/route:max-[600px]:grid-cols-1 group-data-[route=home]/route:max-[600px]:gap-0 group-data-[route=home]/route:max-[600px]:pb-4; }
-  .site-footer-bar { @apply mx-auto flex w-full max-w-[1350px] items-center justify-between gap-6 border-t border-border bg-[#f8f9f9] px-[15px] py-4 text-xs leading-5 text-muted-foreground max-[600px]:flex-col max-[600px]:items-stretch max-[600px]:gap-2 max-[600px]:text-[11px]; }
+  .site-footer-bar { @apply mx-auto flex w-full max-w-[1350px] items-center justify-between gap-6 border-t border-border bg-white px-[15px] py-5 text-[13px] leading-5 text-muted-foreground max-[600px]:flex-col max-[600px]:items-stretch max-[600px]:gap-2 max-[600px]:text-xs; }
   .site-footer-bar-end { @apply flex items-center gap-4 max-[600px]:justify-between; }
-  .footer-links { @apply [&>a]:block [&>a]:py-1 [&>a]:text-sm [&>a]:leading-5 max-[600px]:[&>a]:flex max-[600px]:[&>a]:min-h-11 max-[600px]:[&>a]:items-center [&>a]:text-foreground; }
-  .footer-links-accent { @apply [&>a]:block [&>a]:text-sm [&>a]:leading-5 max-[600px]:[&>a]:flex max-[600px]:[&>a]:min-h-11 max-[600px]:[&>a]:items-center [&>a]:py-0 [&>a]:text-brand-strong; }
-  .footer-group-title { @apply mt-0 mb-4 text-sm leading-5 font-medium; }
+  .footer-links { @apply [&>a]:block [&>a]:py-1 [&>a]:text-sm [&>a]:leading-5 max-[600px]:[&>a]:flex max-[600px]:[&>a]:min-h-11 max-[600px]:[&>a]:items-center [&>a]:text-secondary-foreground [&>a:hover]:text-primary; }
+  .footer-links-accent { @apply [&>a]:block [&>a]:text-sm [&>a]:leading-5 max-[600px]:[&>a]:flex max-[600px]:[&>a]:min-h-11 max-[600px]:[&>a]:items-center [&>a]:py-0 [&>a]:font-semibold [&>a]:text-primary; }
+  .footer-group-title { @apply mt-0 mb-4 text-xs leading-5 font-bold tracking-[.12em] text-muted-foreground uppercase; }
   .social-list { @apply m-0 flex list-none items-center gap-2 p-0; }
-  .social-link { @apply flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-brand; }
+  .social-link { @apply flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-primary; }
   .cookie-preferences { @apply inline min-h-6 cursor-pointer rounded-none border-0 bg-transparent p-0 text-[length:inherit] leading-[inherit] text-inherit font-normal underline underline-offset-3 hover:bg-transparent hover:text-primary; }
   /* Landscape notch (#911): viewport-fit=cover lets the page run under the side safe areas; the static chrome and main content pad by them (0 elsewhere). Fixed bars pad themselves. */
   .site-topbar, .site-header, #main-content, .site-footer { @apply pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]; }
@@ -150,7 +152,7 @@
     @apply max-[600px]:h-auto max-[600px]:min-h-0 max-[600px]:flex-wrap max-[600px]:gap-x-3 max-[600px]:gap-y-2 max-[600px]:py-2.5;
     @apply group-data-[route=checkout]/route:h-[65px] group-data-[route=checkout]/route:min-h-[65px] group-data-[route=checkout]/route:py-4;
     @apply min-[600px]:in-data-home-scrolled:fixed min-[600px]:in-data-home-scrolled:inset-x-0 min-[600px]:in-data-home-scrolled:top-0 min-[600px]:in-data-home-scrolled:z-41 min-[600px]:in-data-home-scrolled:max-w-none! min-[600px]:in-data-home-scrolled:border-b min-[600px]:in-data-home-scrolled:border-border min-[600px]:in-data-home-scrolled:bg-white min-[600px]:in-data-home-scrolled:px-[max(15px,calc((100vw-1320px)/2),env(safe-area-inset-left),env(safe-area-inset-right))]! min-[600px]:in-data-home-scrolled:pt-[calc(24px+env(safe-area-inset-top))] min-[600px]:in-data-home-scrolled:h-[calc(88px+env(safe-area-inset-top))];
-    @apply max-[599.98px]:in-data-header-pin:pointer-events-auto max-[599.98px]:in-data-header-pin:bg-white max-[599.98px]:in-data-header-pin:shadow-[0_1px_0_var(--border),0_4px_16px_#212b3614];
+    @apply max-[599.98px]:in-data-header-pin:pointer-events-auto max-[599.98px]:in-data-header-pin:bg-white max-[599.98px]:in-data-header-pin:shadow-[0_1px_0_var(--border),0_8px_24px_-12px_rgb(19_35_94/0.35)];
     @apply min-[600px]:in-data-catalog-scrolled:fixed min-[600px]:in-data-catalog-scrolled:inset-x-0 min-[600px]:in-data-catalog-scrolled:top-0 min-[600px]:in-data-catalog-scrolled:z-41 min-[600px]:in-data-catalog-scrolled:max-w-none! min-[600px]:in-data-catalog-scrolled:border-b min-[600px]:in-data-catalog-scrolled:border-border min-[600px]:in-data-catalog-scrolled:bg-white min-[600px]:in-data-catalog-scrolled:px-[max(15px,calc((100vw-1320px)/2),env(safe-area-inset-left),env(safe-area-inset-right))]! min-[600px]:in-data-catalog-scrolled:pt-[calc(24px+env(safe-area-inset-top))] min-[600px]:in-data-catalog-scrolled:h-[calc(88px+env(safe-area-inset-top))];
   }
   .site-header-nav {
@@ -169,11 +171,11 @@
   .header-tool {
     @apply flex min-h-11 items-center gap-2.5 rounded-md border-0 bg-transparent p-0 text-left text-sm leading-5 font-normal text-foreground hover:bg-transparent hover:text-foreground disabled:bg-transparent disabled:text-foreground;
     @apply max-[1100px]:[&>span]:hidden max-[600px]:w-11 max-[600px]:justify-center;
-    @apply [&>span>strong]:flex [&>span>strong]:max-w-[115px] [&>span>strong]:items-center [&>span>strong]:gap-[5px] [&>span>strong]:overflow-hidden [&>span>strong]:text-ellipsis [&>span>strong]:text-sm [&>span>strong]:leading-5 [&>span>strong]:font-medium;
+    @apply [&>span>strong]:flex [&>span>strong]:max-w-[115px] [&>span>strong]:items-center [&>span>strong]:gap-[5px] [&>span>strong]:overflow-hidden [&>span>strong]:text-ellipsis [&>span>strong]:text-sm [&>span>strong]:leading-5 [&>span>strong]:font-semibold;
     @apply [&>span>small]:block [&>span>small]:max-w-[115px] [&>span>small]:overflow-hidden [&>span>small]:text-[13px] [&>span>small]:leading-[18px] [&>span>small]:text-ellipsis [&>span>small]:whitespace-nowrap [&>span>small]:text-muted-foreground;
   }
   /* Not-found page: the ui/button, ui/empty and storeButton class lists as rendered (no svg, icon, invalid or dark states). */
-  .store-not-found { @apply flex min-w-0 flex-1 flex-col items-center p-6 text-center text-balance mx-auto min-h-[55vh] w-full max-w-[1280px] justify-start gap-0 rounded-2xl border border-dashed border-border bg-[#f7f8fa] px-6 py-14; }
+  .store-not-found { @apply flex min-w-0 flex-1 flex-col items-center p-6 text-center text-balance mx-auto min-h-[55vh] w-full max-w-[1280px] justify-start gap-0 rounded-2xl border border-dashed border-border bg-tint px-6 py-14; }
   .store-not-found-title { @apply font-heading text-[22px] leading-5 font-semibold tracking-normal; }
   .store-not-found-text { @apply mx-auto mb-6 max-w-[460px] text-sm leading-6 text-muted-foreground; }
   .store-cta { @apply inline-flex shrink-0 items-center justify-center border bg-clip-padding whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring active:not-aria-[haspopup]:translate-y-px h-auto gap-2 rounded-lg focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring border-primary bg-primary font-semibold text-primary-foreground hover:border-brand-strong hover:bg-brand-strong hover:text-primary-foreground min-h-12 px-5 py-3 text-base leading-6; }
@@ -203,9 +205,9 @@
   .home-card-amount { @apply block text-base leading-[21px] font-medium; }
   .home-card-regular { @apply block text-[13px] leading-[18px] text-muted-foreground; }
   .home-make-tile { @apply flex h-[88px] min-w-0 flex-col items-center justify-center gap-2 rounded-md border border-border bg-white p-2.5 text-center text-xs leading-4 font-medium text-foreground hover:border-brand hover:text-primary; }
-  .home-brand-tile { @apply flex h-[70px] min-w-0 items-center justify-center bg-white px-[7px] text-center text-sm leading-[18px] font-medium text-foreground hover:bg-[#f8f9f9] hover:text-primary max-md:px-2 max-md:text-[13px]; }
+  .home-brand-tile { @apply flex h-[70px] min-w-0 items-center justify-center bg-white px-[7px] text-center text-sm leading-[18px] font-medium text-foreground hover:bg-muted hover:text-primary max-md:px-2 max-md:text-[13px]; }
   .home-brand-logo { @apply h-[50px] w-[120px] max-w-full object-contain; }
-  .home-category-tile { @apply flex h-[180px] flex-col items-center justify-center rounded-[4px] border border-[#dfe3e8] bg-white p-6 text-center text-foreground hover:border-brand hover:text-brand max-md:h-40 max-md:px-2 max-md:py-3.5; }
+  .home-category-tile { @apply flex h-[180px] flex-col items-center justify-center rounded-xl border border-border bg-white p-6 text-center text-foreground hover:border-brand hover:text-brand max-md:h-40 max-md:px-2 max-md:py-3.5; }
   .home-category-tile-image { @apply grid h-[90px] w-[135px] max-w-full shrink-0 place-items-center; }
   .home-category-tile-name { @apply flex h-10 w-full items-center justify-center overflow-hidden text-sm leading-[18px] font-medium; }
   /* HomeCategoryTabs (#1295): Base UI's Tabs.List / Tabs.Tab with the line look the shadcn TabsList / TabsTrigger class
@@ -218,23 +220,23 @@
 @layer components {
   /* Listing markup repeated per category, filter group or model family (#642). Each class is the exact utility list the
      element carried before; the -related, -open and -folded classes follow their base class and override it. */
-  .facet-tree-link { @apply flex min-h-[30px] items-center justify-between py-[5px] pr-[35px] pl-[25px] text-sm leading-5 font-medium text-foreground transition-colors hover:text-brand aria-[current=page]:mx-2 aria-[current=page]:rounded-lg aria-[current=page]:bg-[#eef7fd] aria-[current=page]:pr-[27px] aria-[current=page]:pl-[17px] aria-[current=page]:font-semibold aria-[current=page]:text-[#0063b4]; }
+  .facet-tree-link { @apply flex min-h-[30px] items-center justify-between py-[5px] pr-[35px] pl-[25px] text-sm leading-5 font-medium text-foreground transition-colors hover:text-primary aria-[current=page]:mx-2 aria-[current=page]:rounded-lg aria-[current=page]:bg-accent aria-[current=page]:pr-[27px] aria-[current=page]:pl-[17px] aria-[current=page]:font-semibold aria-[current=page]:text-accent-foreground; }
   .facet-trigger { @apply flex min-h-[50px] w-full cursor-pointer rounded-none border-0 bg-transparent text-foreground items-center justify-between px-[25px] py-[15px] max-[768px]:px-5 text-left text-base leading-5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset; }
   .facet-search { @apply relative mx-[25px] mb-[15px] block pt-[5px]; }
-  .facet-search-input { @apply h-10 w-full max-[768px]:h-11 rounded-md border border-input bg-white py-2 pr-2.5 pl-8 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50; }
+  .facet-search-input { @apply h-10 w-full max-[768px]:h-11 rounded-lg border border-input bg-white py-2 pr-2.5 pl-8 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50; }
   .facet-options { @apply max-h-[300px] overflow-auto px-[25px] pt-[5px] pb-[25px] max-[768px]:px-5 max-[768px]:pb-4; }
   .facet-options-open { @apply max-[768px]:max-h-80 max-[768px]:overscroll-contain; }
   .facet-options-folded { @apply max-[768px]:max-h-none max-[768px]:overflow-visible; }
 
   /* CategoryCards (default and "related" band) and the phone's CatalogCategoryChips. */
-  .category-card { @apply flex min-h-[176px] flex-col items-center justify-center gap-3 rounded-[4px] border border-[#e5e7eb] bg-white px-4 py-6 text-center text-sm text-foreground transition-colors hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring; }
-  .category-card-related { @apply rounded-md border-border max-[600px]:min-h-[190px]; }
+  .category-card { @apply flex min-h-[176px] flex-col items-center justify-center gap-3 rounded-xl border border-border bg-white px-4 py-6 text-center text-sm text-foreground transition-colors hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring; }
+  .category-card-related { @apply rounded-xl border-border max-[600px]:min-h-[190px]; }
   .category-card-image { @apply grid h-[90px] w-full place-items-center; }
-  .category-chip { @apply flex min-h-11 items-center rounded-full border border-border bg-white px-4 text-sm whitespace-nowrap text-foreground transition-colors hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring; }
+  .category-chip { @apply flex min-h-11 items-center rounded-full border border-border bg-white px-4 text-sm font-semibold whitespace-nowrap text-foreground transition-colors hover:border-primary hover:bg-accent hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring; }
 
   /* Catalog popular-make list items and a make page's model families (VehicleModelList). */
   /* "Popüler araç markaları" (#1767): chips on the soft canvas instead of a comma-separated line. */
-  .make-list-item { @apply inline-flex min-h-10 items-center rounded-full bg-[#f3f5f8] px-3.5 text-[13px] leading-[18px] font-medium transition-colors hover:bg-[#eef7fd] hover:text-[#0063b4] max-[768px]:min-h-11; }
+  .make-list-item { @apply inline-flex min-h-10 items-center rounded-full bg-muted px-3.5 text-[13px] leading-[18px] font-medium transition-colors hover:bg-accent hover:text-accent-foreground max-[768px]:min-h-11; }
   .model-family { @apply mb-4 break-inside-avoid; }
   .model-family-title { @apply mb-1 text-sm leading-5 font-semibold; }
   .model-family-list { @apply text-[13px] leading-[18px]; }

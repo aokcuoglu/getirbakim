@@ -102,12 +102,12 @@ export function PaymentDialog({ orderId, popup, total, installments = 1, onDismi
   return <Dialog open={open} disablePointerDismissal onOpenChange={next => { if (!next && !paid) dismiss(); }}>
     <DialogContent showCloseButton={false} overlayClassName={storeDialogOverlay} aria-labelledby="payment-dialog-title" className={storeDialogContent}>
         {!paid && <Button variant="ghost" className={cn(storeButton({intent:"ghost",size:"icon"}),"absolute top-1 right-1")} onClick={dismiss} aria-label="Ödeme penceresini kapat"><X className="size-5" aria-hidden/></Button>}
-        <div className={cn("mx-auto grid size-14 place-items-center rounded-full", paid ? "bg-[#ebf5ed] text-[#2e7d32]" : "bg-[#e5f2fa] text-primary")}>{paid ? <CheckCircle2 className="size-8" aria-hidden/> : <LockKeyhole className="size-7" aria-hidden/>}</div>
+        <div className={cn("mx-auto grid size-14 place-items-center rounded-full", paid ? "bg-success-subtle text-success" : "bg-accent text-primary")}>{paid ? <CheckCircle2 className="size-8" aria-hidden/> : <LockKeyhole className="size-7" aria-hidden/>}</div>
         <DialogTitle id="payment-dialog-title" className="mt-4 mb-1 text-[22px] leading-7 font-semibold tracking-[-0.4px]">{title}</DialogTitle>
         <p className="mb-4 text-xl font-semibold text-primary">{total}</p>
-        {!paid && installments > 1 && <p className="-mt-2 mb-4 text-sm leading-[22px] font-medium text-[#454f5b]">{installmentHint(installments)}.</p>}
+        {!paid && installments > 1 && <p className="-mt-2 mb-4 text-sm leading-[22px] font-medium text-secondary-foreground">{installmentHint(installments)}.</p>}
         {error ? <Alert role="status" className={storeErrorBox}>{text}</Alert>
-          : <p className="m-0 text-sm leading-[22px] text-[#454f5b]" role="status">{text}</p>}
+          : <p className="m-0 text-sm leading-[22px] text-secondary-foreground" role="status">{text}</p>}
         {phase === "open" && <>
           <span className="mt-5 block h-[3px] animate-[payment-progress_1.4s_linear_infinite] rounded-[3px] bg-[linear-gradient(90deg,#e5f2fa_0,#007bc4_50%,#e5f2fa_100%)] bg-size-[200%_100%] motion-reduce:animate-none motion-reduce:bg-primary" aria-hidden/>
         </>}

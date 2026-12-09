@@ -207,7 +207,7 @@ npm run supplier:health
 
 Acil durdurma: `configure-supplier-sync.ts --group=ALL --enabled=false --commerce-enabled=false` (veriler korunur, satış bayatlık kuralına göre kapanır). Zamanlamayı altyapıda kapatmak yerine bunu tercih edin; çalışmayan zamanlayıcı sağlık ucunda `stopped` görünür.
 
-**Dış izleme:** `GET /api/health/suppliers` zamanlayıcı durmuşsa ya da etkin bir grup bayat/başarısızsa **503** döner; gövdede yalnız toplu durum (`status`, `scheduler`, `groups`, `issues`, `oldest_commerce_success`) ve bilgi amaçlı `open_price_anomalies` (açık fiyat anomalisi sayısı; 503 üretmez, sayım okunamazsa ya da 2 sn içinde dönmezse `null`, #1049; tüm tedarikçilerin açık satırlarını sayar, bu yüzden Başbuğ kartındaki rakamdan büyük olabilir) vardır. Bir uptime izleyicisine (ör. 5 dakikada bir, 2 ardışık 503'te alarm) bağlanmalı; macOS bildirimi yalnız yerel kurulum içindir.
+**Dış izleme:** `GET /api/health/suppliers` zamanlayıcı durmuşsa ya da etkin bir grup bayat/başarısızsa **503** döner; gövdede yalnız toplu durum (`status`, `scheduler`, `groups`, `issues`, `oldest_commerce_success`: fiyat/stok senkronu açık grupların en eski başarılı fiyat/stok çekimi; kapalı gruplar sayılmaz, açık bir grup hiç başarılı olmadıysa `null`, #1808) ve bilgi amaçlı `open_price_anomalies` (açık fiyat anomalisi sayısı; 503 üretmez, sayım okunamazsa ya da 2 sn içinde dönmezse `null`, #1049; tüm tedarikçilerin açık satırlarını sayar, bu yüzden Başbuğ kartındaki rakamdan büyük olabilir) vardır. Bir uptime izleyicisine (ör. 5 dakikada bir, 2 ardışık 503'te alarm) bağlanmalı; macOS bildirimi yalnız yerel kurulum içindir.
 
 ## Dinamik — 11 Ekim 2026
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  collapseByFitGroups, engineRowLabel, engineRows, familyYears, fitsModelYear, modelYearRange, nextQuestion, remainingTypes,
+  collapseByFitGroups, engineNote, engineRowLabel, engineRows, familyYears, fitsModelYear, modelYearRange, nextQuestion, remainingTypes,
   brandYears, engineRowFuel, familiesForYear, groupBySignature, parseFitTypeIds, seriesFitsYear, splitCommercialFamilies, representative, seriesBodyWord, seriesKind, type PickerAnswers, type PickerSeries, type PickerType,
 } from "../src/modules/store/vehicle-picker";
 
@@ -238,4 +238,18 @@ test("families whose every series is commercial form the commercial group", () =
   const groups = splitCommercialFamilies([family("clio", ["CLIO V (B7_)", "CLIO IV Grandtour (KH_)"]), family("master", ["MASTER III Van (FV)", "MASTER III Platform/Chassis (EV, HV, UV)"]), family("kangoo", ["KANGOO (KC0/1_)", "KANGOO Express (FC0/1_)"])]);
   assert.deepEqual(groups.passenger.map(item => item.key), ["clio", "kangoo"]);
   assert.deepEqual(groups.commercial.map(item => item.key), ["master"]);
+});
+
+test("engineNote names the model year's engines a card fits, and nothing when it fits them all (#1756)", () => {
+  const rows = engineRows(types.filter(item => fitsModelYear(item, 2012, now)));
+  const all = new Set(rows.flatMap(row => row.typeIds));
+  assert.equal(engineNote(all, rows), undefined);
+  assert.equal(engineNote(new Set(), rows), undefined);
+  const diesel = rows.find(row => row.label.startsWith("2.0 dizel"))!;
+  assert.equal(engineNote(new Set([diesel.typeIds[0]]), rows), `Yalnız: ${diesel.label}`);
+  // Beyond three rows the labels shorten to size and fuel, at most three named.
+  const most = new Set(rows.slice(1).flatMap(row => row.typeIds));
+  const note = engineNote(most, rows)!;
+  assert.match(note, /^Yalnız: /);
+  assert.ok(!note.includes("kW"), note);
 });

@@ -23,21 +23,21 @@ const variants = {
   // The header row: hidden on checkout; on phones its own full-width row, the mode selector an icon beside its chevron (#1089).
   // The phone form is 44px tall with its border, so the selector and the submit button fill its 42px inside; the submit keeps its drawn size from 601px up with a 44px hit area (tap-44, #1181).
   header: {
-    form: "h-10 min-h-10 min-w-[220px] flex-1 rounded-[3px] border-input -mr-2 max-[850.98px]:mr-0 max-[850.98px]:min-w-0 max-[600px]:order-3 max-[600px]:w-full max-[600px]:flex-[0_0_100%] max-[600px]:h-11 max-[600px]:min-h-11 group-data-[route=checkout]/route:hidden",
+    form: "h-10 min-h-10 min-w-[220px] flex-1 overflow-hidden rounded-lg border-input -mr-2 max-[850.98px]:mr-0 max-[850.98px]:min-w-0 max-[600px]:order-3 max-[600px]:w-full max-[600px]:flex-[0_0_100%] max-[600px]:h-11 max-[600px]:min-h-11 group-data-[route=checkout]/route:hidden",
     select: "w-[164px] min-w-[164px] min-[851px]:max-[1100px]:w-[156px] min-[851px]:max-[1100px]:min-w-[156px] min-[600px]:max-[850.98px]:w-[84px] max-[600px]:w-[52px] max-[600px]:min-w-[52px]",
-    trigger: "min-h-[38px] rounded-none bg-[#f8f9f9] py-[9px] pr-8 pl-3 min-[600px]:max-[850.98px]:min-w-0 min-[600px]:max-[850.98px]:pr-7 min-[600px]:max-[850.98px]:pl-2.5 max-[600px]:min-h-[42px] max-[600px]:pr-0 max-[600px]:pl-2",
+    trigger: "min-h-[38px] rounded-none bg-muted py-[9px] pr-8 pl-3 min-[600px]:max-[850.98px]:min-w-0 min-[600px]:max-[850.98px]:pr-7 min-[600px]:max-[850.98px]:pl-2.5 max-[600px]:min-h-[42px] max-[600px]:pr-0 max-[600px]:pl-2",
     input: "h-[38px] px-2.5 py-[9px] max-[600px]:h-[42px] max-[600px]:placeholder:text-[13px] max-[370px]:px-2",
     button: "h-[38px] w-10 basis-10 max-[600px]:h-[42px] max-[600px]:w-11 max-[600px]:basis-11 rounded-none bg-white text-foreground hover:bg-muted",
   },
   hero: {
-    form: "mx-auto mt-8 min-h-[68px] max-w-[800px] rounded-full border-[#d8dde3] p-2 shadow-[0_4px_16px_#212b360a]",
+    form: "mx-auto mt-8 min-h-[68px] max-w-[800px] rounded-full border-border p-2 shadow-popover",
     select: "w-[188px] min-w-[188px]",
     trigger: "min-h-[50px] rounded-l-full bg-transparent pl-5",
     input: "h-[50px] pl-6 text-base placeholder:text-base",
-    button: "h-[50px] basis-[50px] rounded-full bg-brand text-white hover:bg-brand-strong",
+    button: "h-[50px] basis-[50px] rounded-full bg-primary text-white shadow-cta hover:bg-brand-strong",
   },
   catalog: {
-    form: "rounded-full border-[#d8dde3] p-1.5",
+    form: "rounded-full border-border p-1.5",
     select: "w-[164px] min-w-[164px]",
     trigger: "min-h-[38px] rounded-l-full bg-transparent pl-3.5",
     input: "h-[38px] px-4",
@@ -98,9 +98,9 @@ export function SearchBox({ variant = "header", defaultQuery = "", defaultMode =
     <form ref={form} action={catalogPath} role="search" aria-label={variant === "header" ? "Site genelinde parça ara" : "Katalogda parça ara"}
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
       onSubmit={() => { setOpen(false); saveRecentSearch(query, mode); }}
-      className={cn("relative flex min-w-0 items-center gap-0 border bg-white text-sm leading-5 transition-[border-color,box-shadow] duration-150 focus-within:border-brand focus-within:shadow-[0_0_0_3px_#0077c714]", v.form, className)}>
+      className={cn("relative flex min-w-0 items-center gap-0 border bg-white text-sm leading-5 transition-[border-color,box-shadow] duration-150 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50", v.form, className)}>
       <LazySelect name="searchBy" label="Arama türü" tabletShort={variant === "header"} value={mode} className={cn("shrink-0", v.select)}
-        triggerClassName={cn("border-0 border-r border-border text-sm hover:border-border hover:bg-[#f7f8fa] max-[600px]:text-sm", v.trigger)}
+        triggerClassName={cn("border-0 border-r border-border text-sm hover:border-border hover:bg-muted max-[600px]:text-sm", v.trigger)}
         contentClassName="min-w-[200px]"
         options={[
           { value: "all", label: "Ürün veya marka", shortLabel: "Ürün/marka", tinyLabel: "Ürün", icon: <Package size={16} aria-hidden="true" /> },
@@ -123,7 +123,7 @@ export function SearchBox({ variant = "header", defaultQuery = "", defaultMode =
         <ul id={listId} role="listbox" aria-label={showRecent ? "Son aramalar" : "Arama önerileri"} className="m-0 max-h-[min(420px,60vh)] list-none overflow-y-auto p-1">
           {options.map((option, index) => <li key={option.href} id={`${listId}-${index}`} role="option" aria-selected={index === activeIndex}
             onMouseEnter={() => setActiveIndex(index)} onClick={() => go(option.href)}
-            className={cn("flex cursor-pointer items-baseline justify-between gap-3 rounded px-2.5 py-2 text-sm leading-5 max-[600px]:min-h-11 max-[600px]:flex-col max-[600px]:justify-center max-[600px]:gap-0", index === activeIndex && "bg-[#f1f7fb] text-brand")}>
+            className={cn("flex cursor-pointer items-baseline justify-between gap-3 rounded px-2.5 py-2 text-sm leading-5 max-[600px]:min-h-11 max-[600px]:flex-col max-[600px]:justify-center max-[600px]:gap-0", index === activeIndex && "bg-accent text-brand")}>
             <span className="min-w-0 max-w-full truncate">{option.label}</span><small className="shrink-0 text-xs text-muted-foreground">{option.detail}</small>
           </li>)}
         </ul>

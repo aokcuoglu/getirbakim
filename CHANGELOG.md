@@ -2,6 +2,35 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.59.0 — 2026-12-09
+
+Release of `dev` since v0.58.0 (8 pull requests). This release:
+- moves the whole storefront to the new cobalt / italic-display design language, in six phases (epic [#1778](https://github.com/aokcuoglu/getirbakim/issues/1778));
+- lets a shopper who does not know the engine list a model year's parts, with an engine note on each card;
+- fixes `oldest_commerce_success` in `/api/health/suppliers`.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`.
+
+### Added
+- **Storefront redesign** (epic [#1778](https://github.com/aokcuoglu/getirbakim/issues/1778); the phase 1 that left v0.58.0 is back):
+  - **Foundations** ([#1799](https://github.com/aokcuoglu/getirbakim/pull/1799), [#1798](https://github.com/aokcuoglu/getirbakim/issues/1798)): cobalt primary `#1e50da` and ink, hairline, accent, `selected`, `tint` and status tokens; 12px radius; navy elevation shadows. Manrope for body text, Plus Jakarta Sans 800 italic as the display face, both self-hosted. `storeButton` gets a blue glow and a 1px hover lift. Every text pair is at least 4.5:1. `/yonetim` is unchanged.
+  - **Header, navigation and footer** ([#1788](https://github.com/aokcuoglu/getirbakim/pull/1788), [#1783](https://github.com/aokcuoglu/getirbakim/issues/1783)): tinted top bar, 600-weight category bar, pill search forms with a ring focus, a destructive cart counter, the new footer and cookie bar, and a cobalt wordmark.
+  - **Home page** ([#1793](https://github.com/aokcuoglu/getirbakim/pull/1793), [#1792](https://github.com/aokcuoglu/getirbakim/issues/1792)): a cobalt gradient hero replaces the photo and its three image preloads; the headline is now the LCP element. Display-face section heads, a tinted featured band, and the same gradient on the Bakım Robotu banner and page.
+  - **Listing pages and filters** ([#1801](https://github.com/aokcuoglu/getirbakim/pull/1801), [#1800](https://github.com/aokcuoglu/getirbakim/issues/1800)): gradient heroes on `/katalog`, `/kategori`, `/yedek-parca` and `/marka`; token status boxes; 800-weight prices; pill chips.
+  - **Product page** ([#1803](https://github.com/aokcuoglu/getirbakim/pull/1803), [#1802](https://github.com/aokcuoglu/getirbakim/issues/1802)): about 140 hex utilities mapped to tokens; 800-weight price; DESIGN.md gains a product-page section.
+  - **Cart, checkout, account and info pages** ([#1805](https://github.com/aokcuoglu/getirbakim/pull/1805), [#1804](https://github.com/aokcuoglu/getirbakim/issues/1804)): the remaining hex utilities mapped to tokens. `HeroBackdrop` and its five banner images are removed. The storefront sheet is 250,260 B, back under the 248 KiB budget.
+- **"Motorumu bilmiyorum" model-year listing** ([#1791](https://github.com/aokcuoglu/getirbakim/pull/1791), [#1756](https://github.com/aokcuoglu/getirbakim/issues/1756)):
+  - Once the model and year are chosen, the vehicle picker offers "Motorumu bilmiyorum". It lists the model units with a type for that year, linking to the unit's model page with `?year=`, inside the current category when opened from one.
+  - The listing shows the products linked at engine level to the year's types. A card that fits only some engines is labelled, e.g. `Yalnız: 1.6 dizel · 88 kW (120 hp)`. A banner shows the count and a "Tüm model yılları" link.
+  - `?year=` pages are `noindex,follow`; canonicals and existing URLs are unchanged.
+
+### Fixed
+- **`oldest_commerce_success` in `/api/health/suppliers`** ([#1809](https://github.com/aokcuoglu/getirbakim/pull/1809), [#1808](https://github.com/aokcuoglu/getirbakim/issues/1808)): it read only the scopes with commerce sync on. Production's 797 catalog-only scopes without a commerce success had made it always `null`. The status code logic is unchanged.
+
+### Deploy and operations
+- No `db:setup` change; no vehicle or oil data change.
+- After `release-aws`, check the home page, a listing, a product page and the cart on desktop and phone. Fonts and the hero gradient are new assets.
+
 ## v0.58.0 — 2026-12-08
 
 Release of `dev` since v0.57.0 (12 pull requests). This release:

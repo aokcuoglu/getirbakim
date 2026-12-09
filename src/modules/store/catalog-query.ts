@@ -13,6 +13,9 @@ const schema = z.object({
   brands: optionalText(6500),
   attributes: optionalText(18000),
   availability: z.enum(["in_stock","out_of_stock","supplied"]).optional().catch(undefined),
+  // A model page's model year (#1756, "Motorumu bilmiyorum"): only the products linked to an engine type of the unit
+  // that can carry that year, each card naming the engines it fits. Read only together with `model`.
+  year: z.string().regex(/^(19|20)\d{2}$/).optional().catch(undefined),
   // Only products linked to the garage vehicle's engine type; the vehicle itself comes from the garage cookie.
   fits: z.enum(["vehicle"]).optional().catch(undefined),
   // Engine oils meeting the garage vehicle's recommended oil: "viscosity", "approval" or both, comma separated.
@@ -31,5 +34,5 @@ export function parseCatalogQuery(params: SearchParams): CatalogQuery {
 
 /** A plain listing (no search, filter, sort or page): the only kind search engines index and the one structured data lists. */
 export function isIndexableListing(query: CatalogQuery): boolean {
-  return !(query.q || query.brand || query.brands || query.attributes || query.availability || query.fits || query.oil || query.sort || query.page);
+  return !(query.q || query.brand || query.brands || query.attributes || query.availability || query.fits || query.oil || query.year || query.sort || query.page);
 }

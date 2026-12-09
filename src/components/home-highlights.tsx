@@ -16,8 +16,8 @@ export function HomeTrustLine() {
       {homeTrust.map(({ icon, title, text, href }) => {
         return <li key={icon}>
           <Link href={href} prefetch={false} className="flex min-h-11 items-center gap-3 py-4 text-foreground hover:text-primary max-md:py-2 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
-            <StoreIcon name={icons[icon]} size={22} className="shrink-0 text-primary"/>
-            <span className="min-w-0"><strong className="block text-sm leading-5 font-medium">{title}</strong><span className="block text-[13px] leading-[18px] text-muted-foreground max-md:hidden">{text}</span></span>
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-primary"><StoreIcon name={icons[icon]} size={20}/></span>
+            <span className="min-w-0"><strong className="block text-sm leading-5 font-bold">{title}</strong><span className="block text-[13px] leading-[18px] text-muted-foreground max-md:hidden">{text}</span></span>
           </Link>
         </li>;
       })}
@@ -34,13 +34,13 @@ export function HomeFeaturedCards({ categories }: { categories: Category[] }) {
     {homeFeatured.map(card => {
       const category = categories.find(({ id }) => id === card.category);
       const { props: mobile } = getImageProps({ src: "/media/site/images/" + card.mobileImage, width: 360, height: 292, alt: "", unoptimized: true });
-      return <IntentLink key={card.image} href={category ? categoryPath(category.slug) : catalogPath} className="relative block h-[292px] min-w-0 overflow-hidden rounded-md bg-foreground text-white after:absolute after:inset-[65%_0_0] after:bg-[linear-gradient(transparent,#0008_30%,#000_90%)] max-md:h-40">
+      return <IntentLink key={card.image} href={category ? categoryPath(category.slug) : catalogPath} className="relative block h-[292px] min-w-0 overflow-hidden rounded-2xl bg-foreground text-white after:absolute after:inset-[65%_0_0] after:bg-[linear-gradient(transparent,#0008_30%,#000_90%)] max-md:h-40">
         <picture className="absolute inset-0">
           <source media="(max-width: 767.98px)" srcSet={mobile.srcSet ?? mobile.src} width={360} height={292}/>
           <Image src={"/media/site/images/" + card.image} fill sizes="(max-width:768px) 50vw, (max-width:1279px) 50vw, 322px" alt={card.alt} unoptimized className="object-cover"/>
         </picture>
-        <span className="absolute top-5 left-5 z-[1] rounded-[2px] bg-brand-strong px-2.5 py-1.5 text-sm leading-5 font-semibold text-white max-md:top-3 max-md:left-3 max-md:text-xs">{card.label}</span>
-        <div className="absolute inset-x-0 bottom-5 z-[1] px-5 [text-shadow:1px_1px_2px_black] max-md:bottom-3 max-md:px-3"><h2 className="mb-1 text-xl leading-[26px] font-semibold tracking-[-.5px] max-md:text-base max-md:leading-5">{card.title}</h2><p className="text-sm leading-5 max-md:hidden">{card.description}</p></div>
+        <span className="absolute top-5 left-5 z-[1] rounded-full bg-primary px-3 py-1.5 text-sm leading-5 font-semibold text-white max-md:top-3 max-md:left-3 max-md:text-xs">{card.label}</span>
+        <div className="absolute inset-x-0 bottom-5 z-[1] px-5 [text-shadow:1px_1px_2px_black] max-md:bottom-3 max-md:px-3"><h2 className="mb-1 font-display text-xl leading-[26px] font-extrabold tracking-[-.02em] italic max-md:text-base max-md:leading-5">{card.title}</h2><p className="text-sm leading-5 max-md:hidden">{card.description}</p></div>
       </IntentLink>;
     })}
   </section>;

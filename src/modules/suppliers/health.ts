@@ -61,10 +61,12 @@ export async function supplierHealth(pool: Pick<Pool, "query">, company?: string
 
 /**
  * Body and status of /api/health/suppliers. Only `health.healthy` decides the status: open price anomalies
- * (null = count unavailable) are informational and never produce a 503 (#1049).
+ * (null = count unavailable) are informational and never produce a 503 (#1049). `oldest_commerce_success` is the oldest
+ * price/stock success of the scopes with commerce sync on (#1808): a catalog-only scope has none and must not null it; null
+ * when no scope has commerce on or one of them never succeeded.
  */
 export function supplierHealthBody(health: Awaited<ReturnType<typeof supplierHealth>>, openPriceAnomalies: number | null) {
-  const commerce = health.scopes.map(scope => scope.commerce_last_success_at?.getTime() ?? 0);
+  const commerce = health.scopes.filter(scope => scope.commerce_enabled).map(scope => scope.commerce_last_success_at?.getTime() ?? 0);
   return {
     status: health.healthy ? 200 : 503,
     body: {

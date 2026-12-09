@@ -12,7 +12,7 @@ import {cn} from "@/lib/utils";
 type Entry={id:string;href:string;title:string;price:string;card:CardSpecification[]};
 const CompareContext=createContext<{entries:Entry[];toggle:(entry:Entry)=>void}>({entries:[],toggle:()=>{}});
 const head="font-bold ";
-const cell="border-b border-[#dfe3e8] p-3 text-left align-top whitespace-normal";
+const cell="border-b border-border p-3 text-left align-top whitespace-normal";
 export function ComparisonProvider({children}:{children:ReactNode}){
  const [entries,setEntries]=useState<Entry[]>([]);const [open,setOpen]=useState(false);
  function toggle(entry:Entry){setEntries(current=>current.some(e=>e.id===entry.id)?current.filter(e=>e.id!==entry.id):current.length<3?[...current,entry]:current);}
@@ -20,13 +20,13 @@ export function ComparisonProvider({children}:{children:ReactNode}){
  const labels=[...new Set(entries.flatMap(e=>e.card.map(row=>row.label)))];
  const valueOf=(e:Entry,label:string)=>e.card.find(row=>row.label===label&&row.value.trim())?.value??"—";
  return <CompareContext.Provider value={{entries,toggle}}>{children}
- {entries.length>0&&<div className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-4 rounded-lg border border-[#dfe3e8] bg-white px-5 py-3 text-sm whitespace-nowrap shadow-[0_6px_24px_#0002] max-[600px]:max-w-[95vw] max-[600px]:gap-2 max-[600px]:p-2.5 max-[600px]:text-xs">
+ {entries.length>0&&<div className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-4 rounded-lg border border-border bg-white px-5 py-3 text-sm whitespace-nowrap shadow-[0_6px_24px_#0002] max-[600px]:max-w-[95vw] max-[600px]:gap-2 max-[600px]:p-2.5 max-[600px]:text-xs">
   <span>{entries.length}/3 ürün seçildi</span>
   <Button className={storeButton({intent:"primary",size:"compact"})} disabled={entries.length<2} onClick={()=>setOpen(true)}>Karşılaştır</Button>
   <Button variant="ghost" size="icon" className={storeButton({intent:"ghost",size:"icon"})} aria-label="Karşılaştırmayı temizle" onClick={()=>setEntries([])}><X className="size-4"/></Button>
  </div>}
  <Dialog open={open} onOpenChange={setOpen}>
-  <DialogContent showCloseButton={false} overlayClassName="bg-[#212b3680] supports-backdrop-filter:backdrop-blur-none" className="block max-h-[85dvh] w-auto max-w-[min(1000px,95vw)] overflow-auto rounded-[10px] border border-[#dfe3e8] bg-white p-8 ring-0 sm:max-w-[min(1000px,95vw)]">
+  <DialogContent showCloseButton={false} overlayClassName="bg-[#13141980] supports-backdrop-filter:backdrop-blur-none" className="block max-h-[85dvh] w-auto max-w-[min(1000px,95vw)] overflow-auto rounded-[10px] border border-border bg-white p-8 ring-0 sm:max-w-[min(1000px,95vw)]">
    <Button variant="ghost" size="icon" className={cn(storeButton({intent:"ghost",size:"icon"}),"absolute top-2 right-2")} aria-label="Karşılaştırmayı kapat" onClick={()=>setOpen(false)}><X className="size-5"/></Button>
    <DialogTitle className="mb-6 text-[26px] leading-[34px] font-semibold">Ürün karşılaştırması</DialogTitle>
    <Table className="min-w-[600px] border-collapse text-sm">

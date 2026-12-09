@@ -130,6 +130,14 @@ Kapanış (#1734): ısınma `src/lib/shutdown.ts` sinyalini izler; SIGTERM/SIGIN
 
 Yerleşim (#1709): marka × kategori sayfası kökün dışındaki her kategoride markanın nesil listesini gösterir. Nesil seçimi kategorileri (`generationPickCategory`) listeyi ürünlerin üstünde açık gösterir (telefonda `order-2`, başlık “<Marka> modeline göre <parça>”). Diğer kategorilerde liste ürün ızgarasının ve sayfalamanın ALTINDA, varsayılan kapalı yerel bir `<details>` içindedir (özet: başlık ve nesil sayısı; bağlantılar sunucu HTML'inde kalır), başlık “<Parça> için <Marka> modelini seç” olur: “Isıtma ve havalandırma”, “Diğer anahtarlar” gibi adlar ilk kalıba uymaz.
 
+### "Motorumu bilmiyorum": model yılı listesi (#1756)
+
+Seçicide marka, model yılı ve model seçilip motor seçilmediğinde "Motorumu bilmiyorum" düğmesi çıkar. Düğme, ailenin o yıla tipi olan model sayfası birimlerini (`/api/vehicles?brandId=&family=&yearListing=&category=`, `year-listing.server.ts`) listeler; her bağlantı birimin model sayfasına `?year=<yıl>` ile gider (kategori sayfasındaysa o kategoride). Yıl listesi boş olan birim gösterilmez; sayım 5 sn'yi aşarsa birim denetlenmeden bağlanır. Bütün serileri ticari olan birimin adına "(ticari)" eklenir.
+
+- `year` yalnız `model` ile okunur: liste, birimin o yılı taşıyabilen tiplerine (seçicinin yıl penceresi) motor düzeyinde bağlı ürünlerdir; yalnız açıklamadan gelen model eşleşmeleri girmez. Garajdaki araç bu listeyi daraltmaz.
+- Kart notu "Yalnız: 1.6 dizel · 88 kW (120 hp)": ürün o yılın motor satırlarının (yakıt, cc, kW) bir kısmına uyuyorsa; üçten fazla satırda "1.6 dizel" kısaltması. Hepsine uyan karta not yazılmaz.
+- `year` robots.txt'de kapalı, sayfa `noindex,follow`; canonical düz model sayfasıdır. (ürün, tip) çiftleri `fittedProductTypes` ile tip kümesi başına 10 dk önbellekte (fits değeriyle yenilenir). Dev RDS ölçümü (3008 II, 2019, 16 tip): soğuk 9,9 sn (veritabanı yeni açılmış), ılık 0,6 sn.
+
 ### Başlıktaki "Araç markaları" menüsü (#1772)
 
 Başlık şeridinde Katalog'un yanında: popüler 16 marka (`popularVehicleMakes`, logolu; veritabanı okumaz) → markanın modelleri → nesil kartları (REPXPERT görseli + yıllar) → `/yedek-parca/<marka>/<birim>`. Model verisi ilk hover/odak/dokunuşta `GET /api/vehicles?menuMake=<marka-slug>` ile gelir (`make-menu.server.ts`, süreç içi 10 dk önbellek); yalnız ürün listeleyen birimler (`getListedModelGroups`) gösterilir, yani 404'e link yoktur. Aileler seçicinin aile anahtarıyla (`vehicleModelFamilyKey`) gruplanır ve bölümlere ayrılır: **Popüler modeller** (`turkeyPopularModels`, elle tutulan liste, `make-menu.ts`), **Diğer modeller**, **Ticari araçlar** (tüm serileri ticari), **Klasik modeller** (tüm birimleri 2000'den önce bitmiş), **Motosiklet ve skuterler** (REPXPERT iki tekerlekli). 769 px ve üstünde üç sütunlu panel (hover seçer), altında aynı panel tam ekran ve adım adım (marka → model → nesil, geri düğmesiyle).

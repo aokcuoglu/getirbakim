@@ -19,7 +19,7 @@ export const metadata: Metadata = { title: "Servis hesabı başvurusu", robots: 
 const field="gap-2";
 const label="text-sm leading-5 font-normal";
 const input="h-[52px] rounded-lg bg-white px-3.5 py-[13px] text-base leading-6 md:text-base placeholder:text-sm";
-const statusBox="rounded-md border-0 bg-[#eaf1f7] p-[15px] text-sm leading-5 text-[#50718e]";
+const statusBox="rounded-md border-0 bg-accent p-[15px] text-sm leading-5 text-muted-foreground";
 const primaryButton=storeButton({ intent: "primary", size: "lg" });
 const limitMessage="Başvuru deneme sınırına ulaşıldı. Bir saat sonra tekrar dene veya destek ekibimize ulaş.";
 const contactLine=<>Soruların için <a href="tel:+902163870078" className="text-primary hover:underline">0216 387 00 78</a> üzerinden bize ulaş.</>;

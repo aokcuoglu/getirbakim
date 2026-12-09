@@ -19,6 +19,6 @@ export function CopyCodeButton({ code }: { code: string }) {
   };
   return <span className="inline-flex shrink-0 items-center gap-1">
     <Button type="button" variant="ghost" size="icon" className={storeButton({intent:"ghost",size:"icon"})} aria-label="Ürün kodunu kopyala" onClick={copy}>{state === "copied" ? <Check/> : <Copy/>}</Button>
-    <span role="status" className={state === "failed" ? "text-xs text-destructive" : "text-xs text-[#26734d]"}>{state === "copied" ? "Kopyalandı" : state === "failed" ? "Kopyalanamadı" : ""}</span>
+    <span role="status" className={state === "failed" ? "text-xs text-destructive" : "text-xs text-success"}>{state === "copied" ? "Kopyalandı" : state === "failed" ? "Kopyalanamadı" : ""}</span>
   </span>;
 }

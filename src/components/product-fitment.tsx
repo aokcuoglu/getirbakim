@@ -161,7 +161,7 @@ export function ProductFitment({ view }: { view: FitmentView }) {
 
   return <section ref={sectionRef} className="mt-[42px] scroll-mt-[110px]" id="uyumlu-araclar" aria-labelledby="fitment-title">
     <h2 id="fitment-title" className="mb-6 text-[26px] leading-[34px] font-semibold tracking-[-.6px] max-[750px]:mb-5 max-[750px]:text-[23px] max-[750px]:leading-[30px]">Uyumlu araçlar</h2>
-    <p className="-mt-2.5 mb-[18px] text-xs leading-5 text-[#53677d]">{view.total} uyumlu araç kaydı</p>
+    <p className="-mt-2.5 mb-[18px] text-xs leading-5 text-muted-foreground">{view.total} uyumlu araç kaydı</p>
     <div className="fitment-toolbar" onPointerEnter={warm} onFocus={warm} onTouchStart={warm}>
       <label className="max-[750px]:min-w-[110px] max-[750px]:flex-1"><span className="sr-only">Araç markası</span><span className="fitment-select"><select value={make} onChange={event => { setMake(event.target.value); setSelectedModel(""); if (event.target.value) load(true); }}><option value="">Marka</option>{view.makes.map(([value]) => <option key={value} value={value}>{makeLabels.get(value)}</option>)}</select></span></label>
       <label className="max-[750px]:min-w-[110px] max-[750px]:flex-1"><span className="sr-only">Araç modeli</span><span className="fitment-select"><select value={selectedModel} onPointerEnter={pointModels} onPointerDown={openModels} onTouchStart={openModels} onFocus={openModels} onChange={event => { setSelectedModel(event.target.value); if (event.target.value) load(true); }}><option value="">Model</option>{modelOptions.map(model => <option key={model} value={model}>{model}</option>)}{!pairs && <option disabled value="__loading">{failed ? "Modeller yüklenemedi" : "Modeller yükleniyor…"}</option>}</select></span></label>
@@ -170,9 +170,9 @@ export function ProductFitment({ view }: { view: FitmentView }) {
     </div>
     <p className="fitment-status" role="status">{statusText}</p>
     {(failed || (loading && retrying === "alert")) && <div ref={alertRef} className="fitment-alert" role="alert"><span>Araç listesinin tamamı yüklenemedi.{fitmentFailureNote(view, { searching, filtering })}</span><button type="button" className="fitment-text-button" aria-busy={loading} aria-disabled={loading} onClick={retry}>{showLoading ? <><Loader2 className="animate-spin" aria-hidden="true"/>Yükleniyor…</> : "Tekrar dene"}</button></div>}
-    <div ref={listRef} className="overflow-hidden rounded-b-lg border border-t-0 border-[#dce2e9] bg-white" onPointerEnter={warm} onFocus={warm} onTouchStart={warm}>
+    <div ref={listRef} className="overflow-hidden rounded-b-lg border border-t-0 border-border bg-white" onPointerEnter={warm} onFocus={warm} onTouchStart={warm}>
       {groups.map(group => <Collapsible key={group.model + (searching ? "-search" : "")} defaultOpen={searching} className="fitment-group" onOpenChange={open => { if (open && group.count !== undefined) load(true); }}>
-        <div className="flex items-center hover:bg-[#f7f8fa]">
+        <div className="flex items-center hover:bg-tint">
         <CollapsibleTrigger className="fitment-trigger"><strong className="font-medium">{group.model}</strong><span className="fitment-count">{fitmentRowCount(group)} seçenek</span></CollapsibleTrigger>
         {group.href && <Link prefetch={false} href={group.href} className="fitment-link"><span className="max-[750px]:sr-only">Model sayfası</span><span className="sr-only">: {group.model} parçaları</span></Link>}
         </div>
@@ -183,7 +183,7 @@ export function ProductFitment({ view }: { view: FitmentView }) {
       </Collapsible>)}
       {hidden > 0 && <div className="border-t border-border"><button type="button" className="fitment-text-button w-full" aria-busy={loading} aria-disabled={loading} onPointerEnter={warm} onFocus={warm} onTouchStart={warm} onClick={revealAll}>{showLoading ? <><Loader2 className="animate-spin" aria-hidden="true"/>Modeller yükleniyor…</> : `Tüm ${shown.groupCount} modeli göster`}</button></div>}
     </div>
-    {matches === 0 && !loading && !failed && <p className="rounded-lg bg-[#f7f8fa] p-6 text-sm">Bu aramayla eşleşen araç bulunamadı. Model veya motor koduyla tekrar ara.</p>}
+    {matches === 0 && !loading && !failed && <p className="rounded-lg bg-tint p-6 text-sm">Bu aramayla eşleşen araç bulunamadı. Model veya motor koduyla tekrar ara.</p>}
   </section>;
 }
 
@@ -213,7 +213,7 @@ export function FitmentPanel({ model, rows, count, linked, state, busy, showLoad
   model: string; rows: readonly FitmentRow[]; count: number; linked: boolean; state: "ready" | "loading" | "failed";
   busy: boolean; showLoading: boolean; onRetry: () => void;
 }) {
-  const header = <TableHeader className="[&_tr]:border-0"><TableRow className="hover:bg-transparent">{columns.map(label => <TableHead key={label} scope="col" className="h-auto bg-[#f7f8fa] px-4 py-3 font-medium text-muted-foreground">{label}</TableHead>)}</TableRow></TableHeader>;
+  const header = <TableHeader className="[&_tr]:border-0"><TableRow className="hover:bg-transparent">{columns.map(label => <TableHead key={label} scope="col" className="h-auto bg-tint px-4 py-3 font-medium text-muted-foreground">{label}</TableHead>)}</TableRow></TableHeader>;
   return <div className="overflow-x-auto border-t border-border" tabIndex={0} role="region" aria-label={`${model} motor seçenekleri`} aria-busy={state === "loading" || (state === "failed" && busy) || undefined}>
     {state === "failed" ? <div className="flex flex-wrap items-center gap-x-3 px-4 text-sm leading-5"><span>Motor seçenekleri yüklenemedi.</span><button type="button" className="fitment-text-button" aria-label={`${showLoading ? "Yükleniyor…" : "Tekrar dene"}: ${model} motor seçenekleri`} aria-busy={busy} aria-disabled={busy} onClick={onRetry}>{showLoading ? <><Loader2 className="animate-spin" aria-hidden="true"/>Yükleniyor…</> : "Tekrar dene"}</button></div>
       : <Table className="min-w-[540px] border-collapse text-left text-xs leading-5">{header}<TableBody>
@@ -223,7 +223,7 @@ export function FitmentPanel({ model, rows, count, linked, state, busy, showLoad
           <TableCell className="w-[48%] whitespace-normal"><strong className="font-medium">{catalog ?? engine}</strong>{catalog && <small>Kaynak motor bilgisi: {engine}</small>}<small>{fuelLabels[fuel] || fuel}</small></TableCell>
           <TableCell className="whitespace-normal">{ps} PS · {kw} kW{cc > 0 && <small>{cc} cm³</small>}</TableCell>
           <TableCell className="whitespace-normal">{from} – {to || "Bitiş belirtilmemiş"}</TableCell>
-          <TableCell>{typeId ? <span className="text-[11px] whitespace-nowrap text-[#26734d]" title={`Araç tipi: ${typeId}`}>Kataloğa bağlı</span> : <span className="text-[11px] whitespace-nowrap text-[#68778a]">Kaynak kaydı</span>}</TableCell>
+          <TableCell>{typeId ? <span className="text-[11px] whitespace-nowrap text-success" title={`Araç tipi: ${typeId}`}>Kataloğa bağlı</span> : <span className="text-[11px] whitespace-nowrap text-muted-foreground">Kaynak kaydı</span>}</TableCell>
         </TableRow>;
         })}
       </TableBody></Table>}
