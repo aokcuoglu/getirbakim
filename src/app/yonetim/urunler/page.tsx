@@ -38,7 +38,6 @@ export default async function Products({ searchParams }: { searchParams: Promise
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
         <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Ürünler</h1><PageHelp><p>Ana ürün kataloğu. Her ürün bir marka ve parça numarasıdır; Başbuğ, Dinamik ve SETA kayıtları bu ürüne kaynak olarak bağlanır. Fiyat ve stok kaynaklardan gelir: stokta olan en ucuz kaynak satılır.</p></PageHelp></div>
-        <p className="text-muted-foreground">Ana ürün kataloğu.</p>
       </div>
     </div>
     {params.error && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>İşlem kaydedilemedi.</AlertDescription></Alert>}
