@@ -22,7 +22,7 @@
    subset like Inter was (#736, #1779): fontTools varLib.instancer to the weight range, then pyftsubset --flavor=woff2
    --unicodes=U+0020-007E,U+00A0-00FF,U+0100-017F,U+2010-2027,U+2030,U+2032-2033,U+2039-203A,U+20AC,U+20BA,U+2122,
    U+2190-2199,U+2212,U+2260,U+2264-2265,U+2318 --layout-features=kern,liga,calt,ccmp,locl,mark,mkmk,tnum,pnum,lnum,case,frac.
-   OFL licences beside the files. Inter stays for /yonetim (admin.css). */
+   OFL licences beside the files. /yonetim uses the same faces (#1807); Inter TTFs remain only for the kit image route and the brand generator. */
 @font-face { font-family: Manrope; src: url("../../public/media/site/fonts/Manrope-Variable.subset.woff2") format("woff2"); font-weight: 400 800; font-style: normal; font-display: swap; }
 @font-face { font-family: "Plus Jakarta Sans"; src: url("../../public/media/site/fonts/PlusJakartaSans-Italic-Display.subset.woff2") format("woff2"); font-weight: 700 800; font-style: italic; font-display: swap; }
 /* Metric-matched local fallbacks (font-display: swap keeps line breaks stable while the faces load, #738/#755):

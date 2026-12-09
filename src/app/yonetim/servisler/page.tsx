@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/components/ui/input-group";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { PageHelp } from "@/components/admin/page-help";
 
 export default async function Services({searchParams}:{searchParams:Promise<SearchParams>}) {
   await requireAdmin();const params=normalizeSearchParams(await searchParams);
@@ -25,8 +26,8 @@ export default async function Services({searchParams}:{searchParams:Promise<Sear
   return <div className="flex flex-col gap-6">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Servis ve müşteri hesapları</h1>
-        <p className="text-muted-foreground">Her onaylı servis için satış fiyatına uygulanacak indirim oranını belirle. Değişiklik katalog ve sepete hemen yansır; geçmiş sipariş fiyatları korunur.</p>
+        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Servis ve müşteri hesapları</h1><PageHelp><p>Her onaylı servis için satış fiyatına uygulanacak indirim oranını belirle. Değişiklik katalog ve sepete hemen yansır; geçmiş sipariş fiyatları korunur.</p></PageHelp></div>
+        <p className="text-muted-foreground">Onaylı servislerin indirim oranları.</p>
       </div>
     </div>
     {params.created && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>Servis hesabı oluşturuldu.</AlertDescription></Alert>}

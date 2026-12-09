@@ -20,6 +20,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PageHelp } from "@/components/admin/page-help";
 
 export const metadata = { title: "Değerlendirmeler" };
 const base = "/yonetim/degerlendirmeler";
@@ -45,8 +46,8 @@ export default async function Reviews({ searchParams }: { searchParams: Promise<
   };
   return <div className="flex flex-col gap-6">
     <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-      <h1 className="text-2xl font-semibold tracking-tight">Değerlendirmeler</h1>
-      <p className="text-muted-foreground">Teslim edilen siparişlerin müşterilerinin bıraktığı ürün değerlendirmeleri. Onaylanana kadar hiçbiri mağazada görünmez. Ret nedeni müşteriye e-postayla bildirilir ve sipariş sayfasında gösterilir; müşteri reddedilen değerlendirmeyi düzenleyip yeniden gönderebilir, onaylanan değerlendirmeyi değiştiremez. Bekleyen ve reddedilen değerlendirmeler son güncellemeden 6 ay sonra kendiliğinden silinir; müşteri silme talebinde “Sil” kullanılır. Olumsuz olması ret nedeni değildir.</p>
+      <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Değerlendirmeler</h1><PageHelp><p>Teslim edilen siparişlerin müşterilerinin bıraktığı ürün değerlendirmeleri. Onaylanana kadar hiçbiri mağazada görünmez. Ret nedeni müşteriye e-postayla bildirilir ve sipariş sayfasında gösterilir; müşteri reddedilen değerlendirmeyi düzenleyip yeniden gönderebilir, onaylanan değerlendirmeyi değiştiremez. Bekleyen ve reddedilen değerlendirmeler son güncellemeden 6 ay sonra kendiliğinden silinir; müşteri silme talebinde “Sil” kullanılır. Olumsuz olması ret nedeni değildir.</p></PageHelp></div>
+      <p className="text-muted-foreground">Müşterilerin ürün değerlendirmeleri.</p>
     </div>
     {params.saved === "approved" && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>Değerlendirme onaylandı.</AlertDescription></Alert>}
     {params.saved === "rejected" && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>Değerlendirme reddedildi; müşteriye e-postayla bildirilecek.</AlertDescription></Alert>}

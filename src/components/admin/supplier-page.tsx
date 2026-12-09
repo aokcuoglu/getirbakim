@@ -38,7 +38,7 @@ export function SupplierPage({ title, description, badge, alerts, facts, product
   return <div className="flex flex-col gap-6">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="font-display text-3xl font-extrabold tracking-tight italic">{title}</h1>
         <p className="text-muted-foreground">{description}</p>
       </div>
       {badge}

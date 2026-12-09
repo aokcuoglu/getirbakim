@@ -26,6 +26,7 @@ import { productTabHref } from "@/modules/admin/product-tabs";
 import { money } from "@/modules/store/catalog";
 import { acceptCandidates, decideCandidate, rejectCandidates, refreshMatches, splitOffer, undoSplit } from "./actions";
 import { productIdPath } from "@/modules/seo/product-id";
+import { PageHelp } from "@/components/admin/page-help";
 
 const number = formatNumber;
 const percent = (value: number | null) => value === null ? null : `%${Math.round(value * 100)}`;
@@ -297,8 +298,8 @@ export default async function ProductMatching({ searchParams }: { searchParams: 
   return <div className="flex min-w-0 flex-col gap-4">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Ürün eşleştirme</h1>
-        <p className="text-muted-foreground">Başbuğ, Dinamik ve SETA kayıtlarını aynı ürün altında toplayan marka, ürün ve muadil kararları.</p>
+        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Ürün eşleştirme</h1><PageHelp><p>Başbuğ, Dinamik ve SETA kayıtlarını aynı ürün altında toplayan marka, ürün ve muadil kararları.</p></PageHelp></div>
+        <p className="text-muted-foreground">Kaynak kayıtlarını aynı ürün altında toplama kararları.</p>
       </div>
       <form action={refreshMatches}><input type="hidden" name="back" value={back}/><SubmitButton icon={<RefreshCw data-icon="inline-start" aria-hidden="true"/>} pendingLabel="Eşleştiriliyor…">Yenile</SubmitButton></form>
     </div>
