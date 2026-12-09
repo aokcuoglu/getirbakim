@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { initialOverrideForm, overrideFormReducer, type OverrideFormValues } from "@/modules/admin/product-override-form-state";
 import { UnsavedInputGuard } from "@/components/admin/unsaved-input-guard";
+import { useCloseEditDialog } from "@/components/admin/edit-dialog";
 import { OptionCombobox, type ComboboxOption } from "./option-combobox";
 
 const excerpt = (text: string, length = 160) => text.length > length ? `${text.slice(0, length).trimEnd()}…` : text;
@@ -43,10 +44,13 @@ export function ProductOverrideForm({ productId, values, version, automatic, cat
     dispatch({ type: "server", values, version });
   }
   const [showResult, setShowResult] = useState(false);
+  const closeDialog = useCloseEditDialog();
   const [result, action, pending] = useActionState(async (previous: ProductOverrideResult, data: FormData): Promise<ProductOverrideResult> => {
     const next = await saveProductOverride(previous, data);
     dispatch({ type: "result", result: next });
     setShowResult(true);
+    // In an EditDialog a clean full save closes it; the page behind already shows the stored values.
+    if (next.status === "success" && !data.get("reset")) closeDialog?.();
     return next;
   }, { status: "idle" });
   const edit = (change: Partial<OverrideFormValues>) => { dispatch({ type: "edit", values: change }); setShowResult(false); };
