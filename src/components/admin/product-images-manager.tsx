@@ -259,7 +259,7 @@ export function ProductImagesManager({ productId, images: stored, hideAutomatic,
         </Item>;
       })}
     </ItemGroup>}
-    {images.length > 1 && <p className="text-muted-foreground">Sırayı <span className="hidden sm:inline">tutamaktan sürükleyerek ya da </span>ok düğmeleriyle değiştirin; ilk görsel ana görseldir.</p>}
+    {images.length > 1 && <p className="text-muted-foreground">Sırayı <span className="hidden sm:inline">tutamaktan sürükleyerek ya da </span>ok düğmeleriyle değiştirin.</p>}
 
     <div className="flex flex-col gap-2">
       <h3 className="font-medium">Otomatik görsel</h3>
@@ -291,7 +291,7 @@ export function ProductImagesManager({ productId, images: stored, hideAutomatic,
         <Switch id={switchId} checked={hideAutomatic} disabled={pending} onCheckedChange={checked => mutate(() => setAutomaticImageHidden({ productId, hidden: checked }))}/>
         <FieldContent>
           <FieldLabel htmlFor={switchId}>Otomatik görseli mağazada gizle</FieldLabel>
-          <FieldDescription>Gizliyken mağaza yalnız yüklenen görselleri gösterir; hiç yoksa ürün görselsiz (çizimle) görünür.</FieldDescription>
+          <FieldDescription>Gizliyken yalnız yüklenen görseller gösterilir.</FieldDescription>
         </FieldContent>
       </Field>}
     </div>

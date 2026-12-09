@@ -96,7 +96,7 @@ export function ManualPriceFields({ list, discount, stock, priceSource, stockSou
     {cost === 0 && <Alert variant="warning"><TriangleAlert aria-hidden="true"/><AlertDescription>İskonto %100: maliyet 0 olur ve ürün satışa kapanır.</AlertDescription></Alert>}
     <FieldDescription>
       {fileNote && `${fileNote} `}
-      Kayıt, sonraki xlsx yüklemesinde dosyadaki hücre değişene kadar geçerli kalır; boş bırakırsanız dosyadaki değere döner.
+      Dosyadaki hücre değişene kadar geçerli; boş bırakılırsa dosya değeri.
     </FieldDescription>
   </div>;
 }

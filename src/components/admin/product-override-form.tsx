@@ -113,12 +113,12 @@ export function ProductOverrideForm({ productId, values, version, automatic, cat
             {label("part_number", id("part_number"))}
             <Input {...textInput("part_number")} maxLength={60} placeholder={automatic.partNumber}/>
             <FieldDescription id={`${id("part_number")}-hint`}>Boş bırakılırsa: {automatic.partNumber}</FieldDescription>
-            <FieldDescription>Yalnız mağazada gösterilen numara değişir; tedarikçi kodu, sipariş ve eşleştirme aynı kalır.</FieldDescription>
+            <FieldDescription>Yalnız gösterilen numara değişir; tedarikçi kodu ve eşleştirme aynı kalır.</FieldDescription>
           </Field>
           <Field className="md:col-span-2">
             {label("short_description", id("short_description"))}
             <Textarea {...textArea("short_description")} rows={2} maxLength={300}/>
-            <FieldDescription id={`${id("short_description")}-hint`}>Ürün sayfasında başlığın altında gösterilir (en fazla 300 karakter). Boş bırakılırsa gösterilmez; otomatik karşılığı yoktur.</FieldDescription>
+            <FieldDescription id={`${id("short_description")}-hint`}>Ürün sayfasında başlığın altında gösterilir; en fazla 300 karakter.</FieldDescription>
           </Field>
           <Field className="md:col-span-2">
             {label("description", id("description"))}
@@ -130,7 +130,7 @@ export function ProductOverrideForm({ productId, values, version, automatic, cat
               aria-describedby={`${id("hidden")}-hint`}/>
             <FieldContent>
               {label("hidden", id("hidden"), "Mağazada yayında")}
-              <FieldDescription id={`${id("hidden")}-hint`}>Otomatik: yayında. Kapalıyken ürün mağazada, sepette, bayi API&apos;sinde ve bakım setlerinde görünmez; satışa kapanır.</FieldDescription>
+              <FieldDescription id={`${id("hidden")}-hint`}>Kapalıyken ürün mağazada, sepette, bayi API&apos;sinde ve bakım setlerinde görünmez.</FieldDescription>
             </FieldContent>
           </Field>
           <Field>

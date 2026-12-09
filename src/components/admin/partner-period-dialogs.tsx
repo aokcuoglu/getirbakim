@@ -42,7 +42,7 @@ export function PartnerPeriodCloseDialog({ partner, period, label, current }: Pr
     <DialogContent className="sm:max-w-lg">
       <DialogHeader>
         <DialogTitle>{partner} · {label} dönemini kapat</DialogTitle>
-        <DialogDescription>Kapatılan dönem gerekçeyle yeniden açılana kadar değiştirilemez; kapanış, dönem kapanış geçmişine yazılır.</DialogDescription>
+        <DialogDescription>Kapatılan dönem yeniden açılana kadar değiştirilemez.</DialogDescription>
       </DialogHeader>
       {/* Remounted on each open: the note starts empty and the last result is not shown again. */}
       {open && <CloseForm partner={partner} period={period} current={current} onSaved={() => setOpen(false)}/>}
@@ -62,8 +62,7 @@ function CloseForm({ partner, period, current, onSaved }: FormProps & { current:
     <input type="hidden" name="partner" value={partner}/>
     <input type="hidden" name="period" value={period}/>
     <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>
-      <p>Bu aya tarihli faturalar işaretlenemez, düzeltilemez ya da geri alınamaz. Ödeme tarihi bu ayda olan tahsilatlar girilemez ya da iptal edilemez. Sonraki aylara tarihli tahsilatlar girilebilir.</p>
-      <p>Dönemler sırayla kapatılır: hareketi olan önceki aylar önce kapatılmalı.</p>
+      <p>Bu ayın faturaları ve tahsilatları değiştirilemez; önceki aylar önce kapatılmalı.</p>
       {current && <p>Bu ay henüz bitmedi; kapatırsanız bugün tarihli fatura ve tahsilat girilemez.</p>}
     </AlertDescription></Alert>
     <fieldset disabled={pending} className="min-w-0"><FieldGroup>
@@ -96,7 +95,7 @@ export function PartnerPeriodReopenDialog({ partner, period, label }: Props) {
     <DialogContent className="sm:max-w-lg">
       <DialogHeader>
         <DialogTitle>{partner} · {label} dönemini yeniden aç</DialogTitle>
-        <DialogDescription>Yeniden açılan dönemde faturalar ve tahsilatlar yine değiştirilebilir; gerekçe dönem kapanış geçmişine yazılır.</DialogDescription>
+        <DialogDescription>Faturalar ve tahsilatlar yeniden değiştirilebilir; gerekçe geçmişe yazılır.</DialogDescription>
       </DialogHeader>
       {open && <ReopenForm partner={partner} period={period} onSaved={() => setOpen(false)}/>}
     </DialogContent>

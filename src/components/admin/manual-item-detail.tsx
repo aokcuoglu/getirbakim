@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { PageHelp } from "@/components/admin/page-help";
 import { CircleAlert, CircleCheck } from "lucide-react";
 import { adminManualItem } from "@/modules/admin/manual";
 import { categoryLabel } from "@/modules/suppliers/manual-template";
@@ -11,7 +12,7 @@ import { formatExact, formatNumber } from "@/modules/admin/format";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -69,7 +70,8 @@ export async function ManualItemDetail({ id, query, modal = false }: { id: strin
       </>}
       description={<>{p.ac} · {p.uk}</>} sale={sale} pricing={pricing} cost={item.price_data?.nf ?? null} sourcePriceLabel="Alış fiyatı"
       noSaleMessage={!item.price_data ? "Fiyat girilmediği için satışa kapalı; mağazada “Fiyat bilgisi güncelleniyor” görünür." : undefined}
-      productInfo={<Card><CardHeader><CardTitle><h2>Ürün bilgileri</h2></CardTitle><CardDescription>Ürün kodu, ad, marka ve kategori yüklenen dosyadan gelir. Liste fiyatı, iskonto ve stok buradan düzenlenebilir; ürüne özel kârlılık için yukarıdaki Kâr ve KDV oranları düğmesini kullanın. Diğer alanlardan dosyada boş kalanları buradan tamamlayabilirsiniz; dosyada dolu olanlar dosyadaki değeri korur.</CardDescription></CardHeader>
+      productInfo={<Card><CardHeader><CardTitle><h2>Ürün bilgileri</h2></CardTitle><CardDescription>Kod, ad, marka ve kategori dosyadan gelir.</CardDescription>
+        <CardAction><PageHelp><p>Liste fiyatı, iskonto ve stok buradan düzenlenebilir; ürüne özel kârlılık için yukarıdaki Kâr ve KDV oranları düğmesini kullanın.</p><p>Dosyada boş kalan diğer alanları buradan tamamlayabilirsiniz; dosyada dolu olanlar dosyadaki değeri korur.</p></PageHelp></CardAction></CardHeader>
         <CardContent className="flex flex-col gap-4">
           <Fields values={{ Marka: p.uk, Kategori: category ? categoryLabel(category) : p.category_name, Liste: p.list_name, Resim: item.has_image ? <StatusBadge tone="success">Var</StatusBadge> : <StatusBadge tone="neutral">Yok</StatusBadge> }}/>
           <form action={saveManualItem} className="flex flex-col gap-4">

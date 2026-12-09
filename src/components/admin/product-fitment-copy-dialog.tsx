@@ -116,7 +116,7 @@ export function ProductFitmentCopyDialog({ productId, open, pending, error, onOp
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="flex max-h-5/6 flex-col sm:max-w-3xl">
       <DialogHeader><DialogTitle>Başka üründen kopyala</DialogTitle>
-        <DialogDescription>Araç uyumunu kopyalayacağınız ürünü seçin. Kaynağın mağazada gösterdiği araç tipleri bu ürüne elle eklenmiş olarak yazılır; kaynağın mağazadan çıkardığı araçlar ve kaynak satırları kopyalanmaz.</DialogDescription></DialogHeader>
+        <DialogDescription>Kaynak ürünün mağazada gösterdiği araç tipleri bu ürüne elle eklenmiş olarak yazılır.</DialogDescription></DialogHeader>
 
       {!sourceId ? <>
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
@@ -131,7 +131,7 @@ export function ProductFitmentCopyDialog({ productId, open, pending, error, onOp
               </InputGroup>
               <Button type="submit" variant="outline" className="w-full sm:w-auto" disabled={!list}><Search data-icon="inline-start" aria-hidden="true"/>Ara</Button>
             </div>
-            <FieldDescription id={`${ids.query}-description`}>Boş arama bu ürüne bağlı muadilleri listeler. En az 3 karakter girin; OEM numarasıyla arama en az 5 karakter ve bir rakam ister.</FieldDescription>
+            <FieldDescription id={`${ids.query}-description`}>Boş arama muadilleri listeler; en az 3 karakter (OEM için 5 ve bir rakam).</FieldDescription>
           </Field>
         </form>
         {!list ? loading
@@ -216,7 +216,7 @@ function CopyPreview({ preview, summaryId, selected, disabled, onChange }: {
       <AlertDescription>{addCount ? `${formatNumber(selectedCount)} araç tipi eklenecek.` : "Kaynak üründe bu ürüne eklenecek yeni araç tipi yok."}</AlertDescription></Alert>
     <p className="text-muted-foreground">Atlanan: {formatNumber(skipped.added)} araç tipi zaten elle ekli, {formatNumber(skipped.removed)} mağazadan çıkarılmış, {formatNumber(skipped.automatic)} zaten otomatik uyumlu.</p>
     {addCount > 0 && !preview.targetHasDecisions && <Alert variant="info"><Info aria-hidden="true"/>
-      <AlertDescription>Bu üründe henüz araç kararı yok: ilk karar eklenince mağaza bu üründe model düzeyi listeleri (kaynak model listesi, açıklamadan okunan modeller) kullanmayı bırakır.</AlertDescription></Alert>}
+      <AlertDescription>İlk araç kararıyla bu üründe model düzeyi listeler kullanılmaz olur.</AlertDescription></Alert>}
     {preview.exceeds && !selectedCount && <Alert variant="info"><Info aria-hidden="true"/>
       <AlertDescription>Kaynakta eklenecek {formatNumber(addCount)} araç tipi var; bu üründe kalan karar hakkı {formatNumber(preview.remaining)}. Kopyalanacak marka ve modelleri seçin.</AlertDescription></Alert>}
     {over && <Alert variant="warning"><TriangleAlert aria-hidden="true"/>

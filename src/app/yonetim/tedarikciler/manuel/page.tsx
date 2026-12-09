@@ -10,6 +10,8 @@ import { formatDate, formatNumber } from "@/modules/admin/format";
 import { SupplierBrowser } from "@/components/admin/supplier-browser";
 import { ManualProductFilters } from "@/components/admin/manual-product-filters";
 import { SubmitButton } from "@/components/admin/submit-button";
+import { EditDialog } from "@/components/admin/edit-dialog";
+import { PageHelp } from "@/components/admin/page-help";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -76,14 +78,38 @@ export default async function ManualAdmin({ searchParams }: { searchParams: Prom
   const detailed = draft && draft.kind !== "bulk" ? [...draft.report.issues].sort((a, b) => Number(a.level === "warning") - Number(b.level === "warning")).slice(0, issueRowLimit) : [];
   return <SupplierPage title="Manuel yükleme" tabsLabel="Manuel yükleme" syncLabel="Yükleme ve kontrol"
     description="Şablonla yüklenen .xlsx listeleri."
-    badge={<Button variant="outline" nativeButton={false} render={<a href={`${base}/sablon`} download/>}><Download data-icon="inline-start" aria-hidden="true"/>Boş şablonu indir</Button>}
+    help={<>
+      <p>Liste, şablondaki .xlsx dosyasıyla yüklenir. Dosya önce kontrol edilir ve önizlenir; onaylayana kadar hiçbir ürün değişmez. Aynı listeyi yeniden yüklemek ürünleri günceller.</p>
+      <p>Sütunlar başlık adıyla bulunur; sıraları ve sayfa adları serbesttir. Kategori, şablondaki Kategoriler sayfasından seçilir.</p>
+      <p>İçe aktarılan ürünler mağazada listelenir; kategori sayfaları 10 dakika içinde güncellenir. Mevcut ürünlerle eşleşmeleri için Ürün eşleştirme sayfasında eşleştirmeyi yenileyin.</p>
+    </>}
+    badge={<div className="flex flex-wrap gap-2">
+      <Button variant="outline" nativeButton={false} render={<a href={`${base}/sablon`} download/>}><Download data-icon="inline-start" aria-hidden="true"/>Boş şablonu indir</Button>
+      <EditDialog upload label="Liste yükle" title="Liste yükle (.xlsx)" description="Dosya önce kontrol edilir; onayınız olmadan hiçbir ürün değişmez.">
+        <form action={uploadManualList} className="flex flex-col gap-4">
+          <FieldGroup>
+            <Field><FieldLabel htmlFor="manual-list">Liste</FieldLabel>
+              <NativeSelect id="manual-list" name="list" defaultValue={list?.list_group ?? "new"}>
+                {lists.map(entry => <NativeSelectOption key={entry.list_group} value={entry.list_group}>{entry.list_name} ({number(entry.present)} ürün)</NativeSelectOption>)}
+                <NativeSelectOption value="new">Yeni liste…</NativeSelectOption>
+              </NativeSelect>
+              <FieldDescription>Aynı listeyi yeniden yüklemek ürünleri günceller.</FieldDescription></Field>
+            <Field><FieldLabel htmlFor="manual-new-list">Yeni liste adı</FieldLabel><Input id="manual-new-list" name="new_list" maxLength={120} placeholder="Örn. Madeni yağlar"/>
+              <FieldDescription>Yalnız “Yeni liste…” seçiliyse kullanılır.</FieldDescription></Field>
+            <Field><FieldLabel htmlFor="manual-file">Dosya</FieldLabel><Input id="manual-file" name="file" type="file" required accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>
+              <FieldDescription>Numbers: Dosya › Dışa Aktar › Excel ile .xlsx yapın.</FieldDescription></Field>
+          </FieldGroup>
+          <div><SubmitButton icon={<Upload data-icon="inline-start" aria-hidden="true"/>} pendingLabel="Dosya kontrol ediliyor…">Yükle ve kontrol et</SubmitButton></div>
+        </form>
+      </EditDialog>
+    </div>}
     attention={Boolean(draft || params.error)} hasData={Boolean(list)} tabKey={[params.taslak, params.error, params.imported].join("|")}
     alerts={<>
     {params.uploaded === "1" && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>{draft?.kind === "bulk"
       ? "Dosya okundu. Değişiklikleri kontrol edip ürünleri güncelleyin; onaylanana kadar hiçbir ürün değişmez."
       : "Dosya okundu. Önizlemeyi kontrol edip içe aktarın; onaylanana kadar hiçbir ürün değişmez."}</AlertDescription></Alert>}
-    {params.imported === "1" && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertTitle>Liste içe aktarıldı</AlertTitle><AlertDescription>Ürünler mağazada listelenir; kategori sayfaları 10 dakika içinde güncellenir. Mevcut ürünlerle eşleşmeleri için <Link className="underline" href="/yonetim/urun-eslestirme">Ürün eşleştirme</Link> sayfasında eşleştirmeyi yenileyin.</AlertDescription></Alert>}
-    {params.bulk === "1" && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertTitle>Fiyat ve stoklar güncellendi</AlertTitle><AlertDescription>Değişen ürünlerin maliyeti, kârlılığı ve stoğu mağazaya yansıdı. Değişiklikler ürün sayfalarının geçmişinde görünür.</AlertDescription></Alert>}
+    {params.imported === "1" && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertTitle>Liste içe aktarıldı</AlertTitle><AlertDescription>Mevcut ürünlerle eşleşmeleri için <Link className="underline" href="/yonetim/urun-eslestirme">Ürün eşleştirme</Link> sayfasında eşleştirmeyi yenileyin.</AlertDescription></Alert>}
+    {params.bulk === "1" && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertTitle>Fiyat ve stoklar güncellendi</AlertTitle><AlertDescription>Değişiklikler mağazaya yansıdı ve ürün geçmişine yazıldı.</AlertDescription></Alert>}
     {params.discarded === "1" && <Alert role="status"><Info aria-hidden="true"/><AlertDescription>Taslaktan vazgeçildi; hiçbir ürün değişmedi.</AlertDescription></Alert>}
     {params.error && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>{errors[params.error] || "İşlem tamamlanamadı."}{params.detail && ` (${params.detail})`}</AlertDescription></Alert>}
     </>}
@@ -149,32 +175,11 @@ export default async function ManualAdmin({ searchParams }: { searchParams: Prom
             <SubmitButton variant="ghost">Vazgeç</SubmitButton></form>
         </CardFooter>}
       </Card>}
-      <Card>
-        <CardHeader><CardTitle><h2>Dosya yükle</h2></CardTitle><CardDescription>Dosya önce kontrol edilir; hiçbir ürün onayınız olmadan değişmez.</CardDescription><CardAction><Badge variant="outline"><FileSpreadsheet data-icon="inline-start" aria-hidden="true"/>.xlsx</Badge></CardAction></CardHeader>
-        <CardContent>
-          <form action={uploadManualList} className="flex flex-col gap-4">
-            <FieldGroup className="grid gap-4 md:grid-cols-3">
-              <Field><FieldLabel htmlFor="manual-list">Liste</FieldLabel>
-                <NativeSelect id="manual-list" name="list" defaultValue={list?.list_group ?? "new"}>
-                  {lists.map(entry => <NativeSelectOption key={entry.list_group} value={entry.list_group}>{entry.list_name} ({number(entry.present)} ürün)</NativeSelectOption>)}
-                  <NativeSelectOption value="new">Yeni liste…</NativeSelectOption>
-                </NativeSelect>
-                <FieldDescription>Aynı listeyi yeniden yüklemek ürünleri günceller.</FieldDescription></Field>
-              <Field><FieldLabel htmlFor="manual-new-list">Yeni liste adı</FieldLabel><Input id="manual-new-list" name="new_list" maxLength={120} placeholder="Örn. Madeni yağlar"/>
-                <FieldDescription>Yalnız “Yeni liste…” seçiliyse kullanılır.</FieldDescription></Field>
-              <Field><FieldLabel htmlFor="manual-file">Dosya</FieldLabel><Input id="manual-file" name="file" type="file" required accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>
-                <FieldDescription>Numbers dosyasını Dosya › Dışa Aktar › Excel ile .xlsx yapın.</FieldDescription></Field>
-            </FieldGroup>
-            <div><SubmitButton icon={<Upload data-icon="inline-start" aria-hidden="true"/>} pendingLabel="Dosya kontrol ediliyor…">Yükle ve kontrol et</SubmitButton></div>
-          </form>
-        </CardContent>
-      </Card>
       {list && <Card>
         <CardHeader><CardTitle><h2>Toplu fiyat ve stok güncelleme (CSV)</h2></CardTitle>
-          <CardDescription>{list.list_name} listesini indirin, Excel&apos;de düzenleyip yükleyin. Dosya önce kontrol edilir; onayınız olmadan hiçbir ürün değişmez.</CardDescription>
-          <CardAction><Badge variant="outline"><FileSpreadsheet data-icon="inline-start" aria-hidden="true"/>.csv</Badge></CardAction></CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <ul className="flex list-disc flex-col gap-1 pl-5 text-muted-foreground">
+          <CardDescription>İndirin, Excel&apos;de düzenleyin, yükleyin.</CardDescription>
+          <CardAction><PageHelp><ul className="flex list-disc flex-col gap-1 pl-5">
+            <li>Dosya önce kontrol edilir; onayınız olmadan hiçbir ürün değişmez.</li>
             <li>Boş hücre değişiklik yapmaz.</li>
             <li>Kârlılık Oranı&apos;na “-” yazarsanız ürün genel orana döner.</li>
             <li>Maliyet, liste fiyatı eksi iskontodur: Liste Fiyatı × (1 − İskonto Oranı / 100).</li>
@@ -182,21 +187,24 @@ export default async function ManualAdmin({ searchParams }: { searchParams: Prom
             <li>Liste, Marka ve Stok Kodu ürünü bulmak içindir; değiştirmeyin.</li>
             <li>Birden çok liste varsa &quot;Tüm listeleri indir&quot; hepsini tek dosyada verir; bu dosyada baştaki Liste sütunu ürünün listesini belirler. Liste sütunu yoksa yalnız {list.list_name} listesi güncellenir.</li>
             <li>Liste fiyatı ve iskonto xlsx şablonunda da girilebilir; son değiştirilen değer geçerli olur.</li>
-          </ul>
+          </ul></PageHelp></CardAction></CardHeader>
+        <CardContent>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" nativeButton={false} render={<a href={listCsvHref} download/>}><Download data-icon="inline-start" aria-hidden="true"/>CSV indir</Button>
             {lists.length > 1 && <Button variant="outline" nativeButton={false} render={<a href={`${base}/csv?tum=1`} download/>}><Download data-icon="inline-start" aria-hidden="true"/>Tüm listeleri indir (CSV)</Button>}
+            <EditDialog upload label="CSV yükle" size="md" title="Toplu fiyat ve stok (CSV)" description="Dosya önce kontrol edilir; onayınız olmadan hiçbir ürün değişmez.">
+              <form action={uploadManualBulk} className="flex flex-col gap-4">
+                <input type="hidden" name="liste" value={list.list_group}/>
+                <Field><FieldLabel htmlFor="manual-bulk-file">CSV dosyası</FieldLabel><Input id="manual-bulk-file" name="file" type="file" required accept=".csv,text/csv"/>
+                  <FieldDescription>(Liste), Marka, Stok Kodu, Liste Fiyatı, İskonto Oranı, Kârlılık Oranı, Stok Adedi · en çok 2 MB</FieldDescription></Field>
+                <div><SubmitButton icon={<Upload data-icon="inline-start" aria-hidden="true"/>} pendingLabel="Dosya kontrol ediliyor…">CSV yükle ve kontrol et</SubmitButton></div>
+              </form>
+            </EditDialog>
           </div>
-          <form action={uploadManualBulk} className="flex flex-col gap-4">
-            <input type="hidden" name="liste" value={list.list_group}/>
-            <Field><FieldLabel htmlFor="manual-bulk-file">CSV dosyası</FieldLabel><Input id="manual-bulk-file" name="file" type="file" required accept=".csv,text/csv"/>
-              <FieldDescription>Sütunlar: (Liste), Marka, Stok Kodu, Liste Fiyatı, İskonto Oranı, Kârlılık Oranı, Stok Adedi. En fazla 2 MB.</FieldDescription></Field>
-            <div><SubmitButton icon={<Upload data-icon="inline-start" aria-hidden="true"/>} pendingLabel="Dosya kontrol ediliyor…">CSV yükle ve kontrol et</SubmitButton></div>
-          </form>
         </CardContent>
       </Card>}
       <Card>
-        <CardHeader><CardTitle><h2>Şablon</h2></CardTitle><CardDescription>Sütunlar başlık adıyla bulunur; sıraları ve sayfa adları serbesttir. Kategori, şablondaki Kategoriler sayfasından seçilir.</CardDescription></CardHeader>
+        <CardHeader><CardTitle><h2>Şablon</h2></CardTitle><CardDescription>Sütun sırası ve sayfa adları serbest.</CardDescription></CardHeader>
         <CardContent><Table controls={false}><caption className="sr-only">Şablon sütunları</caption>
           <TableHeader><TableRow><TableHead>Sütun</TableHead><TableHead>Durum</TableHead><TableHead>Açıklama</TableHead></TableRow></TableHeader>
           <TableBody>{manualColumns.map(column => <TableRow key={column.key}>
@@ -230,7 +238,7 @@ export default async function ManualAdmin({ searchParams }: { searchParams: Prom
         <ManualProductFilters key={[params.liste, params.q, params.category, params.stock, params.presence, params.quality].join("|")} params={params} list={list.list_group}
           lists={lists.map(entry => ({ value: entry.list_group, label: entry.list_name }))} categories={listCategories}/>
       </CardHeader>}
-      {!list || !products ? <CardContent><Empty><EmptyHeader><EmptyMedia variant="icon"><PackageSearch/></EmptyMedia><EmptyTitle>Henüz manuel liste yok.</EmptyTitle><EmptyDescription>Yükleme sekmesinden şablondaki bir dosyayı yükleyin.</EmptyDescription></EmptyHeader></Empty></CardContent> : <>
+      {!list || !products ? <CardContent><Empty><EmptyHeader><EmptyMedia variant="icon"><PackageSearch/></EmptyMedia><EmptyTitle>Henüz manuel liste yok.</EmptyTitle><EmptyDescription>“Liste yükle” ile şablondaki bir dosyayı yükleyin.</EmptyDescription></EmptyHeader></Empty></CardContent> : <>
       <CardContent className="flex flex-col gap-3 group-data-loading/browser:pointer-events-none group-data-loading/browser:opacity-50">
         <div className="flex flex-wrap justify-between gap-2 text-muted-foreground tabular-nums"><span><strong className="text-foreground">{number(products.total)}</strong> ürün · {params.category || "Tüm kategoriler"}</span><span className="flex flex-wrap items-center gap-2">{costNotes.manual}<Button variant="outline" size="sm" nativeButton={false} render={<a href={csvHref} download/>}><Download data-icon="inline-start" aria-hidden="true"/>{filtered ? "Süzülmüş listeyi CSV indir" : "CSV indir"}</Button></span></div>
         <SupplierPartTable {...manualPartTableProps(products.items, { categories: listCategories })} empty={supplierPartEmpty(base, params, filterKeys, ["liste"])}/>

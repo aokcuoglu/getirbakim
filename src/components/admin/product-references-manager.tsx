@@ -9,6 +9,7 @@ import type { ProductReferences } from "@/modules/admin/product-reference-store"
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -40,6 +41,7 @@ export function ProductReferencesManager({ productId, references }: { productId:
   const [kind, setKind] = useState<ReferenceKind>("oem");
   const [brand, setBrand] = useState("");
   const [number, setNumber] = useState("");
+  const [adding, setAdding] = useState(false);
   const [result, setResult] = useState<ProductReferenceActionResult | null>(null);
   const stored = references.added.length + references.hidden.length;
   const supplierHidden = references.supplierOemHidden;
@@ -57,7 +59,7 @@ export function ProductReferencesManager({ productId, references }: { productId:
   };
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    mutate(() => addProductReference({ productId, kind, brand: kind === "ean" ? "" : brand, number }), () => setNumber(""));
+    mutate(() => addProductReference({ productId, kind, brand: kind === "ean" ? "" : brand, number }), () => { setNumber(""); setAdding(false); });
   };
 
   const shownHidden = new Set(references.automatic.map(row => row.hiddenId).filter(Boolean));
@@ -73,38 +75,51 @@ export function ProductReferencesManager({ productId, references }: { productId:
   ].map((row, index) => ({ row, index })).sort((a, b) => statusOrder[a.row.status] - statusOrder[b.row.status] || a.index - b.index).map(({ row }) => row);
 
   return <div className="flex flex-col gap-4">
-    <form className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-end" onSubmit={submit}>
-      <Field>
-        <FieldLabel htmlFor={ids.kind}>Tür</FieldLabel>
-        <NativeSelect id={ids.kind} className="w-full" value={kind} disabled={pending} onChange={event => setKind(event.target.value as ReferenceKind)}>
-          {referenceKinds.map(value => <NativeSelectOption key={value} value={value}>{referenceKindLabels[value]}</NativeSelectOption>)}
-        </NativeSelect>
-      </Field>
-      {kind !== "ean" && <Field>
-        <FieldLabel htmlFor={ids.brand}>{brandLabels[kind]}</FieldLabel>
-        <Input id={ids.brand} value={brand} maxLength={80} required disabled={pending} placeholder={brandPlaceholders[kind]} autoComplete="off"
-          onChange={event => setBrand(event.target.value)}/>
-      </Field>}
-      <Field>
-        <FieldLabel htmlFor={ids.number}>Numara</FieldLabel>
-        <Input id={ids.number} value={number} minLength={3} maxLength={60} required disabled={pending} placeholder={numberPlaceholders[kind]} autoComplete="off"
-          className="font-mono" onChange={event => setNumber(event.target.value)}/>
-      </Field>
-      <Button type="submit" disabled={pending || stored >= productReferenceLimit}>
-        {pending ? <><Spinner data-icon="inline-start"/>Kaydediliyor…</> : <><Plus data-icon="inline-start" aria-hidden="true"/>Ekle</>}</Button>
-      <FieldDescription className="sm:col-span-2 lg:col-span-4">
-        {kind === "ean" ? "Barkod 8, 12, 13 veya 14 haneli olmalı; kontrol hanesi doğrulanır." : "Harf, rakam, boşluk, nokta, eğik çizgi ve tire kullanılabilir; aramada boşluk ve işaretler yok sayılır."}
-        {stored >= productReferenceLimit && ` Bu ürün ${productReferenceLimit} kayıt sınırına ulaştı; yeni numara için önce birini kaldırın.`}
-      </FieldDescription>
-    </form>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <p className="text-muted-foreground">{stored >= productReferenceLimit ? `${productReferenceLimit} kayıt sınırına ulaşıldı; yeni numara için önce birini kaldırın.` : `${rows.length.toLocaleString("tr-TR")} numara`}</p>
+      <Button type="button" disabled={pending || stored >= productReferenceLimit} onClick={() => { setResult(null); setAdding(true); }}><Plus data-icon="inline-start" aria-hidden="true"/>Numara ekle</Button>
+    </div>
+    <Dialog open={adding} onOpenChange={open => { setAdding(open); if (!open) setResult(null); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader><DialogTitle>Numara ekle</DialogTitle>
+          <DialogDescription>Ürün sayfasında görünür ve kod aramasında ürünü bulur.</DialogDescription></DialogHeader>
+        <form className="flex flex-col gap-4" onSubmit={submit}>
+          <Field>
+            <FieldLabel htmlFor={ids.kind}>Tür</FieldLabel>
+            <NativeSelect id={ids.kind} className="w-full" value={kind} disabled={pending} onChange={event => setKind(event.target.value as ReferenceKind)}>
+              {referenceKinds.map(value => <NativeSelectOption key={value} value={value}>{referenceKindLabels[value]}</NativeSelectOption>)}
+            </NativeSelect>
+          </Field>
+          {kind !== "ean" && <Field>
+            <FieldLabel htmlFor={ids.brand}>{brandLabels[kind]}</FieldLabel>
+            <Input id={ids.brand} value={brand} maxLength={80} required disabled={pending} placeholder={brandPlaceholders[kind]} autoComplete="off"
+              onChange={event => setBrand(event.target.value)}/>
+          </Field>}
+          <Field>
+            <FieldLabel htmlFor={ids.number}>Numara</FieldLabel>
+            <Input id={ids.number} value={number} minLength={3} maxLength={60} required disabled={pending} placeholder={numberPlaceholders[kind]} autoComplete="off"
+              className="font-mono" onChange={event => setNumber(event.target.value)}/>
+          </Field>
+          <FieldDescription>
+            {kind === "ean" ? "8, 12, 13 veya 14 hane; kontrol hanesi doğrulanır." : "Harf, rakam, boşluk, nokta, eğik çizgi ve tire; aramada işaretler yok sayılır."}
+          </FieldDescription>
+          {result?.status === "error" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>{result.message}</AlertDescription></Alert>}
+          <DialogFooter>
+            <DialogClose render={<Button type="button" variant="outline"/>}>Vazgeç</DialogClose>
+            <Button type="submit" disabled={pending || stored >= productReferenceLimit}>
+              {pending ? <><Spinner data-icon="inline-start"/>Kaydediliyor…</> : <><Plus data-icon="inline-start" aria-hidden="true"/>Ekle</>}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
 
     <div aria-live="polite" className="empty:hidden">
       {result?.status === "success" && <Alert variant="success"><CircleCheck aria-hidden="true"/><AlertDescription>{result.message}</AlertDescription></Alert>}
     </div>
-    {result?.status === "error" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>{result.message}</AlertDescription></Alert>}
+    {result?.status === "error" && !adding && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>{result.message}</AlertDescription></Alert>}
 
     {supplierControl && <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-sm text-muted-foreground">Tedarikçi OEM alanı ürün genelinde gizlenir veya gösterilir; ürünün tüm tedarikçi kayıtları etkilenir. Gizlenen tedarikçi OEM&apos;i muadil eşleştirmede de kullanılmaz; bu OEM&apos;den doğan muadil bağlantıları kaldırılır, elle eklenenler korunur.</p>
+      <p className="text-sm text-muted-foreground">Tedarikçi OEM alanı tüm kayıtlarda birlikte gizlenir; muadil eşleştirmede de kullanılmaz.</p>
       <Button type="button" variant="outline" disabled={pending} onClick={() => mutate(() => setSupplierOemHidden({ productId, hidden: !supplierHidden }))}>
         {supplierHidden ? <><Eye data-icon="inline-start" aria-hidden="true"/>Tedarikçi OEM alanını yeniden göster</>
           : <><EyeOff data-icon="inline-start" aria-hidden="true"/>Tedarikçi OEM alanını mağazada gizle</>}</Button>
@@ -136,6 +151,6 @@ export function ProductReferencesManager({ productId, references }: { productId:
         </div></TableCell>
       </TableRow>)}</TableBody></Table>
       : <Empty><EmptyHeader><EmptyMedia variant="icon"><Hash/></EmptyMedia><EmptyTitle>Referans numarası yok</EmptyTitle>
-        <EmptyDescription>Bu ürünün otomatik OEM veya muadil numarası yok; yukarıdaki formla elle ekleyebilirsiniz.</EmptyDescription></EmptyHeader></Empty>}
+        <EmptyDescription>“Numara ekle” ile elle ekleyebilirsiniz.</EmptyDescription></EmptyHeader></Empty>}
   </div>;
 }

@@ -67,25 +67,25 @@ export default async function Partners({ searchParams }: { searchParams: Promise
     {saved && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{saved} için limit kaydedildi; yeni siparişler bu limitle kontrol edilir.</AlertDescription></Alert>}
     {Number.isSafeInteger(invoiced) && invoiced > 0 && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{partner ? `${partner}: ` : ""}{formatNumber(invoiced)} sipariş faturalandı olarak işaretlendi ve limitten düştü.</AlertDescription></Alert>}
     {corrected && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{partner ? `${partner}: ` : ""}{formatNumber(corrected)} siparişin fatura bilgisi düzeltildi; alacak değişmedi.</AlertDescription></Alert>}
-    {undone && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{partner ? `${partner}: ` : ""}{formatNumber(undone)} siparişin faturalandı işareti geri alındı; bu siparişler yeniden alacağa ve limite sayılıyor.</AlertDescription></Alert>}
+    {undone && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{partner ? `${partner}: ` : ""}{formatNumber(undone)} siparişin faturalandı işareti geri alındı; yeniden limite sayılıyor.</AlertDescription></Alert>}
     {paused && <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>{paused} için sipariş alımı durduruldu; yeni teklif ve sipariş istekleri reddedilir.</AlertDescription></Alert>}
     {resumed && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{resumed} için sipariş alımı yeniden açıldı.</AlertDescription></Alert>}
-    {discountSaved && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{discountSaved} için B2B indirim kaydedildi; teklifler ve siparişler hemen, ürün fiyatları en geç {partnerDiscountTtlMs / 1000} saniye içinde bu oranla hesaplanır.</AlertDescription></Alert>}
+    {discountSaved && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{discountSaved} için B2B indirim kaydedildi; ürün fiyatlarına en geç {partnerDiscountTtlMs / 1000} saniyede yansır.</AlertDescription></Alert>}
     {params.webhook === "delivered" && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{partner ? `${partner}: ` : ""}bildirim yeniden gönderildi ve teslim edildi.</AlertDescription></Alert>}
-    {params.webhook === "pending" && <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>{partner ? `${partner}: ` : ""}bildirim yeniden kuyruğa alındı ama henüz teslim edilemedi; sistem 72 saat boyunca denemeyi sürdürür.</AlertDescription></Alert>}
-    {params.webhook === "queued" && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>{partner ? `${partner}: ` : ""}{requeuedCount ? `${formatNumber(requeuedCount)} bildirim` : "Bırakılan bildirimler"} yeniden kuyruğa alındı; birkaç dakika içinde gönderilir.</AlertDescription></Alert>}
+    {params.webhook === "pending" && <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>{partner ? `${partner}: ` : ""}bildirim henüz teslim edilemedi; sistem 72 saat denemeyi sürdürür.</AlertDescription></Alert>}
+    {params.webhook === "queued" && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>{partner ? `${partner}: ` : ""}{requeuedCount ? `${formatNumber(requeuedCount)} bildirim` : "Bırakılan bildirimler"} birkaç dakika içinde yeniden gönderilir.</AlertDescription></Alert>}
     {params.webhook === "gone" && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>Bildirim artık bırakılmış değil; liste güncellendi.</AlertDescription></Alert>}
-    {params.webhook === "no_endpoint" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>{partner ? `${partner}: ` : ""}Partnerin webhook uç noktası tanımlı ya da geçerli değil; bildirim yeniden gönderilemedi.</AlertDescription></Alert>}
-    {params.error === "discount" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertTitle>{partner ? `${partner}: indirim kaydedilemedi` : "İndirim kaydedilemedi"}</AlertTitle><AlertDescription>İndirim %0 ile %90 arasında, en fazla iki ondalıklı bir oran olmalı. Boş bırakılırsa varsayılan indirim geçerli olur.</AlertDescription></Alert>}
+    {params.webhook === "no_endpoint" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>{partner ? `${partner}: ` : ""}webhook uç noktası tanımlı değil; bildirim gönderilemedi.</AlertDescription></Alert>}
+    {params.error === "discount" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertTitle>{partner ? `${partner}: indirim kaydedilemedi` : "İndirim kaydedilemedi"}</AlertTitle><AlertDescription>İndirim %0–90 arasında, en fazla iki ondalıklı olmalı.</AlertDescription></Alert>}
     {termSaved && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{termSaved} için vade kaydedildi; faturaların vade tarihleri buna göre hesaplanır.</AlertDescription></Alert>}
     {collected && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{collected} için tahsilat kaydedildi.</AlertDescription></Alert>}
-    {periodClosed && donem && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{periodClosed} için {periodLabel(donem)} dönemi kapatıldı; bu aya tarihli faturalar ve bu ay ödenen tahsilatlar artık değiştirilemez.</AlertDescription></Alert>}
+    {periodClosed && donem && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{periodClosed} için {periodLabel(donem)} dönemi kapatıldı; bu ayın fatura ve tahsilatları kilitlendi.</AlertDescription></Alert>}
     {periodReopened && donem && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{periodReopened} için {periodLabel(donem)} dönemi yeniden açıldı.</AlertDescription></Alert>}
     {voided && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{voided} için tahsilat iptal edildi; faturanın kalan tutarı yeniden açıldı.</AlertDescription></Alert>}
-    {params.error === "term" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertTitle>{partner ? `${partner}: vade kaydedilemedi` : "Vade kaydedilemedi"}</AlertTitle><AlertDescription>Vade 0 ile 365 arasında tam gün olmalı. Boş bırakılırsa vade tanımsız olur ve faturalar vadesi geçmiş sayılmaz.</AlertDescription></Alert>}
-    {orphanCount > 0 && <Alert variant="warning" role="alert"><TriangleAlert aria-hidden="true"/><AlertTitle>Faturası bulunamayan tahsilat var</AlertTitle><AlertDescription>{formatNumber(orphanCount)} tahsilatın fatura numarası ve tarihi hiçbir işaretli siparişle eşleşmiyor; bu tahsilatlar hiçbir faturaya sayılmıyor. Tahsilatlar listesinden kontrol edip gerekiyorsa iptal edin.</AlertDescription></Alert>}
+    {params.error === "term" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertTitle>{partner ? `${partner}: vade kaydedilemedi` : "Vade kaydedilemedi"}</AlertTitle><AlertDescription>Vade 0–365 arasında tam gün olmalı.</AlertDescription></Alert>}
+    {orphanCount > 0 && <Alert variant="warning" role="alert"><TriangleAlert aria-hidden="true"/><AlertTitle>Faturası bulunamayan tahsilat var</AlertTitle><AlertDescription>{formatNumber(orphanCount)} tahsilat hiçbir faturayla eşleşmiyor; Tahsilatlar listesinden kontrol edin.</AlertDescription></Alert>}
     {params.error === "intake" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>Sipariş alımı ayarı kaydedilemedi. Sayfayı yenileyip yeniden deneyin.</AlertDescription></Alert>}
-    {params.error === "limit" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertTitle>{partner ? `${partner}: limit kaydedilemedi` : "Limit kaydedilemedi"}</AlertTitle><AlertDescription>Limit 0 TL&apos;den büyük, en fazla iki ondalıklı bir tutar olmalı. Boş bırakılırsa varsayılan limit geçerli olur.</AlertDescription></Alert>}
+    {params.error === "limit" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertTitle>{partner ? `${partner}: limit kaydedilemedi` : "Limit kaydedilemedi"}</AlertTitle><AlertDescription>Limit 0 TL&apos;den büyük, en fazla iki ondalıklı olmalı.</AlertDescription></Alert>}
 
     <Card>
       <CardHeader>
@@ -155,7 +155,7 @@ export default async function Partners({ searchParams }: { searchParams: Promise
           <EmptyHeader>
             <EmptyMedia variant="icon"><Handshake/></EmptyMedia>
             <EmptyTitle>Henüz partner yok</EmptyTitle>
-            <EmptyDescription>Partnerler PARTNER_API_KEYS ortam değişkeniyle tanımlanır; tanımlanan partner burada listelenir.</EmptyDescription>
+            <EmptyDescription>Partnerler PARTNER_API_KEYS ile tanımlanır.</EmptyDescription>
           </EmptyHeader>
         </Empty>}
       </CardContent>
@@ -242,7 +242,7 @@ export default async function Partners({ searchParams }: { searchParams: Promise
           <EmptyHeader>
             <EmptyMedia variant="icon"><FileText/></EmptyMedia>
             <EmptyTitle>Henüz faturalandı işareti yok</EmptyTitle>
-            <EmptyDescription>Teslim edilen siparişler &quot;Faturalandı işaretle&quot; ile işaretlenince faturaları burada listelenir.</EmptyDescription>
+            <EmptyDescription>&quot;Faturalandı işaretle&quot; ile kesilen faturalar burada görünür.</EmptyDescription>
           </EmptyHeader>
         </Empty>}
       </CardContent>
@@ -284,7 +284,7 @@ export default async function Partners({ searchParams }: { searchParams: Promise
           <EmptyHeader>
             <EmptyMedia variant="icon"><Banknote/></EmptyMedia>
             <EmptyTitle>Henüz tahsilat yok</EmptyTitle>
-            <EmptyDescription>Kesilen faturalardan &quot;Tahsilat gir&quot; ile girilen ödemeler burada listelenir.</EmptyDescription>
+            <EmptyDescription>&quot;Tahsilat gir&quot; ile girilen ödemeler burada görünür.</EmptyDescription>
           </EmptyHeader>
         </Empty>}
       </CardContent>

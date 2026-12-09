@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Check, CircleAlert, CircleCheck, ExternalLink, Info, Plus, Search, SearchX, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
+import { Check, CircleAlert, CircleCheck, ExternalLink, Plus, Search, SearchX, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
 import { normalizeSearchParams, type SearchParams } from "@/lib/search-params";
 import { requireAdmin } from "@/modules/auth/session";
 import { loadCustomSynonyms, loadSearchStats, loadSearchTotals, searchStatsLimit, searchStatsPeriods, type SearchStatsPeriod, type SearchStatsTab } from "@/modules/search/analytics";
@@ -62,7 +62,7 @@ export default async function SearchAnalytics({ searchParams }: { searchParams: 
   return <div className="flex flex-col gap-6">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Arama</h1><PageHelp><p>Mağazada yapılan aramalar (yalnız sorgu metni ve sayılar tutulur; kişisel veri yok, 180 gün saklanır). Sonuçsuz kalan sorgular için eş anlamlı ekleyerek aynı parçanın farklı yazılışlarını birbirine bağla.</p></PageHelp></div>
+        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Arama</h1><PageHelp><p>Mağazada yapılan aramalar (yalnız sorgu metni ve sayılar tutulur; kişisel veri yok, 180 gün saklanır). Sonuçsuz kalan sorgular için eş anlamlı ekleyerek aynı parçanın farklı yazılışlarını birbirine bağla.</p><p>Sonuçsuz aramalar: yalnız son aramasında hâlâ sonuç bulunamayan sorgular; eş anlamlı eklenip sorgu yeniden aranınca listeden düşer.</p><p>“İlk sayfada çeviri adlı”: tür adı içeren sorgularda ilk sayfada (24 kart) İngilizce tedarikçi adı Türkçeye çevrilerek gösterilen ürün sayısı. Yaklaşık bir ölçüdür; tür adı içermeyen sorgularda ve kod aramalarında “—” görünür.</p></PageHelp></div>
         <p className="text-muted-foreground">Mağazada yapılan aramalar.</p>
       </div>
       <ButtonGroup aria-label="Dönem">
@@ -102,7 +102,8 @@ export default async function SearchAnalytics({ searchParams }: { searchParams: 
       <Card>
         <CardHeader>
           <CardTitle>Yapay zekâ önerileri</CardTitle>
-          <CardDescription>Model, son 30 günün sonuçsuz aramalarını ve katalogda yazılışı birbirine yakın kelimeleri inceleyip eş anlamlı grubu önerir. Yalnız katalogda geçen ve ürün bulan yazılışlar önerilir; onaylamadığın hiçbir öneri aramaya girmez. Gönderilen veri: arama metni (uzun sayı, e-posta içerenler hariç) ve katalog kelimeleri.</CardDescription>
+          <CardDescription>Onaylamadığın hiçbir öneri aramaya girmez.</CardDescription>
+          <CardAction><PageHelp><p>Model, son 30 günün sonuçsuz aramalarını ve katalogda yazılışı birbirine yakın kelimeleri inceleyip eş anlamlı grubu önerir. Yalnız katalogda geçen ve ürün bulan yazılışlar önerilir.</p><p>Gönderilen veri: arama metni (uzun sayı, e-posta içerenler hariç) ve katalog kelimeleri.</p></PageHelp></CardAction>
         </CardHeader>
         <CardContent>
           {aiEnabled ? <form action={generateSynonymSuggestionsAction} className="flex flex-wrap items-center gap-4">
@@ -180,7 +181,7 @@ export default async function SearchAnalytics({ searchParams }: { searchParams: 
             <EmptyHeader>
               <EmptyMedia variant="icon"><Search/></EmptyMedia>
               <EmptyTitle>Henüz grup eklenmedi</EmptyTitle>
-              <EmptyDescription>Sonuçsuz aramalar sekmesindeki bir sorgudan &quot;Eş anlamlı ekle&quot; ile başlayabilirsin.</EmptyDescription>
+              <EmptyDescription>Sonuçsuz bir sorgudan &quot;Eş anlamlı ekle&quot; ile başla.</EmptyDescription>
             </EmptyHeader>
           </Empty>}
         </CardContent>
@@ -197,8 +198,6 @@ export default async function SearchAnalytics({ searchParams }: { searchParams: 
       </AccordionItem></Accordion></CardContent></Card>
     </> : <Card>
       <CardContent>
-        {tab === "zero" && rows.length > 0 && <Alert variant="info" className="mb-4"><Info aria-hidden="true"/><AlertDescription>Yalnız son aramasında hâlâ sonuç bulunamayan sorgular listelenir. Bir eş anlamlı eklendikten sonra sorgu yeniden aranınca listeden düşer.</AlertDescription></Alert>}
-        {tab === "top" && rows.length > 0 && <Alert variant="info" className="mb-4"><Info aria-hidden="true"/><AlertDescription>İlk sayfada çeviri adlı: tür adı içeren sorgularda, ilk sayfada İngilizce tedarikçi adı Türkçeye çevrilerek gösterilen ürün sayısı (24 karttan, son aramada). Yaklaşık bir ölçüdür: bu ürünlerin çeviri adıyla mı yoksa başka bir kelimeyle mi bulunduğunu ayırmaz. Tür adı içermeyen sorgularda ve kod aramalarında “—” görünür.</AlertDescription></Alert>}
         {rows.length ? <Table>
           <TableHeader><TableRow>
             <TableHead>Sorgu</TableHead><TableHead className="text-right">Arama</TableHead>

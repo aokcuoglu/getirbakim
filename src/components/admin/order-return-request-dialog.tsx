@@ -65,7 +65,7 @@ export function OrderReturnRequestDialog({ orderId, number, request, orderLines,
     <DialogContent className="max-h-5/6 overflow-y-auto sm:max-w-2xl">
       <DialogHeader>
         <DialogTitle>#{number} — partner iade talebi</DialogTitle>
-        <DialogDescription>Onaylarsanız kalemler iade olarak kaydedilir; reddederseniz adetler yeniden iade edilebilir olur. Cari hesap ve limit değişmez, iade faturası ayrıca kesilir.</DialogDescription>
+        <DialogDescription>Onay kalemleri iade olarak kaydeder; cari hesap ve limit değişmez, iade faturası ayrıca kesilir.</DialogDescription>
       </DialogHeader>
       <Table controls={false} aria-label="İade talebindeki kalemler">
         <TableHeader><TableRow><TableHead>Ürün</TableHead><TableHead className="text-right">Adet</TableHead><TableHead>Neden</TableHead></TableRow></TableHeader>
