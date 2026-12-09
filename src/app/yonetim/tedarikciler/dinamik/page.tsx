@@ -9,9 +9,10 @@ import { supplierRunError } from "@/modules/suppliers/run-error";
 import { scheduleLines, type StatusTone } from "@/modules/suppliers/run-status";
 import { formatDate, formatNumber } from "@/modules/admin/format";
 import { SupplierFactCards } from "@/components/admin/supplier-fact-cards";
+import { SupplierRejectedImports } from "@/components/admin/supplier-rejected-imports";
 import { SupplierHealthStatus } from "@/components/admin/supplier-health-status";
 import { DINAMIK_COMPANY } from "@/modules/suppliers/dinamik-import";
-import { adminDinamikOverview, adminSupplierFeedStatus, adminSupplierRefreshPlan } from "@/modules/admin/data";
+import { adminDinamikOverview, adminRejectedImports, adminSupplierFeedStatus, adminSupplierRefreshPlan } from "@/modules/admin/data";
 import { adminDinamikItems } from "@/modules/admin/dinamik";
 import { dinamikRegion, dinamikRegions } from "@/modules/suppliers/dinamik-stock";
 import { SupplierPage, SupplierSourceCard } from "@/components/admin/supplier-page";
@@ -53,8 +54,8 @@ export default async function DinamikAdmin({ searchParams }: { searchParams: Pro
   await requireAdmin();
   const params = normalizeSearchParams(await searchParams);
   const overview = adminDinamikOverview();
-  const [data, health, list, activity, checkoutMode, plan, feeds] = await Promise.all([overview, supplierHealth(db, DINAMIK_COMPANY).catch(() => null), adminDinamikItems(params, overview.then(o => o.items.present, () => 0)),
-    supplierActivity(db, "dinamik"), supplierCheckoutMode(), adminSupplierRefreshPlan(), adminSupplierFeedStatus().catch(() => null)]);
+  const [data, health, list, activity, checkoutMode, plan, feeds, rejected] = await Promise.all([overview, supplierHealth(db, DINAMIK_COMPANY).catch(() => null), adminDinamikItems(params, overview.then(o => o.items.present, () => 0)),
+    supplierActivity(db, "dinamik"), supplierCheckoutMode(), adminSupplierRefreshPlan(), adminSupplierFeedStatus().catch(() => null), adminRejectedImports("dinamik")]);
   const { items: rows, total, page, pages, capped } = list;
   const region = dinamikRegion(params.region);
   const { items, scopes, runs } = data;
@@ -87,6 +88,7 @@ export default async function DinamikAdmin({ searchParams }: { searchParams: Pro
         notes={{ scheduler: schedule, run: [lastRun?.error_reason && runError(lastRun.error_reason)] }}/>
       {health && <SupplierHealthStatus health={health} supplier="dinamik" name="Dinamik" unit="marka" refresh={refreshDinamik} refreshField="brand"
         liveCheckout={checkoutMode === "live"} refreshDescription="Seçilen markanın stok ve fiyat listesi birlikte yenilenir. Tüm güncel olmayan markalar için Senkronizasyon sekmesini kullanın."/>}
+      <SupplierRejectedImports rows={rejected}/>
     </>}
     sync={<div className="flex flex-col gap-4">
       <SupplierSourceCard description="Her marka tek istekle çekilir (stok ve fiyat listesi birlikte). Zamanlayıcı kapalıyken veriler buradan tazelenir."

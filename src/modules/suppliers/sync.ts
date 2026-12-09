@@ -154,3 +154,40 @@ export async function pruneSupplierHistory(client: PoolClient) {
       AND n.list_group=r.list_group AND n.warehouse=r.warehouse AND n.status='succeeded' AND n.run_kind=r.run_kind AND (n.completed_at,n.id)>(r.completed_at,r.id)))`);
   return { raw: raw.rowCount, changes: changes.rowCount, runs: runs.rowCount };
 }
+
+export type ImportApproval = { importId: string; accountId: string };
+export type RejectionQuality = { uniqueProducts: number; missingPrices: number; missingStocks: number };
+
+export class SupplierApprovalError extends Error {
+  constructor(public readonly code: "missing" | "unsupported" | "superseded" | "applied") {
+    super(`Supplier import approval: ${code}`);
+  }
+}
+
+export const approvalNote = (importId: string, bypassed: boolean) => bypassed
+  ? `Panel onayı: reddedilen çekim #${importId.slice(0, 8)}`
+  : `Panel onayı: liste kalite kontrolünden kendiliğinden geçti (#${importId.slice(0, 8)})`;
+
+/**
+ * Validates an admin's approval of a rejected full run for `scope` and returns that run's quality, the baseline the
+ * approved fresh fetch is judged against. Called by an importer holding the supplier lock, before it writes a run row,
+ * so an invalid approval leaves no trace. A rejected run keeps no rows; the approval is honoured by one fresh fetch.
+ * Order: applied (an approved run already succeeded) → missing → unsupported (not a full run or an empty list, which
+ * can never be approved) → superseded (a newer full succeeded/rejected run exists; failed runs do not supersede).
+ */
+export async function approvedRejection(client: PoolClient, scope: SupplierScope, importId: string): Promise<{ quality: RejectionQuality }> {
+  const row = (await client.query<{ status: string; run_kind: string; error_reason: string | null; quality: RejectionQuality; applied: boolean; superseded: boolean }>(
+    `SELECT r.status,r.run_kind,r.error_reason,r.quality,
+      EXISTS(SELECT 1 FROM supplier_imports a WHERE a.approved_import_id=r.id AND a.status='succeeded') AS applied,
+      EXISTS(SELECT 1 FROM supplier_imports n WHERE n.supplier=r.supplier AND n.company=r.company AND n.list_group=r.list_group
+        AND n.warehouse=r.warehouse AND n.run_kind='full' AND n.status IN ('succeeded','rejected')
+        AND (n.started_at,n.id)>(r.started_at,r.id)) AS superseded
+     FROM supplier_imports r WHERE r.id=$1 AND r.supplier=$2 AND r.company=$3 AND r.list_group=$4 AND r.warehouse=$5`,
+    [importId, scope.supplier, scope.company, scope.group, scope.warehouse])).rows[0];
+  if (row?.applied) throw new SupplierApprovalError("applied");
+  if (!row || row.status !== "rejected") throw new SupplierApprovalError("missing");
+  // An empty or missing baseline would turn the approval into a bypass of the whole gate.
+  if (row.run_kind !== "full" || row.error_reason === "empty-products" || !(Number(row.quality?.uniqueProducts) > 0)) throw new SupplierApprovalError("unsupported");
+  if (row.superseded) throw new SupplierApprovalError("superseded");
+  return { quality: row.quality };
+}

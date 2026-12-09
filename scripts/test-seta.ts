@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { prepareSetaImport, setaProductData } from "../src/modules/suppliers/seta-import";
+import { randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { Pool } from "pg";
+import { importSeta, prepareSetaImport, setaProductData, SetaImportError } from "../src/modules/suppliers/seta-import";
+import { applyRejectedImport } from "../src/modules/suppliers/rejected-import";
 
 // Shapes copied from the live response (2026-10-11).
 const filter = {
@@ -65,4 +69,37 @@ test("empty lists, other currencies and malformed prices are contract errors", (
   assert.throws(() => prepareSetaImport([{ ...filter, currency: "EUR" }]));
   assert.throws(() => prepareSetaImport([{ ...filter, price: "1,05" }]));
   assert.throws(() => prepareSetaImport({ data: [filter] }));
+});
+
+test("PostgreSQL: a SETA import succeeds and a rejected run is applied by an approved fresh fetch (#1766)", { skip: !process.env.DATABASE_URL && "DATABASE_URL not set" }, async () => {
+  const root = new Pool({ connectionString: process.env.DATABASE_URL });
+  const namespace = `seta_test_${randomBytes(8).toString("hex")}`;
+  await root.query(`CREATE SCHEMA ${namespace}`);
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL, options: `-c search_path=${namespace}` });
+  const originalFetch = globalThis.fetch;
+  const originalKey = process.env.SETA_API_KEY;
+  const list = (count: number) => Array.from({ length: count }, (_, i) => ({ ...filter, product_no: `STO-${100 + i}` }));
+  let current = list(10);
+  try {
+    process.env.SETA_API_KEY = "integration-test";
+    globalThis.fetch = async () => new Response(JSON.stringify(current), { headers: { "Content-Type": "application/json" } });
+    await pool.query(await readFile("db/schema.sql", "utf8"));
+    const admin = (await pool.query("INSERT INTO accounts(name,email,password_hash,role) VALUES('Admin','admin@example.test','x','admin') RETURNING id")).rows[0].id as string;
+    assert.equal((await importSeta(pool, { mode: "full" })).stats.added, 10);
+
+    current = list(5);
+    await assert.rejects(importSeta(pool, { mode: "full" }), (error: unknown) => error instanceof SetaImportError && error.reason === "rejected");
+    const rejectedId = (await pool.query("SELECT id FROM supplier_imports WHERE status='rejected'")).rows[0].id as string;
+    const applied = await applyRejectedImport(pool, { importId: rejectedId, accountId: admin });
+    assert.equal(applied.ok && !applied.already ? applied.products : -1, 5);
+    const run = (await pool.query("SELECT status,approved_by,approved_at,review_note FROM supplier_imports WHERE approved_import_id=$1", [rejectedId])).rows[0];
+    assert.equal(run.status, "succeeded"); assert.equal(run.approved_by, admin); assert.ok(run.approved_at);
+    assert.match(run.review_note, /^Panel onayı: reddedilen çekim #/);
+    assert.equal((await pool.query("SELECT consecutive_failures FROM supplier_sync_scopes WHERE supplier='seta'")).rows[0].consecutive_failures, 0);
+    assert.deepEqual(await applyRejectedImport(pool, { importId: rejectedId, accountId: admin }), { ok: true, already: true });
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.SETA_API_KEY; else process.env.SETA_API_KEY = originalKey;
+    await pool.end(); await root.query(`DROP SCHEMA ${namespace} CASCADE`); await root.end();
+  }
 });

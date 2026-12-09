@@ -6,6 +6,7 @@ import { requireAdmin } from "@/modules/auth/session";
 import { BasbugImportError, importBasbug, importOptions } from "@/modules/suppliers/basbug-import";
 import { DinamikImportError, dinamikImportOptions, importDinamik } from "@/modules/suppliers/dinamik-import";
 import { refreshBasbugPriceAnomalies, setPriceAnomalyStatus as storePriceAnomalyStatus } from "@/modules/suppliers/price-anomalies";
+import { applyRejectedImport as applyRejection } from "@/modules/suppliers/rejected-import";
 import { importSeta, SetaImportError } from "@/modules/suppliers/seta-import";
 
 export type SupplierRefreshResult = { ok: boolean; error?: string; products?: number };
@@ -54,4 +55,21 @@ export async function setPriceAnomalyStatus(form: FormData) {
   const { id, status, nf, currency } = input.data;
   await storePriceAnomalyStatus(db, id, status, admin.id, nf !== undefined && currency !== undefined ? { nf, currency } : undefined);
   revalidatePath("/yonetim/tedarikciler");
+}
+
+export type ApplyRejectedImportResult = { ok: true; already?: boolean; products?: number } | { ok: false; code: string };
+/**
+ * "Yine de uygula": approves a rejected full run for one fresh fetch (#1766). The new list is judged against the
+ * rejected run's numbers, so a list that drifted further is rejected again.
+ */
+export async function applyRejectedImport(importId: string): Promise<ApplyRejectedImportResult> {
+  const admin = await requireAdmin();
+  const id = z.uuid().safeParse(importId);
+  if (!id.success) return { ok: false, code: "contract" };
+  const result = await applyRejection(db, { importId: id.data, accountId: admin.id });
+  if (!result.ok) return result;
+  if (!result.already && result.supplier === "basbug") await refreshBasbugPriceAnomalies(db);
+  revalidatePath("/yonetim/tedarikciler", "layout");
+  if (result.already) return { ok: true, already: true };
+  return { ok: true, products: result.products };
 }
