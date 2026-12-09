@@ -4,13 +4,12 @@ import { SupplierPagination } from "@/components/admin/supplier-pagination";
 import { LiveRefresh } from "@/components/admin/live-refresh";
 import { StatusBadge, type StatusTone } from "@/components/admin/status-badge";
 import { formatDateTime, formatNumber } from "@/modules/admin/format";
-import { ChevronLeft, ChevronRight, ArrowUpRight, CircleCheck, CircleHelp, Clock3, ImageIcon, Info, Layers3, Search, GitCompareArrows, CarFront } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleCheck, CircleHelp, ImageIcon, Layers3, Search, GitCompareArrows, CarFront } from "lucide-react";
 import { requireAdmin } from "@/modules/auth/session";
 import { enrichmentDashboard, type RecordTab } from "@/modules/admin/enrichment-data";
 import { dataSource, enrichmentStatuses, enrichmentStatusTones, gapLabels, gapText, matchLabels, originLabels, sourceLabels, sourceNames } from "@/modules/admin/enrichment-labels";
 import { coverageRatio, runProgress, type PartialGap } from "@/modules/admin/enrichment-pace";
 import { normalizeSearchParams, type SearchParams } from "@/lib/search-params";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,8 +17,6 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Pagination, PaginationContent, PaginationItem } from "@/components/ui/pagination";
-import { Progress } from "@/components/ui/progress";
-import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Table, TableBody, TableCell, TableHead, TableFooter, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHelp } from "@/components/admin/page-help";
@@ -67,57 +64,33 @@ export default async function ProductDataAdmin({searchParams}:{searchParams:Prom
   const tabs:[RecordTab,string,number][]=[["complete","Tamamlanan",counts.complete||0],["partial","Kısmi veri",counts.partial||0],["review","İnceleme",counts.review||0],["not_found","Eşleşmeyen",counts.not_found||0],["error","Hatalı",errors],["pending","Bekleyen",counts.pending||0]];
   const prev=data.page>1?href({page:String(data.page-1)}):null, next=data.page<data.pages?href({page:String(data.page+1)}):null;
   const percent=total?attempted/total*100:0;
+  const statusLabel=tabs.find(([key])=>key===data.filters.status)?.[1]??"Tamamlanan";
   return <div className="flex flex-col gap-6">
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Ürün zenginleştirme</h1><PageHelp><p>Trodo, otoparcasan, spareto ve parts2world&apos;den toplanan görsel, OEM, özellik ve araç verileri.</p></PageHelp></div>
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex min-w-0 flex-col gap-1">
+        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Ürün zenginleştirme</h1><PageHelp><p>Trodo, otoparcasan, spareto ve parts2world&apos;den toplanan görsel, OEM, özellik ve araç verileri.</p><p>Her ana ürün bir kez listelenir; bağlı tedarikçi teklifleri aynı doğrulanmış veriyi kullanır.</p><p>Kısmi veride eşleşme doğrulanmıştır; görsel, OEM ve özellikler ürün sayfasında görünür. Kendiliğinden kapanabilen neden: <strong>Görsel yok</strong> (saatlik yedek görev spareto&apos;dan görsel arar). Kaynak sınırı olanlar: <strong>Araç listesi yok</strong>, <strong>Araçların bir kısmı eşleşmedi</strong> ve <strong>Geçersiz araç satırı</strong> (kaynak yalnız yıl veriyor).</p></PageHelp></div>
         <p className="text-muted-foreground">Son aktarım: {data.metrics.latest?date(data.metrics.latest):"henüz yok"}</p>
       </div>
       <LiveRefresh seconds={30} defaultOn={false}/>
     </div>
 
     <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Zenginleştirme özeti">
-      <Card>
-        <CardHeader><dt><CardDescription>Katalog kapsamı</CardDescription></dt><dd><CardTitle className="text-2xl tabular-nums">%{percent.toLocaleString("tr-TR",{maximumFractionDigits:2})}</CardTitle></dd><CardAction><Layers3 className="size-4 text-muted-foreground" aria-hidden="true"/></CardAction></CardHeader>
-        <CardContent className="flex flex-col gap-2"><Progress value={percent} aria-label="İncelenen ürünler"/><span className="text-sm text-muted-foreground tabular-nums">{number(attempted)} / {number(total)} ürün incelendi</span></CardContent>
-      </Card>
-      <Card>
-        <CardHeader><dt><CardDescription>Toplama hızı</CardDescription></dt><dd><CardTitle className="text-2xl tabular-nums">{number(perHour)} / saat</CardTitle></dd><CardAction><Clock3 className="size-4 text-muted-foreground" aria-hidden="true"/></CardAction></CardHeader>
-        <CardContent className="flex flex-col items-start gap-2 text-sm text-muted-foreground">
-          {runningSources.length?statusBadge("success",`${runningSources.length} kaynak çalışıyor`):statusBadge("warning","Çalışan kaynak yok")}
-          {runningSources.length?<span className="tabular-nums">{runningSources.map(source=>`${sourceLabels[source.source].name} ${number(source.last_hour)}`).join(" · ")} (son 1 saat)</span>:null}
-          <span className="tabular-nums">Son 24 saatte {number(data.sourceSummary.reduce((sum,source)=>sum+source.searched,0))} arama · {number(data.sourceSummary.reduce((sum,source)=>sum+source.found,0))} bulundu</span>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader><dt><CardDescription>Zenginleştirilen ürün</CardDescription></dt><dd><CardTitle className="text-2xl tabular-nums">{number(data.metrics.enriched)}</CardTitle></dd><CardAction><CircleCheck className="size-4 text-muted-foreground" aria-hidden="true"/></CardAction></CardHeader>
-        <CardContent className="flex flex-col gap-1 text-sm text-muted-foreground tabular-nums"><span>{number(counts.complete||0)} tamamlandı · {number(counts.partial||0)} kısmi</span><span>Son 24 saatte {number(data.pass.finished_24h+data.pass.fallback_pending_found_24h)} ürün işlendi</span></CardContent>
-      </Card>
-      <Card>
-        <CardHeader><dt><CardDescription>Kontrol bekleyen</CardDescription></dt><dd><CardTitle className="text-2xl tabular-nums">{number(attention)}</CardTitle></dd><CardAction><CircleHelp className="size-4 text-muted-foreground" aria-hidden="true"/></CardAction></CardHeader>
-        <CardContent className="flex flex-col items-start gap-2 text-sm text-muted-foreground tabular-nums">
-          <span>{number(counts.review||0)} inceleme · {number(errors)} erişim / işlem hatası</span>
-          {attention?<div className="flex flex-wrap gap-2">
-            {counts.review?<Button variant="outline" size="sm" nativeButton={false} render={<Link href={href({tab:"records",status:"review",match:"all",q:"",page:"1"})} scroll={false}/>}>İncelemeyi aç<ArrowUpRight data-icon="inline-end" aria-hidden="true"/></Button>:null}
-            {errors?<Button variant="outline" size="sm" nativeButton={false} render={<Link href={href({tab:"records",status:"error",match:"all",q:"",page:"1"})} scroll={false}/>}>Hataları aç<ArrowUpRight data-icon="inline-end" aria-hidden="true"/></Button>:null}
-          </div>:null}
-        </CardContent>
-      </Card>
+      <Card size="sm"><CardHeader><dt><CardDescription>Katalog kapsamı</CardDescription></dt><dd><CardTitle className="text-2xl tabular-nums" title={`${number(attempted)} / ${number(total)} ürün incelendi`}>%{percent.toLocaleString("tr-TR",{maximumFractionDigits:1})}</CardTitle></dd><CardAction><Layers3 className="size-4 text-muted-foreground" aria-hidden="true"/></CardAction></CardHeader></Card>
+      <Card size="sm"><CardHeader><dt><CardDescription>Toplama hızı</CardDescription></dt><dd><CardTitle className="text-2xl tabular-nums">{number(perHour)} / saat</CardTitle></dd><CardAction>{runningSources.length?statusBadge("success",`${runningSources.length} kaynak`):statusBadge("warning","Durdu")}</CardAction></CardHeader></Card>
+      <Card size="sm"><CardHeader><dt><CardDescription>Zenginleştirilen ürün</CardDescription></dt><dd><CardTitle className="text-2xl tabular-nums" title={`${number(counts.complete||0)} tamamlandı · ${number(counts.partial||0)} kısmi`}>{number(data.metrics.enriched)}</CardTitle></dd><CardAction><CircleCheck className="size-4 text-muted-foreground" aria-hidden="true"/></CardAction></CardHeader></Card>
+      <Card size="sm"><CardHeader><dt><CardDescription>Kontrol bekleyen</CardDescription></dt><dd><CardTitle className="text-2xl tabular-nums">{attention?<Link className="hover:underline" href={href({tab:"records",status:counts.review?"review":"error",match:"all",q:"",page:"1"})} scroll={false}>{number(attention)}</Link>:number(attention)}</CardTitle></dd><CardAction>{attention?statusBadge("warning","İncele"):<CircleHelp className="size-4 text-muted-foreground" aria-hidden="true"/>}</CardAction></CardHeader></Card>
     </dl>
 
     <Tabs value={data.tab} className="min-w-0 gap-3">
-      <ScrollArea className="h-10">
-        <TabsList aria-label="Zenginleştirme görünümleri" activateOnFocus={false}>
-          <TabsTrigger value="records" nativeButton={false} render={<Link href={href({tab:"records"})} scroll={false}/>}>Ürün kayıtları</TabsTrigger>
-          <TabsTrigger value="sources" nativeButton={false} render={<Link href={href({tab:"sources"})} scroll={false}/>}>Kaynaklar</TabsTrigger>
-        </TabsList>
-        <ScrollBar orientation="horizontal"/>
-      </ScrollArea>
+      <TabsList aria-label="Zenginleştirme görünümleri" activateOnFocus={false}>
+        <TabsTrigger value="records" nativeButton={false} render={<Link href={href({tab:"records"})} scroll={false}/>}>Kayıtlar</TabsTrigger>
+        <TabsTrigger value="sources" nativeButton={false} render={<Link href={href({tab:"sources"})} scroll={false}/>}>Ayrıntılar</TabsTrigger>
+      </TabsList>
     </Tabs>
 
     {data.tab==="sources"?<>
-      <div className="grid items-start gap-4 2xl:grid-cols-5">
-        <Card className="2xl:col-span-3">
+      <div className="flex flex-col gap-4">
+        <Card>
           <CardHeader><CardTitle><h2>Veri kaynakları</h2></CardTitle><CardDescription>Hız son 1 saat, diğer sayılar son 24 saat.</CardDescription><CardAction><PageHelp><p>Son 15 dakikada arama yapan kaynak çalışıyor sayılır; yapılacak işi kalmayan kaynak &ldquo;Kuyruk boş&rdquo; görünür.</p></PageHelp></CardAction></CardHeader>
           <CardContent>
             <Table controls={false}><TableHeader><TableRow><TableHead>Kaynak</TableHead><TableHead>Durum</TableHead><TableHead className="text-right">Aranan</TableHead><TableHead className="text-right">Bulunan</TableHead><TableHead className="text-right">İsabet</TableHead><TableHead className="text-right">Hız</TableHead><TableHead className="text-right">Hata</TableHead><TableHead>Son arama</TableHead></TableRow></TableHeader>
@@ -134,7 +107,7 @@ export default async function ProductDataAdmin({searchParams}:{searchParams:Prom
             </Table>
           </CardContent>
         </Card>
-        <Card className="2xl:col-span-2">
+        <Card>
           <CardHeader><CardTitle><h2>Verinin kaynağı</h2></CardTitle><CardDescription>Ürün verisini yazan kaynak ve veri türleri.</CardDescription><CardAction><PageHelp><p>Durdurulan kaynakların geçmiş verileri de sayılır. Sayılar en çok 1 dakika gecikir.</p></PageHelp></CardAction></CardHeader>
           <CardContent>
             <Table controls={false}>
@@ -148,15 +121,15 @@ export default async function ProductDataAdmin({searchParams}:{searchParams:Prom
           </CardContent>
         </Card>
       </div>
-      <div className="grid items-start gap-4 xl:grid-cols-3">
-        <Card className="xl:order-last">
+      <div className="flex flex-col gap-4">
+        <Card>
           <CardHeader><CardTitle><h2>Toplanan veri</h2></CardTitle><CardDescription>Veriler PostgreSQL&apos;de, görseller özel S3 kovasında.</CardDescription></CardHeader>
           <CardContent><Table controls={false}><TableBody>{cards.map(card=><TableRow key={card.label}>
             <TableCell className="whitespace-normal"><div className="flex flex-col"><span className="flex items-center gap-2 font-medium"><card.icon className="size-4 text-muted-foreground" aria-hidden="true"/>{card.label}</span><span className="text-sm text-muted-foreground">{card.note}</span></div></TableCell>
             <TableCell className="text-right font-semibold tabular-nums">{number(card.value)}</TableCell>
           </TableRow>)}</TableBody></Table></CardContent>
         </Card>
-        <Card id="marka-kapsami" className="xl:col-span-2">
+        <Card id="marka-kapsami">
           <CardHeader><CardTitle><h2>Markalara göre zenginleştirme</h2></CardTitle><CardDescription>Ana ürünler, markaya göre.</CardDescription><CardAction className="flex items-center gap-2"><PageHelp><p>Zenginleştirilen: verisi tamamlanan veya kısmi olan ürünler. Sayılar en çok 5 dakika gecikir.</p></PageHelp><Badge variant="outline" className="tabular-nums">{bt.q?`${number(bt.total)} / ${number(bt.all)} marka`:`${number(bt.all)} marka`}</Badge></CardAction></CardHeader>
           <CardContent className="flex flex-col gap-4">
             {bt.all>0&&<form method="get" action="/yonetim/urun-verileri#marka-kapsami" key={bt.q} className="flex flex-wrap items-center gap-2">
@@ -184,18 +157,17 @@ export default async function ProductDataAdmin({searchParams}:{searchParams:Prom
         </Card>
       </div>
     </>:<>
-      <Card role="region" aria-labelledby="enrichment-records">
-        <CardHeader><CardTitle><h2 id="enrichment-records">Kayıt listesi</h2></CardTitle><CardDescription>Her ana ürün bir kez listelenir.</CardDescription><CardAction className="flex items-center gap-2"><PageHelp><p>Bağlı tedarikçi teklifleri aynı doğrulanmış veriyi kullanır.</p><p>Kısmi veride eşleşme doğrulanmıştır; görsel, OEM ve özellikler ürün sayfasında görünür. Kendiliğinden kapanabilen neden: <strong>Görsel yok</strong> (saatlik yedek görev spareto&apos;dan görsel arar). Kaynak sınırı olanlar: <strong>Araç listesi yok</strong>, <strong>Araçların bir kısmı eşleşmedi</strong> ve <strong>Geçersiz araç satırı</strong> (kaynak yalnız yıl veriyor).</p></PageHelp><Badge variant="outline" className="tabular-nums">{number(data.total)} kayıt</Badge></CardAction></CardHeader>
+      <Card role="region" aria-label="Zenginleştirme kayıtları">
         <CardContent className="flex flex-col gap-4">
-          <Tabs value={data.filters.status}><ScrollArea><TabsList variant="line" aria-label="Zenginleştirme durumları" activateOnFocus={false}>{tabs.map(([key,label,count])=><TabsTrigger key={key} value={key} nativeButton={false} render={<Link href={href({status:key,match:"all",page:"1"})} scroll={false}/>}>{label}<Badge variant="secondary" className="tabular-nums">{number(count)}</Badge></TabsTrigger>)}</TabsList><ScrollBar orientation="horizontal"/></ScrollArea></Tabs>
           <form key={`${data.filters.status}:${data.filters.match}:${data.filters.q}`} className="flex flex-wrap items-center gap-2" method="get">
-            {(["status","sort","dir","source","name","code","brand","gap"] as const).map(key=>data.filters[key]&&<input key={key} type="hidden" name={key} value={data.filters[key]}/>)}
-            <InputGroup className="w-full sm:w-96"><InputGroupAddon><Search aria-hidden="true"/></InputGroupAddon><InputGroupInput name="q" aria-label="Ürün, marka veya OEM ara" defaultValue={data.filters.q} placeholder="Ürün kodu, marka veya OEM ara…"/></InputGroup>
+            {(["sort","dir","source","name","code","brand","gap"] as const).map(key=>data.filters[key]&&<input key={key} type="hidden" name={key} value={data.filters[key]}/>)}
+            <InputGroup className="w-full sm:w-80"><InputGroupAddon><Search aria-hidden="true"/></InputGroupAddon><InputGroupInput name="q" aria-label="Ürün, marka veya OEM ara" defaultValue={data.filters.q} placeholder="Ürün kodu, marka veya OEM ara…"/></InputGroup>
+            <NativeSelect aria-label="Durum" name="status" defaultValue={data.filters.status}>{tabs.map(([key,label,count])=><NativeSelectOption key={key} value={key}>{label} ({number(count)})</NativeSelectOption>)}</NativeSelect>
             <NativeSelect aria-label="Eşleşme yöntemi" name="match" defaultValue={data.filters.match}><NativeSelectOption value="all">Tüm eşleşme yöntemleri</NativeSelectOption><NativeSelectOption value="oem_reference">OEM referansıyla</NativeSelectOption><NativeSelectOption value="exact_part">Doğrudan marka / parça</NativeSelectOption><NativeSelectOption value="cross_reference">Muadil referansıyla</NativeSelectOption></NativeSelect>
             <Button type="submit">Filtrele</Button>
             {(data.filters.q||data.filters.match!=="all")&&<Button variant="ghost" nativeButton={false} render={<Link href={href({q:"",match:"all",page:"1"})}/>}>Temizle</Button>}
+            <Badge variant="outline" className="ml-auto tabular-nums">{statusLabel} · {number(data.total)} kayıt</Badge>
           </form>
-          {data.filters.status==="partial"&&<Alert variant="info"><Info aria-hidden="true"/><AlertTitle>Kısmi veri mağazada yayında</AlertTitle><AlertDescription>Görsel, OEM ve özellikler ürün sayfasında görünür; elle yapılacak işlem yok.</AlertDescription></Alert>}
           {data.rows.length?<Table server><TableHeader><TableRow>
             <TableHead sortKey="name" filter={{param:"name",placeholder:"Ürün adı içeren…"}}>Ürün</TableHead>
             <TableHead sortKey="brand" filter={{param:"brand",options:data.brands}}>Marka</TableHead>

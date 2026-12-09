@@ -60,10 +60,9 @@ export default async function SearchAnalytics({ searchParams }: { searchParams: 
   const zeroShare = totals.searches ? (totals.zero_results / totals.searches) * 100 : 0;
 
   return <div className="flex flex-col gap-6">
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <div className="flex min-w-0 max-w-3xl flex-col gap-1">
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex min-w-0 flex-col gap-1">
         <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Arama</h1><PageHelp><p>Mağazada yapılan aramalar (yalnız sorgu metni ve sayılar tutulur; kişisel veri yok, 180 gün saklanır). Sonuçsuz kalan sorgular için eş anlamlı ekleyerek aynı parçanın farklı yazılışlarını birbirine bağla.</p><p>Sonuçsuz aramalar: yalnız son aramasında hâlâ sonuç bulunamayan sorgular; eş anlamlı eklenip sorgu yeniden aranınca listeden düşer.</p><p>“İlk sayfada çeviri adlı”: tür adı içeren sorgularda ilk sayfada (24 kart) İngilizce tedarikçi adı Türkçeye çevrilerek gösterilen ürün sayısı. Yaklaşık bir ölçüdür; tür adı içermeyen sorgularda ve kod aramalarında “—” görünür.</p></PageHelp></div>
-        <p className="text-muted-foreground">Mağazada yapılan aramalar.</p>
       </div>
       <ButtonGroup aria-label="Dönem">
         {searchStatsPeriods.map(period => <Button key={period} size="sm" variant={period === days ? "secondary" : "outline"} nativeButton={false}
@@ -75,22 +74,22 @@ export default async function SearchAnalytics({ searchParams }: { searchParams: 
     {params.error && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>{errorMessage[params.error] ?? errorMessage.delete}</AlertDescription></Alert>}
 
     <section className="grid gap-4 sm:grid-cols-3" aria-label="Özet">
-      <Card><CardHeader>
+      <Card size="sm"><CardHeader>
         <CardDescription>Arama · son {days} gün</CardDescription>
         <CardTitle className="text-2xl font-semibold tabular-nums">{formatNumber(totals.searches)}</CardTitle>
       </CardHeader></Card>
-      <Card><CardHeader>
+      <Card size="sm"><CardHeader>
         <CardDescription>Farklı sorgu</CardDescription>
         <CardTitle className="text-2xl font-semibold tabular-nums">{formatNumber(totals.queries)}</CardTitle>
       </CardHeader></Card>
-      <Card><CardHeader>
+      <Card size="sm"><CardHeader>
         <CardDescription>Sonuçsuz arama oranı</CardDescription>
         <CardTitle className="text-2xl font-semibold tabular-nums">%{zeroShare.toLocaleString("tr-TR", { maximumFractionDigits: 1 })}</CardTitle>
       </CardHeader></Card>
     </section>
 
     <Tabs value={tab}><ScrollArea className="pb-2">
-      <TabsList variant="line" aria-label="Arama görünümleri">
+      <TabsList aria-label="Arama görünümleri" activateOnFocus={false}>
         {tabs.map(({ key, label }) => <TabsTrigger key={key} value={key} nativeButton={false} render={<Link href={href(key, days)} scroll={false}/>}>
           {label}{key === "suggestions" && pending > 0 && <Badge variant="secondary" className="tabular-nums">{formatNumber(pending)}</Badge>}
         </TabsTrigger>)}
@@ -99,23 +98,15 @@ export default async function SearchAnalytics({ searchParams }: { searchParams: 
     </ScrollArea></Tabs>
 
     {tab === "suggestions" ? <>
+      {!aiEnabled && <Alert variant="warning"><TriangleAlert aria-hidden="true"/><AlertDescription>Öneri üretmek için sunucuda ANTHROPIC_API_KEY ya da OPENAI_API_KEY tanımlı olmalı.</AlertDescription></Alert>}
       <Card>
         <CardHeader>
-          <CardTitle>Yapay zekâ önerileri</CardTitle>
-          <CardDescription>Onaylamadığın hiçbir öneri aramaya girmez.</CardDescription>
-          <CardAction><PageHelp><p>Model, son 30 günün sonuçsuz aramalarını ve katalogda yazılışı birbirine yakın kelimeleri inceleyip eş anlamlı grubu önerir. Yalnız katalogda geçen ve ürün bulan yazılışlar önerilir.</p><p>Gönderilen veri: arama metni (uzun sayı, e-posta içerenler hariç) ve katalog kelimeleri.</p></PageHelp></CardAction>
-        </CardHeader>
-        <CardContent>
-          {aiEnabled ? <form action={generateSynonymSuggestionsAction} className="flex flex-wrap items-center gap-4">
-            <SubmitButton icon={<Sparkles data-icon="inline-start" aria-hidden="true"/>} pendingLabel="Öneriler üretiliyor…">Öneri üret</SubmitButton>
-            <span className="text-muted-foreground">Model: {suggestionModel()} · yaklaşık bir dakika sürer</span>
-          </form> : <Alert variant="warning"><TriangleAlert aria-hidden="true"/><AlertDescription>Öneri üretmek için sunucuda ANTHROPIC_API_KEY ya da OPENAI_API_KEY tanımlı olmalı.</AlertDescription></Alert>}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Onay bekleyenler</CardTitle>
+          <CardTitle>Onay bekleyen öneriler</CardTitle>
           <CardDescription>{formatNumber(pending)} öneri · en çok ürün kazandıran önce</CardDescription>
+          <CardAction className="flex items-center gap-2">
+            <PageHelp><p>Model ({suggestionModel()}), son 30 günün sonuçsuz aramalarını ve katalogda yazılışı birbirine yakın kelimeleri inceleyip eş anlamlı grubu önerir. Yalnız katalogda geçen ve ürün bulan yazılışlar önerilir; onaylamadığın hiçbir öneri aramaya girmez. Üretim yaklaşık bir dakika sürer.</p><p>Gönderilen veri: arama metni (uzun sayı, e-posta içerenler hariç) ve katalog kelimeleri.</p></PageHelp>
+            {aiEnabled && <form action={generateSynonymSuggestionsAction}><SubmitButton icon={<Sparkles data-icon="inline-start" aria-hidden="true"/>} pendingLabel="Öneriler üretiliyor…">Öneri üret</SubmitButton></form>}
+          </CardAction>
         </CardHeader>
         <CardContent>
           {suggestions.length ? <Table>
