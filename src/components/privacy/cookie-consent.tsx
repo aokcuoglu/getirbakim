@@ -96,7 +96,7 @@ function BannerPanel({ settings, consent }: { settings: boolean; consent: Consen
   if (settings && panel) return <panel.CookieSettingsPanel consent={consent} services={services} onChoose={choose} onCancel={closeCookieSettings} />;
   // Preferences opened from the footer with a saved choice: nothing to show until the chunk arrives.
   if (settings && consent) return null;
-  return <section data-nosnippet="" aria-label="Çerez bildirimi" className="fixed inset-x-0 bottom-0 z-90 border-t border-[#cbd2d9] bg-white pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-foreground shadow-[0_-4px_20px_#212b360d]">
+  return <section data-nosnippet="" aria-label="Çerez bildirimi" className="fixed inset-x-0 bottom-0 z-90 border-t border-border bg-white pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-foreground shadow-popover">
     <div className="mx-auto flex max-w-[1404px] flex-col gap-2 px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))] min-[601px]:flex-row min-[601px]:items-center min-[601px]:justify-between min-[601px]:gap-6 min-[601px]:px-[38px] min-[601px]:py-2.5 min-[601px]:pb-[calc(10px+env(safe-area-inset-bottom))]">
       <p className="m-0 text-sm leading-5">
         Çerez kullanıyoruz.{" "}
