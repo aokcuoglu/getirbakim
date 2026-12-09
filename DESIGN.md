@@ -27,6 +27,12 @@ References: the storefront redesign epic #1778 (owner decisions of 2026-12-08), 
 - Cookie bar and settings: hairline border, `shadow-popover`, tokens only (switch outline `--control-border`, disabled-on `--input`).
 - Logo: the wordmark in `public/brand/logo-light.svg` is the cobalt primary.
 
+### Hero and promo surfaces (#1792)
+
+- `.hero-gradient` (`storefront.css`) is the cobalt radial gradient (`--hero-1 → --hero-2 → --hero-3`). It sits behind the home hero, the Bakım Robotu banner and the Bakım Robotu page hero, with one or two soft `bg-white/[.06]` circles as decoration. The home hero has no photo, so its headline is the LCP element.
+- Hero headlines: `font-display font-extrabold italic`, about -0.02em tracking (home 44/52px, 30/36px on phones). Leads are white at 90%. Eyebrows are white at 80%, uppercase. The "YENİ" tag is a `bg-success-subtle text-success` pill. A CTA on the gradient is a white 12px button with primary text and `shadow-popover`, hovering to the accent tint.
+- Home section heads and promo-card titles use the display face (30/36px, 24/30px on phones); their "Tüm …" links are 600 primary. The featured band is `bg-tint`. Trust-line icons sit in 40px `bg-accent` wells. Featured cards and banners have 22px corners (`rounded-2xl`) and pill labels.
+
 ### Buttons and controls
 
 Storefront buttons take their size and colour from `storeButton({intent,size})` (`src/components/store-button.ts`) on `ui/button`; `ui/button` itself stays the registry's.

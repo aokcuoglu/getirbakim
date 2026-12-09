@@ -120,7 +120,7 @@ async function logoData(src: string | undefined): Promise<Photo | null> {
   } catch { return null; }
 }
 
-const colors = { panel: "#0077c7", panelText: "#ffffff", headline: "#0b2a4a", text: "#222831", muted: "#626b75", border: "#e5e7eb", canvas: "#ffffff" };
+const colors = { panel: "#1e50da", panelText: "#ffffff", headline: "#0b2a4a", text: "#222831", muted: "#626b75", border: "#e5e7eb", canvas: "#ffffff" };
 
 function Composite({ pieces, slots, layout }: { pieces: Piece[]; slots: KitSlotKey[]; layout: ReturnType<typeof kitImageLayout> }) {
   const count = pieces.length;

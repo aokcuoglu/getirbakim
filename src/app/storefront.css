@@ -103,6 +103,8 @@
      back in; the transparent header and the invisible category strip leave the logo/tools and search rows on a white card,
      the only part that takes taps (the frame and header pass them through to the page under the empty strip).
      Focus or an open menu inside keeps it in view. */
+  /* Home, Bakım Robotu and promo surfaces (#1792): the cobalt radial gradient behind white text. */
+  .hero-gradient { background: radial-gradient(120% 140% at 85% 0%, var(--hero-1) 0%, var(--hero-2) 48%, var(--hero-3) 100%); }
   .site-chrome {
     @apply text-sm leading-5 font-normal text-foreground;
     @apply max-[599.98px]:in-data-header-pin:pointer-events-none max-[599.98px]:in-data-header-pin:sticky max-[599.98px]:in-data-header-pin:top-0 max-[599.98px]:in-data-header-pin:z-41;
