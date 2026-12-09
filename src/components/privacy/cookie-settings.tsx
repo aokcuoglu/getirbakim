@@ -35,11 +35,11 @@ function CookieSettings({ options, checked, setters }: {
   checked: Record<CookieOptionKey, boolean>;
   setters: Record<CookieOptionKey, ((value: boolean) => void) | undefined>;
 }) {
-  return <fieldset id="cookie-settings" tabIndex={-1} ref={focusSettings} className="m-0 mb-3.5 grid min-w-0 gap-3.5 rounded-[4px] border border-[#dfe4e9] px-4 py-3 outline-none max-[600px]:p-2.5">
+  return <fieldset id="cookie-settings" tabIndex={-1} ref={focusSettings} className="m-0 mb-3.5 grid min-w-0 gap-3.5 rounded-[4px] border border-border px-4 py-3 outline-none max-[600px]:p-2.5">
     <legend className="px-1.5 text-[13px] font-semibold">Çerez tercihlerinizi ayarlayın</legend>
     {options.map(option => <label key={option.key} className="flex cursor-pointer items-start gap-2.5">
       <Checkbox checked={checked[option.key]} disabled={option.key === "necessary"} onCheckedChange={value => setters[option.key]?.(value === true)}
-        className="mt-0.5 size-[17px] min-h-0 rounded-[3px] border-[#767676] bg-white p-0 data-checked:border-primary data-checked:bg-primary data-disabled:opacity-100 data-disabled:data-checked:border-[#c4cdd5] data-disabled:data-checked:bg-[#c4cdd5]" />
+        className="mt-0.5 size-[17px] min-h-0 rounded-[3px] border-control-border bg-white p-0 data-checked:border-primary data-checked:bg-primary data-disabled:opacity-100 data-disabled:data-checked:border-input data-disabled:data-checked:bg-input" />
       <span><strong className="block text-xs leading-5 font-semibold">{option.title}</strong><small className="block text-xs leading-[19px] text-muted-foreground">{option.text}</small></span>
     </label>)}
   </fieldset>;
@@ -66,7 +66,7 @@ export function CookieSettingsPanel({ consent, services, onChoose, onCancel }: {
   const checked = { necessary: true, analytics, marketing };
   const setters = { necessary: undefined, analytics: setAnalytics, marketing: setMarketing };
 
-  return <section data-nosnippet="" aria-labelledby="cookie-title" className="fixed inset-x-0 bottom-0 z-90 max-h-[85dvh] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] overflow-y-auto overscroll-contain border-t border-[#cbd2d9] bg-white text-foreground shadow-[0_-4px_20px_#212b360d]">
+  return <section data-nosnippet="" aria-labelledby="cookie-title" className="fixed inset-x-0 bottom-0 z-90 max-h-[85dvh] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] overflow-y-auto overscroll-contain border-t border-border bg-white text-foreground shadow-[0_-4px_20px_#212b360d]">
     <div className="mx-auto max-w-[1404px] px-[38px] pt-[18px] pb-[calc(10px+env(safe-area-inset-bottom))] max-[600px]:p-4 max-[600px]:pb-[calc(16px+env(safe-area-inset-bottom))]">
       <h2 id="cookie-title" className="mt-0 mb-[7px] text-base leading-6 font-semibold tracking-normal">Bu web sitesi çerez kullanır</h2>
       <p className="mt-0 mb-3 text-xs leading-[21px] max-[600px]:leading-5">

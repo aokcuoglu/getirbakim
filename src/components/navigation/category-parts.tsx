@@ -20,5 +20,5 @@ export function TreeStatus({error,missing,retry,rows,rowClass}:{error:boolean;mi
 }
 
 export function CategoryThumb({category}:{category:StoreCategory}){
- return category.imagePath?<Image src={category.imagePath} width={45} height={30} alt="" className="h-[30px] w-[45px] shrink-0 object-contain"/>:<Package className="w-[45px] shrink-0 text-[#9ca3af]" size={30} aria-hidden="true"/>;
+ return category.imagePath?<Image src={category.imagePath} width={45} height={30} alt="" className="h-[30px] w-[45px] shrink-0 object-contain"/>:<Package className="w-[45px] shrink-0 text-muted-foreground" size={30} aria-hidden="true"/>;
 }

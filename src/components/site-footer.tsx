@@ -92,7 +92,7 @@ export async function SiteFooter() {
 export async function CheckoutFooter() {
  const categories=(await getStoreCategoriesOrEmpty()).filter(c=>c.parentId===null);
  const groups=footerGroups(accountEmailEnabled());
- return <footer className="bg-[#f7f8fa] pt-10 text-sm leading-5 text-foreground">
+ return <footer className="bg-tint pt-10 text-sm leading-5 text-foreground">
   <div className={cn(shell,"grid grid-cols-[1.2fr_repeat(4,minmax(0,1fr))] gap-7 pb-9 min-[851px]:max-[1100px]:grid-cols-4 max-[850px]:grid-cols-2 max-[850px]:gap-8 max-[600px]:gap-x-6 max-[600px]:gap-y-7")}>
    <div className="min-w-0 min-[851px]:max-[1100px]:col-span-full max-[600px]:col-span-full">
     <Link href="/" className="inline-flex items-center"><BrandLogo/></Link>

@@ -17,6 +17,16 @@ References: the storefront redesign epic #1778 (owner decisions of 2026-12-08), 
 - Elevation: resting cards are flat with a 1px `--border`; hover adds `shadow-card-hover` (long, negative-spread, ink-tinted) and a `--selected` border. The filled primary carries `shadow-cta` (blue glow) and lifts 1px on hover (not under reduced motion). Popovers, purchase summaries, the pinned phone header and the kit's sticky bar use `shadow-popover`-like navy halos; never short grey drop shadows.
 - Administration: 0–4px corners, thin borders, flat surfaces, aligned tabular numbers. Scope its styles to `.admin-workspace` / supplier classes.
 
+### Site chrome (#1783)
+
+- Top bar: soft `bg-tint` band, 13px muted links that turn primary on hover. Header: white with a hairline `--border`, no drop shadow (the phone pin and the scrolled desktop row use the navy halo).
+- Category bar: links and triggers 600 weight in `--secondary-foreground` (ink-2), primary on hover and while their mega menu is open; "Katalog" hovers to the accent tint; "Bakım Robotu" is a 600 primary link. Mobile sheet rows hover to `bg-tint`.
+- Search: header form 12px corners with a muted mode select; hero and catalog forms are pills with a hairline border, the hero one with `shadow-popover` and a primary submit with `shadow-cta`. Focus: `--ring` border plus a 3px ring at 50%. Suggestion highlight `bg-accent`.
+- Header tools: 600 labels; the cart counter is a `bg-destructive` pill with white text.
+- Footer: 12px uppercase 700 group titles in muted text (0.12em tracking), ink-2 links that turn primary on hover, a 600 primary "İletişime geç" link, social icons that hover to the accent tint, and a white bottom bar with a hairline and 13px muted text (12px on phones).
+- Cookie bar and settings: hairline border, `shadow-popover`, tokens only (switch outline `--control-border`, disabled-on `--input`).
+- Logo: the wordmark in `public/brand/logo-light.svg` is the cobalt primary.
+
 ### Buttons and controls
 
 Storefront buttons take their size and colour from `storeButton({intent,size})` (`src/components/store-button.ts`) on `ui/button`; `ui/button` itself stays the registry's.
