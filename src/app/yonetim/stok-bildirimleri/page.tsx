@@ -32,7 +32,6 @@ export default async function RestockRequests({ searchParams }: { searchParams: 
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
         <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Stok bildirimleri</h1><PageHelp><p>Tedarik edilemeyen ürünler için bırakılan &quot;Gelince haber ver&quot; talepleri. Mağaza e-posta göndermez: ürün yeniden satışa çıktığında müşteriye bir kez haber ver ve talebi bildirildi olarak işaretle. Bildirilen talepler 30 gün, bekleyenler 12 ay sonra kendiliğinden silinir.</p></PageHelp></div>
-        <p className="text-muted-foreground">“Gelince haber ver” talepleri.</p>
       </div>
     </div>
     {params.saved && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{params.saved === "deleted" ? "Talep silindi." : "Talep bildirildi olarak işaretlendi."}</AlertDescription></Alert>}
@@ -40,7 +39,7 @@ export default async function RestockRequests({ searchParams }: { searchParams: 
     {tab === "pending" && due > 0 && <Alert variant="info"><Info aria-hidden="true"/><AlertDescription>{formatNumber(due)} talebin ürünü yeniden satışta; müşteriye haber verip işaretle.</AlertDescription></Alert>}
 
     <Tabs value={tab}><ScrollArea className="pb-2">
-      <TabsList variant="line" aria-label="Talep durumları">
+      <TabsList aria-label="Talep durumları" activateOnFocus={false}>
         {tabs.map(({ key, label }) => <TabsTrigger key={key} value={key} nativeButton={false} render={<Link href={key === "pending" ? "/yonetim/stok-bildirimleri" : "/yonetim/stok-bildirimleri?tab=notified"} scroll={false}/>}>
           {label}<Badge variant="secondary" className="tabular-nums">{formatNumber(counts[key])}</Badge>
         </TabsTrigger>)}

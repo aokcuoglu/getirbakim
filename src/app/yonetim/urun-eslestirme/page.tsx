@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Boxes, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, GitCompareArrows, Info, Link2, Merge, PackagePlus, RefreshCw, SearchX, Split, Store, Tags, type LucideIcon } from "lucide-react";
+import { Boxes, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, GitCompareArrows, Info, Merge, RefreshCw, SearchX, Split, Store, Tags } from "lucide-react";
 import { normalizeSearchParams, type SearchParams } from "@/lib/search-params";
 import { SubmitButton } from "@/components/admin/submit-button";
 import { StatusBadge } from "@/components/admin/status-badge";
@@ -287,19 +287,19 @@ export default async function ProductMatching({ searchParams }: { searchParams: 
   }
 
   const notice = (text: ReactNode) => <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{text}</AlertDescription></Alert>;
-  const metrics: { icon: LucideIcon; label: string; value: number }[] = stats ? [
-    { icon: Tags, label: "Bekleyen markalar", value: data.brandCount.pending },
-    { icon: Merge, label: "Ürün önerileri", value: data.pendingCandidates },
-    { icon: Boxes, label: "Eşleşen ürünler", value: stats.basbug_dinamik_groups ?? 0 },
-    { icon: PackagePlus, label: "Yalnız Dinamik", value: stats.dinamik_only ?? 0 },
-    { icon: Link2, label: "SETA muadilleri", value: stats.seta_linked_items ?? 0 },
+  // The counts ride on the tabs (#1831) instead of a summary card above them; pending decisions stand out.
+  const tabs: { value: string; label: string; href: string; count: number; pending?: boolean }[] = stats ? [
+    { value: "brands", label: "Markalar", href: tabHref(), count: data.brandCount.pending, pending: true },
+    { value: "candidates", label: "Öneriler", href: tabHref("candidates"), count: data.pendingCandidates, pending: true },
+    { value: "same", label: "Eşleşenler", href: tabHref("same"), count: stats.basbug_dinamik_groups ?? 0 },
+    { value: "dinamik", label: "Yalnız Dinamik", href: tabHref("dinamik"), count: stats.dinamik_only ?? 0 },
+    { value: "seta", label: "SETA muadilleri", href: tabHref("seta"), count: stats.seta_linked_items ?? 0 },
   ] : [];
 
   return <div className="flex min-w-0 flex-col gap-4">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
         <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Ürün eşleştirme</h1><PageHelp><p>Başbuğ, Dinamik ve SETA kayıtlarını aynı ürün altında toplayan marka, ürün ve muadil kararları.</p><p>Ek farkı: yalnız incelenmiş güvenli ek desenleri (ör. Ford renk ekleri, MAYSAN MM/WM/PM, OSRAM 1BL) topluca birleştirilir. Alış fiyatları arasında 2 katı aşan oran uyarı sayılır; ipuçları (fiyat oranı, paket bilgisi) yalnız yardımcıdır. Bilinen farklı parça desenleri (ör. FEBI 100261 ve 1002610, OSRAM -2HB/-2BL) önerilmez.</p></PageHelp></div>
-        <p className="text-muted-foreground">Kaynak kayıtlarını aynı ürün altında toplama kararları.</p>
       </div>
       <form action={refreshMatches}><input type="hidden" name="back" value={back}/><SubmitButton icon={<RefreshCw data-icon="inline-start" aria-hidden="true"/>} pendingLabel="Eşleştiriliyor…">Yenile</SubmitButton></form>
     </div>
@@ -313,21 +313,11 @@ export default async function ProductMatching({ searchParams }: { searchParams: 
       : matchedMessages[params.matched] && notice(`${matchedMessages[params.matched]}${params.matched === "same" && params.carried_hidden === "1" ? " Birleşen ürün mağazada gizliydi; gizlilik hedef ürüne taşındı, ürün artık mağazada görünmüyor." : ""}${params.matched === "same" && params.carried_oem === "1" ? " Tedarikçi OEM alanı gizliliği taşındı." : ""}${params.matched === "same" && params.images ? params.images === "kept" ? " Hedefte görsel olduğu için birleşen ürünün görselleri taşınmadı." : ` ${number(Number(params.images) || 0)} görsel taşındı.` : ""}${params.matched === "same" && Number(params.refs) > 0 ? ` ${number(Number(params.refs))} referans numarası taşındı.` : ""}${params.matched === "same" && Number(params.specs) > 0 ? ` ${number(Number(params.specs))} teknik özellik taşındı.` : ""}${params.matched === "same" && Number(params.fitments) > 0 ? ` ${number(Number(params.fitments))} araç uyumu kararı taşındı.` : ""}`))}
     {params.error && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>{params.error === "refresh" ? "Eşleştirme tamamlanamadı; önceki sonuçlar korunuyor." : params.error === "brand" ? "Hedef ana marka bulunamadı; adı listede göründüğü gibi yazın." : params.error === "tier" ? "Marka sınıfı kaydedilemedi: ana marka bulunamadı. Sayfayı yenileyin." : params.error === "merge" ? "Birleştirilemedi: Dinamik ürünü zaten başka bir ürüne bağlı. Ürün sayfasından kontrol edin." : params.error === "split" ? "Ayrılamadı: kayıt artık bu grupta değil. Listeyi yenileyip tekrar deneyin." : "İşlem kaydedilemedi."}</AlertDescription></Alert>}
     {!stats ? <EmptyState title="Henüz eşleştirme yok" icon={<Boxes/>}/> : <>
-      <Card size="sm"><CardContent>
-        <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-5" aria-label="Eşleştirme özeti">{metrics.map(metric => <div key={metric.label} className="flex flex-col gap-1">
-          <dt className="flex items-center gap-2 text-muted-foreground"><metric.icon className="size-4" aria-hidden="true"/>{metric.label}</dt>
-          <dd className="text-2xl font-semibold tabular-nums">{number(metric.value)}</dd>
-        </div>)}</dl>
-      </CardContent></Card>
       <Tabs value={data.tab} className="min-w-0 gap-3">
         <ScrollArea className="h-10">
-          <TabsList aria-label="Ürün eşleştirme" activateOnFocus={false}>{[
-            { value: "brands", label: "Markalar", href: tabHref() },
-            { value: "candidates", label: "Öneriler", href: tabHref("candidates") },
-            { value: "same", label: "Eşleşenler", href: tabHref("same") },
-            { value: "dinamik", label: "Dinamik", href: tabHref("dinamik") },
-            { value: "seta", label: "SETA", href: tabHref("seta") },
-          ].map(tab => <TabsTrigger key={tab.value} value={tab.value} nativeButton={false} render={<Link href={tab.href} scroll={false}/>}>{tab.label}</TabsTrigger>)}</TabsList>
+          <TabsList aria-label="Ürün eşleştirme" activateOnFocus={false}>{tabs.map(tab => <TabsTrigger key={tab.value} value={tab.value} nativeButton={false} render={<Link href={tab.href} scroll={false}/>}>
+            {tab.label}<Badge variant={tab.pending && tab.count > 0 ? "warning" : "secondary"} className="tabular-nums">{tab.pending && <span className="sr-only">Bekleyen: </span>}{number(tab.count)}</Badge>
+          </TabsTrigger>)}</TabsList>
           <ScrollBar orientation="horizontal"/>
         </ScrollArea>
         <TabsContent value={data.tab}><Card>{body}</Card></TabsContent>

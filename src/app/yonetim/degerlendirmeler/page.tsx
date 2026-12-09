@@ -47,7 +47,6 @@ export default async function Reviews({ searchParams }: { searchParams: Promise<
   return <div className="flex flex-col gap-6">
     <div className="flex min-w-0 max-w-3xl flex-col gap-1">
       <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Değerlendirmeler</h1><PageHelp><p>Teslim edilen siparişlerin müşterilerinin bıraktığı ürün değerlendirmeleri. Onaylanana kadar hiçbiri mağazada görünmez. Ret nedeni müşteriye e-postayla bildirilir ve sipariş sayfasında gösterilir; müşteri reddedilen değerlendirmeyi düzenleyip yeniden gönderebilir, onaylanan değerlendirmeyi değiştiremez. Bekleyen ve reddedilen değerlendirmeler son güncellemeden 6 ay sonra kendiliğinden silinir; müşteri silme talebinde “Sil” kullanılır. Olumsuz olması ret nedeni değildir.</p><p>Mağazada görünecek ad, müşterinin adından maskelenmiş olarak saklanır. Sipariş numarasından siparişi açıp teslimi doğrulayabilirsin.</p></PageHelp></div>
-      <p className="text-muted-foreground">Müşterilerin ürün değerlendirmeleri.</p>
     </div>
     {params.saved === "approved" && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>Değerlendirme onaylandı.</AlertDescription></Alert>}
     {params.saved === "rejected" && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>Değerlendirme reddedildi; müşteriye e-postayla bildirilecek.</AlertDescription></Alert>}
@@ -56,7 +55,7 @@ export default async function Reviews({ searchParams }: { searchParams: Promise<
     {params.error && params.error !== "delete" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>Değerlendirme güncellenemedi: ret nedeni zorunlu ya da kayıt değişmiş olabilir. Listeyi yenile.</AlertDescription></Alert>}
 
     <Tabs value={status}><ScrollArea className="pb-2">
-      <TabsList variant="line" aria-label="Değerlendirme durumları">
+      <TabsList aria-label="Değerlendirme durumları" activateOnFocus={false}>
         {filters.map(({ key, label }) => <TabsTrigger key={key} value={key} nativeButton={false} render={<Link href={tabHref(key)} scroll={false}/>}>
           {label}<Badge variant="secondary" className="tabular-nums">{formatNumber(counts[key])}</Badge>
         </TabsTrigger>)}

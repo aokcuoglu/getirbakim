@@ -1,3 +1,4 @@
+import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import Link from "next/link";
 import { Ban, Images, TriangleAlert } from "lucide-react";
 import { normalizeSearchParams, type SearchParams } from "@/lib/search-params";
@@ -6,10 +7,11 @@ import { SharedImageThumb } from "@/components/admin/shared-image-thumb";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { SupplierPagination } from "@/components/admin/supplier-pagination";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { ButtonGroup } from "@/components/ui/button-group";
+import { Card, CardAction, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatDate, formatNumber } from "@/modules/admin/format";
@@ -18,7 +20,10 @@ import { PageHelp } from "@/components/admin/page-help";
 
 export default async function SharedImages({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = normalizeSearchParams(await searchParams);
+  // One table at a time (#1829): the shared list, the blocked images or the placeholder list.
+  const view = params.view === "blocked" || params.view === "placeholders" ? params.view : "shared";
   const [data, placeholders, blocks] = await Promise.all([listSharedImages(params), listPlaceholderImages(), listBlockedImages()]);
+  const viewHref = (next: string) => `/yonetim/ortak-gorseller${next === "shared" ? "" : `?view=${next}`}`;
   const tabHref = (min: string) => {
     const query = new URLSearchParams({ min });
     for (const key of ["host", "sort", "dir"] as const) if (params[key]) query.set(key, params[key]);
@@ -30,20 +35,29 @@ export default async function SharedImages({ searchParams }: { searchParams: Pro
   for (const key of ["min", "sort", "dir"] as const) if (params[key]) clearHost.set(key, params[key]);
 
   return <div className="flex flex-col gap-6">
-    <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-      <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Ortak görseller</h1><PageHelp><p>Birden çok parça numarasında kullanılan otomatik (zenginleştirme) görselleri. Çoğu gerçek ürün ailesi fotoğrafıdır. Yer tutucu, filigranlı veya yanlış bir görseli buradan engelleyebilirsiniz. Engellenen görsel onu kullanan bütün ürünlerde mağazada gizlenir; engel kaldırılınca geri gelir; zenginleştirme kaydı silinmez. Tek bir üründe gerçek fotoğraf yüklemek veya otomatik görseli gizlemek için ürüne girin.</p></PageHelp></div>
-      <p className="text-muted-foreground">Birden çok üründe kullanılan otomatik görseller.</p>
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex min-w-0 flex-col gap-1">
+        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Ortak görseller</h1><PageHelp><p>Birden çok parça numarasında kullanılan otomatik (zenginleştirme) görselleri. Çoğu gerçek ürün ailesi fotoğrafıdır. Yer tutucu, filigranlı veya yanlış bir görseli buradan engelleyebilirsiniz. Engellenen görsel onu kullanan bütün ürünlerde mağazada gizlenir; engel kaldırılınca geri gelir; zenginleştirme kaydı silinmez. Tek bir üründe gerçek fotoğraf yüklemek veya otomatik görseli gizlemek için ürüne girin.</p><p>Yer tutucu listesi panelden değiştirilmez; kod sabitinden gelir ve sürümle güncellenir. Notlar kaynak dilindedir.</p></PageHelp></div>
+        <p className="text-muted-foreground">Birden çok üründe kullanılan otomatik görseller.</p>
+      </div>
     </div>
     {placeholders.inUse.images > 0 && <Alert variant="warning"><TriangleAlert aria-hidden="true"/>
       <AlertTitle>{formatNumber(placeholders.inUse.images)} yer tutucu görsel temizlik bekliyor</AlertTitle>
       <AlertDescription>Mağazada gizleniyor; kayıtlar sonraki temizlik ve senkronizasyonda düşer.</AlertDescription></Alert>}
-    <Card>
+    <Tabs value={view}><ScrollArea className="w-full pb-2">
+      <TabsList aria-label="Görsel listeleri" activateOnFocus={false}>
+        <TabsTrigger value="shared" nativeButton={false} render={<Link href={viewHref("shared")} scroll={false}/>}>Ortak görseller</TabsTrigger>
+        <TabsTrigger value="blocked" nativeButton={false} render={<Link href={viewHref("blocked")} scroll={false}/>}>Engellenenler<Badge variant="secondary" className="tabular-nums">{formatNumber(blocks.length)}</Badge></TabsTrigger>
+        <TabsTrigger value="placeholders" nativeButton={false} render={<Link href={viewHref("placeholders")} scroll={false}/>}>Yer tutucular<Badge variant="secondary" className="tabular-nums">{formatNumber(placeholders.entries.length)}</Badge></TabsTrigger>
+      </TabsList>
+      <ScrollBar orientation="horizontal"/>
+    </ScrollArea></Tabs>
+    {view === "shared" && <Card>
       <CardHeader>
-        <Tabs value={tabHref(data.min)}><ScrollArea className="w-full pb-2">
-          <TabsList variant="line" aria-label="Parça eşiği">{Object.keys(minPartsOptions).map(min =>
-            <TabsTrigger key={min} value={tabHref(min)} nativeButton={false} render={<Link href={tabHref(min)} scroll={false}/>}>{min}+ parça</TabsTrigger>)}</TabsList>
-          <ScrollBar orientation="horizontal"/>
-        </ScrollArea></Tabs>
+        <CardTitle><h2>Parça eşiği</h2></CardTitle>
+        <CardAction><ButtonGroup aria-label="Parça eşiği">{Object.keys(minPartsOptions).map(min =>
+          <Button key={min} size="sm" variant={min === data.min ? "secondary" : "outline"} nativeButton={false}
+            render={<Link href={tabHref(min)} scroll={false} aria-current={min === data.min ? "true" : undefined}/>}>{min}+ parça</Button>)}</ButtonGroup></CardAction>
       </CardHeader>
       <CardContent>
         {data.images.length ? <Table server><caption className="sr-only">Ortak görseller</caption>
@@ -83,10 +97,8 @@ export default async function SharedImages({ searchParams }: { searchParams: Pro
       <CardFooter>
         <SupplierPagination base="/yonetim/ortak-gorseller" params={params} keys={["min", "host"]} page={data.page} pages={data.pages} capped={data.capped}/>
       </CardFooter>
-    </Card>
-    <Card>
-      <CardHeader><CardTitle><h2>Engellenen görseller</h2></CardTitle>
-        <CardDescription>Kullanan bütün ürünlerde mağazada gizlenir.</CardDescription></CardHeader>
+    </Card>}
+    {view === "blocked" && <Card>
       <CardContent>
         {blocks.length ? <Table><caption className="sr-only">Engellenen görseller</caption>
           <TableHeader><TableRow>
@@ -111,12 +123,10 @@ export default async function SharedImages({ searchParams }: { searchParams: Pro
               : <span className="text-muted-foreground">Görsel bu ortamda bulunmuyor</span>}</TableCell>
           </TableRow>)}</TableBody></Table>
           : <Empty><EmptyHeader><EmptyMedia variant="icon"><Ban/></EmptyMedia><EmptyTitle>Engellenen görsel yok.</EmptyTitle>
-            <EmptyDescription>Yukarıdaki listede bir görseli &quot;Engelle&quot; ile mağazada gizleyebilirsiniz.</EmptyDescription></EmptyHeader></Empty>}
+            <EmptyDescription>&quot;Ortak görseller&quot; listesinde bir görseli &quot;Engelle&quot; ile mağazada gizleyebilirsiniz.</EmptyDescription></EmptyHeader></Empty>}
       </CardContent>
-    </Card>
-    <Card>
-      <CardHeader><CardTitle><h2>Yer tutucu listesi</h2></CardTitle>
-        <CardDescription>{formatNumber(placeholders.entries.length)} yer tutucu görsel mağazada gizlenir.</CardDescription><CardAction><PageHelp><p>Bu liste panelden değiştirilmez; kod sabitinden gelir ve sürümle güncellenir. Notlar kaynak dilindedir.</p></PageHelp></CardAction></CardHeader>
+    </Card>}
+    {view === "placeholders" && <Card>
       <CardContent>
         {placeholders.entries.length ? <Table><caption className="sr-only">Yer tutucu listesi</caption>
           <TableHeader><TableRow>
@@ -140,6 +150,6 @@ export default async function SharedImages({ searchParams }: { searchParams: Pro
           </TableRow>)}</TableBody></Table>
           : <Empty><EmptyHeader><EmptyMedia variant="icon"><Images/></EmptyMedia><EmptyTitle>Yer tutucu listesi boş.</EmptyTitle></EmptyHeader></Empty>}
       </CardContent>
-    </Card>
+    </Card>}
   </div>;
 }

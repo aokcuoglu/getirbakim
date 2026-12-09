@@ -15,7 +15,7 @@ import { DINAMIK_COMPANY } from "@/modules/suppliers/dinamik-import";
 import { adminDinamikOverview, adminRejectedImports, adminSupplierFeedStatus, adminSupplierRefreshPlan } from "@/modules/admin/data";
 import { adminDinamikItems } from "@/modules/admin/dinamik";
 import { dinamikRegion, dinamikRegions } from "@/modules/suppliers/dinamik-stock";
-import { SupplierPage, SupplierSourceCard } from "@/components/admin/supplier-page";
+import { SupplierPage, SupplierRefreshDialog } from "@/components/admin/supplier-page";
 import { SupplierPartTable, supplierPartEmpty } from "@/components/admin/supplier-part-table";
 import { costNotes, dinamikPartTableProps } from "@/components/admin/supplier-part-table-data";
 import { SupplierBrowser } from "@/components/admin/supplier-browser";
@@ -73,10 +73,20 @@ export default async function DinamikAdmin({ searchParams }: { searchParams: Pro
   return <SupplierPage title="Dinamik API" tabsLabel="Dinamik yönetimi"
     description="Marka bazlı stok ve fiyat listeleri."
     help={<>
-      <p>Her marka tek istekle çekilir; stok ve fiyat listesi birlikte gelir. Zamanlayıcı kapalıyken veriler Senkronizasyon sekmesinden tazelenir.</p>
+      <p>Her marka tek istekle çekilir; stok ve fiyat listesi birlikte gelir. Zamanlayıcı kapalıyken veriler “Güncelle” ile tazelenir.</p>
       <p>Toplu yenileme en eski markadan başlar (marka başına birkaç saniye); tek markanın hatası turu durdurmaz.</p>
     </>}
     badge={<SupplierActivityBadge supplier="dinamik" initial={activity} unit="marka"><FeedStatusBadge status={feeds?.dinamik}/></SupplierActivityBadge>}
+    action={<SupplierRefreshDialog title="Dinamik verilerini güncelle" description="Marka başına tek istek; stok ve fiyat birlikte."
+        badge={<Badge variant="outline">API · marka bazlı</Badge>} schedule={schedule}
+        footer={<SupplierRefreshRunner scopes={[{ supplier: "dinamik", groups: plan.dinamikStale }]} label={`Güncel olmayan ${formatNumber(plan.dinamikStale.length)} markayı yenile`}
+          description="En eskiden başlayarak sırayla yenilenir; sayfayı açık tutun." ariaLabel="Güncel olmayan Dinamik markalarını güncelle"/>}>
+        <form action={refreshDinamik}><Field>
+          <FieldLabel htmlFor="refresh-brand">Tek marka</FieldLabel>
+          <div className="flex flex-wrap gap-2"><ScopeCombobox id="refresh-brand" name="brand" label="Tek marka" placeholder="Marka ara…" className="w-64" values={plan.dinamikBrands} empty="Eşleşen marka yok." defaultValue={params.brand && plan.dinamikBrands.includes(params.brand) ? params.brand : plan.dinamikStale[0] ?? plan.dinamikBrands[0]}/><SubmitButton icon={<RefreshCw data-icon="inline-start" aria-hidden="true"/>} pendingLabel="Dinamik verileri çekiliyor…">Seçili markayı API’den güncelle</SubmitButton></div>
+          <FieldDescription>{formatNumber(plan.dinamikBrands.length)} etkin · {formatNumber(plan.dinamikStale.length)} marka 24 saattir güncellenmedi</FieldDescription>
+        </Field></form>
+      </SupplierRefreshDialog>}
     attention={Boolean(params.error) || params.updated === "1"} hasData={items.present > 0} tabKey={[params.error, params.updated, params.brand].join("|")}
     alerts={<>
       {params.updated === "1" && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{params.brand ? `${params.brand} markası` : "Marka"} API’den çekildi ve güncel kayıtlar yenilendi.</AlertDescription></Alert>}
@@ -91,24 +101,27 @@ export default async function DinamikAdmin({ searchParams }: { searchParams: Pro
         lastRun={lastRun ? { at: lastRun.started_at, status: lastRun.status, scope: lastRun.status === "running" ? `${lastRun.list_group} · çekiliyor` : `${lastRun.list_group}${lastRun.status === "succeeded" ? ` · ${formatNumber(lastRun.quality.uniqueProducts)} ürün` : ""}` } : null}
         notes={{ scheduler: schedule, run: [lastRun?.error_reason && runError(lastRun.error_reason)] }}/>
       {health && <SupplierHealthStatus health={health} supplier="dinamik" name="Dinamik" unit="marka" refresh={refreshDinamik} refreshField="brand"
-        liveCheckout={checkoutMode === "live"} refreshDescription="Seçilen markanın stok ve fiyatı birlikte yenilenir."/>}
+        liveCheckout={checkoutMode === "live"} refreshDescription="Seçilen markanın stok ve fiyatı birlikte yenilenir." compact/>}
       <SupplierRejectedImports rows={rejected}/>
     </>}
     sync={<div className="flex flex-col gap-4">
-      <SupplierSourceCard description="Marka başına tek istek; stok ve fiyat birlikte."
-        badge={<Badge variant="outline">API · marka bazlı</Badge>} schedule={schedule}
-        footer={<SupplierRefreshRunner scopes={[{ supplier: "dinamik", groups: plan.dinamikStale }]} label={`Güncel olmayan ${formatNumber(plan.dinamikStale.length)} markayı yenile`}
-          description="En eskiden başlayarak sırayla yenilenir; sayfayı açık tutun." ariaLabel="Güncel olmayan Dinamik markalarını güncelle"/>}>
-        <form action={refreshDinamik}><Field>
-          <FieldLabel htmlFor="refresh-brand">Tek marka</FieldLabel>
-          <div className="flex flex-wrap gap-2"><ScopeCombobox id="refresh-brand" name="brand" label="Tek marka" placeholder="Marka ara…" className="w-64" values={plan.dinamikBrands} empty="Eşleşen marka yok." defaultValue={params.brand && plan.dinamikBrands.includes(params.brand) ? params.brand : plan.dinamikStale[0] ?? plan.dinamikBrands[0]}/><SubmitButton icon={<RefreshCw data-icon="inline-start" aria-hidden="true"/>} pendingLabel="Dinamik verileri çekiliyor…">Seçili markayı API’den güncelle</SubmitButton></div>
-          <FieldDescription>{formatNumber(plan.dinamikBrands.length)} etkin · {formatNumber(plan.dinamikStale.length)} marka 24 saattir güncellenmedi</FieldDescription>
-        </Field></form>
-      </SupplierSourceCard>
+      {health && <SupplierHealthStatus health={health} supplier="dinamik" name="Dinamik" unit="marka" refresh={refreshDinamik} refreshField="brand"
+        liveCheckout={checkoutMode === "live"} refreshDescription="Seçilen markanın stok ve fiyatı birlikte yenilenir."/>}
       <SupplierQualityCard quality={lastSucceeded?.quality} completedAt={lastSucceeded?.completed_at} scope={lastSucceeded?.list_group}
         filters={{ brand: lastSucceeded?.list_group }}>
         {lastSucceeded && <p className="text-muted-foreground tabular-nums">Son marka · Stok satırı: {formatNumber(lastSucceeded.quality.stockRows)} · Fiyat satırı: {formatNumber(lastSucceeded.quality.priceRows)} · Çelişkili kod (tümü): {formatNumber(items.conflicting)}</p>}
       </SupplierQualityCard>
+      <Card>
+        <CardHeader><CardTitle><h2>Hata veren markalar</h2></CardTitle><CardDescription>En eski güncel marka: {formatDate(scopes.oldest_success, { fallback: "Henüz yok" })} · en son: {formatDate(scopes.last_success, { fallback: "Henüz yok" })}</CardDescription></CardHeader>
+        <CardContent>
+          {data.failing.length ? <Table controls={false}><TableBody>{data.failing.map(scope => <TableRow key={scope.list_group}>
+            <TableCell className="whitespace-normal"><div className="font-medium">{scope.list_group}</div><div className="text-muted-foreground">{scope.error_reason ? runError(scope.error_reason) : "Bilinmeyen hata"}</div></TableCell>
+            <TableCell className="text-right text-muted-foreground tabular-nums">{scope.consecutive_failures}× · sonraki {formatDate(scope.next_run_at)}</TableCell>
+          </TableRow>)}</TableBody></Table> : <p className="text-muted-foreground">Hata veren marka yok.</p>}
+        </CardContent>
+      </Card>
+    </div>}
+    details={<div className="flex flex-col gap-4">
       <SupplierRunHistory runs={data.recent} supplier="dinamik" name="Dinamik" emptyDescription="Zamanlayıcı marka listesini okuyup markaları sırayla çeker."/>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" role="region" aria-label="Dinamik marka kapsamı">
         {stats.map(([label, value, note, statTone]) => <Card key={label}>
@@ -120,15 +133,6 @@ export default async function DinamikAdmin({ searchParams }: { searchParams: Pro
           <CardContent className="text-muted-foreground">{note}</CardContent>
         </Card>)}
       </div>
-      <Card>
-        <CardHeader><CardTitle><h2>Hata veren markalar</h2></CardTitle><CardDescription>En eski güncel marka: {formatDate(scopes.oldest_success, { fallback: "Henüz yok" })} · en son: {formatDate(scopes.last_success, { fallback: "Henüz yok" })}</CardDescription></CardHeader>
-        <CardContent>
-          {data.failing.length ? <Table controls={false}><TableBody>{data.failing.map(scope => <TableRow key={scope.list_group}>
-            <TableCell className="whitespace-normal"><div className="font-medium">{scope.list_group}</div><div className="text-muted-foreground">{scope.error_reason ? runError(scope.error_reason) : "Bilinmeyen hata"}</div></TableCell>
-            <TableCell className="text-right text-muted-foreground tabular-nums">{scope.consecutive_failures}× · sonraki {formatDate(scope.next_run_at)}</TableCell>
-          </TableRow>)}</TableBody></Table> : <p className="text-muted-foreground">Hata veren marka yok.</p>}
-        </CardContent>
-      </Card>
     </div>}
     products={<SupplierBrowser><Card>
       <CardHeader className="border-b">

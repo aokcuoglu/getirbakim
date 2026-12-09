@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { durationSeconds, formatAgo, formatClock, formatDate, formatDateTime, formatDecimal, formatDuration, formatExact, formatInterval, formatNumber, formatTimestamp } from "../src/modules/admin/format";
 import { runKindLabel, runScopeLabel, runStatusLabel, runStatusTone, scheduleLines } from "../src/modules/suppliers/run-status";
-import { adminBreadcrumb, adminSections, isAdminRouteActive } from "../src/components/admin/admin-routes";
+import { adminBreadcrumb, adminNav, adminSectionOf, isAdminTabActive, sectionCount, sectionTone, type AdminNavStatus } from "../src/components/admin/admin-routes";
 import { supplierInitialTab } from "../src/components/admin/supplier-page";
 import { SupplierPagination, pageHref, pageWindow } from "../src/components/admin/supplier-pagination";
 import { summarizeFeedTones } from "../src/modules/admin/feed-summary";
@@ -156,8 +156,8 @@ test("the admin breadcrumb names the dashboard alone and trails every other page
   assert.deepEqual(adminBreadcrumb([]), [{ label: "Genel bakış" }]);
   assert.deepEqual(adminBreadcrumb(["siparisler"]), [{ label: "Yönetim", href: "/yonetim" }, { label: "Siparişler" }]);
   assert.deepEqual(adminBreadcrumb(["degerlendirmeler"]), [{ label: "Yönetim", href: "/yonetim" }, { label: "Değerlendirmeler" }]);
-  const reviews = adminSections.flatMap(section => section.items).find(item => item.href === "/yonetim/degerlendirmeler");
-  assert.ok(reviews && isAdminRouteActive(reviews, "/yonetim/degerlendirmeler", false), "the reviews entry is active on its page");
+  const reviews = adminNav.flatMap(section => section.tabs).find(tab => tab.href === "/yonetim/degerlendirmeler");
+  assert.ok(reviews && isAdminTabActive(reviews, "/yonetim/degerlendirmeler"), "the reviews tab is active on its page");
   assert.deepEqual(adminBreadcrumb(["tedarikciler"]), [{ label: "Yönetim", href: "/yonetim" }, { label: "Tedarikçiler" }]);
   assert.deepEqual(adminBreadcrumb(["tedarikciler", "basbug"]), [
     { label: "Yönetim", href: "/yonetim" }, { label: "Tedarikçiler", href: "/yonetim/tedarikciler" }, { label: "Başbuğ" },
@@ -171,17 +171,17 @@ test("the admin breadcrumb names the dashboard alone and trails every other page
   ]);
 });
 
-test("the partner customer list trails Partnerler and ends in Müşteriler", () => {
+test("the partner customer list trails Partnerler and ends in Partner müşterileri", () => {
   assert.deepEqual(adminBreadcrumb(["partnerler", "musteriler"]), [
-    { label: "Yönetim", href: "/yonetim" }, { label: "Partnerler", href: "/yonetim/partnerler" }, { label: "Müşteriler" },
+    { label: "Yönetim", href: "/yonetim" }, { label: "Partnerler", href: "/yonetim/partnerler" }, { label: "Partner müşterileri" },
   ]);
 });
 
 test("the last breadcrumb is never a link, and every sidebar page produces a crumb with its label", () => {
-  const routes = adminSections.flatMap(section => section.items).flatMap(item => [item, ...(item.children ?? [])]);
+  const routes = adminNav.flatMap(section => section.tabs);
   for (const route of routes) {
     const trail = adminBreadcrumb(route.href.split("/").slice(2));
-    assert.equal(trail.at(-1)?.label, route.label);
+    assert.equal(trail.at(-1)?.label, route.href === "/yonetim/tedarikciler" ? "Tedarikçiler" : route.label);
     assert.equal(trail.at(-1)?.href, undefined);
   }
   assert.equal(adminBreadcrumb(["urunler", "abc"]).at(-1)?.href, undefined);
@@ -193,14 +193,22 @@ test("an unknown deep admin path gets no generic leaf", () => {
   assert.deepEqual(adminBreadcrumb(["tedarikciler", "basbug", "x"]).at(-1), { label: "Başbuğ" });
 });
 
-test("sidebar activity: a parent with children is exact when open and covers its pages when collapsed", () => {
-  const suppliers = adminSections.flatMap(section => section.items).find(item => item.href === "/yonetim/tedarikciler")!;
-  const basbug = suppliers.children![0];
-  assert.equal(isAdminRouteActive(suppliers, "/yonetim/tedarikciler", false), true);
-  assert.equal(isAdminRouteActive(suppliers, "/yonetim/tedarikciler/basbug", false), false);
-  assert.equal(isAdminRouteActive(suppliers, "/yonetim/tedarikciler/basbug", true), true);
-  assert.equal(isAdminRouteActive(basbug, "/yonetim/tedarikciler/basbug/urun/1", false), true);
-  assert.equal(isAdminRouteActive(basbug, "/yonetim/tedarikciler/seta", false), false);
+test("seven sections; a page belongs to the section of its longest tab, with summed counts and the worst supplier dot (#1826)", () => {
+  assert.equal(adminNav.length, 7);
+  assert.equal(adminSectionOf("/yonetim")?.label, "Genel bakış");
+  assert.equal(adminSectionOf("/yonetim/degerlendirmeler")?.label, "Siparişler");
+  assert.equal(adminSectionOf("/yonetim/partnerler/musteriler")?.label, "Müşteriler");
+  assert.equal(adminSectionOf("/yonetim/urunler/abc")?.label, "Ürünler");
+  assert.equal(adminSectionOf("/yonetim/tedarikciler/basbug/urun/1")?.label, "Tedarikçiler");
+  const suppliers = adminSectionOf("/yonetim/tedarikciler")!;
+  assert.equal(isAdminTabActive(suppliers.tabs[0], "/yonetim/tedarikciler/basbug"), false);
+  assert.equal(isAdminTabActive(suppliers.tabs[1], "/yonetim/tedarikciler/basbug/urun/1"), true);
+  const partners = adminSectionOf("/yonetim/partnerler")!;
+  assert.equal(isAdminTabActive(partners.tabs[1], "/yonetim/partnerler/musteriler"), false);
+  const status: AdminNavStatus = { orders: 2, services: 1, enrichment: 0, brands: 0, restock: 3, reviews: 4, basbug: "success", dinamik: "danger", seta: "warning" };
+  assert.equal(sectionCount(adminSectionOf("/yonetim/siparisler")!, status), 9);
+  assert.equal(sectionTone(suppliers, status), "danger");
+  assert.equal(sectionTone(partners, status), null);
 });
 
 test("feed summary counters add up to the feed count and drive the card badge", () => {

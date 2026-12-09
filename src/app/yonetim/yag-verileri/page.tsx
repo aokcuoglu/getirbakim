@@ -2,14 +2,11 @@ import Link from "next/link";
 import { CircleAlert, Droplets } from "lucide-react";
 import { normalizeSearchParams, type SearchParams } from "@/lib/search-params";
 import { LiveRefresh } from "@/components/admin/live-refresh";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireAdmin } from "@/modules/auth/session";
 import { formatDateTime, formatExact, formatNumber } from "@/modules/admin/format";
@@ -41,10 +38,14 @@ export default async function VehicleOils({ searchParams }: { searchParams: Prom
   const withoutOil = summary.collected - summary.withOil;
 
   return <div className="flex flex-col gap-6">
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Yağ verileri</h1><PageHelp><p>Trodo&apos;dan (TecRMI) toplanan araç tipi motor yağı verileri; yeni gelenler en üstte.</p></PageHelp></div>
-        <p className="text-muted-foreground">Araç tipine göre motor yağı verileri.</p>
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex min-w-0 flex-col gap-1">
+        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Yağ verileri</h1><PageHelp>
+          <p>Trodo&apos;dan (TecRMI) toplanan araç tipi motor yağı verileri; yeni gelenler en üstte, değerler kaynağın yazdığı gibi. Dışa aktarımda normalize edilip data/vehicle_type_oil_specs.csv dosyasına yazılır.</p>
+          <p>Verisiz: Trodo&apos;da araç için yağ bilgisi yok. Başarısız istekler sonraki koşuda yeniden denenir.{host ? ` İstek aralığı ${formatExact(host.interval_ms / 1000)} sn + 0–${formatExact(host.jitter_ms / 1000)} sn.` : ""}</p>
+          <p>Komutlar: <code>npm run vehicles:oil-trodo -- collect</code>, <code>npm run vehicles:oil-trodo -- export</code>, <code>npm run db:vehicle-oils</code>.</p>
+        </PageHelp></div>
+        <p className="text-muted-foreground tabular-nums">{running && remaining && summary.lastHour ? `Tahmini bitiş: ${finishAt(left)} (${duration(left)})` : summary.lastFetch ? `Son çekim: ${time(summary.lastFetch)}` : "Henüz çekim yok"}</p>
       </div>
       <LiveRefresh seconds={30}/>
     </div>
@@ -53,48 +54,24 @@ export default async function VehicleOils({ searchParams }: { searchParams: Prom
       <AlertTitle>Trodo erişimi engellendi</AlertTitle>
       <AlertDescription>{host.last_error ?? "Kaynak engel bildirdi."}{host.challenge_since ? ` · ${time(host.challenge_since)} itibarıyla` : ""}</AlertDescription>
     </Alert>}
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <Card>
-        <CardHeader><CardDescription>İlerleme</CardDescription><CardTitle className="text-2xl tabular-nums">%{percent.toLocaleString("tr-TR")}</CardTitle></CardHeader>
-        <CardContent className="flex flex-col gap-2"><Progress value={percent} aria-label="Toplama ilerlemesi"/><span className="text-sm text-muted-foreground tabular-nums">{number(summary.collected)} / {number(summary.target)} araç tipi</span></CardContent>
-      </Card>
-      <Card>
-        <CardHeader><CardDescription>Durum</CardDescription><CardTitle className="text-2xl tabular-nums">{number(summary.lastHour)} / saat</CardTitle></CardHeader>
-        <CardContent className="flex flex-col items-start gap-2 text-sm text-muted-foreground">
-          {run?.status === "complete" && !remaining ? <StatusBadge tone="success">Tamamlandı</StatusBadge>
+    <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Yağ verisi özeti">
+      <Card size="sm"><CardHeader><dt><CardDescription>İlerleme</CardDescription></dt><dd><CardTitle className="text-2xl tabular-nums" title={`${number(summary.collected)} / ${number(summary.target)} araç tipi`}>%{percent.toLocaleString("tr-TR")}</CardTitle></dd></CardHeader></Card>
+      <Card size="sm"><CardHeader><dt><CardDescription>Hız</CardDescription></dt><dd><CardTitle className="text-2xl tabular-nums">{number(summary.lastHour)} / saat</CardTitle></dd><CardAction>{run?.status === "complete" && !remaining ? <StatusBadge tone="success">Tamamlandı</StatusBadge>
             : run?.status === "blocked" ? <StatusBadge tone="error">Engellendi</StatusBadge>
             : running ? <StatusBadge tone="success">Çalışıyor</StatusBadge>
             : run?.status === "running" ? <StatusBadge tone="warning">Son 10 dk sessiz</StatusBadge>
-            : <StatusBadge tone="warning">{run ? "Durduruldu" : "Henüz koşu yok"}</StatusBadge>}
-          <span className="tabular-nums">{running && remaining && summary.lastHour ? `Tahmini bitiş: ${finishAt(left)} (${duration(left)})` : summary.lastFetch ? `Son çekim: ${time(summary.lastFetch)}` : "Henüz çekim yok"}</span>
-          {host && <span className="tabular-nums">İstek aralığı {formatExact(host.interval_ms / 1000)} sn + 0–{formatExact(host.jitter_ms / 1000)} sn</span>}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader><CardDescription>Yağ verisi bulunan</CardDescription><CardTitle className="text-2xl tabular-nums">{number(summary.withOil)}</CardTitle></CardHeader>
-        <CardContent className="text-sm text-muted-foreground tabular-nums">Toplananların %{share(summary.withOil, summary.collected)}&apos;i · {number(summary.withSpecifications)} tipte şartname/onay</CardContent>
-      </Card>
-      <Card>
-        <CardHeader><CardDescription>Verisiz / başarısız</CardDescription><CardTitle className="text-2xl tabular-nums">{number(withoutOil)} / {number(run?.failed ?? 0)}</CardTitle></CardHeader>
-        <CardContent className="flex flex-col items-start gap-2 text-sm text-muted-foreground">
-          {run?.failed ? <StatusBadge tone="error">Yeniden denenecek</StatusBadge> : <StatusBadge tone="info">Başarısız istek yok</StatusBadge>}
-          <span>Verisiz: Trodo&apos;da araç için yağ bilgisi yok. Başarısız istekler sonraki koşuda yeniden denenir.</span>
-        </CardContent>
-      </Card>
-    </div>
+            : <StatusBadge tone="warning">{run ? "Durduruldu" : "Henüz koşu yok"}</StatusBadge>}</CardAction></CardHeader></Card>
+      <Card size="sm"><CardHeader><dt><CardDescription>Yağ verisi bulunan</CardDescription></dt><dd><CardTitle className="text-2xl tabular-nums" title={`Toplananların %${share(summary.withOil, summary.collected)}'i · ${number(summary.withSpecifications)} tipte şartname/onay`}>{number(summary.withOil)}</CardTitle></dd></CardHeader></Card>
+      <Card size="sm"><CardHeader><dt><CardDescription>Verisiz / başarısız</CardDescription></dt><dd><CardTitle className="text-2xl tabular-nums">{number(withoutOil)} / {number(run?.failed ?? 0)}</CardTitle></dd>{run?.failed ? <CardAction><StatusBadge tone="error">Yeniden denenecek</StatusBadge></CardAction> : null}</CardHeader></Card>
+    </dl>
     <Card>
-      <CardHeader>
-        <CardTitle>Son toplanan araçlar</CardTitle>
-        <CardDescription>En yeni {VEHICLE_OILS_ROWS} kayıt, kaynağın yazdığı gibi.</CardDescription>
-        <CardAction><PageHelp><p>Dışa aktarımda değerler normalize edilip data/vehicle_type_oil_specs.csv dosyasına yazılır.</p></PageHelp></CardAction>
-      </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <form className="flex flex-wrap items-end gap-3" action="/yonetim/yag-verileri">
-          <Field className="w-64"><FieldLabel htmlFor="oil-search">Marka, model, motor veya tip no</FieldLabel><Input id="oil-search" name="q" defaultValue={data.q} placeholder="corsa d 1.4, 125157…"/></Field>
+        <form className="flex flex-wrap items-center gap-2" action="/yonetim/yag-verileri">
+          <Input className="w-full sm:w-80" name="q" aria-label="Marka, model, motor veya tip no" defaultValue={data.q} placeholder="Marka, model, motor veya tip no…"/>
           <Button type="submit" variant="outline">Ara</Button>
           {data.q && <Button variant="ghost" nativeButton={false} render={<Link href="/yonetim/yag-verileri"/>}>Temizle</Button>}
+          <span className="ml-auto text-sm text-muted-foreground">{data.rows.length >= VEHICLE_OILS_ROWS ? (data.q ? `İlk ${number(VEHICLE_OILS_ROWS)} eşleşme` : `En yeni ${number(VEHICLE_OILS_ROWS)} kayıt`) : `${number(data.rows.length)} kayıt`}</span>
         </form>
-        {data.rows.length >= VEHICLE_OILS_ROWS && <p className="text-sm text-muted-foreground">{data.q ? `İlk ${number(VEHICLE_OILS_ROWS)} eşleşme gösteriliyor; aramayı daraltın.` : `Daha eskileri için arayın.`}</p>}
         {data.rows.length ? <Table>
           <TableHeader><TableRow>
             <TableHead>Araç</TableHead><TableHead>Hacim (L)</TableHead><TableHead>Viskozite</TableHead><TableHead>Şartname / onay</TableHead><TableHead>Çekim</TableHead>
@@ -114,13 +91,5 @@ export default async function VehicleOils({ searchParams }: { searchParams: Prom
           : <Empty><EmptyHeader><EmptyMedia variant="icon"><Droplets/></EmptyMedia><EmptyTitle>{data.q ? "Aramayla eşleşen araç yok." : "Henüz yağ verisi yok."}</EmptyTitle><EmptyDescription>Toplama çalıştıkça araçlar burada belirir.</EmptyDescription></EmptyHeader></Empty>}
       </CardContent>
     </Card>
-    <Card size="sm" className="py-0"><CardContent><Accordion><AccordionItem value="commands">
-      <AccordionTrigger>Toplama komutları</AccordionTrigger>
-      <AccordionContent className="flex flex-col gap-2">
-        <code>npm run vehicles:oil-trodo -- collect</code>
-        <code>npm run vehicles:oil-trodo -- export</code>
-        <code>npm run db:vehicle-oils</code>
-      </AccordionContent>
-    </AccordionItem></Accordion></CardContent></Card>
   </div>;
 }

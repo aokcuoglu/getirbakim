@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, CircleAlert, CircleCheck, Search, ShieldOff, TriangleAlert, Users } from "lucide-react";
+import { CircleAlert, CircleCheck, Search, ShieldOff, TriangleAlert, Users } from "lucide-react";
 import { adminPartnerCustomers } from "@/modules/admin/partner-customers";
 import { customerRateFilters, partnerCustomerListKeys, partnerCustomersHref, percentText } from "@/modules/admin/partner-input";
 import { formatDateTime, formatNumber } from "@/modules/admin/format";
@@ -16,7 +16,7 @@ import { SupplierPagination } from "@/components/admin/supplier-pagination";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
@@ -49,7 +49,6 @@ export default async function PartnerCustomers({ searchParams }: { searchParams:
         <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Partner müşterileri</h1><PageHelp><p>Partner, kendi müşterisini <code>X-Partner-Customer-Id</code> başlığıyla bildirir; referans ilk görüldüğünde buraya otomatik kaydedilir ve partnerin oranıyla fiyatlanır. Müşteriye kendi oranınızı verirseniz o oran geçerli olur. Oran sırası: müşteri, partner, varsayılan.</p><p>Başlık zorunluluğu açıkken <code>X-Partner-Customer-Id</code> göndermeyen ürün, teklif ve sipariş istekleri 400 VALIDATION_ERROR ile reddedilir; böylece hiçbir sipariş yanlışlıkla partner oranıyla fiyatlanmaz.</p></PageHelp></div>
         <p className="text-muted-foreground">Partnerlerin kendi müşterileri ve oranları.</p>
       </div>
-      <Button variant="outline" nativeButton={false} render={<Link href="/yonetim/partnerler"/>}><ArrowLeft data-icon="inline-start" aria-hidden="true"/>Partnerler</Button>
     </div>
 
     {data.partners.length > 1 && partner && <Tabs value={partner}><ScrollArea className="w-full pb-2">
@@ -65,33 +64,27 @@ export default async function PartnerCustomers({ searchParams }: { searchParams:
     {summary.unregisteredRefs > 0 && <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>{formatNumber(summary.unregisteredOrders)} sipariş, kayıtlı olmayan {formatNumber(summary.unregisteredRefs)} müşteri referansı taşıyor; sınır ({formatNumber(summary.cap)}) dolduğu için partner oranıyla fiyatlandı.</AlertDescription></Alert>}
     {atCap && summary.unregisteredRefs === 0 && <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>Müşteri sınırına ulaşıldı ({formatNumber(summary.cap)}); yeni referanslar partner oranıyla fiyatlanır.</AlertDescription></Alert>}
 
-    {partner && <Card size="sm">
-      <CardHeader>
-        <CardTitle>Müşteri başlığı zorunluluğu</CardTitle>
-        <CardDescription>Açıkken başlıksız istekler reddedilir.</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-wrap items-center justify-between gap-2">
-        {required.on ? <>
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge tone="info">Zorunlu</StatusBadge>
-            <span className="text-muted-foreground tabular-nums">{required.at ? formatDateTime(required.at, { year: true }) : "—"} · {required.by ?? "—"}</span>
-          </div>
-          <form action={setPartnerCustomerRequired}>
+    {/* Summary tiles (#1832); the header rule is the fourth, with its switch. */}
+    {partner && <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Özet">
+      <Card size="sm"><CardHeader><CardDescription>Kayıtlı müşteri</CardDescription><CardTitle className="text-2xl font-semibold tabular-nums">{formatNumber(summary.registered)} / {formatNumber(summary.cap)}</CardTitle></CardHeader></Card>
+      <Card size="sm"><CardHeader><CardDescription>Kendi oranı olan</CardDescription><CardTitle className="text-2xl font-semibold tabular-nums">{formatNumber(summary.rated)}</CardTitle></CardHeader></Card>
+      <Card size="sm"><CardHeader><CardDescription>Partner oranı</CardDescription><CardTitle className="text-2xl font-semibold tabular-nums">%{percentText(data.partnerDiscount.discountBps)}</CardTitle></CardHeader></Card>
+      <Card size="sm"><CardHeader><CardDescription>Müşteri başlığı</CardDescription>
+        <CardTitle className="text-2xl font-semibold">{required.on ? "Zorunlu" : "İsteğe bağlı"}</CardTitle>
+        <CardAction>{required.on
+          ? <form action={setPartnerCustomerRequired}>
             <input type="hidden" name="partner" value={partner}/>
             <input type="hidden" name="required" value="0"/>
-            <SubmitButton variant="outline" icon={<ShieldOff data-icon="inline-start" aria-hidden="true"/>}>Zorunluluğu kaldır</SubmitButton>
+            <SubmitButton variant="outline" size="sm" icon={<ShieldOff data-icon="inline-start" aria-hidden="true"/>}>Kaldır</SubmitButton>
           </form>
-        </> : <>
-          <div className="flex flex-wrap items-center gap-2"><StatusBadge tone="neutral">İsteğe bağlı</StatusBadge></div>
-          <PartnerCustomerRequiredDialog partner={partner}/>
-        </>}
-      </CardContent>
-    </Card>}
+          : <PartnerCustomerRequiredDialog partner={partner}/>}</CardAction>
+        {required.on && <CardDescription className="tabular-nums">{required.at ? formatDateTime(required.at, { year: true }) : "—"} · {required.by ?? "—"}</CardDescription>}
+      </CardHeader></Card>
+    </section>}
 
     {partner ? <Card>
       <CardHeader>
         <CardTitle>Müşteriler</CardTitle>
-        <CardDescription>{formatNumber(summary.registered)} kayıtlı müşteri · {formatNumber(summary.rated)} müşterinin kendi oranı var · partner oranı %{percentText(data.partnerDiscount.discountBps)}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <form key={`${filters.q}:${filters.rate}`} method="get" action={listPath} className="flex flex-wrap items-center gap-2">

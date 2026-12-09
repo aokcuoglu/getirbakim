@@ -10,7 +10,7 @@ import { SupplierFactCards } from "@/components/admin/supplier-fact-cards";
 import { supplierRunError } from "@/modules/suppliers/run-error";
 import { runKindLabel, scheduleLines } from "@/modules/suppliers/run-status";
 import { durationSeconds, formatDate, formatInterval, formatNumber } from "@/modules/admin/format";
-import { SupplierPage, SupplierSourceCard } from "@/components/admin/supplier-page";
+import { SupplierPage, SupplierRefreshDialog } from "@/components/admin/supplier-page";
 import { SupplierPartTable, supplierPartEmpty } from "@/components/admin/supplier-part-table";
 import { basbugPartTableProps, costNotes } from "@/components/admin/supplier-part-table-data";
 import { SupplierBrowser } from "@/components/admin/supplier-browser";
@@ -77,6 +77,14 @@ export default async function BasbugAdmin({ searchParams }: { searchParams: Prom
       <p>Periyodik çekim için sunucuda zamanlayıcı çalışmalıdır; toplu yenilemede gruplar sırayla, grup başına yarım dakikaya kadar sürer.</p>
     </>}
     badge={<SupplierActivityBadge supplier="basbug" initial={activity}><FeedStatusBadge status={feeds?.basbug}/></SupplierActivityBadge>}
+    action={<SupplierRefreshDialog title="Başbuğ verilerini güncelle" description="Grup başına ürün, fiyat, stok ve kur." badge={<Badge variant="outline">API · grup bazlı</Badge>} schedule={schedule}
+        footer={<SupplierRefreshRunner scopes={[{ supplier: "basbug", groups: [...new Set(knownGroups.map(g => g.kod))] }]} label="Tüm grupları API’den yenile" description={`${groupCount} grup sırayla yenilenir; sayfayı açık tutun.`} ariaLabel="Tüm Başbuğ gruplarını güncelle"/>}>
+        <form action={refreshBasbug}><Field>
+          <FieldLabel htmlFor="refresh-group">Tek grup</FieldLabel>
+          <div className="flex flex-wrap gap-2"><NativeSelect id="refresh-group" name="group" defaultValue={group || "FIAT"}>{knownGroups.map(g => <NativeSelectOption key={g.kod} value={g.kod}>{g.ad} ({g.kod})</NativeSelectOption>)}</NativeSelect><SubmitButton icon={<RefreshCw data-icon="inline-start" aria-hidden="true"/>} pendingLabel="Başbuğ verileri çekiliyor…">Seçili grubu API’den güncelle</SubmitButton></div>
+          <FieldDescription>Depolar: {basbugWarehouses.join(" · ")}</FieldDescription>
+        </Field></form>
+      </SupplierRefreshDialog>}
     attention={Boolean(params.error)} hasData={data.snapshots.length > 0} tabKey={[params.error, params.updated, group].join("|")}
     alerts={<>
       {params.updated === "1" && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>Veriler API’den çekildi ve güncel kayıtlar yenilendi.</AlertDescription></Alert>}
@@ -93,25 +101,17 @@ export default async function BasbugAdmin({ searchParams }: { searchParams: Prom
           run: [lastRun?.error_reason && runError(lastRun.error_reason)],
         }}/>
       <SupplierHealthStatus health={data.health} supplier="basbug" name="Başbuğ" unit="grup" warehouse="MRK" group={group} refresh={refreshBasbug} refreshField="group"
-        commerceLabel={commerceLabel} liveCheckout={checkoutMode === "live"} refreshDescription="Ürün, fiyat, MRK stok ve kur verileri birlikte yenilenir."/>
+        commerceLabel={commerceLabel} liveCheckout={checkoutMode === "live"} refreshDescription="Ürün, fiyat, MRK stok ve kur verileri birlikte yenilenir." compact/>
       <SupplierRejectedImports rows={rejected}/>
     </>}
     sync={<div className="flex flex-col gap-4">
-      <SupplierSourceCard description="Grup başına ürün, fiyat, stok ve kur." badge={<Badge variant="outline">API · grup bazlı</Badge>} schedule={schedule}
-        footer={<SupplierRefreshRunner scopes={[{ supplier: "basbug", groups: [...new Set(knownGroups.map(g => g.kod))] }]} label="Tüm grupları API’den yenile" description={`${groupCount} grup sırayla yenilenir; sayfayı açık tutun.`} ariaLabel="Tüm Başbuğ gruplarını güncelle"/>}>
-        <form action={refreshBasbug}><Field>
-          <FieldLabel htmlFor="refresh-group">Tek grup</FieldLabel>
-          <div className="flex flex-wrap gap-2"><NativeSelect id="refresh-group" name="group" defaultValue={group || "FIAT"}>{knownGroups.map(g => <NativeSelectOption key={g.kod} value={g.kod}>{g.ad} ({g.kod})</NativeSelectOption>)}</NativeSelect><SubmitButton icon={<RefreshCw data-icon="inline-start" aria-hidden="true"/>} pendingLabel="Başbuğ verileri çekiliyor…">Seçili grubu API’den güncelle</SubmitButton></div>
-          <FieldDescription>Depolar: {basbugWarehouses.join(" · ")}</FieldDescription>
-        </Field></form>
-      </SupplierSourceCard>
+      <SupplierHealthStatus health={data.health} supplier="basbug" name="Başbuğ" unit="grup" warehouse="MRK" group={group} refresh={refreshBasbug} refreshField="group"
+        commerceLabel={commerceLabel} liveCheckout={checkoutMode === "live"} refreshDescription="Ürün, fiyat, MRK stok ve kur verileri birlikte yenilenir."/>
       <SupplierQualityCard quality={snapshot?.quality} completedAt={snapshot?.completed_at} scope={snapshot ? `${snapshot.list_group} / ${snapshot.warehouse}` : undefined}
         filters={{ group: snapshot?.list_group }} priceAnomalies={{ open: data.openPriceAnomalies, group, filters: { group: group || undefined } }}>
         {snapshot && <p className="text-muted-foreground tabular-nums">{([["Fiyat satırı", snapshot.quality.priceRows], ["Stok satırı", snapshot.quality.stockRows], ["Eksik stok", snapshot.quality.missingStocks], ["Eşleşmeyen fiyat/stok", `${formatNumber(snapshot.quality.orphanPrices)}/${formatNumber(snapshot.quality.orphanStocks)}`]] as const).map(([label, value]) => `${label}: ${typeof value === "number" ? formatNumber(value) : value}`).join(" · ")}</p>}
       </SupplierQualityCard>
-      <SupplierRunHistory runs={data.recentRuns} supplier="basbug" name="Başbuğ" emptyDescription="Zamanlayıcı çalışınca çekimler burada listelenir."/>
-      <div className="grid items-start gap-4 xl:grid-cols-2">
-        <Card>
+      <Card>
           <CardHeader><CardTitle><h2>Grup güncelliği</h2></CardTitle><CardDescription>{group || "Tüm liste grupları"}</CardDescription><CardAction><StatusBadge tone={data.sync?.enabled ? "success" : "neutral"}>{data.sync?.enabled ? "Periyodik çekim etkin" : "Periyodik çekim kapalı"}</StatusBadge></CardAction></CardHeader>
           <CardContent className="flex flex-col gap-4">
             {scopes.length ? <div className="grid items-center gap-4 sm:grid-cols-2">
@@ -131,12 +131,14 @@ export default async function BasbugAdmin({ searchParams }: { searchParams: Prom
           </CardContent>
           <CardFooter className="text-muted-foreground">Sonraki deneme: {data.sync ? formatDate(data.sync.next_run_at) : "zamanlama kaydı yok"}</CardFooter>
         </Card>
+    </div>}
+    details={<div className="flex flex-col gap-4">
+      <SupplierRunHistory runs={data.recentRuns} supplier="basbug" name="Başbuğ" emptyDescription="Zamanlayıcı çalışınca çekimler burada listelenir."/>
         <Card>
           <CardHeader><CardTitle><h2>Çekim süreleri</h2></CardTitle><CardDescription>Son {formatNumber(data.recentRuns.length)} çekimin süresi (sn)</CardDescription></CardHeader>
           <CardContent>{data.recentRuns.length ? <RunDurationChart runs={runBars}/>
             : <Empty><EmptyHeader><EmptyMedia variant="icon"><History/></EmptyMedia><EmptyTitle>Henüz çekim kaydı bulunmuyor</EmptyTitle></EmptyHeader></Empty>}</CardContent>
         </Card>
-      </div>
       {snapshot && <Card>
         <CardHeader><CardTitle><h2>Döviz kurları</h2></CardTitle><CardDescription>Kaynak API · {snapshot.list_group} · {formatDate(snapshot.completed_at)}</CardDescription></CardHeader>
         <CardContent className="flex flex-col gap-4">
@@ -157,7 +159,7 @@ export default async function BasbugAdmin({ searchParams }: { searchParams: Prom
       <CardHeader className="border-b">
         <BasbugProductFilters key={[group,params.q,params.brand,params.currency,params.warehouse,params.stock,params.presence,params.quality].join("|")} params={params} groups={knownGroups.map(g => ({ ...g, ready: data.snapshots.some(s => s.list_group === g.kod) }))} currencies={currencies}/>
       </CardHeader>
-      {!snapshot ? <CardContent><Empty><EmptyHeader><EmptyMedia variant="icon"><PackageSearch/></EmptyMedia><EmptyTitle>Bu grubun verileri henüz çekilmedi.</EmptyTitle><EmptyDescription>Senkronizasyon sekmesinden liste grubunu seçip API’den çekebilirsiniz.</EmptyDescription></EmptyHeader></Empty></CardContent> : <>
+      {!snapshot ? <CardContent><Empty><EmptyHeader><EmptyMedia variant="icon"><PackageSearch/></EmptyMedia><EmptyTitle>Bu grubun verileri henüz çekilmedi.</EmptyTitle><EmptyDescription>“Güncelle” ile liste grubunu API’den çekebilirsiniz.</EmptyDescription></EmptyHeader></Empty></CardContent> : <>
       <CardContent className="flex flex-col gap-3 group-data-loading/browser:pointer-events-none group-data-loading/browser:opacity-50">
         <div className="flex flex-wrap justify-between gap-2 text-muted-foreground tabular-nums"><span><strong className="text-foreground">{formatNumber(total)}</strong> ürün · {group || "Tüm liste grupları"}{params.stock && ` · ${basbugWarehouse(params.warehouse)}: ${params.stock === "1" ? "Stok var" : params.stock === "0" ? "Stok yok" : "Veri yok"}`}</span><span>{costNotes.basbug}</span></div>
         <SupplierPartTable {...basbugPartTableProps(items, basbugWarehouse(params.warehouse), { brands: data.brands, currencies: data.currencies })} empty={supplierPartEmpty("/yonetim/tedarikciler/basbug", params, filterKeys)}/>
