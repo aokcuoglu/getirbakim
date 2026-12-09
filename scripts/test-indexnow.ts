@@ -318,9 +318,10 @@ describe("IndexNow runs", () => {
       assert.equal(result.status, "completed", name);
       assert.equal(result.changed, 1, name);
       assert.equal(result.removed, 0, name);
-      // A new brand or part number moves the address (old one reported too); the rest changes the content only.
+      // A new brand moves the address (old one reported too); the rest, the part number included (#1844: no longer in
+      // the address), changes the content only.
       assert.deepEqual(sent(network.calls), both(oldPath, await pathNow(name)), name);
-      assert.equal(oldPath !== await pathNow(name), name === "omega" || name === "kappa", name);
+      assert.equal(oldPath !== await pathNow(name), name === "omega", name);
     }
     await schema.pool.query("UPDATE product_enrichment_shared_links SET imported_at=now() WHERE supplier_item_id=$1", [ids.staleLink]);
     const network = fakeFetch([200]);

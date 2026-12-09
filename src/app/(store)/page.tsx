@@ -53,7 +53,7 @@ export default async function Home({searchParams}:{searchParams:Promise<SearchPa
   const allProducts=[...new Map([...products,...collections.flatMap(collection=>collection.products)].map(product=>[product.id,product])).values()];
   const [logos,images,details,productCategories]=await Promise.all([homeRead("manufacturer logos",()=>getManufacturerLogos(manufacturers.map(({brand})=>brand)),new Map()),homeRead("product images",()=>getCatalogProductImages(allProducts),new Map()),homeRead("product details",()=>getCatalogProductDetails(allProducts),new Map()),homeRead("product categories",()=>getHomeProductCategories(allProducts),new Map())]);
   const visibleProducts=spreadByBrand(products.filter(product=>images.has(product.id)&&details.has(product.id)),2);
-  const productCard=(product:typeof products[number])=><HomeProductCard key={product.id} product={product} image={images.get(product.id)} partNumber={details.get(product.id)?.partNumber} category={productCategories.get(product.id)} account={account}/>;
+  const productCard=(product:typeof products[number])=><HomeProductCard key={product.id} product={product} image={images.get(product.id)} category={productCategories.get(product.id)} account={account}/>;
   return <div className="bg-white text-foreground">
     <HomeScrollHeader/>
     <section className="hero-gradient relative flow-root min-h-[320px] overflow-hidden py-14 text-white max-[37.5rem]:min-h-[220px] max-[37.5rem]:py-8">

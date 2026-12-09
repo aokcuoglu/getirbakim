@@ -1,11 +1,11 @@
 import "server-only";
+import { shopperPartName } from "./shopper-name";
 import { normalizeSearchText, parseSearchQuery, searchTooShort } from "@/modules/search/query";
 import type { SearchMode } from "@/modules/search/sql";
 import { getStoreCategories } from "./categories";
 import { suggestProducts, type VehicleSearchScope } from "./catalog";
 import { categoryPath } from "@/modules/seo/paths";
 import { productPath } from "@/modules/seo/product-path";
-import { shownProductName } from "./product-name";
 import { mergeNameSuggestions } from "./name-suggestions";
 
 export type SearchSuggestions = {
@@ -45,8 +45,9 @@ type Found = Awaited<ReturnType<typeof suggestProducts>>["products"];
 function suggestedProducts(found: Found): SearchSuggestions["products"] {
   const names = mergeNameSuggestions(found.flatMap(item => (item.kind === "name" ? [item] : [])), 6);
   const products = found.flatMap(item => (item.kind === "product" ? [item] : [])).map(product => ({
-    name: shownProductName(product),
-    detail: `${product.brand} · ${product.code}`,
+    // The shopper's part name and brand, no part number (#1844).
+    name: shopperPartName({ name: product.name, name_overridden: product.name_overridden, display_brand: product.brand, display_code: product.code }),
+    detail: product.brand,
     href: productPath({ id: product.id, name: product.name, name_overridden: product.name_overridden, display_brand: product.brand, display_code: product.code }),
   }));
   return [...names, ...products].slice(0, 6);

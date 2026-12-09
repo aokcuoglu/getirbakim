@@ -6,8 +6,7 @@ import type {ManufacturerLogo} from "./manufacturer-logos";
 import {money,servicePrice} from "./money";
 import {displaySpecifications,translateSpecificationValue,type CardSpecification} from "./specification-translations";
 import {campaignEndText,listPrice,saleUntil} from "./best-offer";
-import {cardPartNumber,catalogCardTitle} from "./product-override-display";
-import {shownProductName} from "./product-name";
+import {brandedPartName,shopperPartName,shopperTitle} from "./shopper-name";
 import {productPath} from "@/modules/seo/product-path";
 import {catalogPath,categoryPath} from "@/modules/seo/paths";
 
@@ -40,7 +39,8 @@ export type ListingCardModel={
  id:string;
  /** The offer the cart adds: a grouped listing's chosen offer, else the product. */
  purchaseId:string;
- name:string;href:string;title:string;code:string;brand:string;
+ /** `name` is the shopper's part name (#1844), `title` the card title (the garage vehicle first when the product fits it). */
+ name:string;href:string;title:string;brand:string;
  logo?:ManufacturerLogo;image?:string;art?:string;
  /** The REPXPERT brand class (Premium, Budget, …) and its Turkish label. */
  brandClass?:string;brandClassLabel?:string;
@@ -63,16 +63,19 @@ export type ListingCardModel={
  maxQuantity:number;
  demo:boolean;
 };
-type CardDetails={specifications:[string,string][];card:CardSpecification[];vehicleSpecific:boolean;partNumber:string};
+type CardDetails={specifications:[string,string][];card:CardSpecification[];vehicleSpecific:boolean;partNumber:string;curatedName?:string;categoryId?:number};
 
 /**
  * The card of a listing row. `discountPercent` is set only for an approved service account (its prices; 0 still marks
  * the price as the service's own). `art` is the category's drawing when there is no image.
  */
-export function listingCardModel({product:p,details,image,logo,discountPercent,art,fitsVehicle=false,vehicleChecked=false,seriesNote,bulbType}:{
+export function listingCardModel({product:p,details,image,logo,discountPercent,art,fitsVehicle=false,vehicleChecked=false,seriesNote,bulbType,categoryName,titleVehicle}:{
  product:CatalogProduct;details?:CardDetails;image?:CatalogProductImage;logo?:ManufacturerLogo;discountPercent?:number;art?:string;
  fitsVehicle?:boolean;vehicleChecked?:boolean;seriesNote?:string;bulbType?:string;
+ /** The product's category name (its enrichment's leaf) and the garage vehicle as titles name it (#1844). */
+ categoryName?:string;titleVehicle?:string|null;
 }):ListingCardModel{
+ const partName=shopperPartName(p,{curatedName:details?.curatedName,categoryName});
  const discounted=discountPercent!==undefined,discount=discountPercent??0;
  const specifications=details?.specifications??([["Üretici",p.display_brand],...(p.oem?[["OEM",p.oem]]:[])] as [string,string][]);
  // The card's rows: raw key plus Turkish label and value, translated on the server (#700).
@@ -85,9 +88,9 @@ export function listingCardModel({product:p,details,image,logo,discountPercent,a
  // A running campaign (#580): the regular price struck through, discounted like the price.
  const regular=priceMuted?null:listPrice(p),campaignEnd=regular===null?null:saleUntil(p);
  return {
-  id:p.id,purchaseId:p.offer_id??p.id,name:p.name,href:productPath(p),
-  // The store brand and part number (#602): an admin's, else the supplier's.
-  title:catalogCardTitle(p,details?.partNumber),code:p.display_code,brand:p.display_brand,
+  id:p.id,purchaseId:p.offer_id??p.id,name:partName,href:productPath(p),
+  // No manufacturer part number on a card (#1844); a fitting garage vehicle leads the title.
+  title:shopperTitle(partName,p.display_brand,fitsVehicle?titleVehicle:null),brand:p.display_brand,
   ...(logo&&{logo}),...(image&&{image:image.src}),...(art&&{art}),
   ...(brandClass&&{brandClass,brandClassLabel:translateSpecificationValue(brandClass)}),
   fit:cardFitBadge({fitsVehicle,vehicleSpecific:Boolean(details?.vehicleSpecific),vehicleChecked}),
@@ -113,11 +116,11 @@ export type HomeProductCardModel={
 };
 
 /** A home page card; `discountPercent` is an approved service account's discount (0 for everyone else). */
-export function homeCardModel({product,image,partNumber,category,discountPercent=0}:{
+export function homeCardModel({product,image,category,discountPercent=0}:{
  product:CatalogProduct;image?:CatalogProductImage;partNumber?:string;category?:{name:string;slug:string};discountPercent?:number;
 }):HomeProductCardModel{
- // The store brand and part number (#602): an admin's, else the supplier's.
- const title=shownProductName(product)+" "+product.display_brand+" "+cardPartNumber(product,partNumber??product.code);
+ // The brand and the shopper's part name, no part number (#1844): the home card has no brand badge.
+ const title=brandedPartName(shopperPartName(product),product.display_brand);
  const href=productPath(product);
  // A running campaign (#580): the regular price struck through on its own line, discounted like the price. The card's
  // heights are minimums, so the extra line grows it (and its carousel row) instead of overflowing; the end date stays

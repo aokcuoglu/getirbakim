@@ -24,7 +24,7 @@ const list = (items: string[]) => items.length < 2 ? items.join("") : `${items.s
 export function productSummary(input: ProductSummaryInput): string[] {
   const { title, brand, partNumber, models, modelsFromDescription, referenceBrands, oemBrands, original } = input;
   const sentences: string[] = [];
-  sentences.push(original && partNumber ? `${title}, araç üreticisinin ${partNumber} numaralı orijinal parçasıdır.` : brand && partNumber ? `${title}, ${brand} tarafından ${partNumber} parça numarasıyla üretilir.` : `${title} ürününün teknik bilgileri aşağıda yer alır.`);
+  sentences.push(original && partNumber ? `${title}, araç üreticisinin ${partNumber} numaralı orijinal parçasıdır.` : original ? `${title}, araç üreticisinin orijinal parçasıdır.` : brand && partNumber ? `${title}, ${brand} tarafından ${partNumber} parça numarasıyla üretilir.` : brand ? `${title}, ${brand} tarafından üretilir.` : `${title} ürününün teknik bilgileri aşağıda yer alır.`);
   const unique = [...new Set(models)];
   if (unique.length) {
     const shown = unique.slice(0, 3).map(vehicleSeriesLabel);

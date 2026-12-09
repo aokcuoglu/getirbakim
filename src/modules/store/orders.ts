@@ -6,7 +6,7 @@ import { cartFor,lockCartOwner,type CartOwner,type CartItem } from './cart';
 import { refreshCheckoutSources,checkoutItems,livePriceChanges,lockCheckoutSources,checkedLineSnapshot } from './supplier-checkout';
 import { supplierCheckoutMode } from './supplier-checkout-policy';
 import { servicePrice } from './catalog';
-import { shownProductName } from './product-name';
+import { shopperPartName } from './shopper-name';
 import { paymentsEnabled,PAYMENT_WINDOW_MINUTES } from '@/modules/payments/checkout';
 import { parseGarageVehicle,type GarageVehicle } from './garage';
 import { fitmentLevelResolver,productFitmentLevels } from './fitment-level.server';
@@ -147,9 +147,9 @@ export async function submitOrder(owner:CartOwner,input:CheckoutInput,garage:Gar
   const lines:AgreementLine[]=[];
   for(const [i,p] of items.entries()) {
    const unitPrice=servicePrice(p.price_kurus!,discount);
-   // The contract and the order line name the part as the cart showed it (#602, #952: shownProductName, so "BRAKE DISC" is
-   // bought and recorded as "Fren Diski"); the order line keeps the supplier's code for operations.
-   const name=shownProductName(p);
+   // The contract and the order line name the part as the cart showed it (#602, #952, #1844: shopperPartName, so "BRAKE DISC"
+   // is bought and recorded as "Fren Diski", without the part number); the order line keeps the supplier's code for operations.
+   const name=shopperPartName(p);
    lines.push({name,brand:p.display_brand,code:p.display_code,quantity:p.quantity,unitPriceKurus:unitPrice});
    const vehicle=vehicles[i];
    // Only in-house stock is reserved; the line records what was taken so cancel/expiry return exactly that.
