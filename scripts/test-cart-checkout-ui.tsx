@@ -147,9 +147,9 @@ test("the checkout summary and its error alerts name the lines as the cart and t
   const { readFile } = await import("node:fs/promises");
   const summary = await readFile(new URL("../src/components/order-summary.tsx", import.meta.url), "utf8");
   const page = await readFile(new URL("../src/app/(store)/siparis-olustur/page.tsx", import.meta.url), "utf8");
-  assert.match(summary, /\{shownProductName\(p\)\} \{p\.display_brand\}/);
+  assert.match(summary, /brandedPartName\(shopperPartName\(p\),p\.display_brand\)/);
   assert.doesNotMatch(summary, /\{p\.name\}/);
-  assert.match(page, /items\.map\(p=>\[p\.id,shownProductName\(p\)\]\)/);
+  assert.match(page, /items\.map\(p=>\[p\.id,brandedPartName\(shopperPartName\(p\),p\.display_brand\)\]\)/);
 });
 
 const saved = (id: string, label: string, flags: Partial<AccountAddress> = {}): AccountAddress => ({ id, label, recipient_name: `Alıcı ${label}`, phone: "0555 000 00 00", province: "Ankara",

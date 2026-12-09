@@ -87,3 +87,11 @@ test("cards carry no part number; a fitting garage vehicle leads the title", () 
   assert.equal(home.title, "TRW Ön Fren Balatası");
   assert.ok(!JSON.stringify(home).includes("GDB1528"));
 });
+
+test("a supplier name that opens with its brand and part number reads as its part type (#1844)", () => {
+  const name = (raw: string, brand: string, code: string) => shopperPartName({ name: raw, name_overridden: false, display_brand: brand, display_code: code });
+  assert.equal(name("TRW GDB1528 FREN BALATASI ON", "TRW", "GDB1528"), "Ön Fren Balatası");
+  assert.equal(name("MANN W 712/95 YAG FILTRESI", "MANN", "W 712/95"), "Yağ Filtresi");
+  // #952: a known English type reads Turkish whatever its case, so the cart, the contract and the order line agree.
+  assert.equal(name("Brake disc", "TEST", "AGR-1"), "Fren Diski");
+});

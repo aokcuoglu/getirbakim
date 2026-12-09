@@ -46,6 +46,22 @@ export function supplierTypeName(raw: string): string {
   return type ? turkishPartOrder(readableProductName(type)) : "";
 }
 
+/** A name that opens with its brand and part number ("TRW GDB1528 FREN BALATASI ON") without them; the rest is kept. */
+function withoutLeadingIdentity(name: string, brand: string, code: string): string {
+  const words = name.split(/\s+/).filter(Boolean);
+  const key = (text: string) => foldText(text).replace(/[^a-z0-9]/g, "");
+  const brandWords = brand.split(/\s+/).filter(Boolean).map(key), codeKey = key(code);
+  let start = 0;
+  if (brandWords.length && brandWords.every((word, i) => key(words[i] ?? "") === word)) start = brandWords.length;
+  // The part number may be written with or without its spaces ("W 712/95", "W712/95").
+  for (let end = start + 1; codeKey && end <= words.length; end++) {
+    const joined = key(words.slice(start, end).join(""));
+    if (joined === codeKey) { start = end; break; }
+    if (!codeKey.startsWith(joined)) break;
+  }
+  return start && start < words.length ? words.slice(start).join(" ") : name;
+}
+
 /** Whether every word of the category stands in the name (first four letters, so "Diski" matches "Diskleri"). */
 function holdsCategory(name: string, category: string): boolean {
   const stems = (text: string) => foldText(text).split(/[^a-z0-9]+/).filter(Boolean).map(word => word.slice(0, 4));
@@ -62,10 +78,13 @@ function holdsCategory(name: string, category: string): boolean {
  */
 export function shopperPartName(product: { name: string; name_overridden: boolean; display_brand: string; display_code: string },
   extra: { curatedName?: string | null; categoryName?: string | null } = {}): string {
-  const strip = (text: string) => titleWithoutIdentity(text.trim(), product.display_brand, product.display_code);
+  const strip = (text: string) => titleWithoutIdentity(withoutLeadingIdentity(text.trim(), product.display_brand, product.display_code), product.display_brand, product.display_code);
   if (product.name_overridden && product.name.trim()) return strip(product.name);
   const curated = extra.curatedName?.trim();
   if (curated) return turkishPartOrder(upperFirst(strip(curated)));
+  // A known English supplier name reads as its Turkish type whatever its case ("Brake disc" → "Fren Diski", #952).
+  const known = turkishTypeName(strip(product.name));
+  if (known) return known;
   // A name written for people (SETA's, a manual list's: a third or more of its letters lower case) is its own best
   // name: "Tekma Mega X 15W40 208 Litre Motor Yağı" keeps its grade and size.
   const letters = product.name.match(/\p{L}/gu)?.length ?? 0, lower = product.name.match(/\p{Ll}/gu)?.length ?? 0;
