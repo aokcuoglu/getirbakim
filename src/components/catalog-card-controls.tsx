@@ -26,7 +26,7 @@ export function ComparisonProvider({children}:{children:ReactNode}){
   <Button variant="ghost" size="icon" className={storeButton({intent:"ghost",size:"icon"})} aria-label="Karşılaştırmayı temizle" onClick={()=>setEntries([])}><X className="size-4"/></Button>
  </div>}
  <Dialog open={open} onOpenChange={setOpen}>
-  <DialogContent showCloseButton={false} overlayClassName="bg-[#13141980] supports-backdrop-filter:backdrop-blur-none" className="block max-h-[85dvh] w-auto max-w-[min(1000px,95vw)] overflow-auto rounded-[10px] border border-[#dfe3e8] bg-white p-8 ring-0 sm:max-w-[min(1000px,95vw)]">
+  <DialogContent showCloseButton={false} overlayClassName="bg-[#212b3680] supports-backdrop-filter:backdrop-blur-none" className="block max-h-[85dvh] w-auto max-w-[min(1000px,95vw)] overflow-auto rounded-[10px] border border-[#dfe3e8] bg-white p-8 ring-0 sm:max-w-[min(1000px,95vw)]">
    <Button variant="ghost" size="icon" className={cn(storeButton({intent:"ghost",size:"icon"}),"absolute top-2 right-2")} aria-label="Karşılaştırmayı kapat" onClick={()=>setOpen(false)}><X className="size-5"/></Button>
    <DialogTitle className="mb-6 text-[26px] leading-[34px] font-semibold">Ürün karşılaştırması</DialogTitle>
    <Table className="min-w-[600px] border-collapse text-sm">

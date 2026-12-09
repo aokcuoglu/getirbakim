@@ -82,7 +82,7 @@ export function PurchaseForm({productId,name,available,maxQuantity=99,className,
   return <>
     {sticky ? <div className="buy-bar">{form}{error}</div> : <>{form}{error}</>}
     <Dialog open={open} onOpenChange={setOpen}>
-      {state.added && <DialogContent aria-labelledby={titleId} showCloseButton={false} overlayClassName="bg-[#13141973] supports-backdrop-filter:backdrop-blur-none"
+      {state.added && <DialogContent aria-labelledby={titleId} showCloseButton={false} overlayClassName="bg-[#212b3673] supports-backdrop-filter:backdrop-blur-none"
         className={cn("top-[10dvh] grid max-h-[calc(90dvh-24px)] w-[calc(100%-40px)] max-w-[1020px] translate-y-0 grid-cols-2 gap-0 overflow-auto rounded-[10px] bg-white p-0 text-foreground shadow-[0_12px_50px_#212b3626] ring-0 sm:max-w-[1020px] max-[760px]:top-3 max-[760px]:max-h-[calc(100dvh-24px)] max-[760px]:w-[calc(100%-24px)] max-[760px]:grid-cols-1",
           // Pending suggestions that end empty keep the two-column height: only the width reflows, the dialog does not shrink.
           suggestions===null||suggestions.length ? "min-h-[490px]" : state.suggestionsPending ? "min-h-[490px] grid-cols-1" : "min-h-[300px] grid-cols-1")}>

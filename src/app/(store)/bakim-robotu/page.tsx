@@ -76,7 +76,7 @@ export default async function MaintenanceRobot() {
       {options && vehicleName ? <KitBuilder key={typeId} slots={options.slots} vehicleName={vehicleName} oilCapacityLabel={options.oilCapacityLabel} oilViscosities={options.oilSpec?.viscosities ?? []}/>
         : <div className="mx-auto my-4 grid max-w-[1000px] grid-cols-2 overflow-hidden rounded-xl border border-border bg-white max-[760px]:grid-cols-1">
           <div className="flex flex-col justify-center px-10 py-10 max-[600px]:px-5 max-[600px]:py-7">
-            <span className="mb-4 grid size-12 place-items-center rounded-full bg-accent text-primary"><StoreIcon name="car-front" size={26} strokeWidth={1.6}/></span>
+            <span className="mb-4 grid size-12 place-items-center rounded-full bg-[#eef7fd] text-primary"><StoreIcon name="car-front" size={26} strokeWidth={1.6}/></span>
             <h2 className="mb-2 text-[24px] leading-[31px] font-semibold tracking-[-.5px]">{vehicle ? "Aracını katalogdan seç" : "Önce aracını seç"}</h2>
             <p className="mb-6 text-sm leading-[22px] text-muted-foreground">{vehicle
               ? `“${vehicleName}” serbest metinle kaydedilmiş. Bakım seti için aracını marka, model ve motor tipiyle katalogdan seçmen gerekiyor.`
