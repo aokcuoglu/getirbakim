@@ -4,10 +4,12 @@ All notable changes to this project are documented here. Versions follow [SemVer
 
 ## v0.58.0 — 2026-12-08
 
-Release of `dev` since v0.57.0 (7 pull requests). This release:
+Release of `dev` since v0.57.0 (11 pull requests). This release:
 - turns the vehicle picker into a four-field form (Marka → Model yılı → Model → Motor), asks the year before the model in the words of the registration (ruhsat), and asks about the body or generation only when the answer matters;
 - lists only the garage vehicle's fitting products on a listing while a vehicle is selected;
 - redesigns the product page for shoppers, with part-type and brand notes, and brings the same language to listing cards and the sidebar;
+- adds an "Araç markaları" mega menu to the header (marka → model → nesil);
+- lists only priced products and vehicle category pages with a full first page in the sitemap;
 - lets `fetch-types` ask parts2world only the articles of uncategorized enrichments.
 
 It does not deploy; AWS production is released separately through `release-aws.yml`.
@@ -35,11 +37,21 @@ It does not deploy; AWS production is released separately through `release-aws.y
 - **Consumer-friendly listing cards and sidebar** ([#1768](https://github.com/aokcuoglu/getirbakim/pull/1768), [#1767](https://github.com/aokcuoglu/getirbakim/issues/1767)):
   - Grid cards follow the product page (#1757): two-line titles, folded specifications, a tinted stock line and a full-width one-unit "Sepete ekle". Compare and the safety link show only in list view. Four columns from 1280px.
   - The sidebar uses rounded cards with a blue-tint active category; popular makes show as chips. Stray-word and unused card header utilities were dropped to keep the storefront sheet under its 248 KB budget ([#1776](https://github.com/aokcuoglu/getirbakim/pull/1776), [#1775](https://github.com/aokcuoglu/getirbakim/issues/1775)).
+- **Header vehicle make mega menu** ([#1780](https://github.com/aokcuoglu/getirbakim/pull/1780), [#1772](https://github.com/aokcuoglu/getirbakim/issues/1772)):
+  - An "Araç markaları" entry next to Katalog. On desktop a three-column panel: 16 popular makes → the make's models (search; popular, other, commercial, classic, two-wheelers) → generation cards with photo and years linking to `/yedek-parca/<make>/<unit>`. On phones the same steps full screen with a back button.
+  - Data comes from `GET /api/vehicles?menuMake=<slug>` (10-minute per-process cache) on first hover, focus or tap. Only units that list products are linked.
+- **Sitemap: priced products and substantial vehicle pages only** ([#1773](https://github.com/aokcuoglu/getirbakim/pull/1773), [#1742](https://github.com/aokcuoglu/getirbakim/issues/1742)):
+  - A supplier product is indexable and in the sitemap, IndexNow and the merchant feed only when it has a positive cost and no open price anomaly (on itself or on a listed, priced offer of its group). This is a stable fact, not the live price, so a sync outage cannot empty the sitemap. Unpriced pages answer 200 with `noindex,follow`. Dinamik price-only cards are `noindex,follow` and left out.
+  - Category × make and category × make × model pages need 24 products (a full first page) for robots and the sitemap; make × model and manufacturer pages stay at 10. `model-categories.xml` no longer truncates silently at 45,000 URLs (dev data: 28,293 instead of 77,012 qualifying / 45,000 served).
 - **`fetch-types --uncategorized`** ([#1760](https://github.com/aokcuoglu/getirbakim/pull/1760), [#1749](https://github.com/aokcuoglu/getirbakim/issues/1749)):
   - Without the flag, `fetch-types` asks every parts2world article without a stored answer. On production that is ~154k articles, about 110 h under collect's locks.
   - With the flag it asks only the articles of enrichments without categories that the crawl catalog does not name either: ~36k.
 
+### Not included
+- Storefront design foundations ([#1781](https://github.com/aokcuoglu/getirbakim/pull/1781), phase 1 of #1778) were merged into `dev` and reverted before the release ([#1790](https://github.com/aokcuoglu/getirbakim/pull/1790), [#1789](https://github.com/aokcuoglu/getirbakim/issues/1789)), so a half-finished redesign does not go live. They return with the later redesign phases.
+
 ### Deploy and operations
+- After `release-aws`, the sitemap revalidates within 6–12 h. The scheduled IndexNow send then reports roughly 53–60k removals (~9% per chunk, under the 50% `removalAnomaly` guard), spread over runs at the 50,000 limit (#1773).
 - No `db:setup` change; no vehicle data change.
 - After `release-aws`, #1749 runs as one-off operations tasks. Each step needs owner approval:
   1. `node --import tsx scripts/parts2world-enrichment.ts fetch-types --uncategorized --limit 5000`, repeated batch by batch (~3.5 h each). Collect runs between the batches.
