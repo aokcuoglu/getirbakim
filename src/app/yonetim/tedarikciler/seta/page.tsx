@@ -6,7 +6,7 @@ import { supplierActivity } from "@/modules/suppliers/activity";
 import { SupplierActivityBadge } from "@/components/admin/supplier-activity-badge";
 import { db } from "@/lib/db";
 import { normalizeSearchParams, type SearchParams } from "@/lib/search-params";
-import { SupplierPage, SupplierSourceCard } from "@/components/admin/supplier-page";
+import { SupplierPage, SupplierRefreshDialog } from "@/components/admin/supplier-page";
 import { SupplierPartTable, supplierPartEmpty } from "@/components/admin/supplier-part-table";
 import { costNotes, setaPartTableProps } from "@/components/admin/supplier-part-table-data";
 import { SupplierBrowser } from "@/components/admin/supplier-browser";
@@ -61,6 +61,10 @@ export default async function SetaAdmin({ searchParams }: { searchParams: Promis
       <p>Maliyet KDV hariç bayi alışıdır; satış fiyatı fiyatlandırma ekranındaki kâr ve KDV ile hesaplanır. 0,00 TL fiyatlı ürünler satışa kapalıdır. Stok adet değil, var/yok sinyalidir.</p>
     </>}
     badge={<SupplierActivityBadge supplier="seta" initial={activity} unit="liste"><FeedStatusBadge status={feeds?.seta}/></SupplierActivityBadge>}
+    action={<SupplierRefreshDialog title="SETA listesini güncelle" description="Tüm liste tek istekle, birkaç saniyede." badge={<Badge variant="outline">API · tek liste</Badge>}
+        schedule={scope ? [...schedule, scope.enabled ? `sonraki tam liste ${formatDate(scope.next_run_at)}` : null].filter((line): line is string => Boolean(line)) : []}>
+        <form action={refreshSeta} className="flex flex-wrap items-end gap-2"><SubmitButton icon={<RefreshCw data-icon="inline-start" aria-hidden="true"/>} pendingLabel="SETA verileri çekiliyor…">Listeyi API’den güncelle</SubmitButton></form>
+      </SupplierRefreshDialog>}
     attention={Boolean(params.error)} hasData={Boolean(snapshot)} tabKey={[params.error, params.updated].join("|")}
     alerts={<>
       {params.updated === "1" && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>Liste API’den çekildi ve güncel kayıtlar yenilendi.</AlertDescription></Alert>}
@@ -84,22 +88,20 @@ export default async function SetaAdmin({ searchParams }: { searchParams: Promis
       <SupplierRejectedImports rows={rejected}/>
     </>}
     sync={<div className="flex flex-col gap-4">
-      <SupplierSourceCard description="Tüm liste tek istekle, birkaç saniyede." badge={<Badge variant="outline">API · tek liste</Badge>}
-        schedule={scope ? [...schedule, scope.enabled ? `sonraki tam liste ${formatDate(scope.next_run_at)}` : null].filter((line): line is string => Boolean(line)) : []}>
-        <form action={refreshSeta} className="flex flex-wrap items-end gap-2"><SubmitButton icon={<RefreshCw data-icon="inline-start" aria-hidden="true"/>} pendingLabel="SETA verileri çekiliyor…">Listeyi API’den güncelle</SubmitButton></form>
-      </SupplierSourceCard>
       {/* The last full list: its duplicate/conflict counts match the product filters (price · stock runs recount the source only). */}
       <SupplierQualityCard quality={snapshot?.quality} completedAt={snapshot?.completed_at}
         scope={snapshot ? `Tüm liste · ${runKindLabel(snapshot.run_kind, "seta")}` : undefined}>
         {snapshot && <p className="text-muted-foreground tabular-nums">Stokta yok: {formatNumber(snapshot.quality.outOfStock)} · Kaynak satırı: {formatNumber(snapshot.quality.productRows)}</p>}
       </SupplierQualityCard>
+    </div>}
+    details={<div className="flex flex-col gap-4">
       <SupplierRunHistory runs={data.recentRuns} supplier="seta" name="SETA"/>
     </div>}
     products={<SupplierBrowser><Card>
       <CardHeader className="border-b">
         <SetaProductFilters key={filterKeys.map(key => params[key]).join("|")} params={params} categories={categories}/>
       </CardHeader>
-      {!snapshot ? <CardContent><Empty><EmptyHeader><EmptyMedia variant="icon"><PackageSearch/></EmptyMedia><EmptyTitle>SETA listesi henüz çekilmedi.</EmptyTitle><EmptyDescription>Senkronizasyon sekmesinden listeyi API’den çekebilirsiniz.</EmptyDescription></EmptyHeader></Empty></CardContent> : <>
+      {!snapshot ? <CardContent><Empty><EmptyHeader><EmptyMedia variant="icon"><PackageSearch/></EmptyMedia><EmptyTitle>SETA listesi henüz çekilmedi.</EmptyTitle><EmptyDescription>“Güncelle” ile listeyi API’den çekebilirsiniz.</EmptyDescription></EmptyHeader></Empty></CardContent> : <>
       <CardContent className="flex flex-col gap-3 group-data-loading/browser:pointer-events-none group-data-loading/browser:opacity-50">
         <div className="flex flex-wrap justify-between gap-2 text-muted-foreground tabular-nums"><span><strong className="text-foreground">{formatNumber(total)}</strong> ürün · {params.category || "Tüm kategoriler"}{params.stock && ` · ${params.stock === "1" ? "Stok var" : params.stock === "0" ? "Stok yok" : "Veri yok"}`}</span><span>{costNotes.seta}</span></div>
         <SupplierPartTable {...setaPartTableProps(items)} empty={supplierPartEmpty("/yonetim/tedarikciler/seta", params, filterKeys)}/>

@@ -16,7 +16,7 @@ type SupplierRun = {
 const results = [["added", "yeni"], ["changed", "değişen"], ["unchanged", "aynı"], ["missing", "kayıp"], ["inactive", "pasif"], ["restored", "geri gelen"]] as const;
 
 /** The run history table every API supplier page shows: Başlangıç, Kapsam, Tür, Durum, Süre, Sonuç. */
-export function SupplierRunHistory({ runs, supplier, name, emptyDescription = "Zamanlayıcı veya “Kaynağı güncelle” ilk çekimi başlatır." }: {
+export function SupplierRunHistory({ runs, supplier, name, emptyDescription = "Zamanlayıcı veya “Güncelle” ilk çekimi başlatır." }: {
   runs: SupplierRun[];
   supplier: SupplierRunErrorSource;
   name: string;

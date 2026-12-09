@@ -83,7 +83,7 @@ export default async function ManualAdmin({ searchParams }: { searchParams: Prom
       <p>Sütunlar başlık adıyla bulunur; sıraları ve sayfa adları serbesttir. Kategori, şablondaki Kategoriler sayfasından seçilir.</p>
       <p>İçe aktarılan ürünler mağazada listelenir; kategori sayfaları 10 dakika içinde güncellenir. Mevcut ürünlerle eşleşmeleri için Ürün eşleştirme sayfasında eşleştirmeyi yenileyin.</p>
     </>}
-    badge={<div className="flex flex-wrap gap-2">
+    action={<div className="flex flex-wrap gap-2">
       <Button variant="outline" nativeButton={false} render={<a href={`${base}/sablon`} download/>}><Download data-icon="inline-start" aria-hidden="true"/>Boş şablonu indir</Button>
       <EditDialog upload label="Liste yükle" title="Liste yükle (.xlsx)" description="Dosya önce kontrol edilir; onayınız olmadan hiçbir ürün değişmez.">
         <form action={uploadManualList} className="flex flex-col gap-4">
@@ -115,8 +115,7 @@ export default async function ManualAdmin({ searchParams }: { searchParams: Prom
     </>}
     facts={list && <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" role="region" aria-label="Liste özeti">
       {facts.map(([label, value, note]) => <Card key={label} size="sm">
-        <CardHeader><CardDescription>{label}</CardDescription><CardTitle className="tabular-nums">{value}</CardTitle></CardHeader>
-        <CardContent className="text-muted-foreground">{note}</CardContent>
+        <CardHeader><CardDescription title={note}>{label}</CardDescription><CardTitle className="tabular-nums">{value}</CardTitle></CardHeader>
       </Card>)}
     </div>}
     sync={<div className="flex flex-col gap-4">
@@ -203,6 +202,8 @@ export default async function ManualAdmin({ searchParams }: { searchParams: Prom
           </div>
         </CardContent>
       </Card>}
+    </div>}
+    details={<div className="flex flex-col gap-4">
       <Card>
         <CardHeader><CardTitle><h2>Şablon</h2></CardTitle><CardDescription>Sütun sırası ve sayfa adları serbest.</CardDescription></CardHeader>
         <CardContent><Table controls={false}><caption className="sr-only">Şablon sütunları</caption>

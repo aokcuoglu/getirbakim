@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
-import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { RefreshCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Separator } from "@/components/ui/separator";
 import { SupplierTabs } from "@/components/admin/supplier-tabs";
 import { PageHelp } from "@/components/admin/page-help";
 
@@ -16,20 +19,24 @@ export function supplierInitialTab({ attention, hasData }: { attention: boolean;
 }
 
 /**
- * Skeleton of every supplier page (Başbuğ, Dinamik, SETA, Manuel): title and description, a badge slot on
- * the right (activity badge + FeedStatusBadge, or Manuel's template download), alerts, fact cards, then two tabs
- * [Ürünler, <syncLabel>]. Supplier-specific parts are passed in as slots.
+ * Skeleton of every supplier page (Başbuğ, Dinamik, SETA, Manuel) on the one-job template (#1830): title, help and the
+ * primary action (refresh or upload) with the status badge on the right, alerts, at most four fact tiles, then the tabs
+ * [Ürünler, <syncLabel>, Ayrıntılar]: the product table is the page's body, the sync tab a compact summary, history and
+ * charts sit under Ayrıntılar. Supplier-specific parts are passed in as slots.
  */
-export function SupplierPage({ title, description, help, badge, alerts, facts, products, sync, tabsLabel, syncLabel, attention, hasData, tabKey = "" }: {
+export function SupplierPage({ title, description, help, badge, action, alerts, facts, products, sync, details, tabsLabel, syncLabel, attention, hasData, tabKey = "" }: {
   title: string;
   description: ReactNode;
   /** The supplier's operating rules, behind the "Nasıl çalışır?" icon next to the title. */
   help?: ReactNode;
   badge?: ReactNode;
+  /** The page's primary action, e.g. the refresh dialog. */
+  action?: ReactNode;
   alerts?: ReactNode;
   facts?: ReactNode;
   products: ReactNode;
   sync: ReactNode;
+  details?: ReactNode;
   tabsLabel: string;
   syncLabel?: string;
   attention: boolean;
@@ -44,30 +51,40 @@ export function SupplierPage({ title, description, help, badge, alerts, facts, p
         <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">{title}</h1>{help && <PageHelp>{help}</PageHelp>}</div>
         <p className="text-muted-foreground">{description}</p>
       </div>
-      {badge}
+      {(badge || action) && <div className="flex flex-wrap items-center gap-2">{badge}{action}</div>}
     </div>
     {alerts}
     {facts}
-    <SupplierTabs key={`${initialTab}|${tabKey}`} label={tabsLabel} transferLabel={syncLabel} initialTab={initialTab} transfer={sync} products={products}/>
+    <SupplierTabs key={`${initialTab}|${tabKey}`} label={tabsLabel} transferLabel={syncLabel} initialTab={initialTab} transfer={sync} products={products} details={details}/>
   </div>;
 }
 
-/** First card of every API supplier's sync tab: refresh one scope (or the whole list) now, and the automatic plan. */
-export function SupplierSourceCard({ description, help, badge, schedule, children, footer }: {
+/**
+ * The API supplier's refresh (#1830): a "Güncelle" button in the page head opening the source's forms (one scope, the
+ * whole list) and its automatic plan in a dialog, instead of a card on the sync tab.
+ */
+export function SupplierRefreshDialog({ title, description, badge, schedule, children, footer }: {
+  title: string;
   description: ReactNode;
-  help?: ReactNode;
   badge?: ReactNode;
   /** Plan lines read from supplier_sync_scopes (see scheduleLines). */
   schedule?: string[];
   children: ReactNode;
   footer?: ReactNode;
 }) {
-  return <Card>
-    <CardHeader><CardTitle><h2>Kaynağı güncelle</h2></CardTitle><CardDescription>{description}</CardDescription>{(badge || help) && <CardAction className="flex items-center gap-2">{badge}{help && <PageHelp>{help}</PageHelp>}</CardAction>}</CardHeader>
-    <CardContent className="flex flex-col gap-3">
-      {children}
-      {schedule && <p className="text-muted-foreground">Otomatik plan: {schedule.length ? schedule.join(" · ") : "kapsam tanımlı değil"}</p>}
-    </CardContent>
-    {footer && <CardFooter>{footer}</CardFooter>}
-  </Card>;
+  return <Dialog>
+    <DialogTrigger render={<Button/>}><RefreshCw data-icon="inline-start" aria-hidden="true"/>Güncelle</DialogTrigger>
+    <DialogContent className="max-h-5/6 overflow-y-auto sm:max-w-2xl">
+      <DialogHeader>
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription>{description}</DialogDescription>
+      </DialogHeader>
+      <div className="flex flex-col gap-4">
+        {badge && <div>{badge}</div>}
+        {children}
+        {footer && <><Separator/>{footer}</>}
+        {schedule && <p className="text-sm text-muted-foreground">Otomatik plan: {schedule.length ? schedule.join(" · ") : "kapsam tanımlı değil"}</p>}
+      </div>
+    </DialogContent>
+  </Dialog>;
 }
