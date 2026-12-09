@@ -9,9 +9,7 @@ import type { AdminRejectedImport, AdminRejectedImportQuality } from "@/modules/
 import { formatDate, formatNumber } from "@/modules/admin/format";
 import { supplierRunError } from "@/modules/suppliers/run-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-  AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { Spinner } from "@/components/ui/spinner";
@@ -53,14 +51,15 @@ function ApplyDialog({ row, scope }: { row: AdminRejectedImport; scope: string }
       if (result.code === "rejected" || result.code === "superseded") router.refresh();
     });
   }
-  return <AlertDialog open={open} onOpenChange={next => { if (!pending) { setOpen(next); if (!next) setError(null); } }}>
-    <AlertDialogTrigger render={<Button variant="outline" size="sm" aria-label={`${scope}: reddedilen çekimi yine de uygula`}/>}>Yine de uygula</AlertDialogTrigger>
-    <AlertDialogContent>
-      <AlertDialogHeader>
-        <AlertDialogTitle>{scope} için reddedilen çekim yine de uygulansın mı?</AlertDialogTitle>
-        <AlertDialogDescription>Liste tedarikçiden yeniden çekilir; bu kapsam için kalite kontrolü bir kez atlanır. Yeni listede olmayan ürünler mağazadan kalkar, stok bilgisi gelmeyenler satışa kapatılır. Yeni liste aşağıdaki sayılardan çok farklıysa çekim yeniden reddedilir.</AlertDialogDescription>
-      </AlertDialogHeader>
+  return <Dialog open={open} onOpenChange={next => { if (!pending) { setOpen(next); if (!next) setError(null); } }}>
+    <DialogTrigger render={<Button variant="outline" size="sm" aria-label={`${scope}: reddedilen çekimi yine de uygula`}/>}>Yine de uygula</DialogTrigger>
+    <DialogContent showCloseButton={false} className="sm:max-w-lg">
+      <DialogHeader>
+        <DialogTitle>{scope} için reddedilen çekim yine de uygulansın mı?</DialogTitle>
+        <DialogDescription>Liste tedarikçiden yeniden çekilir; bu kapsam için kalite kontrolü bir kez atlanır. Yeni listede olmayan ürünler mağazadan kalkar, stok bilgisi gelmeyenler satışa kapatılır. Yeni liste aşağıdaki sayılardan çok farklıysa çekim yeniden reddedilir.</DialogDescription>
+      </DialogHeader>
       {row.error_reason && <div><StatusBadge tone="warning">{supplierRunError(row.error_reason, row.supplier)}</StatusBadge></div>}
+      <div className="min-w-0">
       <Table controls={false}>
         <TableHeader><TableRow><TableHead>Ölçüt</TableHead><TableHead>Son başarılı çekim</TableHead><TableHead>Reddedilen çekim</TableHead></TableRow></TableHeader>
         <TableBody>
@@ -75,13 +74,14 @@ function ApplyDialog({ row, scope }: { row: AdminRejectedImport; scope: string }
             <TableCell className="tabular-nums">{count(row.quality, "missingPrices")}</TableCell></TableRow>
         </TableBody>
       </Table>
+      </div>
       {error && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>{error}</AlertDescription></Alert>}
-      <AlertDialogFooter>
-        <AlertDialogCancel disabled={pending}>Vazgeç</AlertDialogCancel>
+      <DialogFooter>
+        <Button variant="outline" onClick={() => setOpen(false)} disabled={pending}>Vazgeç</Button>
         <Button variant="destructive" onClick={apply} disabled={pending}>{pending && <Spinner data-icon="inline-start" aria-hidden="true"/>}Yine de uygula</Button>
-      </AlertDialogFooter>
-    </AlertDialogContent>
-  </AlertDialog>;
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>;
 }
 
 /** Rejected full runs an admin may apply anyway (#1766); renders nothing when there are none. */
