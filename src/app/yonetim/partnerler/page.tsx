@@ -19,7 +19,11 @@ import { StatusBadge } from "@/components/admin/status-badge";
 import { SubmitButton } from "@/components/admin/submit-button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Badge } from "@/components/ui/badge";
+import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/components/ui/input-group";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -36,6 +40,12 @@ const discountText = (bps: number | null) => bps == null ? "varsayılan" : `%${p
 const tl = (kurus: number) => kurus % 100 ? (kurus / 100).toFixed(2) : String(kurus / 100);
 /** A positive whole count from the query string, else null. */
 const countParam = (value: string | undefined) => { const count = Number(value); return Number.isSafeInteger(count) && count > 0 ? count : null; };
+
+type PartnerTab = "hesaplar" | "vade" | "faturalar" | "tahsilatlar" | "donemler" | "bildirimler";
+const partnerTabs: { key: PartnerTab; label: string }[] = [
+  { key: "hesaplar", label: "Cari hesaplar" }, { key: "vade", label: "Vade" }, { key: "faturalar", label: "Faturalar" },
+  { key: "tahsilatlar", label: "Tahsilatlar" }, { key: "donemler", label: "Dönemler" }, { key: "bildirimler", label: "Bildirimler" },
+];
 
 /** Partner credit (#426): open-order limit, exposure (open + delivered, uninvoiced) and invoicing per partner. */
 export default async function Partners({ searchParams }: { searchParams: Promise<SearchParams> }) {
@@ -54,12 +64,20 @@ export default async function Partners({ searchParams }: { searchParams: Promise
   // A period (#1200) is echoed only as a valid `YYYY-MM`.
   const donem = params.donem && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.donem) ? params.donem : null;
   const periodClosed = donem ? known(params.period_closed) : null, periodReopened = donem ? known(params.period_reopened) : null;
+  // One table at a time (#1832): the tab is in the URL; a server action's result opens the tab it changed.
+  const inferred: PartnerTab = params.webhook ? "bildirimler" : periodClosed || periodReopened ? "donemler"
+    : termSaved || params.error === "term" ? "vade" : voided ? "tahsilatlar" : collected || corrected || undone ? "faturalar" : "hesaplar";
+  const tab: PartnerTab = partnerTabs.some(item => item.key === params.tab) ? params.tab as PartnerTab : inferred;
+  const openInvoices = invoices.filter(invoice => invoice.state !== "paid").length;
+  const overdue = collections.reduce((sum, c) => ({ kurus: sum.kurus + c.overdueKurus, count: sum.count + c.overdueCount }), { kurus: 0, count: 0 });
+  const dead = webhooks.partners.reduce((sum, p) => sum + p.dead, 0);
+  const badges: Partial<Record<PartnerTab, number>> = { vade: overdue.count, faturalar: openInvoices, bildirimler: dead };
 
   return <div className="flex min-w-0 flex-col gap-6">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Partnerler, cari limit ve B2B indirim</h1><PageHelp><p>Partner (API) siparişleri cari hesaba yazılır. Alacak; iptal edilmemiş ve teslim edilmemiş siparişler ile teslim edilmiş ama faturalanmamış siparişlerin toplamıdır (kargo dahil). Yeni sipariş alacağı limitin üstüne çıkaracaksa reddedilir; limiti olmayan partner sipariş veremez. Teslim edilen siparişler &quot;Faturalandı&quot; işaretlenince limitten düşer; yanlış işaret gerekçeyle düzeltilebilir ya da geri alınabilir.</p><p>B2B indirim, partnerin KDV hariç liste fiyatından düşülür ve ürün fiyatlarına, tekliflere ve siparişlere hemen uygulanır; fiyat hiçbir zaman maliyetin altına inmez. Partnerin kendi müşterilerine ayrı oran da verilebilir (Müşteriler bağlantısı); müşteri oranı partner oranının önüne geçer. Değişiklikten önce alınmış teklifle verilen sipariş &quot;fiyat değişti&quot; diye reddedilir, partner yeni teklif alır.</p><p>Bir partnerin sipariş alımı geçici olarak durdurulabilir; durdurulan partner yeni teklif alamaz ve sipariş veremez.</p><p>Kapalı aya tarihli faturalar ve ödeme tarihi kapalı ayda olan tahsilatlar değiştirilemez. Dönemler sırayla kapatılır, sondan başa doğru gerekçeyle yeniden açılır. Ekstre ayın faturalarını, tahsilatlarını ve ay başı ile ay sonu bakiyesini içerir; eksi bakiye peşin ödemedir.</p><p>Webhook, partnerin sistemine sipariş değiştiğinde otomatik gönderilen doğrulanabilir HTTP bildirimidir. Partner siparişinin durumu, kargo bilgisi, iptali ya da iptal talebi değişince ve iade talebi onaylanınca ya da reddedilince gönderilir; teslim edilemeyen bildirim 72 saat boyunca yeniden denenir, sonra bırakılır.</p><p>En az bir kez teslim edilemeyen bildirimler. Bırakıldı: partnerin uç noktası 72 saat boyunca başarılı yanıt vermedi. Bu bildirim kendiliğinden yeniden gönderilmez; uç nokta düzeldikten sonra buradan yeniden gönderebilirsiniz. Partner sipariş durumunu API&apos;den sorgulayabilir; uç noktayı partnerle birlikte kontrol edin.</p><p>Faturalandı işaretlenen siparişler fatura numarası ve tarihine göre: kalan tutarı olan tüm faturalar ve tamamı ödenmiş son 100 fatura. Partnerin ödemeleri &quot;Tahsilat gir&quot; ile girilir; kısmi ödeme girilebilir, kalan tutardan fazlası girilemez. Vade tarihi = fatura tarihi + partnerin vadesi. Tahsilat ve vade yalnız takip içindir, cari limiti değiştirmez. Yanlış işaret gerekçeyle düzeltilir ya da geri alınır; tahsilatı olan faturanın işareti, tahsilatlar iptal edilmeden geri alınamaz. Tek bir siparişin işareti Siparişler sayfasından geri alınır. Kapalı aya tarihli fatura değiştirilemez.</p><p>Geçerli tüm tahsilatlar ve iptal edilen son 50 tahsilat. Yanlış girilen tahsilat düzeltilmez ya da silinmez; gerekçeyle iptal edilir ve doğrusu yeniden girilir. Tahsilatı olan faturanın işareti, tahsilatlar iptal edilmeden geri alınamaz.</p></PageHelp></div>
-        <p className="text-muted-foreground">Cari hesaplar, limitler ve B2B indirim.</p>
+        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Partnerler</h1><PageHelp><p>Partner (API) siparişleri cari hesaba yazılır. Alacak; iptal edilmemiş ve teslim edilmemiş siparişler ile teslim edilmiş ama faturalanmamış siparişlerin toplamıdır (kargo dahil). Yeni sipariş alacağı limitin üstüne çıkaracaksa reddedilir; limiti olmayan partner sipariş veremez. Teslim edilen siparişler &quot;Faturalandı&quot; işaretlenince limitten düşer; yanlış işaret gerekçeyle düzeltilebilir ya da geri alınabilir.</p><p>B2B indirim, partnerin KDV hariç liste fiyatından düşülür ve ürün fiyatlarına, tekliflere ve siparişlere hemen uygulanır; fiyat hiçbir zaman maliyetin altına inmez. Partnerin kendi müşterilerine ayrı oran da verilebilir (Müşteriler bağlantısı); müşteri oranı partner oranının önüne geçer. Değişiklikten önce alınmış teklifle verilen sipariş &quot;fiyat değişti&quot; diye reddedilir, partner yeni teklif alır.</p><p>Bir partnerin sipariş alımı geçici olarak durdurulabilir; durdurulan partner yeni teklif alamaz ve sipariş veremez.</p><p>Kapalı aya tarihli faturalar ve ödeme tarihi kapalı ayda olan tahsilatlar değiştirilemez. Dönemler sırayla kapatılır, sondan başa doğru gerekçeyle yeniden açılır. Ekstre ayın faturalarını, tahsilatlarını ve ay başı ile ay sonu bakiyesini içerir; eksi bakiye peşin ödemedir.</p><p>Webhook, partnerin sistemine sipariş değiştiğinde otomatik gönderilen doğrulanabilir HTTP bildirimidir. Partner siparişinin durumu, kargo bilgisi, iptali ya da iptal talebi değişince ve iade talebi onaylanınca ya da reddedilince gönderilir; teslim edilemeyen bildirim 72 saat boyunca yeniden denenir, sonra bırakılır.</p><p>En az bir kez teslim edilemeyen bildirimler. Bırakıldı: partnerin uç noktası 72 saat boyunca başarılı yanıt vermedi. Bu bildirim kendiliğinden yeniden gönderilmez; uç nokta düzeldikten sonra buradan yeniden gönderebilirsiniz. Partner sipariş durumunu API&apos;den sorgulayabilir; uç noktayı partnerle birlikte kontrol edin.</p><p>Faturalandı işaretlenen siparişler fatura numarası ve tarihine göre: kalan tutarı olan tüm faturalar ve tamamı ödenmiş son 100 fatura. Partnerin ödemeleri &quot;Tahsilat gir&quot; ile girilir; kısmi ödeme girilebilir, kalan tutardan fazlası girilemez. Vade tarihi = fatura tarihi + partnerin vadesi. Tahsilat ve vade yalnız takip içindir, cari limiti değiştirmez. Yanlış işaret gerekçeyle düzeltilir ya da geri alınır; tahsilatı olan faturanın işareti, tahsilatlar iptal edilmeden geri alınamaz. Tek bir siparişin işareti Siparişler sayfasından geri alınır. Kapalı aya tarihli fatura değiştirilemez.</p><p>Geçerli tüm tahsilatlar ve iptal edilen son 50 tahsilat. Yanlış girilen tahsilat düzeltilmez ya da silinmez; gerekçeyle iptal edilir ve doğrusu yeniden girilir. Tahsilatı olan faturanın işareti, tahsilatlar iptal edilmeden geri alınamaz.</p></PageHelp></div>
+        <p className="text-muted-foreground">Cari limit, B2B indirim, fatura ve tahsilat.</p>
       </div>
       <Button variant="outline" nativeButton={false} render={<Link href="/yonetim/siparisler?sahip=partner"/>}>Partner siparişleri<ArrowUpRight data-icon="inline-end" aria-hidden="true"/></Button>
     </div>
@@ -87,9 +105,24 @@ export default async function Partners({ searchParams }: { searchParams: Promise
     {params.error === "intake" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>Sipariş alımı ayarı kaydedilemedi. Sayfayı yenileyip yeniden deneyin.</AlertDescription></Alert>}
     {params.error === "limit" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertTitle>{partner ? `${partner}: limit kaydedilemedi` : "Limit kaydedilemedi"}</AlertTitle><AlertDescription>Limit 0 TL&apos;den büyük, en fazla iki ondalıklı olmalı.</AlertDescription></Alert>}
 
-    <Card>
+    <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Özet">
+      <Card size="sm"><CardHeader><CardDescription>Toplam alacak</CardDescription><CardTitle className="text-2xl font-semibold tabular-nums">{money(partners.reduce((sum, p) => sum + p.exposureKurus, 0))}</CardTitle></CardHeader></Card>
+      <Card size="sm"><CardHeader><CardDescription>Tahsil edilmemiş</CardDescription><CardTitle className="text-2xl font-semibold tabular-nums">{money(collections.reduce((sum, c) => sum + c.uncollectedKurus, 0))}</CardTitle></CardHeader></Card>
+      <Card size="sm"><CardHeader><CardDescription>Vadesi geçmiş</CardDescription><CardTitle className={overdue.count ? "text-2xl font-semibold text-destructive tabular-nums" : "text-2xl font-semibold tabular-nums"}>{money(overdue.kurus)}</CardTitle>
+        {overdue.count > 0 && <CardAction><StatusBadge tone="error">{formatNumber(overdue.count)} fatura</StatusBadge></CardAction>}</CardHeader></Card>
+      <Card size="sm"><CardHeader><CardDescription>Bırakılan bildirim</CardDescription><CardTitle className="text-2xl font-semibold tabular-nums">{formatNumber(dead)}</CardTitle>
+        {dead > 0 && <CardAction><StatusBadge tone="error">Yeniden gönder</StatusBadge></CardAction>}</CardHeader></Card>
+    </section>
+
+    <Tabs value={tab}><ScrollArea><TabsList aria-label="Partner bölümleri" activateOnFocus={false}>
+      {partnerTabs.map(item => <TabsTrigger key={item.key} value={item.key} nativeButton={false} render={<Link href={`/yonetim/partnerler?tab=${item.key}`} scroll={false}/>}>
+        {item.label}{(badges[item.key] ?? 0) > 0 && <Badge variant="secondary" className="tabular-nums">{formatNumber(badges[item.key]!)}</Badge>}
+      </TabsTrigger>)}
+    </TabsList><ScrollBar orientation="horizontal"/></ScrollArea></Tabs>
+
+    {tab === "hesaplar" && <Card>
       <CardHeader>
-        <CardTitle>Partner alacakları</CardTitle>
+        <CardTitle>Cari hesaplar</CardTitle>
         <CardDescription>{formatNumber(partners.length)} partner · tutarlar KDV ve kargo dahil</CardDescription>
       </CardHeader>
       <CardContent>
@@ -159,9 +192,9 @@ export default async function Partners({ searchParams }: { searchParams: Promise
           </EmptyHeader>
         </Empty>}
       </CardContent>
-    </Card>
+    </Card>}
 
-    <Card>
+    {tab === "vade" && <Card>
       <CardHeader>
         <CardTitle>Tahsilat ve vade</CardTitle>
         <CardDescription>Vade tarihini geçen ödenmemiş faturalar vadesi geçmiş sayılır.</CardDescription>
@@ -197,13 +230,13 @@ export default async function Partners({ searchParams }: { searchParams: Promise
           </EmptyHeader>
         </Empty>}
       </CardContent>
-    </Card>
+    </Card>}
 
-    <PartnerPeriods periods={periods}/>
+    {tab === "donemler" && <PartnerPeriods periods={periods}/>}
 
-    <PartnerWebhooks webhooks={webhooks}/>
+    {tab === "bildirimler" && <PartnerWebhooks webhooks={webhooks}/>}
 
-    <Card>
+    {tab === "faturalar" && <Card>
       <CardHeader>
         <CardTitle>Kesilen faturalar</CardTitle>
         <CardDescription>Faturalandı işaretlenen siparişler.</CardDescription>
@@ -246,9 +279,9 @@ export default async function Partners({ searchParams }: { searchParams: Promise
           </EmptyHeader>
         </Empty>}
       </CardContent>
-    </Card>
+    </Card>}
 
-    <Card>
+    {tab === "tahsilatlar" && <Card>
       <CardHeader>
         <CardTitle>Tahsilatlar</CardTitle>
         <CardDescription>Geçerli tahsilatlar ve son 50 iptal.</CardDescription>
@@ -288,14 +321,12 @@ export default async function Partners({ searchParams }: { searchParams: Promise
           </EmptyHeader>
         </Empty>}
       </CardContent>
-    </Card>
+    </Card>}
 
-    {changes.length > 0 && <Card>
-      <CardHeader>
-        <CardTitle>Fatura düzeltme geçmişi</CardTitle>
-        <CardDescription>Faturalandı işaretinde yapılan son 50 düzeltme ve geri alma, gerekçesiyle.</CardDescription>
-      </CardHeader>
-      <CardContent>
+    {/* The invoice corrections are history: folded under the invoices (#1832). */}
+    {tab === "faturalar" && changes.length > 0 && <Card size="sm" className="py-0"><CardContent><Accordion><AccordionItem value="changes">
+      <AccordionTrigger>Fatura düzeltme geçmişi · son {formatNumber(changes.length)}</AccordionTrigger>
+      <AccordionContent>
         <Table controls={false}>
           <TableHeader><TableRow>
             <TableHead>Zaman · Yapan</TableHead><TableHead>Partner</TableHead><TableHead>İşlem</TableHead><TableHead>Eski → Yeni</TableHead>
@@ -310,7 +341,7 @@ export default async function Partners({ searchParams }: { searchParams: Promise
             <TableCell className="max-w-xs whitespace-normal">{change.reason}</TableCell>
           </TableRow>)}</TableBody>
         </Table>
-      </CardContent>
-    </Card>}
+      </AccordionContent>
+    </AccordionItem></Accordion></CardContent></Card>}
   </div>;
 }

@@ -11,7 +11,8 @@ import { SubmitButton } from "@/components/admin/submit-button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -24,10 +25,13 @@ import { EditDialog } from "@/components/admin/edit-dialog";
 export default async function Services({searchParams}:{searchParams:Promise<SearchParams>}) {
   await requireAdmin();const params=normalizeSearchParams(await searchParams);
   const [accounts,customers]=await Promise.all([adminServiceAccounts(),adminCustomerAccounts()]);
+  // One table at a time (#1832): service accounts, or the individual customers under ?tab=musteriler.
+  const tab=params.tab==="musteriler"?"musteriler":"servisler";
+  const waiting=accounts.filter(a=>!a.approved).length;
   return <div className="flex flex-col gap-6">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Servis ve müşteri hesapları</h1><PageHelp><p>Her onaylı servis için satış fiyatına uygulanacak indirim oranını belirle. Değişiklik katalog ve sepete hemen yansır; geçmiş sipariş fiyatları korunur.</p></PageHelp></div>
+        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Servisler</h1><PageHelp><p>Her onaylı servis için satış fiyatına uygulanacak indirim oranını belirle. Değişiklik katalog ve sepete hemen yansır; geçmiş sipariş fiyatları korunur.</p></PageHelp></div>
         <p className="text-muted-foreground">Onaylı servislerin indirim oranları.</p>
       </div>
       <EditDialog title="Yeni servis hesabı" description="Hesap onaylı başlar; fiyat ve sepet erişimi hemen açılır." label="Yeni servis" create closeOnSubmit>
@@ -51,10 +55,21 @@ export default async function Services({searchParams}:{searchParams:Promise<Sear
     {params.error && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>{params.error === "duplicate" ? "Bu e-posta zaten kayıtlı." : "Bilgileri kontrol et. İndirim %0–50 olmalı; şifre en az 12 karakter ve en fazla 72 UTF-8 bayt olmalı."}</AlertDescription></Alert>}
     {customers.upgrades > 0 && <Alert variant="info"><Info aria-hidden="true"/><AlertDescription>{formatNumber(customers.upgrades)} bireysel müşteri servis hesabına başvurdu. Onay ve ret işlemleri panel ana sayfasında.</AlertDescription>
       <div className="col-start-2 mt-2"><Button variant="outline" size="sm" nativeButton={false} render={<Link href="/yonetim"/>}>Başvuruları görüntüle</Button></div></Alert>}
-    <Card>
+    <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Özet">
+      <Card size="sm"><CardHeader><CardDescription>Servis hesabı</CardDescription><CardTitle className="text-2xl font-semibold tabular-nums">{formatNumber(accounts.length)}</CardTitle></CardHeader></Card>
+      <Card size="sm"><CardHeader><CardDescription>Onay bekleyen servis</CardDescription><CardTitle className="text-2xl font-semibold tabular-nums">{formatNumber(waiting)}</CardTitle>
+        {waiting>0&&<CardAction><StatusBadge tone="warning">Bekliyor</StatusBadge></CardAction>}</CardHeader></Card>
+      <Card size="sm"><CardHeader><CardDescription>Bireysel müşteri</CardDescription><CardTitle className="text-2xl font-semibold tabular-nums">{formatNumber(customers.total)}</CardTitle></CardHeader></Card>
+      <Card size="sm"><CardHeader><CardDescription>Doğrulanmamış</CardDescription><CardTitle className="text-2xl font-semibold tabular-nums">{formatNumber(customers.unverified)}</CardTitle></CardHeader></Card>
+    </section>
+    <Tabs value={tab}><TabsList aria-label="Hesap türleri" activateOnFocus={false}>
+      <TabsTrigger value="servisler" nativeButton={false} render={<Link href="/yonetim/servisler" scroll={false}/>}>Servis hesapları</TabsTrigger>
+      <TabsTrigger value="musteriler" nativeButton={false} render={<Link href="/yonetim/servisler?tab=musteriler" scroll={false}/>}>Bireysel müşteriler</TabsTrigger>
+    </TabsList></Tabs>
+    {tab==="servisler"&&<Card>
       <CardHeader>
-        <CardTitle>Mevcut servisler</CardTitle>
-        <CardDescription>{formatNumber(accounts.length)} hesap · {formatNumber(accounts.filter(a => !a.approved).length)} onay bekliyor</CardDescription>
+        <CardTitle>Servis hesapları</CardTitle>
+        <CardDescription>{formatNumber(accounts.length)} hesap · {formatNumber(waiting)} onay bekliyor</CardDescription>
       </CardHeader>
       <CardContent>
         {accounts.length ? <Table><TableHeader><TableRow><TableHead>Servis</TableHead><TableHead>İletişim</TableHead><TableHead>Durum</TableHead><TableHead className="text-right">Özel indirim</TableHead><TableHead><span className="sr-only">İşlem</span></TableHead></TableRow></TableHeader><TableBody>
@@ -85,8 +100,8 @@ export default async function Services({searchParams}:{searchParams:Promise<Sear
           </EmptyHeader>
         </Empty>}
       </CardContent>
-    </Card>
-    <Card>
+    </Card>}
+    {tab==="musteriler"&&<Card>
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2">Bireysel müşteriler <Badge variant="outline"><UserRound data-icon="inline-start"/>Bireysel</Badge></CardTitle>
         <CardDescription>Toplam {formatNumber(customers.total)} hesap{customers.unverified > 0 && ` (${formatNumber(customers.unverified)} doğrulanmamış)`} · son 50 kayıt</CardDescription>
@@ -107,6 +122,6 @@ export default async function Services({searchParams}:{searchParams:Promise<Sear
           </EmptyHeader>
         </Empty>}
       </CardContent>
-    </Card>
+    </Card>}
   </div>;
 }
