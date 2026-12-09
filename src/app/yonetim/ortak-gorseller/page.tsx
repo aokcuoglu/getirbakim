@@ -1,3 +1,4 @@
+import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import Link from "next/link";
 import { Ban, Images, TriangleAlert } from "lucide-react";
 import { normalizeSearchParams, type SearchParams } from "@/lib/search-params";
@@ -43,13 +44,14 @@ export default async function SharedImages({ searchParams }: { searchParams: Pro
     {placeholders.inUse.images > 0 && <Alert variant="warning"><TriangleAlert aria-hidden="true"/>
       <AlertTitle>{formatNumber(placeholders.inUse.images)} yer tutucu görsel temizlik bekliyor</AlertTitle>
       <AlertDescription>Mağazada gizleniyor; kayıtlar sonraki temizlik ve senkronizasyonda düşer.</AlertDescription></Alert>}
-    <Tabs value={view}>
+    <Tabs value={view}><ScrollArea className="w-full pb-2">
       <TabsList aria-label="Görsel listeleri" activateOnFocus={false}>
         <TabsTrigger value="shared" nativeButton={false} render={<Link href={viewHref("shared")} scroll={false}/>}>Ortak görseller</TabsTrigger>
         <TabsTrigger value="blocked" nativeButton={false} render={<Link href={viewHref("blocked")} scroll={false}/>}>Engellenenler<Badge variant="secondary" className="tabular-nums">{formatNumber(blocks.length)}</Badge></TabsTrigger>
         <TabsTrigger value="placeholders" nativeButton={false} render={<Link href={viewHref("placeholders")} scroll={false}/>}>Yer tutucular<Badge variant="secondary" className="tabular-nums">{formatNumber(placeholders.entries.length)}</Badge></TabsTrigger>
       </TabsList>
-    </Tabs>
+      <ScrollBar orientation="horizontal"/>
+    </ScrollArea></Tabs>
     {view === "shared" && <Card>
       <CardHeader>
         <CardTitle><h2>Parça eşiği</h2></CardTitle>

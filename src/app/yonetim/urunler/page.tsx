@@ -43,7 +43,7 @@ export default async function Products({ searchParams }: { searchParams: Promise
     {params.error && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>İşlem kaydedilemedi.</AlertDescription></Alert>}
     <Card>
       <CardHeader className="flex flex-col gap-4">
-        <Tabs value={filterHref(data.filter)}><ScrollArea className="w-full pb-2">
+        <Tabs value={filterHref(data.filter)} className="w-full min-w-0"><ScrollArea className="w-full pb-2">
           <TabsList variant="line" aria-label="Ürün filtresi">{(Object.keys(productFilters) as ProductFilter[]).map(filter =>
             <TabsTrigger key={filter} value={filterHref(filter)} nativeButton={false} render={<Link href={filterHref(filter)} scroll={false}/>}>
               {productFilters[filter].label}{data.counts && <Badge variant="secondary" className="tabular-nums">{number(data.counts[filter])}</Badge>}

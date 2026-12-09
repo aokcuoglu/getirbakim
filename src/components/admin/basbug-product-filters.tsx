@@ -21,11 +21,11 @@ export function BasbugProductFilters({ params, groups, currencies }: {
   const [presence, setPresence] = useState(params.presence || "present");
   const [quality, setQuality] = useState(params.quality || "");
   const extraCount = Number(presence !== "present") + Number(Boolean(quality));
-  return <form action="/yonetim/tedarikciler/basbug" aria-label="Ürün filtreleri" className="flex items-center gap-2">
+  return <form action="/yonetim/tedarikciler/basbug" aria-label="Ürün filtreleri" className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap">
     <input type="hidden" name="presence" value={presence}/>
     <input type="hidden" name="quality" value={quality}/>
     {params.brand && <input type="hidden" name="brand" value={params.brand}/>}
-    <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
+    <div className="flex min-w-0 flex-1 basis-full flex-wrap items-center gap-2 sm:basis-auto sm:flex-nowrap sm:overflow-x-auto">
       <InputGroup className="min-w-44 flex-1"><InputGroupAddon><Search aria-hidden="true"/></InputGroupAddon><InputGroupInput name="q" aria-label="Ara" defaultValue={params.q} placeholder="Parça, OEM, ürün veya marka" maxLength={120}/></InputGroup>
       <NativeSelect className="w-32" aria-label="Liste grubu" name="group" defaultValue={params.group || ""}><NativeSelectOption value="">Tüm gruplar</NativeSelectOption>{groups.map(g => <NativeSelectOption key={g.kod} value={g.kod}>{g.ad}{g.ready ? "" : " · Henüz çekilmedi"}</NativeSelectOption>)}</NativeSelect>
       <NativeSelect className="w-20" aria-label="Para birimi" name="currency" defaultValue={params.currency || ""}><NativeSelectOption value="">Döviz</NativeSelectOption>{currencies.map(c => <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>)}</NativeSelect>
