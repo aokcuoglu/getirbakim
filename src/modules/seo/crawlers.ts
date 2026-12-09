@@ -18,8 +18,9 @@ export const publicMediaPaths = ["/api/product-media/", "/api/category-media/", 
  * - `availability`: an in-stock view whose content changes with every supplier sync.
  * - `fits`: the visitor's own garage vehicle, not a page of its own.
  * - `oil`: oil-spec filter combinations of the oil listings.
+ * - `year`: a model page narrowed to one model year's engines (#1756), a shopper's view of the model page.
  */
-export const blockedListingParams = ["q", "sort", "brands", "attributes", "availability", "fits", "oil"];
+export const blockedListingParams = ["q", "sort", "brands", "attributes", "availability", "fits", "oil", "year"];
 
 export function listingParamRules() {
   return listingPaths.flatMap(path => blockedListingParams.map(param => (path.endsWith("/") ? `${path}*?*${param}=` : `${path}?*${param}=`)));

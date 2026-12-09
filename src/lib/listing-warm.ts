@@ -15,7 +15,7 @@ export const warmMaxKeyLength = 512;
  * category, make and model; scripts/test-listing-warm.ts ties the two together). Everything else (tracking parameters, a
  * client's own) never changes the listing, so it is left out of the key: an ad click and the plain URL share it.
  */
-export const listingQueryParams = ["attributes", "availability", "brand", "brands", "fits", "oil", "page", "q", "searchBy", "sort"] as const;
+export const listingQueryParams = ["attributes", "availability", "brand", "brands", "fits", "oil", "page", "q", "searchBy", "sort", "year"] as const;
 
 /** Pathname (no trailing slash) plus the listing's own parameters in name order; a repeated one counts once, first value (as parseCatalogQuery). */
 export function listingKey(pathname: string, searchParams: URLSearchParams): string {

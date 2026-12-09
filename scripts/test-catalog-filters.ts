@@ -227,3 +227,12 @@ test("page 1 is the listing without a page parameter (#1250)", () => {
   assert.equal(isIndexableListing(first), true);
   assert.equal(listingUrl(first), "/kategori/filtre");
 });
+
+test("a model page's model year is read, kept in links and never indexed (#1756)", () => {
+  const query = parseCatalogQuery({make: "peugeot", model: "3008-2", year: "2019"});
+  assert.equal(query.year, "2019");
+  assert.equal(isIndexableListing(query), false);
+  assert.equal(listingUrl(query), "/yedek-parca/peugeot/3008-2?year=2019");
+  assert.equal(listingUrl(query, {year: undefined}), "/yedek-parca/peugeot/3008-2");
+  for (const year of ["19", "1850", "2019a", "abcd"]) assert.equal(parseCatalogQuery({year}).year, undefined);
+});
