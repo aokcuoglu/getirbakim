@@ -1,3 +1,4 @@
+import type { GenerationPickNotes } from "./generation-pick";
 import type { VehicleOilSpec } from "./vehicle-oil";
 import { familyYears, type PickerSeries, type PickerType } from "./vehicle-picker";
 
@@ -42,7 +43,9 @@ export type ShownVehicle = SavedVehicle & { makeLabel: string; modelLabel: strin
 /** A model page unit offered by the sheet in a generation-pick category (#1702, #1705); `modelIds` are its series that list products. */
 export type VehicleUnitLink = { slug: string; label: string; years: string | null; href: string; modelIds: string[] };
 export type VehicleCatalogResponse = {
-  brands?: VehicleBrand[]; models?: VehicleModel[]; units?: VehicleUnitLink[]; vehicles?: CatalogVehicle[]; total?: number;
+  brands?: VehicleBrand[]; models?: VehicleModel[]; units?: VehicleUnitLink[];
+  /** The generation-pick category's sheet copy, sent with `units` (#1823). */
+  unitNotes?: GenerationPickNotes; vehicles?: CatalogVehicle[]; total?: number;
   /** Set when nothing matched as typed and the results are for this corrected spelling. */
   correctedQuery?: string;
   /** A model family's series and every type of them, for the year-first picker (#1741). */
