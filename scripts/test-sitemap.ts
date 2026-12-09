@@ -337,7 +337,7 @@ describe("sitemap queries", () => {
     assert.equal(listed?.name_overridden, true);
     assert.equal(shownProductName(listed!), "YAG FILTRESI GENEL");
     assert.equal((await catalog.getStorefrontProduct(ids.dinamik))?.name_overridden, false);
-    assert.equal(rows.find(row => row.id === ids.store)?.path, `/urun/bosch-magaza-parca-store-1-${ids.store}`);
+    assert.equal(rows.find(row => row.id === ids.store)?.path, `/urun/bosch-magaza-parca-${ids.store}`);
   });
 
   test("a product is in the sitemap exactly when its page is indexable", async () => {
