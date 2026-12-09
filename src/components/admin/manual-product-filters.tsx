@@ -15,10 +15,10 @@ export function ManualProductFilters({ params, list, lists, categories }: { para
   const [presence, setPresence] = useState(params.presence || "present");
   const [quality, setQuality] = useState(params.quality || "");
   const extraCount = Number(presence !== "present") + Number(Boolean(quality));
-  return <form action="/yonetim/tedarikciler/manuel" aria-label="Ürün filtreleri" className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+  return <form action="/yonetim/tedarikciler/manuel" aria-label="Ürün filtreleri" className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap">
     <input type="hidden" name="presence" value={presence}/>
     <input type="hidden" name="quality" value={quality}/>
-    <div className="flex min-w-0 flex-1 basis-full items-center gap-2 overflow-x-auto sm:basis-auto">
+    <div className="flex min-w-0 flex-1 basis-full flex-wrap items-center gap-2 sm:basis-auto sm:flex-nowrap sm:overflow-x-auto">
       {lists.length > 1 ? <NativeSelect className="w-40" aria-label="Liste" name="liste" defaultValue={list}>{lists.map(entry => <NativeSelectOption key={entry.value} value={entry.value}>{entry.label}</NativeSelectOption>)}</NativeSelect> : <input type="hidden" name="liste" value={list}/>}
       <InputGroup className="min-w-44 flex-1"><InputGroupAddon><Search aria-hidden="true"/></InputGroupAddon><InputGroupInput name="q" aria-label="Ara" defaultValue={params.q} placeholder="Ürün kodu, adı veya marka" maxLength={120}/></InputGroup>
       <NativeSelect className="w-40" aria-label="Kategori" name="category" defaultValue={params.category || ""}><NativeSelectOption value="">Tüm kategoriler</NativeSelectOption>{categories.map(category => <NativeSelectOption key={category} value={category}>{category}</NativeSelectOption>)}</NativeSelect>

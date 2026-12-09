@@ -15,10 +15,10 @@ export function SetaProductFilters({ params, categories }: { params: SetaParams;
   const [presence, setPresence] = useState(params.presence || "present");
   const [quality, setQuality] = useState(params.quality || "");
   const extraCount = Number(presence !== "present") + Number(Boolean(quality));
-  return <form action="/yonetim/tedarikciler/seta" aria-label="Ürün filtreleri" className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+  return <form action="/yonetim/tedarikciler/seta" aria-label="Ürün filtreleri" className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap">
     <input type="hidden" name="presence" value={presence}/>
     <input type="hidden" name="quality" value={quality}/>
-    <div className="flex min-w-0 flex-1 basis-full items-center gap-2 overflow-x-auto sm:basis-auto">
+    <div className="flex min-w-0 flex-1 basis-full flex-wrap items-center gap-2 sm:basis-auto sm:flex-nowrap sm:overflow-x-auto">
       <InputGroup className="min-w-44 flex-1"><InputGroupAddon><Search aria-hidden="true"/></InputGroupAddon><InputGroupInput name="q" aria-label="Ara" defaultValue={params.q} placeholder="Parça, OEM, ürün veya araç" maxLength={120}/></InputGroup>
       <NativeSelect className="w-36" aria-label="Kategori" name="category" defaultValue={params.category || ""}><NativeSelectOption value="">Tüm kategoriler</NativeSelectOption>{categories.map(category => <NativeSelectOption key={category} value={category}>{category}</NativeSelectOption>)}</NativeSelect>
       <NativeSelect className="w-28" aria-label="Stok durumu" name="stock" defaultValue={params.stock || ""}><NativeSelectOption value="">Stok: tümü</NativeSelectOption><NativeSelectOption value="1">Stok var</NativeSelectOption><NativeSelectOption value="0">Stok yok</NativeSelectOption><NativeSelectOption value="unknown">Veri yok</NativeSelectOption></NativeSelect>
