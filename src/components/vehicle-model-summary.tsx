@@ -16,7 +16,7 @@ export async function VehicleModelSummary({ name, model, vehicle }: { name: stri
   const ids = model.models.map(series => series.id);
   const [engines, facts] = await Promise.all([getModelGroupEngines(ids), getModelGroupFacts(ids)]);
   const moreCodes = facts.engineCodes.length - shownCodes;
-  return <section aria-label={`${name} bilgileri`} className="mt-4 grid gap-6 rounded-xl border border-[#e5e7eb] bg-[#f7f8fa] p-6 min-[769px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] max-[600px]:p-4">
+  return <section aria-label={`${name} bilgileri`} className="mt-4 grid gap-6 rounded-xl border border-border bg-tint p-6 min-[769px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] max-[600px]:p-4">
     <dl className="grid content-start gap-3 text-[13px] leading-[18px]">
       <div><dt className="font-semibold">Üretim</dt><dd className="text-muted-foreground">{vehicleProductionDates(model.dateFrom, model.dateTo)}</dd></div>
       <div><dt className="font-semibold">Kasa ve seriler</dt><dd className="text-muted-foreground">{model.models.map(series => series.name).join(", ")}</dd></div>

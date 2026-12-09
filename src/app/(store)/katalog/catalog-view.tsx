@@ -17,7 +17,6 @@ import { fitmentVehicle } from "@/modules/store/fitment-level.server";
 import { currentAccount } from "@/modules/auth/session";
 import { currentVehicle } from "@/modules/store/garage";
 import { GarageButton } from "@/components/garage/garage-button";
-import { HeroBackdrop } from "@/components/hero-backdrop";
 import { CatalogSidebar,CatalogResults,CatalogFilterSheet } from "@/components/catalog-controls";
 import { CatalogActiveFilters } from "@/components/catalog-active-filters";
 import { activeFilters,clearAllFilters,selectedAttributes } from "@/modules/store/catalog-filters";
@@ -57,9 +56,6 @@ import {categoryModelSections,listingSeriesNotes} from "@/modules/store/generati
 import {listingViewIndexable,manufacturerTexts,manufacturerTrail} from "@/modules/store/manufacturers";
 import {scopeCategoryCounts} from "@/modules/store/listing-categories.server";
 import { storeButton } from "@/components/store-button";
-import brakeBannerMobile from "@/assets/hero/brake-system-banner-mobile.webp";
-import brakeBanner from "@/assets/hero/brake-system-banner.webp";
-import catalogBanner from "@/assets/hero/mobile-catalog.webp";
 import {catalogDescription} from "./catalog-descriptions";
 import {categoryGuideNote} from "@/content/category-guides";
 import {CategoryGuideNote} from "@/components/category-guide-note";
@@ -74,15 +70,15 @@ const benefits=[
 function CatalogFinder({compact,home,query,vehicle,unitCategory,unitNotes,categorySlug}:{compact:boolean;home:string;query?:string;vehicle:ShownVehicle|null;unitCategory?:string;unitNotes?:GenerationPickNotes;categorySlug?:string}){
  return <div className={cn("flex items-center justify-center py-1 max-[600px]:mx-auto max-[600px]:max-w-[400px] max-[600px]:flex-wrap",compact?"h-20 px-[15px] py-4":"min-[600px]:max-[768px]:mx-auto min-[600px]:max-[768px]:max-w-[560px] min-[600px]:max-[768px]:flex-wrap")}>
   <form action={home} className={cn("flex min-w-0 gap-2.5 max-[600px]:w-full",!compact&&"max-[600px]:hidden min-[600px]:max-[768px]:w-full")} role="search" aria-label="OEM numarasıyla parça ara">
-   <label className={cn("flex h-14 w-[296px] overflow-hidden rounded-md border border-white bg-white min-[600px]:max-[850px]:w-60 max-[600px]:w-auto max-[600px]:min-w-0 max-[600px]:flex-1",compact?"h-12 w-[245px]":"min-[600px]:max-[768px]:w-auto! min-[600px]:max-[768px]:flex-1")}>
-    <span aria-hidden="true" className="flex flex-[0_0_36px] items-center justify-center bg-[#003399] text-[11px] font-semibold text-white">OEM</span>
+   <label className={cn("flex h-14 w-[296px] overflow-hidden rounded-lg border border-white bg-white min-[600px]:max-[850px]:w-60 max-[600px]:w-auto max-[600px]:min-w-0 max-[600px]:flex-1",compact?"h-12 w-[245px]":"min-[600px]:max-[768px]:w-auto! min-[600px]:max-[768px]:flex-1")}>
+    <span aria-hidden="true" className="flex flex-[0_0_36px] items-center justify-center bg-primary text-[11px] font-bold text-white">OEM</span>
     <input type="search" name="q" aria-label="Ürün kodu veya OEM numarası" placeholder="Ürün kodu veya OEM numarası" defaultValue={query} minLength={2} maxLength={120} required
-     className={cn("h-[54px] w-full min-w-0 border-0 bg-white px-2.5 py-3.5 text-sm text-ellipsis text-[#54626e] outline-none placeholder:text-ellipsis placeholder:text-[#637381]",compact&&"h-[46px]")}/>
+     className={cn("h-[54px] w-full min-w-0 border-0 bg-white px-2.5 py-3.5 text-sm text-ellipsis text-foreground outline-none placeholder:text-ellipsis placeholder:text-muted-foreground",compact&&"h-[46px]")}/>
    </label>
    <input type="hidden" name="searchBy" value="code"/>
    <Button type="submit" aria-label="OEM ile ara" className={cn(storeButton({intent:"primary",size:compact?"lg":"hero"}),"px-0",compact?"w-12":"w-14")}><StoreIcon name="search" className="size-5"/></Button>
   </form>
-  <span className={cn("relative mx-[25px] w-4 py-[18px] text-center text-xs font-medium whitespace-nowrap text-white/75 uppercase before:absolute before:top-0 before:left-1/2 before:h-[17px] before:w-px before:bg-[#e6e9ec33] after:absolute after:bottom-0 after:left-1/2 after:h-[17px] after:w-px after:bg-[#e6e9ec33] max-[850px]:mx-4 max-[600px]:hidden",!compact&&"min-[600px]:max-[768px]:hidden")}>veya</span>
+  <span className={cn("relative mx-[25px] w-4 py-[18px] text-center text-xs font-medium whitespace-nowrap text-white/75 uppercase before:absolute before:top-0 before:left-1/2 before:h-[17px] before:w-px before:bg-white/20 after:absolute after:bottom-0 after:left-1/2 after:h-[17px] after:w-px after:bg-white/20 max-[850px]:mx-4 max-[600px]:hidden",!compact&&"min-[600px]:max-[768px]:hidden")}>veya</span>
   {/* GarageButton belongs to the site chrome; only its size in this slot is set here. */}
   <div className={cn("contents [&>button]:h-14 [&>button]:min-h-14 [&>button]:w-[320px] max-[850px]:[&>button]:w-[280px] max-[850px]:[&>button]:text-sm min-[600px]:max-[850px]:[&>button]:w-60 [&>button]:min-w-0 max-[600px]:[&>button]:w-full",compact?"[&>button]:h-12 [&>button]:min-h-12 [&>button]:text-sm":"min-[600px]:max-[768px]:[&>button]:mt-3 min-[600px]:max-[768px]:[&>button]:w-full!")}><GarageButton vehicle={vehicle} variant="catalog" unitCategory={unitCategory} unitNotes={unitNotes} categorySlug={categorySlug}/></div>
  </div>;
@@ -144,7 +140,6 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
  const sidebarBranch=make&&branch.parent?.slug==="yedek-parca"?{...branch,parent:null}:branch;
  const subcategories=shownCategories.filter(node=>category?node.parentId===category.id:node.parentId===null);
  const related=category?shownCategories.filter(node=>node.parentId===category.parentId&&node.id!==category.id).slice(0,8):[];
- const isBrakeCategory=category?.path.includes(252);
  const popularMakes=popularVehicleMakes.flatMap(name=>vehicleBrands.filter(brand=>brand.name===name));
  const modelLabels=make&&model?vehicleModelLabels(make.name,model):undefined,modelName=modelLabels?.name,modelYears=model&&vehicleModelGroupYears(model);
  // The model with its years, one parenthesis.
@@ -159,7 +154,7 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
  const listingHref=(updates:Partial<CatalogQuery>)=>listingUrl(params,updates);
  const shown=shownVehicle(vehicle),vehicleName=shown&&vehicleText(shown);
  // The listing is the vehicle's fits (#1761): say so, the vehicle being a cookie the URL does not show.
- const fitFilter=narrowed&&<p className="mb-4 flex items-start gap-2.5 rounded-[5px] border border-[#cfe8d9] bg-[#f3faf6] px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground" role="status"><StoreIcon name="circle-check" size={18} className="mt-px shrink-0 text-[#1e5e3e]"/><span>Garajındaki <strong>{vehicleName}</strong> aracına bağlı {result.total.toLocaleString("tr-TR")} ürün listeleniyor.</span></p>;
+ const fitFilter=narrowed&&<p className="mb-4 flex items-start gap-2.5 rounded-xl border border-transparent bg-success-subtle px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground" role="status"><StoreIcon name="circle-check" size={18} className="mt-px shrink-0 text-success"/><span>Garajındaki <strong>{vehicleName}</strong> aracına bağlı {result.total.toLocaleString("tr-TR")} ürün listeleniyor.</span></p>;
  const card=(product:(typeof products)[number])=><CatalogProduct key={product.id} product={product} details={details.get(product.id)} image={images.get(product.id)} logo={logos.get(product.display_brand)} account={account} fitsVehicle={fitting.has(product.id)} vehicleChecked={Boolean(vehicleTypeId)} seriesNote={seriesNotes.get(product.id)} bulbType={bulbPage?bulbTypeFromSpecifications(details.get(product.id)?.specifications??[])??undefined:undefined}/>;
  // Chips name a selected value the facets no longer offer the way the sidebar would.
  const chipFacets=withSelectedOptions(facetData.attributes,selectedAttributes(params));
@@ -167,18 +162,18 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
  const oilFilters=parseOilFilters(params.oil);
  // Engine-oil listings: the oil categories, an oil filter, or a search for engine oil or a grade ("5w30").
  const oilListing=oilFilters.size>0||Boolean(category&&(category.path.includes(engineOilCategoryId)||category.id===legacyCategoryIds.yag))||/motor\s*ya[gğ]|\b\d{1,2}w-?\d{2}\b/i.test(params.q??"");
- const fitNoteClass="mb-4 flex items-start gap-2.5 rounded-[5px] border border-border bg-[#f8fafc] px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground";
+ const fitNoteClass="mb-4 flex items-start gap-2.5 rounded-xl border border-border bg-tint px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground";
  const yearNote=modelYear>0&&modelName&&<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span><strong>{modelYear} model yılı {makeName} {modelLabels!.model}</strong> motorlarına bağlı {result.total.toLocaleString("tr-TR")} ürün listeleniyor. Kartta motor yazıyorsa ruhsatındaki silindir hacmi ve motor gücüyle (kW) karşılaştır; yazmıyorsa o yılın tüm motorlarına uyar. <Link className="font-semibold text-primary hover:underline" href={listingHref({year:undefined})}>Tüm model yılları</Link></span></p>;
  const fitNote=!modelYear&&vehicle&&!result.searchTooShort&&(vehicleTypeId
   ?!(params.fits||narrowed)&&products.length>0&&!result.vehicleScope&&<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span>Bu listede garajındaki <strong>{vehicleName}</strong> aracına bağlı ürün bulunamadı. Ürünlerin uyumunu ürün sayfasında veya OEM numarasıyla kontrol et.</span></p>
   :<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span>Garajındaki <strong>{vehicleName}</strong> için uyum kontrolü yapılamıyor; aracını marka ve modelden seçersen uyan ürünleri gösterebiliriz.</span></p>);
  const oilBanner=oilSpec&&oilListing&&vehicleName&&<VehicleOilBanner spec={oilSpec} vehicleName={vehicleName} active={oilFilters} total={result.total}
   href={(filters:OilFilter[])=>listingHref({oil:oilFilterParam(new Set(filters))})}/>;
- const correction=result.correctedQuery&&<p className="mb-4 rounded-[5px] border border-border bg-[#f8fafc] px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground" role="status">“{params.q}” için sonuç bulunamadı, <strong>“{result.correctedQuery}”</strong> için sonuçlar gösteriliyor.</p>;
- const tooShort=result.searchTooShort&&<p className="mb-4 rounded-[5px] border border-border bg-[#f8fafc] px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground" role="status">Aramak için en az {minSearchLength} harf veya rakam yaz.</p>;
+ const correction=result.correctedQuery&&<p className="mb-4 rounded-[5px] border border-border bg-tint px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground" role="status">“{params.q}” için sonuç bulunamadı, <strong>“{result.correctedQuery}”</strong> için sonuçlar gösteriliyor.</p>;
+ const tooShort=result.searchTooShort&&<p className="mb-4 rounded-[5px] border border-border bg-tint px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground" role="status">Aramak için en az {minSearchLength} harf veya rakam yaz.</p>;
  const scope=result.vehicleScope,partHref=scope&&listingUrl({make:params.make,model:modelSlug,category:category?.slug,manufacturer:manufacturerSlug,q:scope.productText});
  // Product names never name vehicles: a "part + vehicle" query lists the parts linked to that vehicle.
- const vehicleNotice=scope&&<p className="mb-4 rounded-[5px] border border-border bg-[#f8fafc] px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground" role="status">
+ const vehicleNotice=scope&&<p className="mb-4 rounded-[5px] border border-border bg-tint px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground" role="status">
   {scope.fitted?<>“{scope.vehicleText}” aracına bağlı <strong>“{scope.productText}”</strong> ürünleri gösteriliyor. <Link className="font-semibold text-primary hover:underline" href={partHref!}>Tüm “{scope.productText}” sonuçları</Link></>
    :<>“{scope.vehicleText}” aracına bağlı <strong>“{scope.productText}”</strong> ürünü bulunamadı; tüm “{scope.productText}” sonuçları gösteriliyor. Aracına uyduğunu OEM numarasıyla kontrol et.</>}</p>;
  const trail=manufacturer?manufacturerTrail(manufacturer):catalogTrail({make:make&&{name:makeName!,slug:params.make!},model:model&&{name:modelLabels!.model,slug:params.model!},categories:category?categoryPath(categories,category.id):[]});
@@ -194,35 +189,34 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
  const crumbSeparator=<BreadcrumbSeparator className="[&>svg]:size-2.5"><StoreIcon name="chevron-right"/></BreadcrumbSeparator>;
  return (
   <div data-catalog-page="" className="bg-white text-sm leading-5 text-foreground">
-   <section className="relative h-[280px] bg-[#212b36] pb-10 text-white min-[600px]:max-[768px]:h-auto max-[600px]:h-auto max-[600px]:min-h-0 max-[600px]:pb-4">
-    {isBrakeCategory?<HeroBackdrop mobile={brakeBannerMobile} desktop={brakeBanner}/>
-     :<HeroBackdrop desktop={catalogBanner} overlay={false}/>}
-    <div className="relative flex h-[52px] items-center justify-center gap-2 bg-[#212b3633] text-sm text-white/85 max-[600px]:hidden"><StoreIcon name="search" size={18}/><span>Ürün kodu ve OEM numarasıyla parça arama</span></div>
+   <section className="hero-gradient relative h-[280px] overflow-hidden pb-10 text-white min-[600px]:max-[768px]:h-auto max-[600px]:h-auto max-[600px]:min-h-0 max-[600px]:pb-4">
+    <span aria-hidden="true" className="pointer-events-none absolute -top-40 -right-24 size-[520px] rounded-full bg-white/[.06]"/>
+    <div className="relative flex h-[52px] items-center justify-center gap-2 border-b border-white/10 text-sm text-white/85 max-[600px]:hidden"><StoreIcon name="search" size={18}/><span>Ürün kodu ve OEM numarasıyla parça arama</span></div>
     <div className="relative mx-auto w-full max-w-[1384px] px-8 max-[600px]:px-[15px]">
      {/* Manufacturer names and make / model headings ("Volkswagen Golf 7 (2012–2022) fren sistemi") can run to three
       lines on a phone: they grow from the same minimum height instead of overflowing the fixed one. On a phone the
       heading takes only its own lines, so the products start higher (#878). */}
-     <h1 className={cn("mt-3 mb-4 flex items-center justify-center text-center text-[34px] leading-[42px] font-semibold tracking-[-.7px] max-[600px]:m-0 max-[600px]:py-3 max-[600px]:text-[22px] max-[600px]:leading-7",
+     <h1 className={cn("mt-3 mb-4 flex items-center justify-center text-center font-display text-[36px] leading-[44px] font-extrabold tracking-[-.02em] italic max-[600px]:m-0 max-[600px]:py-3 max-[600px]:text-2xl max-[600px]:leading-[30px]",
       manufacturer?"min-h-24 text-balance wrap-anywhere max-[600px]:min-h-0":make?"min-h-24 py-2 text-balance max-[600px]:min-h-0":"h-24 max-[600px]:h-auto")}>{title}</h1>
      {finder(false)}
     </div>
    </section>
    <JsonLd data={breadcrumbJsonLd(trail,siteUrl)}/><JsonLd data={collection}/><TrackItemList listId={category?.slug??params.make??(manufacturerSlug&&`marka-${manufacturerSlug}`)??"katalog"} listName={title} searchTerm={params.q} items={products.flatMap((product,index)=>product.price_kurus===null||product.unavailable?[]:[catalogItem({id:product.id,name:catalogCardTitle(product,details.get(product.id)?.partNumber),brand:product.display_brand,category:category?.name},servicePrice(product.price_kurus,account?.approved&&account.role==="service"?account.discount_percent:0),{index})])}/>
-   <CatalogStickyFinder banner={isBrakeCategory?brakeBanner.src:undefined}>{finder(true)}</CatalogStickyFinder>
+   <CatalogStickyFinder>{finder(true)}</CatalogStickyFinder>
    {/* Phones (≤768px) put the products before the introduction and the popular makes, the DOM order staying (#878). */}
    <section className="mx-auto w-[calc(100%-30px)] max-w-[1320px] pb-[50px] max-[768px]:flex max-[768px]:flex-col">
     <Breadcrumb aria-label="Sayfa yolu" className="min-h-[45px] pt-2 pb-4">
-     <BreadcrumbList className="gap-[5px] text-[13px] leading-[21px] text-[#54626e] max-[600px]:text-xs">
+     <BreadcrumbList className="gap-[5px] text-[13px] leading-[21px] text-muted-foreground max-[600px]:text-xs">
       {trail.map((crumb,index)=><Fragment key={crumb.path}>{index>0&&crumbSeparator}<BreadcrumbItem>{index===trail.length-1?<BreadcrumbPage className="text-inherit">{crumb.name}</BreadcrumbPage>:<BreadcrumbLink className={crumbLink} render={<Link href={crumb.path}/>}>{crumb.name}</BreadcrumbLink>}</BreadcrumbItem></Fragment>)}
      </BreadcrumbList>
     </Breadcrumb>
     {/* On phones the products show before the introduction, the DOM order staying: a keyboard or screen reader user skips to them.
      Not `sr-only`: globals.css's .sr-only clips with clip: rect(0,0,0,0), which `not-sr-only` does not undo. */}
     <a href="#urunler" className="absolute size-px overflow-hidden whitespace-nowrap [clip-path:inset(50%)] focus:static focus:mb-4 focus:inline-block focus:size-auto focus:self-start focus:overflow-visible focus:rounded-md focus:border focus:border-border focus:bg-white focus:px-4 focus:py-3 focus:font-medium focus:text-primary focus:[clip-path:none] focus-visible:outline-2 focus-visible:outline-ring">Ürünlere geç</a>
-    {!params.q&&<div className="mb-4 pb-[26px] max-[768px]:order-2 max-[768px]:pb-4"><h2 className="mb-3 text-[23px] leading-[29px] font-semibold tracking-[-.5px] max-[768px]:text-xl max-[768px]:leading-[26px]">{manufacturerCopy?manufacturerCopy.heading:modelName&&parts?vehicleCategoryHeading(modelName,parts,"model"):makeName&&parts&&!model?vehicleCategoryHeading(makeName,parts,"make"):modelName?`${modelName} için yedek parçaları keşfet`:make&&!category?`${makeName} araçlar için yedek parçaları keşfet`:category?.id===269?"Aracın için ön ve arka fren disklerini keşfet":category?category.name+" ürünlerini keşfet":"Aracına uygun yedek parçayı bul"}</h2><p className="text-[13px] leading-[18px]">{intro}</p>{model&&modelName&&!category&&<VehicleModelSummary name={modelName} model={model} vehicle={shown}/>}</div>}
+    {!params.q&&<div className="mb-4 pb-[26px] max-[768px]:order-2 max-[768px]:pb-4"><h2 className="mb-3 font-display text-[23px] leading-[29px] font-extrabold tracking-[-.02em] italic max-[768px]:text-xl max-[768px]:leading-[26px]">{manufacturerCopy?manufacturerCopy.heading:modelName&&parts?vehicleCategoryHeading(modelName,parts,"model"):makeName&&parts&&!model?vehicleCategoryHeading(makeName,parts,"make"):modelName?`${modelName} için yedek parçaları keşfet`:make&&!category?`${makeName} araçlar için yedek parçaları keşfet`:category?.id===269?"Aracın için ön ve arka fren disklerini keşfet":category?category.name+" ürünlerini keşfet":"Aracına uygun yedek parçayı bul"}</h2><p className="text-[13px] leading-[18px]">{intro}</p>{model&&modelName&&!category&&<VehicleModelSummary name={modelName} model={model} vehicle={shown}/>}</div>}
     {make&&!model&&!category&&!params.q&&!filtered&&<VehicleModelList brandId={make.id} makeName={makeName!} makeSlug={params.make!}/>}
     {categoryModels.length>0&&unitCategory&&<VehicleModelListView makeSlug={params.make!} categorySlug={category!.slug} sections={categoryModels} className="max-[768px]:order-2"/>}
-    {!params.q&&!make&&<section className="mb-8 max-[768px]:order-2 max-[768px]:mb-6" aria-label="Popüler araç markaları"><h2 className="mb-[15px] text-xl leading-7 font-medium tracking-[-.4px]">Popüler araç markaları</h2><ul className="flex flex-wrap gap-2">{popularMakes.map(make=><li key={make.id}><Link prefetch={false} className="make-list-item" href={makePath(vehicleBrandSlug(make.name))}>{vehicleMakeLabel(make.name)}</Link></li>)}</ul></section>}
+    {!params.q&&!make&&<section className="mb-8 max-[768px]:order-2 max-[768px]:mb-6" aria-label="Popüler araç markaları"><h2 className="mb-[15px] font-display text-xl leading-7 font-extrabold tracking-[-.02em] italic">Popüler araç markaları</h2><ul className="flex flex-wrap gap-2">{popularMakes.map(make=><li key={make.id}><Link prefetch={false} className="make-list-item" href={makePath(vehicleBrandSlug(make.name))}>{vehicleMakeLabel(make.name)}</Link></li>)}</ul></section>}
     <div id="urunler" tabIndex={-1} className="grid scroll-mt-4 grid-cols-[304px_minmax(0,1fr)] items-start gap-8 outline-none max-[768px]:order-1 max-[768px]:mb-8 max-[768px]:grid-cols-1 max-[768px]:gap-5">
      <CatalogSidebar branch={manufacturer?null:sidebarBranch} listed={scopeCounts&&[...scopeCounts.keys()]} brands={facetData.brands} facets={facetData.attributes} params={params}/>
      <div className="min-w-0">
@@ -243,7 +237,7 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
    <section className="py-10"><div className="mx-auto grid max-w-[1350px] grid-cols-3 gap-8 px-[15px] max-[768px]:grid-cols-1 max-[768px]:gap-6">
     {benefits.map(({icon,title,text})=><div key={title} className="flex items-center gap-4"><StoreIcon name={icon} size={36} strokeWidth={1.4} className="shrink-0 text-muted-foreground"/><span><strong className="text-base leading-6 font-medium">{title}</strong><p className="mt-2 text-[13px] leading-[18px]">{text}</p></span></div>)}
    </div></section>
-   {related.length>0&&<section className="bg-[#f8f9f9] py-12"><div className="mx-auto max-w-[1350px] px-[15px]"><h2 className="mb-8 text-center text-[28px] leading-9 font-semibold">İlgili kategoriler</h2><CategoryCards variant="related" categories={related} makeSlug={params.make} modelSlug={modelSlug}/></div></section>}
+   {related.length>0&&<section className="bg-tint py-12"><div className="mx-auto max-w-[1350px] px-[15px]"><h2 className="mb-8 text-center text-[28px] leading-9 font-semibold">İlgili kategoriler</h2><CategoryCards variant="related" categories={related} makeSlug={params.make} modelSlug={modelSlug}/></div></section>}
   </div>
  );
 }

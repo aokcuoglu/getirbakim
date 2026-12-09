@@ -39,7 +39,7 @@ export function CatalogProductCard({model:m}:{model:ListingCardModel}){
  <div className="product-card-buy">
   <div className={cn("product-card-price",m.priceMuted&&"text-base leading-6 text-muted-foreground max-[600px]:text-base")}>{m.price}{m.regular!==undefined&&<s className="ml-2 text-sm font-normal text-muted-foreground"><span className="sr-only">Önceki fiyat: </span>{m.regular}</s>}</div>
   {m.hasPrice&&<div className="product-card-vat">KDV dahil <span className="product-card-note">· Kargo hariç</span>{m.discounted&&<span className="product-card-note"> · Servisine özel fiyat</span>}{m.campaignEnd&&<span className="block">Kampanya {m.campaignEnd} tarihine kadar</span>}</div>}
-  {m.unavailable?<Link className="product-card-stock font-medium text-[#0065c3] hover:underline" href={m.href+"#haber-ver"}><BellRing size={18} className="shrink-0"/>Gelince haber ver</Link>
+  {m.unavailable?<Link className="product-card-stock font-medium text-primary hover:underline" href={m.href+"#haber-ver"}><BellRing size={18} className="shrink-0"/>Gelince haber ver</Link>
    :<p className={cn("product-card-stock product-card-stock-dated",m.available?"product-card-stock-in":"text-muted-foreground")}><span className="min-w-0"><span className="product-card-stock-status">{m.stock.status}</span>{m.stock.note&&<span className="product-card-stock-note">{m.stock.note}</span>}</span></p>}
   <PurchaseForm productId={m.purchaseId} name={m.name} available={m.available&&m.hasPrice} maxQuantity={m.maxQuantity} className="product-card-buyform"/>
   <CompareCheckbox entry={{id:m.id,price:m.price,card:m.card}}/>
