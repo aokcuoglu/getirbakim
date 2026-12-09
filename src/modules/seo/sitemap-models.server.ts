@@ -6,11 +6,11 @@ import { categoryAncestorsSql, categoryParams, itemCategoriesSql } from "@/modul
 import { vehicleBrandSlug } from "@/modules/store/vehicle-catalog";
 import { getVehicleBrands } from "@/modules/store/vehicle-catalog.server";
 import { loadAllVehicleModelGroups } from "@/modules/store/vehicle-model-groups.server";
-import { minIndexableListingProducts, rootCategoryId } from "./indexing";
+import { minIndexableCategoryListingProducts, minIndexableListingProducts, rootCategoryId } from "./indexing";
 import { listingPath, modelPath } from "./paths";
 
 // The model, model × category and make × category sitemap files (#673, #1224): the pages listingIndexable opens, i.e. a plain listing with at
-// least minIndexableListingProducts products. scripts/test-vehicle-model-listing.ts keeps them equal to the pages' rule.
+// least minIndexableListingProducts products (minIndexableCategoryListingProducts for a category, #1742). scripts/test-vehicle-model-listing.ts keeps them equal to the pages' rule.
 
 type Unit = { makeSlug: string; modelSlug: string };
 
@@ -79,10 +79,10 @@ const modelCategoriesSql = scopeCategoriesSql("model_id", "storefront_model_fits
 const makeCategoriesSql = scopeCategoriesSql("brand_id", "storefront_make_fits", "storefront_make_description_fits");
 
 /** The model × category query with its parameters and `units` (see modelPathsQuery). */
-export async function modelCategoryPathsQuery() {
+export async function modelCategoryPathsQuery(minimum = minIndexableCategoryListingProducts) {
   const { units, modelIds, unitIds } = await modelUnits();
   return { text: modelCategoriesSql,
-    values: [storefrontCompanies(), ...await categoryParams(), modelIds, unitIds, minIndexableListingProducts, rootCategoryId], units };
+    values: [storefrontCompanies(), ...await categoryParams(), modelIds, unitIds, minimum, rootCategoryId], units };
 }
 
 /** Addresses of the model × category pages that are indexed (/kategori/<category>/<make>/<model>). */
@@ -93,7 +93,7 @@ export async function loadModelCategoryPaths(): Promise<string[]> {
 }
 
 /** The make × category query with its parameters and the make slug of each `unit` (see modelPathsQuery). */
-export async function makeCategoryPathsQuery(minimum = minIndexableListingProducts) {
+export async function makeCategoryPathsQuery(minimum = minIndexableCategoryListingProducts) {
   const makes = new Map<string, string>();
   for (const brand of await getVehicleBrands()) if (!makes.has(vehicleBrandSlug(brand.name))) makes.set(vehicleBrandSlug(brand.name), brand.id);
   const slugs = [...makes.keys()], brandIds = [...makes.values()].map(Number), unitIds = slugs.map((_, index) => index);

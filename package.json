@@ -1,6 +1,6 @@
 {
   "name": "getirbakim",
-  "version": "0.57.0",
+  "version": "0.58.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -35,6 +35,7 @@
     "test:product-pricing": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-product-pricing.ts",
     "test:price-anomalies": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-price-anomalies.ts",
     "test:product-tabs": "node --import tsx --test scripts/test-product-tabs.ts",
+    "test:product-page-content": "node --import tsx --test scripts/test-product-page-content.ts",
     "test:product-equivalents": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-product-equivalent-search.ts",
     "test:catalog-filters": "node --import tsx --test scripts/test-catalog-filters.ts",
     "test:response-headers": "node --import tsx --test scripts/test-response-headers.ts",
@@ -126,6 +127,7 @@
     "test:ads-tags": "node --import tsx --test scripts/test-ads-tags.ts",
     "test:cart-count": "node --import tsx --test scripts/test-cart-count.ts",
     "test:vehicle-families": "node --import tsx --test scripts/test-vehicle-families.ts",
+    "test:vehicle-picker": "node --import tsx --test scripts/test-vehicle-picker.ts scripts/test-make-menu.ts",
     "test:home": "node --import tsx --test scripts/test-home.ts",
     "test:home-reads": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-home-reads.ts",
     "test:store-button": "node --import tsx --test scripts/test-store-button.ts",

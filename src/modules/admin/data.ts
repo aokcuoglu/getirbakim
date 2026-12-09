@@ -360,6 +360,31 @@ export async function adminPriceAnomalies() {
     ORDER BY a.status,a.detected_at DESC LIMIT 200`)).rows;
 }
 
+export type AdminRejectedImportQuality = { uniqueProducts: number; missingPrices: number; missingStocks: number };
+export type AdminRejectedImport = {
+  supplier: FeedSupplier; list_group: string; import_id: string; started_at: Date; error_reason: string | null; run_kind: string;
+  quality: AdminRejectedImportQuality; previous_quality: AdminRejectedImportQuality | null; previous_at: Date | null; consecutive_failures: number;
+};
+/**
+ * Failing scopes whose latest full verdict (succeeded or rejected, newest by started_at,id: the same rule as
+ * approvedRejection's "superseded") is a quality rejection, with the last successful full run's numbers to compare (#1766).
+ */
+export async function adminRejectedImports(supplier?: FeedSupplier) {
+  await requireAdmin();
+  const companies = supplierFeedCompanies();
+  return (await db.query<AdminRejectedImport>(`SELECT s.supplier,s.list_group,r.id::text AS import_id,r.started_at,r.error_reason,r.run_kind,r.quality,
+      p.quality AS previous_quality,p.completed_at AS previous_at,s.consecutive_failures
+    FROM supplier_sync_scopes s
+    JOIN LATERAL (SELECT i.id,i.status,i.started_at,i.error_reason,i.run_kind,i.quality FROM supplier_imports i
+      WHERE i.supplier=s.supplier AND i.company=s.company AND i.list_group=s.list_group AND i.warehouse=s.warehouse
+        AND i.run_kind='full' AND i.status IN ('succeeded','rejected') ORDER BY i.started_at DESC,i.id DESC LIMIT 1) r ON r.status='rejected'
+    LEFT JOIN LATERAL (SELECT i.quality,i.completed_at FROM supplier_imports i
+      WHERE i.supplier=s.supplier AND i.company=s.company AND i.list_group=s.list_group AND i.warehouse=s.warehouse
+        AND i.run_kind='full' AND i.status='succeeded' AND (i.quality->>'uniqueProducts')::int>0 ORDER BY i.completed_at DESC,i.id DESC LIMIT 1) p ON true
+    WHERE s.enabled AND s.consecutive_failures>0 AND (s.supplier,s.company) IN (('basbug',$1),('dinamik',$2),('seta',$3)) AND ($4::text IS NULL OR s.supplier=$4)
+    ORDER BY r.started_at DESC,r.id DESC LIMIT 50`, [companies.basbug, companies.dinamik, companies.seta, supplier ?? null])).rows;
+}
+
 // Scopes the manual "refresh" buttons run, in order. Dinamik has ~800 brands, so only the ones without a successful run
 // in the last day are offered (the oldest first); Başbuğ's 15 groups and SETA's single list always run in full.
 export async function adminSupplierRefreshPlan() {

@@ -17,6 +17,7 @@ import { listingWaitMs, stockMaxServeMs } from "./listing-wait";
 import { idCount, packIds, SearchOrderBuildError, searchFacetsEnabled, searchPriceOrderEnabled, searchPriceOrderMaxIds, searchRankOrderEnabled, unpackIds, type SearchOrder } from "./search-price-order";
 import { defaultListingLimitMs, listingStatementTimeoutMs, searchFailureHoldMs, suggestStatementTimeoutMs } from "./listing-timeout";
 export type { CatalogQuery } from "./catalog-query";
+import {groupBySignature} from './vehicle-picker';
 import type { CatalogQuery } from "./catalog-query";
 import {getStoreCategories} from './categories';
 import {legacyCategoryIds,type StoreCategory} from './category-tree';
@@ -451,6 +452,25 @@ export async function cardSeriesFits(ids:string[],modelIds:string[]):Promise<Map
 }
 /** Ids of the products linked to one vehicle type (cached per process). */
 export const typeFittedIds=(typeId:number)=>cachedFitted(`type:${typeId}`,()=>fittedProductIds([typeId],`type=${typeId}`));
+/** At most this many types read their fitted products at once: a picker question must not fill the listing lane (#1741). */
+const fitGroupsConcurrency=3;
+/**
+ * Vehicle types that fit exactly the same products of a category listing, grouped (#1741): the picker asks no question
+ * between types of one group, since the category cannot tell them apart. The root category lists everything, so each
+ * type stands alone there, and so does a type fitting no listed product (no evidence it equals another).
+ */
+export async function categoryFitGroups(typeIds:number[],category:StoreCategory,all:StoreCategory[]):Promise<number[][]>{
+ if(category.id===legacyCategoryIds['yedek-parca'])return typeIds.map(id=>[id]);
+ const listing=categoryListingIds(category,all);
+ // Awaited after the workers: a worker that rejects first must not leave this read's rejection unhandled.
+ listing.catch(()=>undefined);
+ const fitted=new Array<string[]>(typeIds.length);
+ let next=0;
+ await Promise.all(Array.from({length:Math.min(fitGroupsConcurrency,typeIds.length)},async()=>{
+  while(next<typeIds.length){const index=next++;fitted[index]=await typeFittedIds(typeIds[index]);}
+ }));
+ return groupBySignature(typeIds,fitted,new Set(await listing));
+}
 /**
  * The admin's category (#575) replaces the automatic ones: true for an item whose product the admin put in a category
  * outside `ids` (an int[] parameter such as "$2"), so it leaves the automatic category's list. The home rails (#667) use
@@ -1716,8 +1736,7 @@ export async function vehicleFitCount(query:CatalogQuery,vehicleTypeId:string) {
 }
 /**
  * The first `limit` products of the listing linked to the garage vehicle's type, and how many there are (#884): the
- * listing's `fits=vehicle` page 1 (every filter and the order kept), shown above the full results. The vehicle does not
- * filter the catalog (DESIGN.md); its fits are put first. Without a search its count and page ids share the `fits=vehicle` listing's cache; a search reads its cached order, which vehicleFitCount reads too.
+ * listing's `fits=vehicle` page 1 (every filter and the order kept). Without a search its count and page ids share the `fits=vehicle` listing's cache; a search reads its cached order, which vehicleFitCount reads too.
  * Four cards: a card is ~7.5 KB of HTML, and the 24-card page sits near the 350 KB target (#642, #739).
  */
 export async function vehicleLead(query:CatalogQuery,vehicleTypeId:string,limit=4) {

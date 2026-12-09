@@ -5,7 +5,7 @@ import type { Pool } from "pg";
 import { canonical } from "./basbug-import";
 import { setaCompany } from "./storefront-sources";
 import { egressProxyFor, supplierFetch } from "./egress-proxy";
-import { applySupplierSnapshot, failedCatalogRunSql, nextCatalogRunSql, rejectionReason, type ObservationItem } from "./sync";
+import { applySupplierSnapshot, failedCatalogRunSql, nextCatalogRunSql, approvalNote, approvedRejection, rejectionReason, SupplierApprovalError, type ObservationItem } from "./sync";
 
 // SETA (Seta Filtre) publishes its whole B2B list from one endpoint: GET /seta/products with an XApiKey header.
 // No groups, warehouses, paging or currencies: one fixed scope covers the list.
@@ -22,7 +22,7 @@ const rowSchema = z.object({
   cross: z.union([z.record(z.string(), z.string()), z.tuple([])]),
 }).passthrough();
 export type SetaRow = z.infer<typeof rowSchema>;
-const optionsSchema = z.object({ mode: z.enum(["full", "commerce"]).default("full"), acceptAnomaly: z.string().trim().min(10).max(500).optional() });
+const optionsSchema = z.object({ mode: z.enum(["full", "commerce"]).default("full"), acceptAnomaly: z.string().trim().min(10).max(500).optional(), approval: z.object({ importId: z.uuid(), accountId: z.uuid() }).optional() });
 
 export class SetaImportError extends Error {
   constructor(public readonly reason: "busy" | "upstream" | "contract" | "config" | "rejected" | "paused", public readonly detail?: string) {
@@ -97,7 +97,7 @@ const paused = () => existsSync(resolve(".local/seta-paused"));
 // applied only to codes already present, keeping their product fields (product changes belong to full runs).
 export async function importSeta(pool: Pool, options: z.input<typeof optionsSchema> = {}, progress?: (stage: string) => void) {
   if (paused()) throw new SetaImportError("paused");
-  const { mode, acceptAnomaly } = optionsSchema.parse(options);
+  const { mode, acceptAnomaly, approval } = optionsSchema.parse(options);
   const { supplier, company, group, warehouse } = setaScope;
   const connection = await pool.connect();
   let locked = false;
@@ -109,6 +109,9 @@ export async function importSeta(pool: Pool, options: z.input<typeof optionsSche
     // Separate from Başbuğ's lock: a long Başbuğ run must not block SETA checkouts. db:setup takes both.
     locked = (await connection.query("SELECT pg_try_advisory_lock(20261001, 4) AS locked")).rows[0].locked;
     if (!locked) throw new SetaImportError("busy");
+    // Before the run row: an invalid approval writes nothing and does not count as a failure.
+    if (approval && mode !== "full") throw new SupplierApprovalError("unsupported");
+    const approved = approval ? await approvedRejection(connection, setaScope, approval.importId) : undefined;
     runId = (await connection.query<{ id: string }>(
       `INSERT INTO supplier_imports(supplier,company,list_group,warehouse,started_at,status,observations,quality,groups_data,currencies_data,run_kind)
        VALUES($1,$2,$3,$4,$5,'running','{}','{}','{}','{}',$6) RETURNING id`, [supplier,company,group,warehouse,new Date(),mode],
@@ -158,7 +161,8 @@ export async function importSeta(pool: Pool, options: z.input<typeof optionsSche
     const comparison = mode === "commerce" && previous?.uniqueProducts ? { ...previous, uniqueProducts: prepared.quality.uniqueProducts,
       missingPrices: previous.missingPrices / previous.uniqueProducts * prepared.quality.uniqueProducts, missingStocks: 0 } : previous;
     const rejection = rejectionReason(prepared.quality, comparison);
-    if (rejection && !acceptAnomaly) {
+    const byApproval = Boolean(rejection && approved && !rejectionReason(prepared.quality, approved.quality));
+    if (rejection && !acceptAnomaly && !byApproval) {
       await connection.query("ROLLBACK"); inTransaction = false;
       await connection.query("UPDATE supplier_imports SET quality=$2,observations=$3,error_reason=$4 WHERE id=$1",
         [runId,JSON.stringify(prepared.quality),JSON.stringify(observations),rejection]);
@@ -166,8 +170,10 @@ export async function importSeta(pool: Pool, options: z.input<typeof optionsSche
     }
     const observedAt = new Date();
     const stats = await applySupplierSnapshot(connection, setaScope, runId, prepared.items, observedAt, mode === "full");
-    await connection.query(`UPDATE supplier_imports SET status='succeeded',completed_at=$2,observations=$3,quality=$4,stats=$5,review_note=$6 WHERE id=$1`,
-      [runId,observedAt,JSON.stringify(observations),JSON.stringify(prepared.quality),JSON.stringify(stats),acceptAnomaly ?? null]);
+    await connection.query(`UPDATE supplier_imports SET status='succeeded',completed_at=$2,observations=$3,quality=$4,stats=$5,review_note=$6,
+      approved_import_id=$7,approved_by=$8,approved_at=CASE WHEN $7::uuid IS NULL THEN NULL ELSE $2::timestamptz END WHERE id=$1`,
+      [runId,observedAt,JSON.stringify(observations),JSON.stringify(prepared.quality),JSON.stringify(stats),
+        acceptAnomaly ?? (approval ? approvalNote(approval.importId, byApproval) : null),approval?.importId ?? null,approval?.accountId ?? null]);
     if (mode === "full") {
       await connection.query(`INSERT INTO supplier_sync_scopes(supplier,company,list_group,warehouse,enabled,last_success_at,next_run_at)
         VALUES($1,$2,$3,$4,true,$5,((($5::timestamptz AT TIME ZONE 'Europe/Istanbul')::date+1)+time '03:00') AT TIME ZONE 'Europe/Istanbul') ON CONFLICT(supplier,company,list_group,warehouse)
@@ -179,6 +185,7 @@ export async function importSeta(pool: Pool, options: z.input<typeof optionsSche
     await connection.query("COMMIT"); inTransaction = false;
     return { id: runId, ...prepared.quality, stats };
   } catch (error) {
+    if (error instanceof SupplierApprovalError) throw error;
     if (inTransaction) await connection.query("ROLLBACK");
     if (runId) {
       const reason = error instanceof SetaImportError ? error.reason : error instanceof z.ZodError ? "contract" : "upstream";

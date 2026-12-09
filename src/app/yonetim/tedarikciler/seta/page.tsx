@@ -1,6 +1,6 @@
 import { CircleAlert, CircleCheck, PackageSearch, RefreshCw } from "lucide-react";
 import { FeedStatusBadge } from "@/components/admin/feed-status-badge";
-import { adminSupplierFeedStatus } from "@/modules/admin/data";
+import { adminRejectedImports, adminSupplierFeedStatus } from "@/modules/admin/data";
 import { requireAdmin } from "@/modules/auth/session";
 import { supplierActivity } from "@/modules/suppliers/activity";
 import { SupplierActivityBadge } from "@/components/admin/supplier-activity-badge";
@@ -16,6 +16,7 @@ import { SupplierRunHistory } from "@/components/admin/supplier-run-history";
 import { SubmitButton } from "@/components/admin/submit-button";
 import { SetaProductFilters } from "@/components/admin/seta-product-filters";
 import { SupplierFactCards } from "@/components/admin/supplier-fact-cards";
+import { SupplierRejectedImports } from "@/components/admin/supplier-rejected-imports";
 import { SupplierHealthStatus } from "@/components/admin/supplier-health-status";
 import { supplierRunError } from "@/modules/suppliers/run-error";
 import { runKindLabel, scheduleLines } from "@/modules/suppliers/run-status";
@@ -48,7 +49,7 @@ const runScope = (run: SetaRun) => run.run_kind === "full" && run.status === "su
 export default async function SetaAdmin({ searchParams }: { searchParams: Promise<SearchParams> }) {
   await requireAdmin();
   const params = normalizeSearchParams(await searchParams);
-  const [data, checkoutMode, activity, feeds] = await Promise.all([adminSetaData(params), supplierCheckoutMode(), supplierActivity(db, "seta"), adminSupplierFeedStatus().catch(() => null)]);
+  const [data, checkoutMode, activity, feeds, rejected] = await Promise.all([adminSetaData(params), supplierCheckoutMode(), supplierActivity(db, "seta"), adminSupplierFeedStatus().catch(() => null), adminRejectedImports("seta")]);
   const { snapshot, lastSucceeded, health, items, categories, total, page, pages, capped } = data;
   const lastRun = data.recentRuns[0];
   const scope = health.scopes[0];
@@ -76,6 +77,7 @@ export default async function SetaAdmin({ searchParams }: { searchParams: Promis
         }}/>
       <SupplierHealthStatus health={health} supplier="seta" name="SETA" unit="liste" refresh={refreshSeta} liveCheckout={checkoutMode === "live"}
         refreshDescription="Tüm liste tek istekle çekilir (yaklaşık 1.400 ürün, birkaç saniye)."/>
+      <SupplierRejectedImports rows={rejected}/>
     </>}
     sync={<div className="flex flex-col gap-4">
       <SupplierSourceCard description="Tüm liste tek istekle çekilir (yaklaşık 1.400 ürün, birkaç saniye)." badge={<Badge variant="outline">API · tek liste</Badge>}

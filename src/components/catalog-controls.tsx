@@ -91,8 +91,8 @@ export function CatalogSidebar({branch,listed,brands,facets,params}:FilterProps&
  // Desktop: stays pinned under the compact header (88px) + finder bar (80px) and scrolls on its own when taller than the
  // viewport (#805). Padding/negative margin keep focus rings from being clipped by the scroll container.
  return <aside className="sticky top-[184px] -mx-1 max-h-[calc(100dvh-200px)] min-w-0 overflow-y-auto overscroll-contain p-1 max-[768px]:hidden">
- {branch&&(branch.nodes.length>0||listed?.length!==0)&&<section className="mb-[15px] rounded-[4px] border border-border bg-white py-[25px]"><h2 className="mb-[15px] flex items-center gap-2.5 px-[25px] text-base leading-6 font-semibold"><Link className="grid size-6 place-items-center rounded-[3px] bg-[#f1f3f5] hover:bg-[#e6e9ec]" aria-label="Üst kategori" href={parent?listingUrl(params,{category:parent.slug,attributes:undefined,brands:undefined,brand:undefined,oil:undefined}):listingPath({makeSlug:params.make,modelSlug:params.model})}><ChevronLeft size={16}/></Link>{parent?.name??"Kategoriler"}</h2><nav aria-label="Katalog kategorileri"><SidebarCategoryTree nodes={branch.nodes} listed={listed} selected={params.category} href={slug=>listingUrl(params,{category:slug,brand:undefined,brands:undefined,attributes:undefined,availability:undefined,oil:undefined})}/></nav></section>}
- <div className="overflow-hidden rounded-[4px] border border-border bg-white"><CatalogFilterGroups brands={brands} facets={facets} params={params} onChange={updates=>router.push(listingUrl(params,updates),{scroll:false})}/></div>
+ {branch&&(branch.nodes.length>0||listed?.length!==0)&&<section className="mb-[15px] rounded-xl border border-border bg-white py-[22px]"><h2 className="mb-[15px] flex items-center gap-2.5 px-[25px] text-base leading-6 font-semibold"><Link className="grid size-6 place-items-center rounded-[3px] bg-[#f1f3f5] hover:bg-[#e6e9ec]" aria-label="Üst kategori" href={parent?listingUrl(params,{category:parent.slug,attributes:undefined,brands:undefined,brand:undefined,oil:undefined}):listingPath({makeSlug:params.make,modelSlug:params.model})}><ChevronLeft size={16}/></Link>{parent?.name??"Kategoriler"}</h2><nav aria-label="Katalog kategorileri"><SidebarCategoryTree nodes={branch.nodes} listed={listed} selected={params.category} href={slug=>listingUrl(params,{category:slug,brand:undefined,brands:undefined,attributes:undefined,availability:undefined,oil:undefined})}/></nav></section>}
+ <div className="overflow-hidden rounded-xl border border-border bg-white"><CatalogFilterGroups brands={brands} facets={facets} params={params} onChange={updates=>router.push(listingUrl(params,updates),{scroll:false})}/></div>
  </aside>;
 }
 // Phones (≤768px): "Filtrele" opens the filter groups in a bottom sheet. Every tick navigates at once (the URL stays the
@@ -152,17 +152,13 @@ export function CatalogFilterSheet({brands,facets,chipFacets,params,count,vehicl
 }
 // `filters`: the phone filter button (CatalogFilterSheet), first in the toolbar's top row with the sort beside it; `active`:
 // the selected filters as removable chips (CatalogActiveFilters), under the toolbar.
-// `lead`: shown above the results' toolbar and chips, which belong to the results (the garage vehicle's fits and the
-// "Tüm sonuçlar" heading, #884), inside the comparison provider so its cards' compare boxes work. Only the results take the list / grid switch (`group/listing`): the lead
-// keeps its own grid, and a nested group would match the outer one's view too.
-export function CatalogResults({count,page,pages,pageSize,params,children,defaultView="grid",filters,active,lead}:{count:number;page:number;pages:number;pageSize:number;params:Query;children:ReactNode;defaultView?:"list"|"grid";filters?:ReactNode;active?:ReactNode;lead?:ReactNode}) {
+export function CatalogResults({count,page,pages,pageSize,params,children,defaultView="grid",filters,active}:{count:number;page:number;pages:number;pageSize:number;params:Query;children:ReactNode;defaultView?:"list"|"grid";filters?:ReactNode;active?:ReactNode}) {
  const [view,setView]=useState(defaultView);const router=useRouter();
  // 44px touch targets on a phone (#878).
  // Phones (≤768px): filter and sort share the top row, the range and the view buttons the second (the right-hand group
  // dissolves into the toolbar so its items can be ordered).
  const half="max-[768px]:order-1 max-[768px]:grow max-[768px]:basis-[calc(50%-6px)]";
  return <ComparisonProvider><div className="min-w-0">
- {lead}
  <div className="mb-[25px] flex min-h-11 items-center justify-between gap-4 max-[768px]:mb-4 max-[768px]:flex-wrap max-[768px]:gap-3"><span className="text-sm leading-5 text-foreground max-[768px]:order-2 max-[768px]:flex-1 max-[600px]:text-xs">{listingRangeLabel(count,page,pageSize)}</span>
  <div className="flex items-center gap-[15px] max-[768px]:contents">
   <div className="flex items-center gap-1 max-[768px]:order-2">
@@ -176,7 +172,7 @@ export function CatalogResults({count,page,pages,pageSize,params,children,defaul
   </NativeSelect>
  </div></div>
  {active}
- <div className="group/listing" data-view={view}><div className="flex flex-col gap-4 group-data-[view=grid]/listing:mx-[-2px] group-data-[view=grid]/listing:grid group-data-[view=grid]/listing:grid-cols-3 group-data-[view=grid]/listing:items-stretch group-data-[view=grid]/listing:gap-x-4 group-data-[view=grid]/listing:gap-y-6 max-[992px]:group-data-[view=grid]/listing:grid-cols-2 max-[600px]:group-data-[view=grid]/listing:mx-0 max-[600px]:group-data-[view=grid]/listing:gap-x-2 max-[600px]:group-data-[view=grid]/listing:gap-y-4">{children}</div></div>
+ <div className="group/listing" data-view={view}><div className="flex flex-col gap-4 group-data-[view=grid]/listing:mx-[-2px] group-data-[view=grid]/listing:grid group-data-[view=grid]/listing:grid-cols-3 min-[1280px]:group-data-[view=grid]/listing:grid-cols-4 group-data-[view=grid]/listing:items-stretch group-data-[view=grid]/listing:gap-x-4 group-data-[view=grid]/listing:gap-y-6 max-[992px]:group-data-[view=grid]/listing:grid-cols-2 max-[600px]:group-data-[view=grid]/listing:mx-0 max-[600px]:group-data-[view=grid]/listing:gap-x-2 max-[600px]:group-data-[view=grid]/listing:gap-y-4">{children}</div></div>
  {pages>1 && <Pagination aria-label="Katalog sayfaları" className="mt-[25px]"><PaginationContent className="flex-wrap justify-center gap-4 text-sm">
   {page>1 && <PaginationItem><Button variant="outline" className={storeButton({intent:"outline",size:"lg"})} nativeButton={false} render={<Link href={listingUrl(params,{page:String(page-1)})}/>}>Önceki sayfa</Button></PaginationItem>}
   <PaginationItem><span>Sayfa {page} / {pages}</span></PaginationItem>

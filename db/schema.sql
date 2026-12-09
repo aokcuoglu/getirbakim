@@ -184,6 +184,25 @@ DO $$ BEGIN
   ALTER TABLE supplier_imports ADD COLUMN stats jsonb NOT NULL DEFAULT '{}'::jsonb;
  END IF;
 END $$;
+-- Admin approval of a rejected full run (#1766), honoured by one fresh fetch. approved_import_id has no FK: pruneSupplierHistory
+-- deletes old runs, and the approval must outlive none of them but also never block their pruning.
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='supplier_imports'::regclass AND attname='approved_import_id' AND NOT attisdropped) THEN
+  PERFORM setup_lock_dependent_views('supplier_imports');
+  ALTER TABLE supplier_imports ADD COLUMN approved_import_id uuid;
+ END IF;
+ IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='supplier_imports'::regclass AND attname='approved_by' AND NOT attisdropped) THEN
+  PERFORM setup_lock_dependent_views('supplier_imports');
+  ALTER TABLE supplier_imports ADD COLUMN approved_by uuid REFERENCES accounts(id) ON DELETE SET NULL;
+ END IF;
+ IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='supplier_imports'::regclass AND attname='approved_at' AND NOT attisdropped) THEN
+  PERFORM setup_lock_dependent_views('supplier_imports');
+  ALTER TABLE supplier_imports ADD COLUMN approved_at timestamptz;
+ END IF;
+ IF NOT EXISTS (SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='supplier_imports'::regclass AND c.relname='supplier_imports_approved_import_idx') THEN
+  CREATE UNIQUE INDEX supplier_imports_approved_import_idx ON supplier_imports(approved_import_id) WHERE approved_import_id IS NOT NULL;
+ END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS supplier_items (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

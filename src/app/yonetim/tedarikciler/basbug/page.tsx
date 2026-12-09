@@ -1,10 +1,11 @@
 import { CalendarClock, CircleAlert, CircleCheck, History, PackageSearch, RefreshCw } from "lucide-react";
 import { normalizeSearchParams, type SearchParams } from "@/lib/search-params";
 import { SupplierRefreshRunner } from "@/components/admin/supplier-refresh-runner";
+import { SupplierRejectedImports } from "@/components/admin/supplier-rejected-imports";
 import { SupplierHealthStatus } from "@/components/admin/supplier-health-status";
 import { FeedStatusBadge } from "@/components/admin/feed-status-badge";
 import { StatusBadge } from "@/components/admin/status-badge";
-import { adminSupplierFeedStatus } from "@/modules/admin/data";
+import { adminRejectedImports, adminSupplierFeedStatus } from "@/modules/admin/data";
 import { SupplierFactCards } from "@/components/admin/supplier-fact-cards";
 import { supplierRunError } from "@/modules/suppliers/run-error";
 import { runKindLabel, scheduleLines } from "@/modules/suppliers/run-status";
@@ -55,7 +56,7 @@ const runError = (reason: string) => supplierRunError(reason, "basbug");
 export default async function BasbugAdmin({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = normalizeSearchParams(await searchParams);
   await requireAdmin();
-  const [data, checkoutMode, activity, feeds] = await Promise.all([adminBasbugData(params), supplierCheckoutMode(), supplierActivity(db, "basbug"), adminSupplierFeedStatus().catch(() => null)]);
+  const [data, checkoutMode, activity, feeds, rejected] = await Promise.all([adminBasbugData(params), supplierCheckoutMode(), supplierActivity(db, "basbug"), adminSupplierFeedStatus().catch(() => null), adminRejectedImports("basbug")]);
   const { snapshot, group, knownGroups, items, currencies, total, page, pages, capped } = data;
   const mrkScopes = data.health.scopes.filter(scope => scope.warehouse === "MRK");
   const schedule = scheduleLines(mrkScopes, { commerceLabel });
@@ -89,6 +90,7 @@ export default async function BasbugAdmin({ searchParams }: { searchParams: Prom
         }}/>
       <SupplierHealthStatus health={data.health} supplier="basbug" name="Başbuğ" unit="grup" warehouse="MRK" group={group} refresh={refreshBasbug} refreshField="group"
         commerceLabel={commerceLabel} liveCheckout={checkoutMode === "live"} refreshDescription="Ürün, fiyat, MRK stok ve kur verileri birlikte yenilenir."/>
+      <SupplierRejectedImports rows={rejected}/>
     </>}
     sync={<div className="flex flex-col gap-4">
       <SupplierSourceCard description="Seçilen grubun ürün, fiyat, stok ve kur verileri birlikte çekilir." badge={<Badge variant="outline">API · grup bazlı</Badge>} schedule={schedule}

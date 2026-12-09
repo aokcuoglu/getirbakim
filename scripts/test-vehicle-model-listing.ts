@@ -153,10 +153,10 @@ test("a make × category description states the product count and follows the no
   assert.ok(String(below.description).includes("araçlar için"));
   assert.equal((below.robots as { index?: boolean }).index, false);
   assert.equal(listingViewIndexable(fren.query, { plainTotal: fren.plainTotal }), below.robots === undefined);
-  const enough = listingMetadata({ ...fren, plainTotal: 10 });
-  assert.ok(String(enough.description).includes("10 ürün"));
+  const enough = listingMetadata({ ...fren, plainTotal: 24 });
+  assert.ok(String(enough.description).includes("24 ürün"));
   assert.equal(enough.robots, undefined);
-  assert.equal(listingViewIndexable(fren.query, { plainTotal: 10 }), enough.robots === undefined);
+  assert.equal(listingViewIndexable(fren.query, { plainTotal: 24 }), enough.robots === undefined);
 }));
 
 test("a search result's title says the query within 65 characters and stays noindex,follow (#1218)", async () => {
@@ -392,12 +392,14 @@ test("a price-sorted search without matches is empty and keeps its notice (#1345
     assert.deepEqual([short.items, short.total, short.searchTooShort], [[], 0, true], sort);
   }
 }));
-test("model × category pages: 404 without products, noindex below 10, indexable from 10 (#673)", () => inRequest(async () => {
+test("model × category pages: 404 without products, noindex below 24, indexable from 24 (#673, #1742)", () => inRequest(async () => {
   const page = (category: string, model: string, search = {}) => load.findListing({ category, make: "vw", model, search });
   const golf = (await page("fren", "golf-7"))!;
   assert.equal(golf.plainTotal, 10);
   assert.equal(golf.category?.slug, "fren");
-  assert.equal(listingIndexable(golf.query, golf.plainTotal ?? 0), true);
+  // 10 products fill the model page's minimum, not a category page's full first page.
+  assert.equal(listingIndexable(golf.query, golf.plainTotal ?? 0), false);
+  assert.equal(listingIndexable(golf.query, 24), true);
   const expected = ["g1", "g2", "g3", "g5", "g6", "g7", "g8", "g9", "g10", "g11"].map(key => ids[key]);
   assert.deepEqual((await catalog.browseProducts(golf.query)).items.map(row => row.id).sort(), expected.sort());
   // The child category's product counts for its parents: Yedek parçalar holds every Golf 7 product.
@@ -422,7 +424,7 @@ test("a filtered model × category request is a 404 or not by its unfiltered cou
   assert.equal(await load.findListing({ category: "aydinlatma-200", make: "vw", model: "golf-7", search: { sort: "price-asc" } }), null);
 }));
 
-test("make × category pages share the gate: 404 without products, noindex below 10 (#673)", () => inRequest(async () => {
+test("make × category pages share the gate: 404 without products, noindex below 24 (#673, #1742)", () => inRequest(async () => {
   // The make's engine-level and description fits (#674) in Fren and its child: g1, g5-g10, g11 and p2.
   const fren = (await load.findListing({ category: "fren", make: "vw", search: {} }))!;
   assert.equal(fren.plainTotal, 9);
@@ -461,13 +463,18 @@ test("the model sitemaps list exactly the indexable model and model × category 
     }
   }
   assert.deepEqual(models, ["/yedek-parca/vw/golf-7"]);
+  // No model × category page of the fixture reaches 24 products; golf-7 × fren (10) is the one a threshold of 10 listed.
   // The root "Yedek parçalar" × Golf 7 has 12 products but repeats the model page: it answers, noindex, and is not listed.
-  assert.deepEqual(modelCategories.sort(), ["/kategori/fren/vw/golf-7"]);
+  assert.deepEqual(modelCategories, []);
   const root = (await load.findListing({ category: "yedek-parca", make: "vw", model: "golf-7", search: {} }))!;
   assert.equal(root.plainTotal, 12);
   assert.equal(listingIndexable(root.query, root.plainTotal ?? 0), false);
   assert.deepEqual((await sitemap.loadModelPaths()).sort(), models.sort());
   assert.deepEqual((await sitemap.loadModelCategoryPaths()).sort(), modelCategories);
+  const atTenQuery = await sitemap.modelCategoryPathsQuery(10);
+  const { rows } = await schema.pool.query<{ unit: number; slug: string }>(atTenQuery.text, atTenQuery.values);
+  const atTen = rows.map(row => listingPath({ makeSlug: atTenQuery.units[row.unit].makeSlug, modelSlug: atTenQuery.units[row.unit].modelSlug, categorySlug: row.slug }));
+  assert.ok(atTen.includes("/kategori/fren/vw/golf-7"));
 }));
 
 test("the make × category sitemap lists exactly the indexable make × category pages (#1224)", () => inRequest(async () => {
@@ -493,6 +500,40 @@ test("the make × category sitemap lists exactly the indexable make × category 
   assert.ok(!(await pages(10)).includes("/kategori/fren/vw"));
 }));
 
+test("model × category SQL threshold sits at 24 products: 24 is listed, 23 is not (#1742)", () => inRequest(async () => {
+  // Two DACIA series in Filtre with exactly 24 and 23 engine-level fits; the DACIA fixture's filtre rows are listed supplier products.
+  await schema.pool.query("INSERT INTO vehicle_models(id,brand_id,name,date_from,date_to) VALUES(60,3,'LOGAN (LS)','2012-01-01',NULL),(61,3,'SANDERO (BS)','2012-01-01',NULL)");
+  const filters = (await schema.pool.query<{ id: string }>(`SELECT id::text FROM supplier_items WHERE code LIKE 'TB D%' AND product_data->>'category'='filtre' ORDER BY code LIMIT 24`)).rows.map(row => row.id);
+  assert.equal(filters.length, 24);
+  await schema.pool.query("INSERT INTO storefront_model_fits(model_id,supplier_item_id) SELECT 60,unnest($1::uuid[])", [filters]);
+  await schema.pool.query("INSERT INTO storefront_model_fits(model_id,supplier_item_id) SELECT 61,unnest($1::uuid[])", [filters.slice(1)]);
+  try {
+    const dacia = await groups.getVehicleModelGroups("3");
+    const slugOf = (modelId: string) => dacia.find(group => group.models.some(model => model.id === modelId))!.slug;
+    const [logan, sandero] = [slugOf("60"), slugOf("61")];
+    const paths = async (minimum?: number) => {
+      const query = await sitemap.modelCategoryPathsQuery(minimum);
+      const { rows } = await schema.pool.query<{ unit: number; slug: string }>(query.text, query.values);
+      return rows.map(row => listingPath({ makeSlug: query.units[row.unit].makeSlug, modelSlug: query.units[row.unit].modelSlug, categorySlug: row.slug }));
+    };
+    const loganPath = listingPath({ makeSlug: "dacia", modelSlug: logan, categorySlug: "filtre" });
+    const sanderoPath = listingPath({ makeSlug: "dacia", modelSlug: sandero, categorySlug: "filtre" });
+    const page = (model: string) => load.findListing({ category: "filtre", make: "dacia", model, search: {} });
+    assert.equal((await page(logan))?.plainTotal, 24);
+    assert.equal((await page(sandero))?.plainTotal, 23);
+    assert.equal(listingIndexable((await page(logan))!.query, 24), true);
+    assert.equal(listingIndexable((await page(sandero))!.query, 23), false);
+    const defaults = await paths();
+    assert.ok(defaults.includes(loganPath) && !defaults.includes(sanderoPath));
+    assert.ok((await paths(23)).includes(sanderoPath));
+    assert.ok(!(await paths(25)).includes(loganPath));
+  } finally {
+    // Only the fits go: getVehicleModelGroups caches brand 3's groups per process, and the #778 test below compares that
+    // cached read with an uncached one, so the two models stay (without fits they list no products).
+    await schema.pool.query("DELETE FROM storefront_model_fits WHERE model_id IN (60,61)");
+  }
+}));
+
 test("a product in two categories under one ancestor, fitting two models of one unit, counts once (#1320)", () => inRequest(async () => {
   // g3 is in Fren twice (legacy slug and Trodo 269, both under 252) and fits Golf VII; the fit on Golf VII Variant puts
   // it in a second member model of the same unit: golf-7 × fren stays at 10 products and vw × fren at 9.
@@ -506,13 +547,13 @@ test("a product in two categories under one ancestor, fitting two models of one 
     assert.ok((await pages(9)).includes("/kategori/fren/vw"));
     assert.ok(!(await pages(10)).includes("/kategori/fren/vw"));
     const model = async (minimum: number) => {
-      const { text, values, units } = await sitemap.modelCategoryPathsQuery();
-      const { rows } = await schema.pool.query<{ unit: number; slug: string }>(text, values.map((value, index) => index === 7 ? minimum : value));
+      const { text, values, units } = await sitemap.modelCategoryPathsQuery(minimum);
+      const { rows } = await schema.pool.query<{ unit: number; slug: string }>(text, values);
       return rows.map(row => listingPath({ makeSlug: units[row.unit].makeSlug, modelSlug: units[row.unit].modelSlug, categorySlug: row.slug }));
     };
     assert.ok((await model(10)).includes("/kategori/fren/vw/golf-7"));
     assert.ok(!(await model(11)).includes("/kategori/fren/vw/golf-7"));
-    assert.deepEqual((await sitemap.loadModelCategoryPaths()).sort(), ["/kategori/fren/vw/golf-7"]);
+    assert.deepEqual(await sitemap.loadModelCategoryPaths(), []);
   } finally {
     await schema.pool.query("DELETE FROM storefront_model_fits WHERE model_id=11 AND supplier_item_id=$1", [ids.g3]);
   }

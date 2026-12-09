@@ -10,13 +10,15 @@ import {storeButton} from "@/components/store-button";
 import {cn} from "@/lib/utils";
 
 /** The product page's images (#581): the selected one large (zoomable), thumbnails below when there are several. */
-export function ProductGallery({ images, alt }: { images: CatalogProductImage[]; alt: string }) {
+// `compact` (#1757): the three-column product page, where the gallery shares the row with the facts and the purchase card.
+export function ProductGallery({ images, alt, compact = false }: { images: CatalogProductImage[]; alt: string; compact?: boolean }) {
   const [selected, setSelected] = useState(0);
   const index = Math.min(selected, images.length - 1);
   const image = images[index];
   const label = images.length > 1 ? `${alt} (${index + 1}/${images.length})` : alt;
   const main = <Dialog>
-    <DialogTrigger className="group/zoom relative flex rounded-none border-0 h-[540px] w-full cursor-zoom-in items-center justify-center bg-white px-6 py-[30px] text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 min-[1450px]:h-[600px] max-[1000px]:h-[440px] max-[750px]:h-[340px] max-[750px]:p-3" aria-label={`${label} görselini büyüt`}>
+    <DialogTrigger className={cn("group/zoom relative flex rounded-none border-0 w-full cursor-zoom-in items-center justify-center bg-white px-6 py-[30px] text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-[750px]:p-3",
+      compact ? "h-[400px] rounded-xl min-[1450px]:h-[440px] max-[1000px]:h-[360px] max-[750px]:h-[300px]" : "h-[540px] min-[1450px]:h-[600px] max-[1000px]:h-[440px] max-[750px]:h-[340px]")} aria-label={`${label} görselini büyüt`}>
       <Image key={image.src} className="block size-full object-contain" src={image.src} alt={label} width={image.width} height={image.height} sizes="(max-width: 750px) 95vw, 600px" preload={index === 0} />
       <span className="absolute right-5 bottom-4 opacity-0 transition-opacity group-hover/zoom:opacity-100 group-focus-visible/zoom:opacity-100 motion-reduce:transition-none"><ZoomIn size={19}/></span>
     </DialogTrigger>

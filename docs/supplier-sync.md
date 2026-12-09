@@ -50,6 +50,8 @@ BASBUG_SAMPLE_GROUP=FIAT npm run supplier:basbug:import -- --accept-anomaly="Ted
 
 Bu seçenek sadece göreli kalite eşiğini atlar; bozuk sözleşme / boş ürün listesi kabul edilmez. Gerekçe `review_note` alanında saklanır. Zamanlayıcı bu seçeneği kullanmaz. Eski reddedilmiş dosyayı körlemesine onaylamak yerine yeniden canlı veri çekilir.
 
+Yönetim ekranında (Tedarikçiler genel bakış ve Başbuğ/Dinamik/SETA sayfaları) tam çekimi reddedilmiş kapsamlar için **“Yine de uygula”** vardır (#1766). Reddedilen çekim satır tutmadığından onay o çekimin kimliğine bağlanır ve tedarikçiden **yeniden çekilen** tek bir listeyle, normal içe aktarma yolundan uygulanır. Bu çekimin kalite kıyası, onaylanan reddedilmiş çekimin sayılarıdır: yeni liste onaylanan sayılardan daha fazla saparsa yeniden reddedilir. Boş liste (`empty-products`) onaylanamaz. Onaylı çekimde `approved_import_id`, `approved_by`, `approved_at` ve `review_note` (“Panel onayı: …”) yazılır; aynı onay ikinci kez uygulanmaz. Aynı kapsamda daha yeni bir tam çekim (başarılı veya reddedilmiş) varsa onay geçersizdir (`superseded`); `failed` çekimler onayı geçersiz kılmaz.
+
 ## Periyodik çalışma ve işletim
 
 FIAT/MRK ve AV/MRK etkin; varsayılan **her gece İstanbul 03:00**, bayatlık eşiği **36 saat**. Günlük periyot 1440 dakika olduğunda bir sonraki başarı takvime göre ertesi gün aynı yerel saate ayarlanır; daha kısa periyotlar başarı zamanına göre hesaplanır. Tüm API grupları kendiliğinden etkinleştirilmez.

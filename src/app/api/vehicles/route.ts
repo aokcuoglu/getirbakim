@@ -1,7 +1,27 @@
-import { getCatalogVehicle, getVehicleBrands, getVehicleModels, getModelVehicles, searchVehicleCatalog } from "@/modules/store/vehicle-catalog.server";
+import { getCatalogVehicle, getFamilyVehicles, getVehicleBrands, getVehicleModels, getModelVehicles, searchVehicleCatalog } from "@/modules/store/vehicle-catalog.server";
 import { vehicleMakeLabel, vehicleSeriesLabel } from "@/modules/store/vehicle-label";
 import { generationUnits } from "@/modules/store/generation-pick.server";
 import { slugPattern } from "@/modules/seo/paths";
+import { categoryFitGroups } from "@/modules/store/catalog";
+import { getStoreCategories } from "@/modules/store/categories";
+import { withinBudget } from "@/modules/store/generation-pick";
+import { parseFitTypeIds } from "@/modules/store/vehicle-picker";
+import { getMakeMenu } from "@/modules/store/make-menu.server";
+
+// The picker's category question is optional: past this the types stay separate choices.
+const fitGroupsBudgetMs = 2500;
+
+/** Vehicle type ids that fit the same products of the category, as groups; each id alone when the category or the read is not available. */
+async function fitGroups(ids: string[], categorySlug: string | null) {
+  const alone = ids.map(id => [id]);
+  if (!categorySlug || !slugPattern.test(categorySlug)) return alone;
+  const load = (async () => {
+    const all = await getStoreCategories();
+    const category = all.find(item => item.slug === categorySlug);
+    return category ? (await categoryFitGroups(ids.map(Number), category, all)).map(group => group.map(String)) : null;
+  })();
+  return await withinBudget(load, fitGroupsBudgetMs, null, error => console.error("Category fit groups could not be loaded", error)) ?? alone;
+}
 
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
@@ -12,7 +32,19 @@ export async function GET(request: Request) {
   if (!Number.isSafeInteger(offset) || offset < 0) return Response.json({ error: "Geçersiz sayfa." }, { status: 400 });
   try {
     if (query) return Response.json(await searchVehicleCatalog(query, offset));
+    // The header make menu (#1772): a make's model families and their units.
+    const menuMake = params.get("menuMake");
+    if (menuMake !== null) {
+      const families = slugPattern.test(menuMake) ? await getMakeMenu(menuMake) : null;
+      return families ? Response.json({ families }) : Response.json({ error: "Marka bulunamadı." }, { status: 404 });
+    }
     const modelId = params.get("modelId"), brandId = params.get("brandId"), vehicleId = params.get("vehicleId");
+    const fitIds = params.get("fitGroups");
+    if (fitIds) {
+      const ids = parseFitTypeIds(fitIds);
+      if (!ids) return Response.json({ error: "Geçersiz araç listesi." }, { status: 400 });
+      return Response.json({ fitGroups: await fitGroups(ids, params.get("category")) });
+    }
     if (vehicleId) {
       const vehicle = await getCatalogVehicle(vehicleId);
       return vehicle ? Response.json({ vehicles: [vehicle] }) : Response.json({ error: "Araç bulunamadı." }, { status: 404 });
@@ -20,6 +52,12 @@ export async function GET(request: Request) {
     if (modelId) {
       const vehicles = await getModelVehicles(modelId);
       return vehicles ? Response.json({ vehicles }) : Response.json({ error: "Model bulunamadı." }, { status: 404 });
+    }
+    const familyKey = params.get("family");
+    if (brandId && familyKey !== null) {
+      if (!familyKey || familyKey.length > 60) return Response.json({ error: "Model bulunamadı." }, { status: 404 });
+      const family = await getFamilyVehicles(brandId, familyKey);
+      return family ? Response.json({ family }) : Response.json({ error: "Model bulunamadı." }, { status: 404 });
     }
     if (brandId) {
       const models = await getVehicleModels(brandId);

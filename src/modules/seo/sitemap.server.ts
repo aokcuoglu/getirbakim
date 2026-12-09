@@ -1,9 +1,9 @@
 import "server-only";
-import { boundedQuery } from "@/lib/db";
+import { boundedQuery, db } from "@/lib/db";
 import { storefrontCompanies } from "@/modules/suppliers/storefront-sources";
 import { legacyCategoryIds } from "@/modules/store/category-tree";
 import { vehicleBrandSlug } from "@/modules/store/vehicle-catalog";
-import { minimumContentSql, productIndexPolicy } from "./indexing";
+import { minimumContentSql, pricedSql, productIndexPolicy } from "./indexing";
 import { productPath, type ProductAddress } from "./product-path";
 import { productChunkRange, sitemapCategorySlugs, sitemapUrlLimit, withAncestors } from "./sitemap";
 import { displayBrandSql, masterBrandJoinSql } from "@/modules/store/display-brand-sql";
@@ -12,7 +12,7 @@ const isoUtc = (column: string) => `to_char(${column} AT TIME ZONE 'UTC','YYYY-M
 
 // The supplier branch selects what productIndexable (./indexing) accepts: the rows the store lists (commerce_supplier_items
 // as in commerce_catalog, without secondary offers like `listedOnly` in src/modules/store/catalog.ts), not hidden by an
-// admin, with minimum content (#641). Unavailable cards (commerce_unavailable_items; the price-only ones have their own
+// admin, priced (#1742, pricedSql: a cost and no open anomaly) and with minimum content (#641). Unavailable cards (commerce_unavailable_items; the price-only ones have their own
 // branch below, #1068) and demo rows stay out. Plan: a
 // bitmap scan of supplier_items_saleable_order_v3_idx per file; the content signals are index probes per row
 // (product_model_fitments_pkey, product_offers_primary_idx), no sequential scan of supplier_items.
@@ -23,10 +23,13 @@ const supplierRows = `FROM commerce_supplier_items i
  WHERE i.company=ANY($1::text[]) AND i.id BETWEEN $2::uuid AND $3::uuid
   AND NOT EXISTS (SELECT 1 FROM product_offers o WHERE o.item_id=i.id AND o.primary_id<>o.item_id)
   AND h.hidden IS NOT TRUE
+  AND ${pricedSql}
   AND ${minimumContentSql()}`;
 const storeRows = `FROM store_products p
  WHERE p.supplier<>'demo' AND p.id BETWEEN $2::uuid AND $3::uuid`;
-// Dinamik price-list-only cards (#1068): the rows of storefront_price_only_items (a small table, read by its primary key
+// Dinamik price-list-only cards (#1068). Unreachable on purpose since #1742: productIndexPolicy.priceOnly is off, and the tests of
+// this branch were removed with it; restore them (scripts/test-sitemap.ts, test-indexnow.ts) if it is ever switched on again.
+// Rows: the rows of storefront_price_only_items (a small table, read by its primary key
 // range) that commerce_unavailable_items lists now, with minimum content (productIndexable's `priceOnly`). OFFSET 0 keeps
 // the EXISTS a per-row probe whose id reaches each branch of the view by primary key (~1 ms for 105 rows locally); as a
 // semi-join the planner computes the whole view first (~40 ms per file, growing with the dropped rows).
@@ -38,6 +41,11 @@ const priceOnlyRows = `FROM storefront_price_only_items q
  WHERE i.company=ANY($1::text[]) AND q.supplier_item_id BETWEEN $2::uuid AND $3::uuid
   AND EXISTS (SELECT 1 FROM commerce_unavailable_items u WHERE u.id=q.supplier_item_id OFFSET 0)
   AND ${minimumContentSql()}`;
+
+/** Whether the supplier row is priced (pricedSql), as the product page reads it for its robots rule. */
+export async function productPriced(id: string): Promise<boolean> {
+  return (await db.query<{ priced: boolean }>(`SELECT ${pricedSql} AS priced FROM supplier_items i WHERE i.id=$1`, [id])).rows[0]?.priced ?? false;
+}
 
 /**
  * The indexable product pages of one id range: `columns.supplier` over the supplier row `i`, its enrichment link `l`

@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { z } from "zod";
 import type { Pool } from "pg";
-import { applySupplierSnapshot, failedCatalogRunSql, nextCatalogRunSql, rejectionReason } from "./sync";
+import { applySupplierSnapshot, failedCatalogRunSql, nextCatalogRunSql, approvalNote, approvedRejection, rejectionReason, SupplierApprovalError } from "./sync";
 import { basbugWarehouses } from "./basbug-stock";
 import { egressProxyFor, supplierFetch } from "./egress-proxy";
 export { basbugWarehouses } from "./basbug-stock";
@@ -18,7 +18,7 @@ const stockSchema = z.object({ no: z.string().min(1), stok: z.number().finite(),
 const groupsSchema = z.object({ malzemeGruplariListesi: z.array(z.object({ kod: z.string().min(1), ad: z.string() })) });
 const currenciesSchema = z.object({ dovizListesi: z.array(z.object({ dovizCinsi: z.string(), alis: z.string().regex(/^\d+(\.\d+)?$/), satis: z.string().regex(/^\d+(\.\d+)?$/) })) });
 const authSchema = z.object({ token: z.string().min(1), tokenTipi: z.literal("Bearer"), tokenBitisSuresi: z.number().positive() });
-export const importOptions = z.object({ mode: z.enum(["full", "commerce"]).default("full"), group: z.string().regex(/^[A-Z0-9_-]{1,30}$/), warehouse: z.literal("MRK"), company: z.string().trim().min(1).max(100).optional(), acceptAnomaly: z.string().trim().min(10).max(500).optional() });
+export const importOptions = z.object({ mode: z.enum(["full", "commerce"]).default("full"), group: z.string().regex(/^[A-Z0-9_-]{1,30}$/), warehouse: z.literal("MRK"), company: z.string().trim().min(1).max(100).optional(), acceptAnomaly: z.string().trim().min(10).max(500).optional(), approval: z.object({ importId: z.uuid(), accountId: z.uuid() }).optional() });
 
 export class BasbugImportError extends Error {
   constructor(public readonly reason: "busy" | "upstream" | "contract" | "config" | "rejected" | "paused", public readonly detail?: string) {
@@ -137,7 +137,7 @@ export async function basbugLogin(base: URL, timeoutMs = 20_000): Promise<{ toke
 
 export async function importBasbug(pool: Pool, options: z.input<typeof importOptions>, progress?: (stage: string) => void) {
   if (basbugPaused()) throw new BasbugImportError("paused");
-  const { mode, group, warehouse, company: requestedCompany, acceptAnomaly } = importOptions.parse(options);
+  const { mode, group, warehouse, company: requestedCompany, acceptAnomaly, approval } = importOptions.parse(options);
   const company = requestedCompany || process.env.BASBUG_FIRMA_ADI || "BASBUG";
   const connection = await pool.connect();
   let locked = false;
@@ -148,6 +148,9 @@ export async function importBasbug(pool: Pool, options: z.input<typeof importOpt
   try {
     locked = (await connection.query("SELECT pg_try_advisory_lock(20261001, 1) AS locked")).rows[0].locked;
     if (!locked) throw new BasbugImportError("busy");
+    // Before the run row: an invalid approval writes nothing and does not count as a failure.
+    if (approval && mode !== "full") throw new SupplierApprovalError("unsupported");
+    const approved = approval ? await approvedRejection(connection, { supplier: "basbug", company, group, warehouse }, approval.importId) : undefined;
     const started = new Date();
     runId = (await connection.query<{ id: string }>(
       `INSERT INTO supplier_imports(supplier,company,list_group,warehouse,started_at,status,observations,quality,groups_data,currencies_data,run_kind)
@@ -244,7 +247,8 @@ export async function importBasbug(pool: Pool, options: z.input<typeof importOpt
       missingStocks: previousQuality.missingStocks / previousQuality.uniqueProducts * prepared.quality.uniqueProducts,
     } : previousQuality;
     const rejection = rejectionReason(prepared.quality, comparison);
-    if (rejection && !acceptAnomaly) {
+    const byApproval = Boolean(rejection && approved && !rejectionReason(prepared.quality, approved.quality));
+    if (rejection && !acceptAnomaly && !byApproval) {
       await connection.query("ROLLBACK"); inTransaction = false;
       await connection.query("UPDATE supplier_imports SET quality=$2,observations=$3,groups_data=$4,currencies_data=$5,error_reason=$6 WHERE id=$1",
         [runId,JSON.stringify(prepared.quality),JSON.stringify(observations),JSON.stringify(groups),JSON.stringify(currencies),rejection]);
@@ -252,8 +256,10 @@ export async function importBasbug(pool: Pool, options: z.input<typeof importOpt
     }
     const observedAt = new Date();
     const stats = await applySupplierSnapshot(connection, { supplier: "basbug", company, group, warehouse }, runId, prepared.items, observedAt, mode === "full");
-    await connection.query(`UPDATE supplier_imports SET status='succeeded',completed_at=$2,observations=$3,quality=$4,groups_data=$5,currencies_data=$6,stats=$7,review_note=$8 WHERE id=$1`,
-      [runId,observedAt,JSON.stringify(observations),JSON.stringify(prepared.quality),JSON.stringify(groups),JSON.stringify(currencies),JSON.stringify(stats),acceptAnomaly ?? null]);
+    await connection.query(`UPDATE supplier_imports SET status='succeeded',completed_at=$2,observations=$3,quality=$4,groups_data=$5,currencies_data=$6,stats=$7,review_note=$8,
+      approved_import_id=$9,approved_by=$10,approved_at=CASE WHEN $9::uuid IS NULL THEN NULL ELSE $2::timestamptz END WHERE id=$1`,
+      [runId,observedAt,JSON.stringify(observations),JSON.stringify(prepared.quality),JSON.stringify(groups),JSON.stringify(currencies),JSON.stringify(stats),
+        acceptAnomaly ?? (approval ? approvalNote(approval.importId, byApproval) : null),approval?.importId ?? null,approval?.accountId ?? null]);
     if (mode === "full") {
       await connection.query(`INSERT INTO supplier_sync_scopes(supplier,company,list_group,warehouse,enabled,last_success_at,next_run_at)
         VALUES('basbug',$1,$2,$3,true,$4,((($4::timestamptz AT TIME ZONE 'Europe/Istanbul')::date+1)+time '03:00') AT TIME ZONE 'Europe/Istanbul') ON CONFLICT(supplier,company,list_group,warehouse)
@@ -266,6 +272,7 @@ export async function importBasbug(pool: Pool, options: z.input<typeof importOpt
     await connection.query("COMMIT"); inTransaction = false;
     return { id: runId, ...prepared.quality, stats };
   } catch (error) {
+    if (error instanceof SupplierApprovalError) throw error;
     if (inTransaction) await connection.query("ROLLBACK");
     if (runId) {
       const reason = error instanceof BasbugImportError ? error.reason : error instanceof z.ZodError ? "contract" : "upstream";

@@ -2,6 +2,61 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.58.0 — 2026-12-08
+
+Release of `dev` since v0.57.0 (11 pull requests). This release:
+- turns the vehicle picker into a four-field form (Marka → Model yılı → Model → Motor), asks the year before the model in the words of the registration (ruhsat), and asks about the body or generation only when the answer matters;
+- lists only the garage vehicle's fitting products on a listing while a vehicle is selected;
+- redesigns the product page for shoppers, with part-type and brand notes, and brings the same language to listing cards and the sidebar;
+- adds an "Araç markaları" mega menu to the header (marka → model → nesil);
+- lists only priced products and vehicle category pages with a full first page in the sitemap;
+- lets `fetch-types` ask parts2world only the articles of uncategorized enrichments.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`.
+
+### Added
+- **Year-first vehicle picker** ([#1755](https://github.com/aokcuoglu/getirbakim/pull/1755), [#1741](https://github.com/aokcuoglu/getirbakim/issues/1741)):
+  - The flow is Marka → Model → **Model yılı** → Yakıt → Motor, then only if still ambiguous binek/ticari → kasa (nesil) → gövde → versiyon → Onay.
+  - The year grid carries the hint "Ruhsatında Model yılı yazar". A model year runs one year past a closed type's production, and to next year for open types. The garage check uses the same window, so saved vehicles stay valid.
+  - Engine rows are in registration language ("2.0 dizel · 110 kW (150 hp)") and filtered by the chosen year.
+  - Binek/ticari, old/new body (with the series photos) and body style are asked in plain words, never with a TecDoc code as the main label.
+  - Opened from a category page, the picker skips a question that cannot change the category's products. It checks at most 12 types, 3 at a time, within 2.5 s; otherwise it asks. "Kasa ve nesli kendim seçeyim" brings the question back.
+  - Generation-pick categories (wipers…) list only the units with a type for the chosen year.
+- **Vehicle picker as a four-field form** ([#1763](https://github.com/aokcuoglu/getirbakim/pull/1763), [#1759](https://github.com/aokcuoglu/getirbakim/issues/1759)):
+  - One compact form instead of the long model list: a centred dialog on desktop, full screen under 600 px. The fields are **Marka → Model yılı → Model → Motor**, each a native select; a field with one option reads as chosen, and each field restarts the ones after it.
+  - With the year chosen first, the model field lists only the families with a series that can carry that year (Renault 2019: 23 families instead of 62). Passenger and commercial families are separate option groups.
+  - The engine rows are the #1741 registration-language rows, grouped by fuel. The remaining #1741 questions, the category-aware skip and the generation units (silecek) stay below the form. Quick search, the garage tab, storage, URLs and SEO are unchanged.
+- **Listings narrowed to the garage vehicle** ([#1762](https://github.com/aokcuoglu/getirbakim/pull/1762), [#1761](https://github.com/aokcuoglu/getirbakim/issues/1761)):
+  - While a garage vehicle is selected, a listing shows only the products linked to it: its count, facets and pages are the `fits=vehicle` listing's, with a status line naming the vehicle. The #884 lead row and the unfiltered "Tüm sonuçlar" list are gone.
+  - When nothing in the listing fits, the full listing stays with the existing "aracına bağlı ürün bulunamadı" note. Without a vehicle (crawlers included) nothing changes; URLs and canonicals stay the plain listing's. DESIGN.md's vehicle rule is updated.
+- **Consumer-friendly product page** ([#1758](https://github.com/aokcuoglu/getirbakim/pull/1758), [#1757](https://github.com/aokcuoglu/getirbakim/issues/1757)):
+  - Gallery, key facts and a sticky purchase card on desktop; one column on phones with the existing bottom buy bar. A horizontal section nav replaces the side nav.
+  - The facts column shows the brand and part number (copyable), the garage box, four key specification tiles and links to the compatible vehicles and the OEM/equivalent numbers. The purchase card holds one price ("KDV dahil · kargo ücreti hariç"), quantity, "Sepete ekle", stock, payment options and quick links.
+  - New static content: notes for 36 part types (`src/content/part-type-notes.ts`), ~55 brand notes (`src/content/brand-notes.ts`) and a "Kısaca bu ürün" summary built only from the page's own data.
+  - Metadata, indexing, JSON-LD and the purchase/cart logic are unchanged.
+- **Consumer-friendly listing cards and sidebar** ([#1768](https://github.com/aokcuoglu/getirbakim/pull/1768), [#1767](https://github.com/aokcuoglu/getirbakim/issues/1767)):
+  - Grid cards follow the product page (#1757): two-line titles, folded specifications, a tinted stock line and a full-width one-unit "Sepete ekle". Compare and the safety link show only in list view. Four columns from 1280px.
+  - The sidebar uses rounded cards with a blue-tint active category; popular makes show as chips. Stray-word and unused card header utilities were dropped to keep the storefront sheet under its 248 KB budget ([#1776](https://github.com/aokcuoglu/getirbakim/pull/1776), [#1775](https://github.com/aokcuoglu/getirbakim/issues/1775)).
+- **Header vehicle make mega menu** ([#1780](https://github.com/aokcuoglu/getirbakim/pull/1780), [#1772](https://github.com/aokcuoglu/getirbakim/issues/1772)):
+  - An "Araç markaları" entry next to Katalog. On desktop a three-column panel: 16 popular makes → the make's models (search; popular, other, commercial, classic, two-wheelers) → generation cards with photo and years linking to `/yedek-parca/<make>/<unit>`. On phones the same steps full screen with a back button.
+  - Data comes from `GET /api/vehicles?menuMake=<slug>` (10-minute per-process cache) on first hover, focus or tap. Only units that list products are linked.
+- **Sitemap: priced products and substantial vehicle pages only** ([#1773](https://github.com/aokcuoglu/getirbakim/pull/1773), [#1742](https://github.com/aokcuoglu/getirbakim/issues/1742)):
+  - A supplier product is indexable and in the sitemap, IndexNow and the merchant feed only when it has a positive cost and no open price anomaly (on itself or on a listed, priced offer of its group). This is a stable fact, not the live price, so a sync outage cannot empty the sitemap. Unpriced pages answer 200 with `noindex,follow`. Dinamik price-only cards are `noindex,follow` and left out.
+  - Category × make and category × make × model pages need 24 products (a full first page) for robots and the sitemap; make × model and manufacturer pages stay at 10. `model-categories.xml` no longer truncates silently at 45,000 URLs (dev data: 28,293 instead of 77,012 qualifying / 45,000 served).
+- **`fetch-types --uncategorized`** ([#1760](https://github.com/aokcuoglu/getirbakim/pull/1760), [#1749](https://github.com/aokcuoglu/getirbakim/issues/1749)):
+  - Without the flag, `fetch-types` asks every parts2world article without a stored answer. On production that is ~154k articles, about 110 h under collect's locks.
+  - With the flag it asks only the articles of enrichments without categories that the crawl catalog does not name either: ~36k.
+
+### Not included
+- Storefront design foundations ([#1781](https://github.com/aokcuoglu/getirbakim/pull/1781), phase 1 of #1778) were merged into `dev` and reverted before the release ([#1790](https://github.com/aokcuoglu/getirbakim/pull/1790), [#1789](https://github.com/aokcuoglu/getirbakim/issues/1789)), so a half-finished redesign does not go live. They return with the later redesign phases.
+
+### Deploy and operations
+- After `release-aws`, the sitemap revalidates within 6–12 h. The scheduled IndexNow send then reports roughly 53–60k removals (~9% per chunk, under the 50% `removalAnomaly` guard), spread over runs at the 50,000 limit (#1773).
+- No `db:setup` change; no vehicle data change.
+- After `release-aws`, #1749 runs as one-off operations tasks. Each step needs owner approval:
+  1. `node --import tsx scripts/parts2world-enrichment.ts fetch-types --uncategorized --limit 5000`, repeated batch by batch (~3.5 h each). Collect runs between the batches.
+  2. Then `npm run enrichment:categories -- backfill-types --source parts2world --dry-run`, followed by the write.
+
 ## v0.57.0 — 2026-12-08
 
 Release of `dev` since v0.56.0 (4 pull requests). This release:
