@@ -87,6 +87,10 @@
   /* Outline button and quantity borders: at least 3:1 on white (#1091): 3.5:1. */
   --control-border: #848a98;
   --ring: #1e50da;
+  /* Hero and promo gradient stops (.hero-gradient in storefront.css, #1792); white text on --hero-1 is 5.6:1. */
+  --hero-1: #1f55f0;
+  --hero-2: #0b2fb0;
+  --hero-3: #06185e;
   /* Long navy-tinted elevation: resting cards stay flat with a border. */
   --elev-cta: 0 10px 24px -10px rgb(30 80 218 / 0.7);
   --elev-card-hover: 0 18px 40px -24px rgb(19 20 25 / 0.35);

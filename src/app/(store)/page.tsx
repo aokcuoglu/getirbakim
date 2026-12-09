@@ -5,7 +5,6 @@ import {currentVehicle} from "@/modules/store/garage";
 import {shownVehicle} from "@/modules/store/vehicle-label";
 import {currentAccount} from "@/modules/auth/session";
 import {GarageButton} from "@/components/garage/garage-button";
-import {HeroBackdrop} from "@/components/hero-backdrop";
 import {HomeMakeTile,HomeBrandTile} from "@/components/home-tiles";
 import {homeCategoryTabs,homeCollectionSize,homeRailSize,spreadByBrand} from "@/modules/store/home-rail";
 import {HomeCarousel,HomeCategoryTabs,HomeGridPager,HomeScrollHeader} from "@/components/home-controls";
@@ -26,9 +25,6 @@ import {HomeStatic} from "@/components/home-static";
 import {homeHero} from "@/content/home";
 import {cn} from "@/lib/utils";
 import {degradedRead} from "@/modules/store/degraded-read";
-import heroMobile from "@/assets/hero/Hero_image-mobile.webp";
-import hero1920 from "@/assets/hero/Hero_image-1920.webp";
-import hero3840 from "@/assets/hero/Hero_image-3840.webp";
 import {homeTitle,pageMetadata,siteDescription} from "@/lib/site";
 import {catalogPath,categoryPath,makePath,makesPath,searchPath} from "@/modules/seo/paths";
 
@@ -60,14 +56,14 @@ export default async function Home({searchParams}:{searchParams:Promise<SearchPa
   const productCard=(product:typeof products[number])=><HomeProductCard key={product.id} product={product} image={images.get(product.id)} partNumber={details.get(product.id)?.partNumber} category={productCategories.get(product.id)} account={account}/>;
   return <div className="bg-white text-foreground">
     <HomeScrollHeader/>
-    <section className="relative flow-root min-h-[280px] bg-[#212b36] py-10 text-white max-[37.5rem]:min-h-[200px] max-[37.5rem]:py-6">
-      <HeroBackdrop mobile={heroMobile} desktop={hero1920} desktop2x={hero3840}/>
-      <div className="relative mx-auto flex w-full max-w-[1384px] flex-col items-center px-8 text-center max-[37.5rem]:px-4"><h1 className="mb-3 max-w-[820px] text-[34px] leading-[42px] font-semibold tracking-[-.7px] text-balance max-[37.5rem]:text-2xl max-[37.5rem]:leading-[32px]">{homeHero.title}</h1><p className="mb-6 max-w-[640px] text-base leading-6 text-white/85 max-[37.5rem]:mb-5 max-[37.5rem]:text-sm max-[37.5rem]:leading-5">{homeHero.lead}</p>
+    <section className="hero-gradient relative flow-root min-h-[320px] overflow-hidden py-14 text-white max-[37.5rem]:min-h-[220px] max-[37.5rem]:py-8">
+      <span aria-hidden="true" className="pointer-events-none absolute -top-40 -right-24 size-[520px] rounded-full bg-white/[.06]"/>
+      <div className="relative mx-auto flex w-full max-w-[1384px] flex-col items-center px-8 text-center max-[37.5rem]:px-4"><h1 className="mb-4 max-w-[860px] font-display text-[44px] leading-[52px] font-extrabold tracking-[-.02em] text-balance italic max-[37.5rem]:text-[30px] max-[37.5rem]:leading-9">{homeHero.title}</h1><p className="mb-6 max-w-[640px] text-base leading-6 text-white/90 max-[37.5rem]:mb-5 max-[37.5rem]:text-sm max-[37.5rem]:leading-5">{homeHero.lead}</p>
         <GarageButton vehicle={shownVehicle(vehicle)} variant="home"/>
       </div>
     </section>
     <HomeTrustLine/>
-    <section className="mb-[87px] bg-[#fafafa] pt-14 pb-[77px] max-md:mb-12 max-md:pt-10 max-md:pb-12">
+    <section className="mb-[87px] bg-tint pt-14 pb-[77px] max-md:mb-12 max-md:pt-10 max-md:pb-12">
       <div className={cn(shell,"mt-0")}><HomeFeaturedCards categories={allCategories}/></div>
       {tabs.roots.length>0&&<div className={shell}><HomeCategoryTabs roots={tabs.roots} initial={tabs.initial}/></div>}
     </section>
