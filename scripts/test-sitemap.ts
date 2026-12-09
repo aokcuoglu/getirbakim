@@ -331,7 +331,7 @@ describe("sitemap queries", () => {
       assert.ok(product, row.id);
       assert.equal(row.path, productPath(product), row.id);
     }
-    assert.equal(rows.find(row => row.id === ids.listed)?.path, `/urun/ozel-marka-yag-filtresi-genel-oz-1-${ids.listed}`);
+    assert.equal(rows.find(row => row.id === ids.listed)?.path, `/urun/ozel-marka-yag-filtresi-genel-${ids.listed}`);
     // An all-caps admin name is shown as written, so the sitemap, the card and the page agree; supplier rows keep the readable name.
     const listed = await catalog.getStorefrontProduct(ids.listed);
     assert.equal(listed?.name_overridden, true);
@@ -419,7 +419,7 @@ describe("sitemap queries", () => {
   test("the address follows the label's master brand name (#811); an unmapped label keeps its address", async () => {
     const pathOf = async () => (await allChunks()).find(row => row.id === ids.dinamik)?.path;
     const before = await pathOf();
-    assert.equal(before, `/urun/sachs-dinamik-parca-1000-${ids.dinamik}`);
+    assert.equal(before, `/urun/sachs-dinamik-parca-${ids.dinamik}`);
     // A master brand whose name is the label itself leaves the address as it was.
     const brand = (await schema.pool.query<{ id: string }>("INSERT INTO brands(key,name) VALUES('SACHSTEST','SACHS') RETURNING id::text")).rows[0].id;
     await schema.pool.query(`INSERT INTO supplier_brands(supplier,label,brand_id) VALUES('dinamik','SACHS',$1)
