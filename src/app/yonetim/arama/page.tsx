@@ -15,7 +15,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EditDialog } from "@/components/admin/edit-dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -147,27 +148,19 @@ export default async function SearchAnalytics({ searchParams }: { searchParams: 
     </> : tab === "synonyms" ? <>
       <Card>
         <CardHeader>
-          <CardTitle>Eş anlamlı grubu ekle</CardTitle>
-          <CardDescription>Gruptaki her yazılış diğerlerini de bulur. Bir yazılış en çok dört kelimelik bir ifade olabilir (&quot;soğutma sıvısı&quot;); Türkçe ekler ve harfler aramadaki gibi yok sayılır.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form action={addSynonymGroupAction} className="flex flex-col gap-2">
-            <div className="flex flex-col gap-4 md:flex-row md:items-end">
-              <Field className="md:flex-1">
-                <FieldLabel htmlFor="synonym-words">Yazılışlar</FieldLabel>
-                <Input id="synonym-words" name="words" defaultValue={params.words ?? ""} placeholder="ör. antifriz, soğutma sıvısı" maxLength={500} required aria-describedby="synonym-words-help"/>
-              </Field>
-              <SubmitButton icon={<Plus data-icon="inline-start" aria-hidden="true"/>}>Ekle</SubmitButton>
-            </div>
-            <FieldDescription id="synonym-words-help">Virgülle ayırın, en az iki yazılış.</FieldDescription>
-          </form>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
           <CardTitle>Panelden eklenen gruplar</CardTitle>
           <CardDescription>{formatNumber(custom.length)} grup</CardDescription>
+          <CardAction><EditDialog title="Eş anlamlı grubu" label="Yeni grup" create size="md" closeOnSubmit defaultOpen={params.words !== undefined}
+            description="Gruptaki her yazılış diğerlerini de bulur; bir yazılış en çok dört kelime olabilir.">
+            <form action={addSynonymGroupAction} className="flex flex-col gap-6">
+              <Field>
+                <FieldLabel htmlFor="synonym-words">Yazılışlar</FieldLabel>
+                <Input id="synonym-words" name="words" defaultValue={params.words ?? ""} placeholder="ör. antifriz, soğutma sıvısı" maxLength={500} required aria-describedby="synonym-words-help"/>
+                <FieldDescription id="synonym-words-help">Virgülle ayırın, en az iki yazılış.</FieldDescription>
+              </Field>
+              <div className="flex justify-end"><SubmitButton icon={<Plus data-icon="inline-start" aria-hidden="true"/>}>Ekle</SubmitButton></div>
+            </form>
+          </EditDialog></CardAction>
         </CardHeader>
         <CardContent>
           {custom.length ? <Table>
