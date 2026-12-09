@@ -72,7 +72,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Se
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
         <h1 className="font-display text-3xl font-extrabold tracking-tight italic">Genel bakış</h1>
-        <p className="text-muted-foreground">Bugün {today()} · Siparişler, tedarikçi verisi ve katalog durumunun özeti.</p>
+        <p className="text-muted-foreground">Bugün {today()}</p>
       </div>
       <LiveRefresh seconds={30} defaultOn={false}/>
     </div>
