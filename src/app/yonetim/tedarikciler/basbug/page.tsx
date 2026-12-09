@@ -101,10 +101,12 @@ export default async function BasbugAdmin({ searchParams }: { searchParams: Prom
           run: [lastRun?.error_reason && runError(lastRun.error_reason)],
         }}/>
       <SupplierHealthStatus health={data.health} supplier="basbug" name="Başbuğ" unit="grup" warehouse="MRK" group={group} refresh={refreshBasbug} refreshField="group"
-        commerceLabel={commerceLabel} liveCheckout={checkoutMode === "live"} refreshDescription="Ürün, fiyat, MRK stok ve kur verileri birlikte yenilenir."/>
+        commerceLabel={commerceLabel} liveCheckout={checkoutMode === "live"} refreshDescription="Ürün, fiyat, MRK stok ve kur verileri birlikte yenilenir." compact/>
       <SupplierRejectedImports rows={rejected}/>
     </>}
     sync={<div className="flex flex-col gap-4">
+      <SupplierHealthStatus health={data.health} supplier="basbug" name="Başbuğ" unit="grup" warehouse="MRK" group={group} refresh={refreshBasbug} refreshField="group"
+        commerceLabel={commerceLabel} liveCheckout={checkoutMode === "live"} refreshDescription="Ürün, fiyat, MRK stok ve kur verileri birlikte yenilenir."/>
       <SupplierQualityCard quality={snapshot?.quality} completedAt={snapshot?.completed_at} scope={snapshot ? `${snapshot.list_group} / ${snapshot.warehouse}` : undefined}
         filters={{ group: snapshot?.list_group }} priceAnomalies={{ open: data.openPriceAnomalies, group, filters: { group: group || undefined } }}>
         {snapshot && <p className="text-muted-foreground tabular-nums">{([["Fiyat satırı", snapshot.quality.priceRows], ["Stok satırı", snapshot.quality.stockRows], ["Eksik stok", snapshot.quality.missingStocks], ["Eşleşmeyen fiyat/stok", `${formatNumber(snapshot.quality.orphanPrices)}/${formatNumber(snapshot.quality.orphanStocks)}`]] as const).map(([label, value]) => `${label}: ${typeof value === "number" ? formatNumber(value) : value}`).join(" · ")}</p>}

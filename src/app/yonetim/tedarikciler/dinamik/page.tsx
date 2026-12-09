@@ -101,10 +101,12 @@ export default async function DinamikAdmin({ searchParams }: { searchParams: Pro
         lastRun={lastRun ? { at: lastRun.started_at, status: lastRun.status, scope: lastRun.status === "running" ? `${lastRun.list_group} · çekiliyor` : `${lastRun.list_group}${lastRun.status === "succeeded" ? ` · ${formatNumber(lastRun.quality.uniqueProducts)} ürün` : ""}` } : null}
         notes={{ scheduler: schedule, run: [lastRun?.error_reason && runError(lastRun.error_reason)] }}/>
       {health && <SupplierHealthStatus health={health} supplier="dinamik" name="Dinamik" unit="marka" refresh={refreshDinamik} refreshField="brand"
-        liveCheckout={checkoutMode === "live"} refreshDescription="Seçilen markanın stok ve fiyatı birlikte yenilenir."/>}
+        liveCheckout={checkoutMode === "live"} refreshDescription="Seçilen markanın stok ve fiyatı birlikte yenilenir." compact/>}
       <SupplierRejectedImports rows={rejected}/>
     </>}
     sync={<div className="flex flex-col gap-4">
+      {health && <SupplierHealthStatus health={health} supplier="dinamik" name="Dinamik" unit="marka" refresh={refreshDinamik} refreshField="brand"
+        liveCheckout={checkoutMode === "live"} refreshDescription="Seçilen markanın stok ve fiyatı birlikte yenilenir."/>}
       <SupplierQualityCard quality={lastSucceeded?.quality} completedAt={lastSucceeded?.completed_at} scope={lastSucceeded?.list_group}
         filters={{ brand: lastSucceeded?.list_group }}>
         {lastSucceeded && <p className="text-muted-foreground tabular-nums">Son marka · Stok satırı: {formatNumber(lastSucceeded.quality.stockRows)} · Fiyat satırı: {formatNumber(lastSucceeded.quality.priceRows)} · Çelişkili kod (tümü): {formatNumber(items.conflicting)}</p>}

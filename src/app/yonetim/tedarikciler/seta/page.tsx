@@ -84,10 +84,12 @@ export default async function SetaAdmin({ searchParams }: { searchParams: Promis
           run: [lastRun?.error_reason && runError(lastRun.error_reason)],
         }}/>
       <SupplierHealthStatus health={health} supplier="seta" name="SETA" unit="liste" refresh={refreshSeta} liveCheckout={checkoutMode === "live"}
-        refreshDescription="Tüm liste tek istekle, birkaç saniyede çekilir."/>
+        refreshDescription="Tüm liste tek istekle, birkaç saniyede çekilir." compact/>
       <SupplierRejectedImports rows={rejected}/>
     </>}
     sync={<div className="flex flex-col gap-4">
+      <SupplierHealthStatus health={health} supplier="seta" name="SETA" unit="liste" refresh={refreshSeta} liveCheckout={checkoutMode === "live"}
+        refreshDescription="Tüm liste tek istekle, birkaç saniyede çekilir."/>
       {/* The last full list: its duplicate/conflict counts match the product filters (price · stock runs recount the source only). */}
       <SupplierQualityCard quality={snapshot?.quality} completedAt={snapshot?.completed_at}
         scope={snapshot ? `Tüm liste · ${runKindLabel(snapshot.run_kind, "seta")}` : undefined}>
