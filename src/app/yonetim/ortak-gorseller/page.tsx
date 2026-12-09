@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatDate, formatNumber } from "@/modules/admin/format";
 import { listBlockedImages, listPlaceholderImages, listSharedImages, minPartsOptions } from "@/modules/admin/shared-images";
+import { PageHelp } from "@/components/admin/page-help";
 
 export default async function SharedImages({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = normalizeSearchParams(await searchParams);
@@ -30,8 +31,8 @@ export default async function SharedImages({ searchParams }: { searchParams: Pro
 
   return <div className="flex flex-col gap-6">
     <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-      <h1 className="text-2xl font-semibold tracking-tight">Ortak görseller</h1>
-      <p className="text-muted-foreground">Birden çok parça numarasında kullanılan otomatik (zenginleştirme) görselleri. Çoğu gerçek ürün ailesi fotoğrafıdır. Yer tutucu, filigranlı veya yanlış bir görseli buradan engelleyebilirsiniz. Engellenen görsel onu kullanan bütün ürünlerde mağazada gizlenir; engel kaldırılınca geri gelir. Tek bir üründe gerçek fotoğraf yüklemek veya otomatik görseli gizlemek için ürüne girin.</p>
+      <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Ortak görseller</h1><PageHelp><p>Birden çok parça numarasında kullanılan otomatik (zenginleştirme) görselleri. Çoğu gerçek ürün ailesi fotoğrafıdır. Yer tutucu, filigranlı veya yanlış bir görseli buradan engelleyebilirsiniz. Engellenen görsel onu kullanan bütün ürünlerde mağazada gizlenir; engel kaldırılınca geri gelir. Tek bir üründe gerçek fotoğraf yüklemek veya otomatik görseli gizlemek için ürüne girin.</p></PageHelp></div>
+      <p className="text-muted-foreground">Birden çok üründe kullanılan otomatik görseller.</p>
     </div>
     {placeholders.inUse.images > 0 && <Alert variant="warning"><TriangleAlert aria-hidden="true"/>
       <AlertTitle>{formatNumber(placeholders.inUse.images)} yer tutucu görsel temizlik bekliyor</AlertTitle>

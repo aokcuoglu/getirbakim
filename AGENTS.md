@@ -1,6 +1,6 @@
 <!-- BEGIN:nextjs-agent-rules -->
 
-# This is NOT the Next.js you know
+## This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
 
@@ -32,7 +32,7 @@ Developments go through a fixed multi-agent pipeline: [`docs/harness/README.md`]
 
 - No custom CSS files, `style={}`, arbitrary Tailwind values (`rounded-[4px]`, `w-[45%]`, `min-w-[28rem]`), hex colours, or re-colouring / changing corners / shadows of components via className. No wrapper "design system" components (the old `components/admin/ui`) come back.
 - className is only for layout and spacing (flex/grid/gap/p/m/w/max-w-7xl/truncate/tabular-nums, responsive prefixes) and token-bound typography/colour (`text-muted-foreground`, `text-2xl font-semibold tracking-tight`, `text-success` / `text-warning` / `text-destructive` / `text-info` on plain text and icons).
-- Colour language is IBM Carbon (VoltAgent/awesome-design-md `design-md/ibm`): IBM Blue primary, grey neutrals, 4px corners; tokens in `src/app/admin.css` under `.admin-app` (light = g10, dark = g100). States differ by colour, but the text must carry the meaning too:
+- Design language is the storefront's (DESIGN.md, #1806, owner decision 2026-12-09): cobalt primary `#1e50da`, navy-ink neutrals, 12px corners, Manrope, page titles `font-display text-3xl font-extrabold tracking-tight italic`; tokens in `src/app/admin.css` under `.admin-app` (light and a navy dark). Keep pages quiet: a title plus at most one short line; operating rules go in `<PageHelp>` (`components/admin/page-help.tsx`). Create/edit forms open in a Dialog from a button; pages show data, filters and tables. States differ by colour, but the text must carry the meaning too:
   - Badge/Alert variants: `success` (positive: in stock, healthy, succeeded, paid, increase), `warning` (attention: no data, pending, partial, stale data), `destructive` (negative: error, cancelled, failed, decrease, out of stock when needed), `info` (informational/in progress), `outline`/`secondary` (neutral).
   - Add a fitting lucide icon to Badges with `data-icon="inline-start"` (CircleCheck, TriangleAlert, CircleAlert, Info).
 - A framed Accordion (detail/history blocks) uses `<Card size="sm" className="py-0"><CardContent><Accordion>` (#520); corners and shadow come from the Card itself, no `rounded-*`/`border`. Corner classes in stock sidebar blocks (logo tile, NavUser avatar) carry a justified inline `admin-ui-lint-ignore`.

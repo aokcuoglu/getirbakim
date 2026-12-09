@@ -15,6 +15,7 @@ import { requireAdmin } from "@/modules/auth/session";
 import { formatDateTime, formatExact, formatNumber } from "@/modules/admin/format";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { vehicleOilsData, VEHICLE_OILS_ROWS } from "@/modules/admin/vehicle-oils";
+import { PageHelp } from "@/components/admin/page-help";
 
 const number = formatNumber;
 const time = (value: Date) => formatDateTime(value, { seconds: true });
@@ -42,8 +43,8 @@ export default async function VehicleOils({ searchParams }: { searchParams: Prom
   return <div className="flex flex-col gap-6">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Yağ verileri</h1>
-        <p className="text-muted-foreground">Trodo&apos;dan (TecRMI) toplanan araç tipi motor yağı verileri; yeni gelenler en üstte.</p>
+        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Yağ verileri</h1><PageHelp><p>Trodo&apos;dan (TecRMI) toplanan araç tipi motor yağı verileri; yeni gelenler en üstte.</p></PageHelp></div>
+        <p className="text-muted-foreground">Araç tipine göre motor yağı verileri.</p>
       </div>
       <LiveRefresh seconds={30}/>
     </div>

@@ -22,6 +22,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PageHelp } from "@/components/admin/page-help";
 
 const listPath = "/yonetim/partnerler/musteriler";
 /** A change line's rate; null = the customer followed the partner's rate. */
@@ -45,8 +46,8 @@ export default async function PartnerCustomers({ searchParams }: { searchParams:
   return <div className="flex min-w-0 flex-col gap-6">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Partner müşterileri</h1>
-        <p className="text-muted-foreground">Partner, kendi müşterisini <code>X-Partner-Customer-Id</code> başlığıyla bildirir; referans ilk görüldüğünde buraya otomatik kaydedilir ve partnerin oranıyla fiyatlanır. Müşteriye kendi oranınızı verirseniz o oran geçerli olur. Oran sırası: müşteri, partner, varsayılan.</p>
+        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Partner müşterileri</h1><PageHelp><p>Partner, kendi müşterisini <code>X-Partner-Customer-Id</code> başlığıyla bildirir; referans ilk görüldüğünde buraya otomatik kaydedilir ve partnerin oranıyla fiyatlanır. Müşteriye kendi oranınızı verirseniz o oran geçerli olur. Oran sırası: müşteri, partner, varsayılan.</p></PageHelp></div>
+        <p className="text-muted-foreground">Partnerlerin kendi müşterileri ve oranları.</p>
       </div>
       <Button variant="outline" nativeButton={false} render={<Link href="/yonetim/partnerler"/>}><ArrowLeft data-icon="inline-start" aria-hidden="true"/>Partnerler</Button>
     </div>

@@ -22,6 +22,7 @@ import { Progress } from "@/components/ui/progress";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Table, TableBody, TableCell, TableHead, TableFooter, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PageHelp } from "@/components/admin/page-help";
 
 const originColumns=[{key:"products",label:"Ürün"},{key:"images",label:"Görsel"},{key:"oems",label:"OEM numarası"},{key:"specs",label:"Teknik özellik"},{key:"vehicles",label:"Araç listesi"}] as const;
 const sourceStates:Record<string,string>={running:"Çalışıyor",idle:"Beklemede",empty:"Kuyruk boş",blocked:"Kapalı · kaynak engelledi"};
@@ -69,8 +70,8 @@ export default async function ProductDataAdmin({searchParams}:{searchParams:Prom
   return <div className="flex flex-col gap-6">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Ürün zenginleştirme</h1>
-        <p className="text-muted-foreground">Trodo, otoparcasan, spareto ve parts2world&apos;den toplanan görsel, OEM, özellik ve araç verileri. Son aktarım: {data.metrics.latest?date(data.metrics.latest):"henüz yok"}.</p>
+        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Ürün zenginleştirme</h1><PageHelp><p>Trodo, otoparcasan, spareto ve parts2world&apos;den toplanan görsel, OEM, özellik ve araç verileri.</p></PageHelp></div>
+        <p className="text-muted-foreground">Son aktarım: {data.metrics.latest?date(data.metrics.latest):"henüz yok"}</p>
       </div>
       <LiveRefresh seconds={30} defaultOn={false}/>
     </div>

@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PageHelp } from "@/components/admin/page-help";
 
 export const metadata = { title: "Arama" };
 type Tab = SearchStatsTab | "suggestions" | "synonyms";
@@ -60,8 +61,8 @@ export default async function SearchAnalytics({ searchParams }: { searchParams: 
   return <div className="flex flex-col gap-6">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Arama</h1>
-        <p className="text-muted-foreground">Mağazada yapılan aramalar (yalnız sorgu metni ve sayılar tutulur; kişisel veri yok, 180 gün saklanır). Sonuçsuz kalan sorgular için eş anlamlı ekleyerek aynı parçanın farklı yazılışlarını birbirine bağla.</p>
+        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Arama</h1><PageHelp><p>Mağazada yapılan aramalar (yalnız sorgu metni ve sayılar tutulur; kişisel veri yok, 180 gün saklanır). Sonuçsuz kalan sorgular için eş anlamlı ekleyerek aynı parçanın farklı yazılışlarını birbirine bağla.</p></PageHelp></div>
+        <p className="text-muted-foreground">Mağazada yapılan aramalar.</p>
       </div>
       <ButtonGroup aria-label="Dönem">
         {searchStatsPeriods.map(period => <Button key={period} size="sm" variant={period === days ? "secondary" : "outline"} nativeButton={false}

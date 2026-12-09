@@ -105,7 +105,7 @@ export default async function MasterProduct({ params, searchParams }: { params: 
   return <div className="flex flex-col gap-6">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{product.name ?? product.code}</h1>
+        <h1 className="font-display text-3xl font-extrabold tracking-tight italic">{product.name ?? product.code}</h1>
         <p className="text-muted-foreground">{label === product.code ? null : <>{brand} · </>}<span className="font-mono">{product.code}</span></p>
         {(edit || hasReferences || hasSpecs || hasFitments) && <div className="flex flex-wrap gap-2">
           {edit?.hidden && <StatusBadge tone="warning" icon={EyeOff}>Mağazada gizli</StatusBadge>}

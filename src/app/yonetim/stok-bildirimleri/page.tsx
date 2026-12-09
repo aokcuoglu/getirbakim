@@ -16,6 +16,7 @@ import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { productIdPath } from "@/modules/seo/product-id";
+import { PageHelp } from "@/components/admin/page-help";
 
 export const metadata = { title: "Stok bildirimleri" };
 const tabs: { key: RestockTab; label: string }[] = [{ key: "pending", label: "Bekleyen" }, { key: "notified", label: "Bildirilen" }];
@@ -30,8 +31,8 @@ export default async function RestockRequests({ searchParams }: { searchParams: 
   return <div className="flex flex-col gap-6">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Stok bildirimleri</h1>
-        <p className="text-muted-foreground">Tedarik edilemeyen ürünler için bırakılan &quot;Gelince haber ver&quot; talepleri. Mağaza e-posta göndermez: ürün yeniden satışa çıktığında müşteriye bir kez haber ver ve talebi bildirildi olarak işaretle. Bildirilen talepler 30 gün, bekleyenler 12 ay sonra kendiliğinden silinir.</p>
+        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Stok bildirimleri</h1><PageHelp><p>Tedarik edilemeyen ürünler için bırakılan &quot;Gelince haber ver&quot; talepleri. Mağaza e-posta göndermez: ürün yeniden satışa çıktığında müşteriye bir kez haber ver ve talebi bildirildi olarak işaretle. Bildirilen talepler 30 gün, bekleyenler 12 ay sonra kendiliğinden silinir.</p></PageHelp></div>
+        <p className="text-muted-foreground">“Gelince haber ver” talepleri.</p>
       </div>
     </div>
     {params.saved && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{params.saved === "deleted" ? "Talep silindi." : "Talep bildirildi olarak işaretlendi."}</AlertDescription></Alert>}

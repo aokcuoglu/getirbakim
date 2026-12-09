@@ -154,8 +154,8 @@ export default async function Suppliers() {
   return <div className="flex flex-col gap-6">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Tedarikçi veri akışları</h1>
-        <p className="text-muted-foreground">Tedarikçilerden gelen ürün, fiyat ve stok verilerinin güncelliği, kapsamı ve açık sorunları.</p>
+        <h1 className="font-display text-3xl font-extrabold tracking-tight italic">Tedarikçi veri akışları</h1>
+        <p className="text-muted-foreground">Ürün, fiyat ve stok akışlarının durumu.</p>
       </div>
     </div>
 

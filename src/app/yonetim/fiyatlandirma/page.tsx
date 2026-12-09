@@ -34,7 +34,7 @@ export default async function Pricing({ searchParams }: { searchParams: Promise<
   return <div className="flex min-w-0 flex-col gap-6">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Fiyatlandırma ve kargo</h1>
+        <h1 className="font-display text-3xl font-extrabold tracking-tight italic">Fiyatlandırma ve kargo</h1>
         <p className="text-muted-foreground">Satış fiyatını ve siparişlerin kargo koşullarını belirleyin.</p>
       </div>
       <Button variant="outline" nativeButton={false} render={<Link href="/yonetim/servisler"/>}>Servis indirimleri<ArrowUpRight data-icon="inline-end" aria-hidden="true"/></Button>
