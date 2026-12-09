@@ -26,7 +26,7 @@ export function GuidePage({ guide }: { guide: Guide }) {
       Yayın: <time dateTime={guide.published}>{date.format(new Date(guide.published))}</time> · Güncelleme: <time dateTime={guide.updated}>{date.format(new Date(guide.updated))}</time><br/>
       {guide.reviewedBy ? `Gözden geçiren: ${guide.reviewedBy.name}, ${guide.reviewedBy.role}` : "Hazırlayan: Getirbakim ekibi"}
     </p>
-    <section aria-labelledby="kisa-yanit" className="mb-8 rounded-lg border border-border bg-accent p-5 max-[600px]:p-4">
+    <section aria-labelledby="kisa-yanit" className="mb-8 rounded-lg border border-border bg-[#eef7fd] p-5 max-[600px]:p-4">
       <h2 id="kisa-yanit" className="mb-2 text-base leading-6 font-semibold">Kısa yanıt</h2>
       <p className="text-[15px] leading-[1.8]">{guide.answer}</p>
     </section>

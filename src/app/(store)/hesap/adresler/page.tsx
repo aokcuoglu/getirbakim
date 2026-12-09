@@ -86,7 +86,7 @@ export default async function Addresses({ searchParams }: { searchParams: Promis
         <h2 className="mb-4 text-[23px] leading-[34px] font-semibold">{editing ? "Adresi düzenle" : "Yeni adres ekle"}</h2>
         {/* A fresh key per page render: after a save or any navigation the form starts again without the last refusal. */}
         {editing || !full ? <AddressForm key={randomUUID()} address={editing} first={!addresses.length}/>
-          : <Alert className="rounded-md border-0 bg-accent p-3.5 text-sm leading-5">En çok {ADDRESS_LIMIT} adres kaydedebilirsin. Yeni adres eklemek için önce bir adresini sil ya da var olan bir adresi düzenle.</Alert>}
+          : <Alert className="rounded-md border-0 bg-[#eef7fd] p-3.5 text-sm leading-5">En çok {ADDRESS_LIMIT} adres kaydedebilirsin. Yeni adres eklemek için önce bir adresini sil ya da var olan bir adresi düzenle.</Alert>}
       </Card>
     </div>
     </AddressNoticeScope>
