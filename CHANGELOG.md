@@ -4,12 +4,13 @@ All notable changes to this project are documented here. Versions follow [SemVer
 
 ## v0.58.0 — 2026-12-08
 
-Release of `dev` since v0.57.0 (11 pull requests). This release:
+Release of `dev` since v0.57.0 (12 pull requests). This release:
 - turns the vehicle picker into a four-field form (Marka → Model yılı → Model → Motor), asks the year before the model in the words of the registration (ruhsat), and asks about the body or generation only when the answer matters;
 - lists only the garage vehicle's fitting products on a listing while a vehicle is selected;
 - redesigns the product page for shoppers, with part-type and brand notes, and brings the same language to listing cards and the sidebar;
 - adds an "Araç markaları" mega menu to the header (marka → model → nesil);
 - lists only priced products and vehicle category pages with a full first page in the sitemap;
+- lets an admin apply a rejected Dinamik, Başbuğ or SETA full import after approval ("Yine de uygula");
 - lets `fetch-types` ask parts2world only the articles of uncategorized enrichments.
 
 It does not deploy; AWS production is released separately through `release-aws.yml`.
@@ -43,6 +44,10 @@ It does not deploy; AWS production is released separately through `release-aws.y
 - **Sitemap: priced products and substantial vehicle pages only** ([#1773](https://github.com/aokcuoglu/getirbakim/pull/1773), [#1742](https://github.com/aokcuoglu/getirbakim/issues/1742)):
   - A supplier product is indexable and in the sitemap, IndexNow and the merchant feed only when it has a positive cost and no open price anomaly (on itself or on a listed, priced offer of its group). This is a stable fact, not the live price, so a sync outage cannot empty the sitemap. Unpriced pages answer 200 with `noindex,follow`. Dinamik price-only cards are `noindex,follow` and left out.
   - Category × make and category × make × model pages need 24 products (a full first page) for robots and the sitemap; make × model and manufacturer pages stay at 10. `model-categories.xml` no longer truncates silently at 45,000 URLs (dev data: 28,293 instead of 77,012 qualifying / 45,000 served).
+- **Apply a rejected supplier import after admin approval** ([#1794](https://github.com/aokcuoglu/getirbakim/pull/1794), [#1766](https://github.com/aokcuoglu/getirbakim/issues/1766)):
+  - For the latest rejected full import of a Dinamik, Başbuğ or SETA scope, an admin-only "Yine de uygula" action appears on `/yonetim/tedarikciler` under "Açık sorunlar" and on each supplier's page. It is meant for cases such as Dinamik's FTE and KRAFTVOLL KLIMA RADYATORU groups, which the quality gate rejects every night after the supplier stopped selling them.
+  - A confirmation dialog compares the last successful import with the rejected one. Applying re-fetches the list and runs the normal import path with the quality gate skipped once for that scope, only while the new list stays close to the rejected numbers.
+  - `supplier_imports` records `approved_import_id`, `approved_by` and `approved_at`; a unique partial index lets one rejection be applied at most once. Missing, empty, superseded or already applied imports are refused.
 - **`fetch-types --uncategorized`** ([#1760](https://github.com/aokcuoglu/getirbakim/pull/1760), [#1749](https://github.com/aokcuoglu/getirbakim/issues/1749)):
   - Without the flag, `fetch-types` asks every parts2world article without a stored answer. On production that is ~154k articles, about 110 h under collect's locks.
   - With the flag it asks only the articles of enrichments without categories that the crawl catalog does not name either: ~36k.
@@ -52,7 +57,7 @@ It does not deploy; AWS production is released separately through `release-aws.y
 
 ### Deploy and operations
 - After `release-aws`, the sitemap revalidates within 6–12 h. The scheduled IndexNow send then reports roughly 53–60k removals (~9% per chunk, under the 50% `removalAnomaly` guard), spread over runs at the 50,000 limit (#1773).
-- No `db:setup` change; no vehicle data change.
+- `db:setup` (run by `release-aws`) adds three nullable columns and one unique partial index to `supplier_imports` (#1794); idempotent. No vehicle data change.
 - After `release-aws`, #1749 runs as one-off operations tasks. Each step needs owner approval:
   1. `node --import tsx scripts/parts2world-enrichment.ts fetch-types --uncategorized --limit 5000`, repeated batch by batch (~3.5 h each). Collect runs between the batches.
   2. Then `npm run enrichment:categories -- backfill-types --source parts2world --dry-run`, followed by the write.
