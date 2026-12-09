@@ -124,7 +124,7 @@ test("pagination keeps filters and the header sort", () => {
 
 test("capped pagination says only the first pages are listed and limits the page jump", () => {
   const capped = renderToStaticMarkup(<SupplierPagination base="/yonetim/tedarikciler/dinamik" params={{}} keys={[]} page={200} pages={200} capped/>);
-  assert.match(capped, /yalnız ilk 200 sayfa listelenir/);
+  assert.match(capped, /Yalnız ilk 200 sayfa listelenir/);
   assert.match(capped, /filtreleri daraltın/);
   assert.match(capped, /max="200"/);
   const open = renderToStaticMarkup(<SupplierPagination base="/yonetim/tedarikciler/seta" params={{}} keys={[]} page={1} pages={3}/>);

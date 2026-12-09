@@ -22,7 +22,7 @@ const render = (node: ReactElement) => renderToString(node).replaceAll("<!-- -->
 test("a fresh supplier with the scheduler off on purpose shows the neutral manual note", () => {
   const html = render(<SupplierHealthStatus health={health([scope("seta", "ALL")], true)} supplier="seta" name="SETA" unit="liste" refresh={refresh} refreshDescription="x"/>);
   assert.match(html, /Otomatik güncelleme kapalı/);
-  assert.match(html, /SETA verileri elle yenileniyor/);
+  assert.match(html, /SETA verileri elle yenilenir/);
   assert.equal(render(<SupplierHealthStatus health={health([scope("seta", "ALL")])} supplier="seta" name="SETA" unit="liste" refresh={refresh} refreshDescription="x"/>), "");
 });
 
