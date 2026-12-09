@@ -23,7 +23,7 @@ export function PartnerPeriods({ periods }: { periods: Awaited<ReturnType<typeof
     <Card>
       <CardHeader>
         <CardTitle>Dönem kapanışı ve ekstre</CardTitle>
-        <CardDescription>Kapalı aya tarihli faturalar ve ödeme tarihi kapalı ayda olan tahsilatlar değiştirilemez. Dönemler sırayla kapatılır, sondan başa doğru gerekçeyle yeniden açılır. Ekstre ayın faturalarını, tahsilatlarını ve ay başı ile ay sonu bakiyesini içerir; eksi bakiye peşin ödemedir.</CardDescription>
+        <CardDescription>Kapalı aya ait faturalar ve tahsilatlar değiştirilemez.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
         {periods.rows.length > 0 && <Table controls={false}>

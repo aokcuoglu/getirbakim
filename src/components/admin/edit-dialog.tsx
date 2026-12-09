@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { Pencil } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
@@ -15,18 +15,31 @@ export const useCloseEditDialog = () => useContext(EditDialogContext);
  * Stock Dialog + Button; the form is passed as children from the server page and closes the dialog through
  * useCloseEditDialog() after a save that needs no further reading (an error or a warning keeps it open).
  */
-export function EditDialog({ title, description, label = "Düzenle", children }: {
-  title: string; description?: ReactNode; label?: string; children: ReactNode;
+export function EditDialog({ title, description, label = "Düzenle", create = false, closeOnSubmit = false, defaultOpen = false, size = "lg", children }: {
+  title: string; description?: ReactNode; label?: string;
+  /** A "Yeni …" trigger: filled primary with a plus instead of the outline pencil. */
+  create?: boolean;
+  /** For a plain server-action form whose redirect reports the result on the page: close as it submits. */
+  closeOnSubmit?: boolean;
+  /** Open on arrival, e.g. after a redirect that brings the rejected input back for correction. */
+  defaultOpen?: boolean;
+  size?: "md" | "lg";
+  children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   return <Dialog open={open} onOpenChange={setOpen}>
-    <DialogTrigger render={<Button variant="outline"/>}><Pencil data-icon="inline-start" aria-hidden="true"/>{label}</DialogTrigger>
-    <DialogContent className="max-h-5/6 overflow-y-auto sm:max-w-3xl">
+    <DialogTrigger render={<Button variant={create ? "default" : "outline"}/>}>
+      {create ? <Plus data-icon="inline-start" aria-hidden="true"/> : <Pencil data-icon="inline-start" aria-hidden="true"/>}{label}
+    </DialogTrigger>
+    <DialogContent className={size === "md" ? "max-h-5/6 overflow-y-auto sm:max-w-md" : "max-h-5/6 overflow-y-auto sm:max-w-3xl"}>
       <DialogHeader>
         <DialogTitle>{title}</DialogTitle>
         {description && <DialogDescription>{description}</DialogDescription>}
       </DialogHeader>
-      <EditDialogContext value={() => setOpen(false)}>{children}</EditDialogContext>
+      <EditDialogContext value={() => setOpen(false)}>
+        {/* The submit event bubbles here after the form has started its action; closing on the next tick leaves it running. */}
+        <div className="contents" onSubmit={closeOnSubmit ? () => setTimeout(() => setOpen(false)) : undefined}>{children}</div>
+      </EditDialogContext>
     </DialogContent>
   </Dialog>;
 }
