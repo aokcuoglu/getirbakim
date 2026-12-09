@@ -80,6 +80,8 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, unit
   const [showAll, setShowAll] = useState(false);
   // "Motorumu bilmiyorum" (#1756): the model-year listing links instead of an engine.
   const [unknownEngine, setUnknownEngine] = useState(false);
+  // In a generation-pick category the engine field waits until the customer asks to save the exact vehicle (#1823).
+  const [wantEngine, setWantEngine] = useState(false);
   const [query, setQuery] = useState("");
   const [searchOffset, setSearchOffset] = useState(0);
   const [error, setError] = useState("");
@@ -87,7 +89,12 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, unit
   const [garage, setGarage] = useState<{ signedIn: boolean; vehicles: ShownGarageEntry[]; activeKey: string | null } | null>(null);
   const now = new Date().getFullYear();
   const brandsRequest = useVehicleCatalog("/api/vehicles");
-  const modelsRequest = useVehicleCatalog(brandId ? `/api/vehicles?brandId=${encodeURIComponent(brandId)}${unitCategory ? `&category=${encodeURIComponent(unitCategory)}` : ""}` : null);
+  // The header's garage button passes no category: a category page's own address names it, and the server ignores a
+  // category that is not a generation-pick one (#1823).
+  const pathname = usePathname();
+  const listingCategory = categorySlug ?? unitCategory ?? /^\/kategori\/([a-z0-9-]+)/.exec(pathname ?? "")?.[1];
+  const modelsRequest = useVehicleCatalog(brandId ? `/api/vehicles?brandId=${encodeURIComponent(brandId)}${unitCategory || listingCategory ? `&category=${encodeURIComponent(unitCategory ?? listingCategory ?? "")}` : ""}` : null);
+  const notes = unitNotes ?? modelsRequest.data?.unitNotes;
   const models = modelsRequest.data?.models;
   const years = useMemo(() => brandYears(models ?? [], now), [models, now]);
   // A field with a single option needs no choice: it reads as chosen.
@@ -117,9 +124,8 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, unit
   // year, linked as an alternative to choosing the engine.
   const yearModelIds = new Set((types ?? []).filter(type => fitsModelYear(type, year, now)).map(type => type.modelId));
   const yearUnits = modelsRequest.data?.units?.filter(u => u.modelIds.some(modelId => yearModelIds.has(modelId))) ?? [];
-  // The header's garage button passes no category: a category page's own address names it.
-  const pathname = usePathname();
-  const listingCategory = categorySlug ?? unitCategory ?? /^\/kategori\/([a-z0-9-]+)/.exec(pathname ?? "")?.[1];
+  // The generation decides these categories' products (their fits are not engine-bound): ask it before the engine (#1823).
+  const generationFirst = !engineKey && yearUnits.length > 0 && !wantEngine;
   const yearRequest = useVehicleCatalog(unknownEngine && brandId && familyKey && year ? `/api/vehicles?brandId=${encodeURIComponent(brandId)}&family=${encodeURIComponent(familyKey)}&yearListing=${year}${listingCategory ? `&category=${encodeURIComponent(listingCategory)}` : ""}` : null);
   const yearLinks = yearRequest.data?.yearUnits ?? [];
   const searchResults = searchRequest.data?.vehicles ?? [];
@@ -186,9 +192,9 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, unit
 
   // Each field starts the ones after it over; a model year keeps the model when that model was built in the new year.
   function clearQuestions() { setAnswers([]); setShowAll(false); setPicked(null); setError(""); setUnknownEngine(false); }
-  function chooseBrand(value: string) { setBrandId(value); setChosenYear(0); setChosenFamily(""); setChosenEngine(""); clearQuestions(); }
-  function chooseYear(value: number) { setChosenYear(value); setChosenEngine(""); clearQuestions(); }
-  function chooseFamily(value: string) { setChosenFamily(value); setChosenEngine(""); clearQuestions(); }
+  function chooseBrand(value: string) { setBrandId(value); setChosenYear(0); setChosenFamily(""); setChosenEngine(""); setWantEngine(false); clearQuestions(); }
+  function chooseYear(value: number) { setChosenYear(value); setChosenEngine(""); setWantEngine(false); clearQuestions(); }
+  function chooseFamily(value: string) { setChosenFamily(value); setChosenEngine(""); setWantEngine(false); clearQuestions(); }
   function chooseEngine(value: string) { setChosenEngine(value); clearQuestions(); }
   function startOver() { chooseBrand(""); setQuery(""); setSearchOffset(0); }
   function pick(v: CatalogVehicle) { setPicked(v); setPickedYear(v.to); setQuery(""); setSearchOffset(0); setError(""); }
@@ -297,7 +303,7 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, unit
                   </> : yearFamilies.map(f => <NativeSelectOption key={f.key} value={f.key}>{f.label}</NativeSelectOption>)}
                 </NativeSelect>
               </div>
-              <div className="min-[601px]:col-span-2">
+              {!generationFirst && <div className="min-[601px]:col-span-2">
                 <label className={fieldLabel} htmlFor={`${id}-engine`}>Motor <span className="font-normal text-muted-foreground">(silindir hacmi · güç)</span></label>
                 <NativeSelect id={`${id}-engine`} value={engineKey} disabled={!engines.length} onChange={event => chooseEngine(event.target.value)} aria-describedby={engine?.detail ? `${id}-engine-detail` : undefined} className={fieldSelect}>
                   <NativeSelectOption value="" disabled>{placeholder(Boolean(familyKey), familyRequest.loading, "Motor seç")}</NativeSelectOption>
@@ -306,7 +312,7 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, unit
                   </NativeSelectOptGroup>) : engines.map(row => <NativeSelectOption key={row.key} value={row.key}>{row.label}</NativeSelectOption>)}
                 </NativeSelect>
                 {engine?.detail && <p id={`${id}-engine-detail`} className="mt-1.5 mb-0 text-xs leading-5 text-muted-foreground">{engine.detail}</p>}
-              </div>
+              </div>}
             </div>
             <div className="mt-6" aria-live="polite">
               {activeRequest.loading || fitLoading ? loadingNote
@@ -329,9 +335,11 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, unit
                   </div>}
                   {!engineKey && yearUnits.length > 0 && <div className="border-t border-border pt-5">
                     <h4 className="mt-0 mb-2 text-sm leading-5 font-semibold">Nesil seç</h4>
-                    {unitNotes?.lead && <p className="mt-0 mb-3 text-xs leading-5 text-muted-foreground">{unitNotes.lead}</p>}
+                    {notes?.lead && <p className="mt-0 mb-3 text-xs leading-5 text-muted-foreground">{notes.lead}</p>}
                     {rows(yearUnits.map(u => ({ key: u.slug, label: u.label, href: u.href, detail: [u.years, u.modelIds.length > 1 && `${u.modelIds.length} gövde tipi`].filter(Boolean).join(" · ") })))}
-                    <p className="mt-3 mb-0 text-xs leading-5 text-muted-foreground">Aracını garajına kaydetmek için yukarıdan motorunu seç.{unitNotes?.caution && ` ${unitNotes.caution}`}</p>
+                    {notes?.caution && <p className="mt-3 mb-0 text-xs leading-5 text-muted-foreground">{notes.caution}</p>}
+                    {generationFirst ? <Button type="button" className={cn(storeButton({ intent: "link", size: "md" }), "mt-2 flex w-fit px-0 text-left whitespace-normal")} onClick={() => setWantEngine(true)}>Motorumu seçip aracımı garaja kaydet</Button>
+                      : <p className="mt-3 mb-0 text-xs leading-5 text-muted-foreground">Aracını garajına kaydetmek için yukarıdan motorunu seç.</p>}
                   </div>}
                   {pendingQuestion && <div className="border-t border-border pt-5">
                     <div className="mb-2 flex items-center gap-3">

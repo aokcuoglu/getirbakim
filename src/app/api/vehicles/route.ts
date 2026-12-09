@@ -4,7 +4,7 @@ import { generationUnits } from "@/modules/store/generation-pick.server";
 import { slugPattern } from "@/modules/seo/paths";
 import { categoryFitGroups } from "@/modules/store/catalog";
 import { getStoreCategories } from "@/modules/store/categories";
-import { withinBudget } from "@/modules/store/generation-pick";
+import { generationPickNotes, withinBudget } from "@/modules/store/generation-pick";
 import { parseFitTypeIds } from "@/modules/store/vehicle-picker";
 import { getMakeMenu } from "@/modules/store/make-menu.server";
 import { yearListingUnits } from "@/modules/store/year-listing.server";
@@ -74,12 +74,17 @@ export async function GET(request: Request) {
       // A generation-pick category's picker (#1702, #1705) also asks for the make's generation units; any other value is ignored.
       const category = params.get("category");
       let units: Awaited<ReturnType<typeof generationUnits>>;
+      let unitNotes: ReturnType<typeof generationPickNotes>;
       if (category && slugPattern.test(category)) {
         // An optional extra: a failing or slow read leaves the series list as it is.
-        try { units = await generationUnits(brandId, category); }
-        catch (error) { console.error("Generation units could not be loaded", error); }
+        try {
+          units = await generationUnits(brandId, category);
+          // The sheet opened from the header has no category notes of its own (#1823).
+          const node = units && (await getStoreCategories()).find(item => item.slug === category);
+          unitNotes = node ? generationPickNotes(node) : undefined;
+        } catch (error) { console.error("Generation units could not be loaded", error); }
       }
-      return Response.json({ models: models.map(model => ({ ...model, label: vehicleSeriesLabel(model.name) })), ...(units ? { units } : {}) });
+      return Response.json({ models: models.map(model => ({ ...model, label: vehicleSeriesLabel(model.name) })), ...(units ? { units } : {}), ...(unitNotes ? { unitNotes } : {}) });
     }
     return Response.json({ brands: (await getVehicleBrands()).map(brand => ({ ...brand, label: vehicleMakeLabel(brand.name) })) });
   } catch (error) {
