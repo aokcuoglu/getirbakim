@@ -145,7 +145,7 @@ export function ProductSpecsManager({ productId, specs }: { productId: string; s
         </TableRow>;
       })}</TableBody></Table>
       : <Empty><EmptyHeader><EmptyMedia variant="icon"><ListChecks/></EmptyMedia><EmptyTitle>Teknik özellik yok</EmptyTitle>
-        <EmptyDescription>Bu ürünün otomatik teknik özelliği yok; yukarıdaki formla elle ekleyebilirsiniz.</EmptyDescription></EmptyHeader></Empty>}
+        <EmptyDescription>“Özellik ekle” ile elle ekleyebilirsiniz.</EmptyDescription></EmptyHeader></Empty>}
 
     <Dialog open={editing !== null} onOpenChange={open => { if (!open) { setEditing(null); setResult(null); } }}>
       <DialogContent>

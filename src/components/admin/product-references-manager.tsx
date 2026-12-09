@@ -151,6 +151,6 @@ export function ProductReferencesManager({ productId, references }: { productId:
         </div></TableCell>
       </TableRow>)}</TableBody></Table>
       : <Empty><EmptyHeader><EmptyMedia variant="icon"><Hash/></EmptyMedia><EmptyTitle>Referans numarası yok</EmptyTitle>
-        <EmptyDescription>Bu ürünün otomatik OEM veya muadil numarası yok; yukarıdaki formla elle ekleyebilirsiniz.</EmptyDescription></EmptyHeader></Empty>}
+        <EmptyDescription>“Numara ekle” ile elle ekleyebilirsiniz.</EmptyDescription></EmptyHeader></Empty>}
   </div>;
 }
