@@ -29,5 +29,5 @@ export function CartQuantity({ productId, name, quantity, maxQuantity = 99, clas
         if(result.cartCount!==undefined) cartCount.set(result.cartCount);
       }
     });
-  }}>{Array.from({length:Math.max(quantity,maxQuantity,1)},(_,i)=><option key={i+1} value={i+1}>{i+1}</option>)}</select>{error && <p className="my-2 max-w-[420px] text-[13px] leading-5 text-[#ae3025]" role="alert">{error}</p>}</div>;
+  }}>{Array.from({length:Math.max(quantity,maxQuantity,1)},(_,i)=><option key={i+1} value={i+1}>{i+1}</option>)}</select>{error && <p className="my-2 max-w-[420px] text-[13px] leading-5 text-destructive-strong" role="alert">{error}</p>}</div>;
 }

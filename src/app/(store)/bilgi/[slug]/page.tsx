@@ -37,7 +37,7 @@ export default async function Info({params}:{params:Promise<{slug:string}>}) {
   {slug==="hakkimizda"&&<><JsonLd data={aboutPageJsonLd(`/bilgi/${slug}`,siteUrl)}/><AboutContent/></>}
   {slug==="yardim"&&<FaqContent/>}
   <Paragraphs items={page.paragraphs}/>
-  {slug==="uyumluluk"&&<p className="mb-6 text-sm leading-[1.9] text-[#546371]">Numarayı nerede bulacağını <Link className="text-primary underline underline-offset-3" href="/rehber/oem-numarasi-nedir-nasil-bulunur">OEM numarası nedir, nasıl bulunur?</Link> yazısında anlattık.</p>}
+  {slug==="uyumluluk"&&<p className="mb-6 text-sm leading-[1.9] text-muted-foreground">Numarayı nerede bulacağını <Link className="text-primary underline underline-offset-3" href="/rehber/oem-numarasi-nedir-nasil-bulunur">OEM numarası nedir, nasıl bulunur?</Link> yazısında anlattık.</p>}
   <Button nativeButton={false} className={storeButton({ intent: "primary", size: "lg" })} render={<Link href={catalogPath}/>}>Kataloğa göz at →</Button>
  </section>;
 }

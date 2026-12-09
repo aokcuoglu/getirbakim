@@ -16,7 +16,7 @@ export const useDismissNotice = () => useContext(DismissContext);
 export function AddressNoticeScope({ notice, noticeId, children }: { notice: string | null; noticeId: string; children: ReactNode }) {
   const [dismissedId, setDismissedId] = useState<string | null>(null);
   return <DismissContext.Provider value={() => setDismissedId(noticeId)}>
-    <div role="status" className="mx-auto max-w-[1120px]">{notice && dismissedId !== noticeId && <Alert className="mb-6 flex items-center gap-2 rounded-md border-0 bg-[#ebf5ed] p-[13px] text-sm leading-5 text-[#397247]"><Check className="size-[18px] shrink-0" aria-hidden/> {notice}</Alert>}</div>
+    <div role="status" className="mx-auto max-w-[1120px]">{notice && dismissedId !== noticeId && <Alert className="mb-6 flex items-center gap-2 rounded-md border-0 bg-success-subtle p-[13px] text-sm leading-5 text-success"><Check className="size-[18px] shrink-0" aria-hidden/> {notice}</Alert>}</div>
     {children}
   </DismissContext.Provider>;
 }

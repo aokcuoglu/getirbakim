@@ -14,7 +14,7 @@ import { orderReviewLines } from "@/modules/store/reviews";
 export const metadata: Metadata = { title: "Ürünlerini değerlendir", robots: privatePageRobots };
 
 const panel = "rounded-2xl border border-border bg-white p-[25px] text-sm max-[600px]:p-5";
-const noticeBox = "rounded-md border-0 bg-[#eaf1f7] p-[15px] text-sm leading-5 text-[#50718e]";
+const noticeBox = "rounded-md border-0 bg-accent p-[15px] text-sm leading-5 text-muted-foreground";
 const muted = "text-[13px] leading-[1.7] text-muted-foreground";
 const back = "inline-flex min-h-11 items-center text-sm leading-5 font-medium text-primary hover:underline";
 

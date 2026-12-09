@@ -45,6 +45,10 @@ References: the storefront redesign epic #1778 (owner decisions of 2026-12-08), 
 - The product name stays upright Manrope 700 (no display face on product names). The price is 800 with -0.02em tracking. Cards are `rounded-xl` with a hairline.
 - Secondary text is `text-muted-foreground`, links and code links `text-primary` (hover `brand-strong`), info and jump boxes `bg-accent` / `bg-tint`, tables and tabs hairline `--border` with `even:bg-tint` rows. Status copy uses `success` / `warning` / `destructive-strong` on their `-subtle` surfaces. The page and its components (purchase form, fitment, gallery, reviews, restock, discontinued) carry no hex colours.
 
+### Remaining pages (#1804)
+
+Cart, checkout, order, account, auth, garage, services, info, legal and guide pages use the same tokens: no 6-digit hex colour utilities in storefront `.tsx`/`.ts` outside `ui/` (ink alpha overlays and the brand-class badges excepted). Heroes are `.hero-gradient`; the photo hero component and its banner images are gone. The storefront stylesheet is back under its 248 KiB budget.
+
 ### Buttons and controls
 
 Storefront buttons take their size and colour from `storeButton({intent,size})` (`src/components/store-button.ts`) on `ui/button`; `ui/button` itself stays the registry's.

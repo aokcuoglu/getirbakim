@@ -46,7 +46,7 @@ import { contactEmail, contactPhone } from "@/lib/site";
 import { aboutContact } from "@/content/about";
 
 const eyebrow="mb-2 block text-[11px] leading-[18px] font-medium tracking-[1.2px] text-muted-foreground max-[600px]:text-[10px]";
-const noticeBox="rounded-md border-0 bg-[#eaf1f7] p-[15px] text-sm leading-5 text-[#50718e]";
+const noticeBox="rounded-md border-0 bg-accent p-[15px] text-sm leading-5 text-muted-foreground";
 const muted="text-sm leading-[22px] text-muted-foreground";
 const panel="rounded-2xl border border-border bg-white p-[25px] text-sm max-[600px]:p-5";
 const panelTitle="text-[23px] leading-[34px] font-semibold";

@@ -9,7 +9,7 @@ function FieldSkeleton({control="h-[52px]"}:{control?:string}) {
 
 /** Instant placeholder for /sepet and /siparis-olustur while the cart lines and prices load (#705). */
 export function CartSkeleton({title,label,checkout=false,rows=3}:{title:string;label:string;checkout?:boolean;rows?:number}) {
-  return <div className="bg-[#f8f9f9] text-foreground" role="status"><span className="sr-only">{label}</span>
+  return <div className="bg-muted text-foreground" role="status"><span className="sr-only">{label}</span>
     <section className="mx-auto min-h-[550px] w-full max-w-[1350px] px-[15px] pb-12 max-[760px]:px-3" aria-hidden>
       {checkout
         ? <div className="flex items-center justify-between gap-6 py-9 max-[760px]:flex-col max-[760px]:items-start max-[760px]:gap-5 max-[760px]:py-7"><p className="m-0 text-[28px] leading-9 font-semibold tracking-[-0.7px]">{title}</p>
