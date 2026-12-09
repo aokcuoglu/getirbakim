@@ -28,7 +28,7 @@ const failures = (scope: Scope) => scope.consecutive_failures + scope.commerce_f
  * Staleness / retry warning for one supplier's sync scopes, shown above the supplier page's tabs.
  * Silent while every scope is fresh and the scheduler reports in; a neutral note when the scheduler is off on purpose.
  */
-export function SupplierHealthStatus({ health, supplier, name, unit, warehouse, group = "", refresh, refreshField, refreshDescription, commerceLabel = "Fiyat · stok", liveCheckout = false, limit = 50 }: {
+export function SupplierHealthStatus({ health, supplier, name, unit, warehouse, group = "", refresh, refreshField, refreshDescription, commerceLabel = "Fiyat · stok", liveCheckout = false, limit = 50, compact = false }: {
   health: Health;
   supplier: "basbug" | "dinamik" | "seta";
   /** Supplier name used in titles, e.g. "Başbuğ". */
@@ -47,6 +47,8 @@ export function SupplierHealthStatus({ health, supplier, name, unit, warehouse, 
   liveCheckout?: boolean;
   /** Rows in the details table (Dinamik has ~800 brands). */
   limit?: number;
+  /** Above the page's tabs (#1825): title and one line only; the table and the retry form live on the sync tab. */
+  compact?: boolean;
 }) {
   const words = units[unit];
   const scopes = health.scopes.filter(scope => scope.supplier === supplier && (!warehouse || scope.warehouse === warehouse) && (!group || scope.list_group === group));
@@ -76,10 +78,16 @@ export function SupplierHealthStatus({ health, supplier, name, unit, warehouse, 
   // Same vocabulary as the feed status badge: all watched scopes past their SLA = "Güncel değil", some = "Kısmen güncel".
   const staleScopes = affected.filter(scope => scope.catalog_stale || scope.commerce_stale).length;
   const staleLabel = feedStateLabels[staleScopes === scopes.length ? "stale" : "partial"].toLocaleLowerCase("tr");
+  const title = staleScopes ? `${name} verileri ${staleLabel}; güncelleme gerekiyor` : affected.length ? `${name} güncellemeleri yeniden deneme bekliyor` : "Otomatik güncelleme çalışmıyor";
+  if (compact) return <Alert variant={affected.length ? "warning" : "info"} role="status">
+    {affected.length ? <TriangleAlert aria-hidden="true"/> : <Info aria-hidden="true"/>}
+    <AlertTitle>{title}</AlertTitle>
+    <AlertDescription>{affected.length > 0 ? `${number(affected.length)} ${words.locative} güncelleme sorunu var; son başarılı veriler gösteriliyor.` : "Zamanlayıcıdan sinyal yok; veriler kendiliğinden yenilenmez."} Ayrıntılar ve yeniden deneme “Senkronizasyon ve kalite” sekmesinde.</AlertDescription>
+  </Alert>;
   // Without affected scopes the only finding is a silent scheduler: an operational notice, the data itself is current.
   return <Alert variant={affected.length ? "warning" : "info"} aria-labelledby={titleId}>
     {affected.length ? <TriangleAlert aria-hidden="true"/> : <Info aria-hidden="true"/>}
-    <AlertTitle id={titleId}>{staleScopes ? `${name} verileri ${staleLabel}; güncelleme gerekiyor` : affected.length ? `${name} güncellemeleri yeniden deneme bekliyor` : "Otomatik güncelleme çalışmıyor"}</AlertTitle>
+    <AlertTitle id={titleId}>{title}</AlertTitle>
     <AlertDescription className="flex flex-col gap-2">
       <div role="status" className="flex flex-col gap-1">
         <p>{affected.length > 0 ? `${number(affected.length)} ${words.locative} güncelleme sorunu var. Son başarılı veriler gösteriliyor.` : "Veriler güncel ama zamanlayıcıdan sinyal yok; kendiliğinden yenilenmez."}{health.manual && " Otomatik güncelleme kapalı; veriyi elle yenileyin."}{liveCheckout && (commerceStale > 0 || catalogStale > 0) && " Canlı API kipinde süresi aşılan fiyatlar satışta gizlenir."}</p>

@@ -8,13 +8,17 @@ import { adminManualLists } from "@/modules/admin/manual";
 import { supplierSchedulerManual } from "@/modules/suppliers/health";
 import { feedIssueCount, feedStateLabels, feedStateTones, importErrorLabel, type FeedStatus } from "@/modules/suppliers/data-status";
 import { SupplierRefreshRunner, type SupplierRefreshScopes } from "@/components/admin/supplier-refresh-runner";
+import { SupplierRefreshDialog } from "@/components/admin/supplier-page";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { normalizeSearchParams, type SearchParams } from "@/lib/search-params";
 import { SupplierRejectedImports } from "@/components/admin/supplier-rejected-imports";
 import { SupplierPriceAnomalies } from "@/components/admin/supplier-price-anomalies";
 import { formatAgo, formatDate, formatInterval, formatNumber } from "@/modules/admin/format";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -57,8 +61,9 @@ type Row = {
 
 // Modeled on supplier-feed dashboards: one row per feed answering "is the data current, how complete is it,
 // what is open". Freshness is judged per scope against its SLA (stale_minutes), not by whether the scheduler runs.
-export default async function Suppliers() {
+export default async function Suppliers({ searchParams }: { searchParams: Promise<SearchParams> }) {
   await requireAdmin();
+  const tab = normalizeSearchParams(await searchParams).tab === "ayrintilar" ? "ayrintilar" : "sorunlar";
   // Started before the fast queries and handled here, so a rejection is never left unobserved.
   const catalog = adminSupplierCatalogMetrics().catch((error: unknown) => {
     console.error("Supplier catalog metrics failed", error);
@@ -143,14 +148,13 @@ export default async function Suppliers() {
   const manualScheduler = supplierSchedulerManual();
   const history = feeds.map(({ key, name }) => ({ key, name, ...attempts[key] })).filter(row => row.total);
 
-  const kpis: { label: string; value: ReactNode; note: ReactNode }[] = [
-    { label: "Tedarikçi ürünü", value: number(totals.present), note: `${number(rows.length)} kaynağın güncel listelerinde` },
-    { label: "Satışa açık", value: streamed(catalog, all => number(catalogTotals(all).saleable), "h-8 w-24"),
-      note: streamed(catalog, all => `${percent(catalogTotals(all).saleable, totals.present)} · fiyatlı ve stokta`, "h-4 w-32") },
-    { label: "Fiyat bilgisi olan", value: percent(totals.priced, totals.present), note: `${number(totals.priced)} ürün` },
-    { label: "Stokta olan", value: streamed(catalog, all => percent(catalogTotals(all).available, totals.present), "h-8 w-24"),
-      note: streamed(catalog, all => `${number(catalogTotals(all).available)} ürün`, "h-4 w-32") },
+  const kpis: { label: string; value: ReactNode }[] = [
+    { label: "Tedarikçi ürünü", value: number(totals.present) },
+    { label: "Satışa açık", value: streamed(catalog, all => number(catalogTotals(all).saleable), "h-8 w-24") },
+    { label: "Fiyat bilgisi olan", value: percent(totals.priced, totals.present) },
+    { label: "Stokta olan", value: streamed(catalog, all => percent(catalogTotals(all).available, totals.present), "h-8 w-24") },
   ];
+  const openCount = issues.length + rejected.length;
 
   return <div className="flex flex-col gap-6">
     <div className="flex flex-wrap items-end justify-between gap-4">
@@ -161,27 +165,31 @@ export default async function Suppliers() {
           <p>Açık sorunlar yalnız şu an geçerli olanlardır. Başarısız ya da kalite kontrolünde reddedilen bir denemeden sonra aynı kapsam başarıyla yenilendiyse çözülmüş sayılır; reddedilen çekimlerde önceki veri korunur.</p>
           <p>“Tüm tedarikçileri güncelle” zamanlayıcıyı beklemeden SETA’yı, Başbuğ gruplarını ve son 24 saatte güncellenmemiş Dinamik markalarını sırayla çeker; Dinamik markaları birkaç saniye, Başbuğ grupları yarım dakikaya kadar sürer.</p>
         </PageHelp></div>
-        <p className="text-muted-foreground">Ürün, fiyat ve stok akışlarının durumu.</p>
+        <p className="text-muted-foreground">{allFresh && feedProblems === 0 ? "Tüm veriler güncel" : `${number(feedProblems)} kapsamda veri sorunu`} · son güncelleme {formatAgo(lastUpdate, { now, fallback: "yok", justNow: "az önce" })}</p>
       </div>
+      <SupplierRefreshDialog title="Tüm tedarikçileri güncelle" description={`SETA · ${number(plan.basbug.length)} Başbuğ grubu · ${number(plan.dinamikStale.length)} eski Dinamik markası`}>
+        <SupplierRefreshRunner scopes={refreshScopes} label="Tüm tedarikçileri güncelle" ariaLabel="Tüm tedarikçileri güncelle"
+          description={`${number(refreshCount)} kapsam sırayla yenilenir; sayfayı açık tutun.`}/>
+      </SupplierRefreshDialog>
     </div>
 
-    {feedProblems === 0 && allFresh
-      ? <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertTitle>Tüm tedarikçi verileri güncel</AlertTitle>
-          <AlertDescription>Son güncelleme {time(lastUpdate)}.</AlertDescription></Alert>
-      : <Alert variant="warning"><TriangleAlert aria-hidden="true"/><AlertTitle>{number(feedProblems)} kapsamda veri sorunu var</AlertTitle>
-          <AlertDescription>Ayrıntılar “Açık sorunlar” bölümünde; mağaza son başarılı veriyi kullanıyor.</AlertDescription></Alert>}
-    {!scheduler?.alive && <Alert variant="info"><Info aria-hidden="true"/><AlertTitle>{manualScheduler ? "Otomatik güncelleme kapalı" : "Otomatik güncelleme çalışmıyor"}</AlertTitle>
+    {!scheduler?.alive && !manualScheduler && automated && <Alert variant="warning"><TriangleAlert aria-hidden="true"/><AlertTitle>Otomatik güncelleme çalışmıyor</AlertTitle>
       <AlertDescription>
-        {manualScheduler ? "Bu ortamda zamanlayıcı bilerek kapalı (SUPPLIER_SCHEDULER=manual)." : automated ? "Zamanlayıcıdan sinyal gelmiyor; veriler kendiliğinden yenilenmez." : "Bütün kapsamlarda otomatik çekim kapalı."} Son otomatik geçiş: {scheduler ? `${time(scheduler.finished_at ?? scheduler.started_at)}${scheduler.succeeded === false ? " (hatayla bitti)" : ""}` : "kayıt yok"}.
+        Zamanlayıcıdan sinyal gelmiyor; veriler kendiliğinden yenilenmez. Son otomatik geçiş: {scheduler ? `${time(scheduler.finished_at ?? scheduler.started_at)}${scheduler.succeeded === false ? " (hatayla bitti)" : ""}` : "kayıt yok"}.
       </AlertDescription></Alert>}
 
     <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Özet">
       {kpis.map(kpi => <Card key={kpi.label}>
         <CardHeader><CardDescription>{kpi.label}</CardDescription><CardTitle className="text-2xl font-semibold tabular-nums">{kpi.value}</CardTitle></CardHeader>
-        <CardFooter className="text-muted-foreground">{kpi.note}</CardFooter>
       </Card>)}
     </section>
 
+    <Tabs value={tab}><TabsList variant="line" aria-label="Tedarikçi durumu" activateOnFocus={false}>
+      <TabsTrigger value="sorunlar" nativeButton={false} render={<Link href="/yonetim/tedarikciler" scroll={false}/>}>Açık sorunlar{openCount > 0 && <Badge variant="secondary" className="tabular-nums">{number(openCount)}</Badge>}</TabsTrigger>
+      <TabsTrigger value="ayrintilar" nativeButton={false} render={<Link href="/yonetim/tedarikciler?tab=ayrintilar" scroll={false}/>}>Ayrıntılar</TabsTrigger>
+    </TabsList></Tabs>
+
+    {tab === "sorunlar" ? <>
     <Card role="region" aria-labelledby="supplier-issues">
       <CardHeader><CardTitle><h2 id="supplier-issues">Açık sorunlar</h2></CardTitle></CardHeader>
       <CardContent>
@@ -202,13 +210,8 @@ export default async function Suppliers() {
     </Card>
 
     {anomalies.length > 0 && <SupplierPriceAnomalies rows={anomalies}/>}
-
-    <Card role="region" aria-labelledby="supplier-refresh">
-      <CardHeader><CardTitle><h2 id="supplier-refresh">Verileri güncelle</h2></CardTitle>
-        <CardDescription>SETA · {number(plan.basbug.length)} Başbuğ grubu · {number(plan.dinamikStale.length)} eski Dinamik markası</CardDescription></CardHeader>
-      <CardContent><SupplierRefreshRunner scopes={refreshScopes} label="Tüm tedarikçileri güncelle" ariaLabel="Tüm tedarikçileri güncelle"
-        description={`${number(refreshCount)} kapsam sırayla yenilenir; sayfayı açık tutun.`}/></CardContent>
-    </Card>
+    </> : <>
+    {manualScheduler && <p className="text-muted-foreground">Bu ortamda zamanlayıcı bilerek kapalı (SUPPLIER_SCHEDULER=manual); veriler “Güncelle” ile yenilenir.</p>}
 
     <Card role="region" aria-labelledby="supplier-feeds">
       <CardHeader><CardTitle><h2 id="supplier-feeds">Veri akışları</h2></CardTitle></CardHeader>
@@ -258,5 +261,6 @@ export default async function Suppliers() {
             <EmptyTitle>Çekim yok</EmptyTitle><EmptyDescription>Son 24 saatte tedarikçi çekimi yapılmadı.</EmptyDescription></EmptyHeader></Empty>}
       </CardContent>
     </Card>
+    </>}
   </div>;
 }
