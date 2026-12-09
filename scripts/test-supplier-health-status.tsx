@@ -70,6 +70,14 @@ test("the health body reports open price anomalies without changing the status (
   for (const open of [0, 7, null]) assert.deepEqual([supplierHealthBody(unhealthy, open).status, supplierHealthBody(unhealthy, open).body.status], [503, "degraded"]);
 });
 
+test("oldest_commerce_success reads only the scopes with commerce sync on (#1808)", () => {
+  const older = new Date(Date.now() - 3_600_000), newer = new Date();
+  const scopes = [scope("dinamik", "FTE"), scope("basbug", "FIAT", { commerce_enabled: true, commerce_last_success_at: newer }), scope("basbug", "BMW", { commerce_enabled: true, commerce_last_success_at: older })];
+  assert.equal(supplierHealthBody(health(scopes), 0).body.oldest_commerce_success, older.toISOString());
+  assert.equal(supplierHealthBody(health([...scopes, scope("basbug", "CIN", { commerce_enabled: true, commerce_last_success_at: null })]), 0).body.oldest_commerce_success, null);
+  assert.equal(supplierHealthBody(health([scope("dinamik", "FTE")]), 0).body.oldest_commerce_success, null);
+});
+
 test("the quality card adds a price anomaly figure that links to the page's group", () => {
   const quality = { uniqueProducts: 10, productRows: 10, missingPrices: 0, duplicateCodes: 0, conflictingCodes: 0 };
   const some = render(<SupplierQualityCard quality={quality} filters={{ group: "OTHER" }} priceAnomalies={{ open: 2, filters: { group: "FIAT" } }}/>);
