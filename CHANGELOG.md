@@ -4,10 +4,13 @@ All notable changes to this project are documented here. Versions follow [SemVer
 
 ## v0.58.0 — 2026-12-08
 
-Release of `dev` since v0.57.0 (7 pull requests). This release:
+Release of `dev` since v0.57.0 (10 pull requests). This release:
 - turns the vehicle picker into a four-field form (Marka → Model yılı → Model → Motor), asks the year before the model in the words of the registration (ruhsat), and asks about the body or generation only when the answer matters;
 - lists only the garage vehicle's fitting products on a listing while a vehicle is selected;
 - redesigns the product page for shoppers, with part-type and brand notes, and brings the same language to listing cards and the sidebar;
+- adds an "Araç markaları" menu to the header: makes, their models in sections, and generation cards with photos and years;
+- lays the foundations of the storefront redesign: cobalt colours, Manrope type, buttons and cards;
+- keeps only priced products and vehicle category pages with a full listing page in the sitemap;
 - lets `fetch-types` ask parts2world only the articles of uncategorized enrichments.
 
 It does not deploy; AWS production is released separately through `release-aws.yml`.
@@ -35,9 +38,23 @@ It does not deploy; AWS production is released separately through `release-aws.y
 - **Consumer-friendly listing cards and sidebar** ([#1768](https://github.com/aokcuoglu/getirbakim/pull/1768), [#1767](https://github.com/aokcuoglu/getirbakim/issues/1767)):
   - Grid cards follow the product page (#1757): two-line titles, folded specifications, a tinted stock line and a full-width one-unit "Sepete ekle". Compare and the safety link show only in list view. Four columns from 1280px.
   - The sidebar uses rounded cards with a blue-tint active category; popular makes show as chips. Stray-word and unused card header utilities were dropped to keep the storefront sheet under its 248 KB budget ([#1776](https://github.com/aokcuoglu/getirbakim/pull/1776), [#1775](https://github.com/aokcuoglu/getirbakim/issues/1775)).
+- **"Araç markaları" menu in the header** ([#1780](https://github.com/aokcuoglu/getirbakim/pull/1780), [#1772](https://github.com/aokcuoglu/getirbakim/issues/1772)):
+  - Next to the catalog menu: 16 popular makes with logos, the chosen make's models with a search box, and generation cards (photo, name, years) that open the existing model pages.
+  - Models are grouped as popular (a curated list in `src/modules/store/make-menu.ts`), other, commercial, classic (production ended before 2000) and motorcycles. Only models that list products appear. Familiar names are kept ("Egea / Tipo", "Symbol / Thalia").
+  - Desktop: a three-column panel with hover selection. Phones: one step at a time (make → model → generation) with a back button. The menu adds no bytes to the storefront stylesheet.
+- **Storefront design foundations** ([#1781](https://github.com/aokcuoglu/getirbakim/pull/1781), [#1779](https://github.com/aokcuoglu/getirbakim/issues/1779), phase 1 of [#1778](https://github.com/aokcuoglu/getirbakim/issues/1778)):
+  - Cobalt primary, ink and muted text tokens, 12px radius and navy shadows; every text pair is at least 4.5:1.
+  - Manrope (body) and Plus Jakarta Sans (display), self-hosted and subset; Inter stays only in `/yonetim`.
+  - Buttons, cards and fields follow the new tokens. `/yonetim` is unchanged.
 - **`fetch-types --uncategorized`** ([#1760](https://github.com/aokcuoglu/getirbakim/pull/1760), [#1749](https://github.com/aokcuoglu/getirbakim/issues/1749)):
   - Without the flag, `fetch-types` asks every parts2world article without a stored answer. On production that is ~154k articles, about 110 h under collect's locks.
   - With the flag it asks only the articles of enrichments without categories that the crawl catalog does not name either: ~36k.
+
+### Changed
+- **Sitemap lists only pages that can sell and rank** ([#1773](https://github.com/aokcuoglu/getirbakim/pull/1773), [#1742](https://github.com/aokcuoglu/getirbakim/issues/1742)):
+  - A product is in the sitemap, IndexNow and the merchant feed, and indexable, only when it has a cost price and no open price anomaly. Unpriced pages answer 200 with `noindex,follow`. Dinamik price-only cards are `noindex` and out of the sitemap.
+  - Make and model category pages need 24 products (one full listing page). `model-categories.xml` no longer silently truncates at 45,000 URLs.
+  - Measured on dev data: ~559k products stay, ~2.2k drop out; model × category URLs go from 77k (45k served) to 28k.
 
 ### Deploy and operations
 - No `db:setup` change; no vehicle data change.
