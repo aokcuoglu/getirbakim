@@ -6,7 +6,8 @@ import { normalizeSearchParams, type SearchParams } from "@/lib/search-params";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { EditDialog } from "@/components/admin/edit-dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Pagination, PaginationContent, PaginationItem } from "@/components/ui/pagination";
@@ -15,7 +16,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { findEquivalentTargets, findMergeTargets, getMasterProduct, getProductHistory, supplierNames } from "@/modules/admin/products";
 import { recentApprovedReviewCount } from "@/modules/admin/reviews";
-import { overrideValueText, productOverrideFields, productOverrideLabels, type ProductOverrideField } from "@/modules/admin/product-override-fields";
+import { campaignTimeText, overrideValueText, priceText, productOverrideFields, productOverrideLabels, type ProductOverrideField } from "@/modules/admin/product-override-fields";
 import { productTab, productTabHref, visibleProductTabs } from "@/modules/admin/product-tabs";
 import { ProductTabAnchor } from "@/components/admin/product-tab-anchor";
 import { ProductPriceForm } from "@/components/admin/product-price-form";
@@ -86,10 +87,20 @@ export default async function MasterProduct({ params, searchParams }: { params: 
   const now = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
     .format(new Date()).replace(" ", "T");
   const fixed = edit?.price_kurus ?? null;
+  // The store card as the customer sees it; "Elle" marks a value the admin set (#1814).
+  const storeSummary: [string, string, boolean][] = [
+    ["Ad", edit?.name ?? override.automatic.name ?? product.code, edit?.name != null],
+    ["Kategori", edit?.category_id != null ? categoryLabels.get(String(edit.category_id)) ?? String(edit.category_id)
+      : override.automatic.categories.map(category => categoryLabels.get(String(category.id)) ?? category.name).join(", ") || "Yok", edit?.category_id != null],
+    ["Marka", edit?.brand ?? (override.automatic.brand || "—"), edit?.brand != null],
+    ["Parça numarası", edit?.part_number ?? override.automatic.code ?? product.code, edit?.part_number != null],
+    ["Mağazada", edit?.hidden ? "Gizli" : "Yayında", Boolean(edit?.hidden)],
+    ["Kısa açıklama", edit?.short_description ?? "Yok", edit?.short_description != null],
+  ];
 
   const identity = <Card>
     <CardHeader><CardTitle><h2>Ürün kimliği</h2></CardTitle>
-      <CardDescription>Aynı marka anahtarı ve parça numarasına sahip tedarikçi kayıtları otomatik olarak bu ürüne bağlanır.</CardDescription></CardHeader>
+      <CardDescription>Aynı marka anahtarı ve parça numarasındaki kayıtlar bu ürüne bağlanır.</CardDescription></CardHeader>
     <CardContent><dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <div className="flex flex-col gap-1"><dt className="text-muted-foreground">Marka anahtarı</dt><dd className="font-mono">{product.brand}</dd></div>
       <div className="flex flex-col gap-1"><dt className="text-muted-foreground">Parça numarası</dt><dd className="font-mono">{product.part_number}</dd></div>
@@ -105,7 +116,7 @@ export default async function MasterProduct({ params, searchParams }: { params: 
   return <div className="flex flex-col gap-6">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{product.name ?? product.code}</h1>
+        <h1 className="font-display text-3xl font-extrabold tracking-tight italic">{product.name ?? product.code}</h1>
         <p className="text-muted-foreground">{label === product.code ? null : <>{brand} · </>}<span className="font-mono">{product.code}</span></p>
         {(edit || hasReferences || hasSpecs || hasFitments) && <div className="flex flex-wrap gap-2">
           {edit?.hidden && <StatusBadge tone="warning" icon={EyeOff}>Mağazada gizli</StatusBadge>}
@@ -118,10 +129,10 @@ export default async function MasterProduct({ params, searchParams }: { params: 
       </div>
     </div>
     {query.split && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>Kayıt ayrıldı ve <Link className="underline underline-offset-4" href={`/yonetim/urunler/${query.split}`}>ayrı bir ürün</Link> oldu; mağazada ayrı listeleniyor.</AlertDescription></Alert>}
-    {query.joined && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>Ayırma kaldırıldı; kayıt bu ürüne döndü. Mağazada bir sonraki eşleştirme yenilemesinde birleşir.</AlertDescription></Alert>}
-    {query.merged && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>Ürünler birleştirildi; tüm kaynaklar bu üründe ve mağazada tek ürün olarak satılıyor. Yanlışsa ilgili kaynağı “Geri al” ile ayırın.</AlertDescription></Alert>}
-    {query.merged === "hidden" && <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>Birleşen ürün mağazada gizliydi; gizlilik bu ürüne taşındı ve ürün artık mağazada görünmüyor. Satışa açmak için “Mağazada yayında”yı açıp kaydedin.</AlertDescription></Alert>}
-    {query.merged && query.oem === "hidden" && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>Birleşen üründen tedarikçi OEM alanı gizliliği taşındı; tedarikçi OEM numaraları mağazada görünmüyor. “Referans numaraları”ndan yeniden gösterebilirsiniz.</AlertDescription></Alert>}
+    {query.joined && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>Ayırma kaldırıldı; kayıt sonraki eşleştirme yenilemesinde bu ürüne birleşir.</AlertDescription></Alert>}
+    {query.merged && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>Ürünler birleştirildi; yanlışsa ilgili kaynağı “Geri al” ile ayırın.</AlertDescription></Alert>}
+    {query.merged === "hidden" && <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>Birleşen ürün gizliydi; bu ürün de artık mağazada gizli. Açmak için mağaza bilgilerinden “Mağazada yayında”yı açın.</AlertDescription></Alert>}
+    {query.merged && query.oem === "hidden" && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>Tedarikçi OEM gizliliği de taşındı; “Referans numaraları”ndan yeniden gösterebilirsiniz.</AlertDescription></Alert>}
     {query.merged && query.images && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>{query.images === "kept"
       ? "Birleşen ürünün görselleri, bu üründe görsel olduğu için taşınmadı."
       : `${Number(query.images) || 0} görsel birleşen üründen taşındı; birleştirme geri alınırsa kaldırılır.`}</AlertDescription></Alert>}
@@ -136,9 +147,9 @@ export default async function MasterProduct({ params, searchParams }: { params: 
       <AlertDescription>Kayıtları <Link className="underline underline-offset-4" href={`/yonetim/urunler/${merged.id}`}>{fitmentSourceLabel(merged.brand_label, merged.code)}</Link> ürününe taşındı (marka eşleştirme kararı).</AlertDescription></Alert>}
     {edit?.hidden && <Alert variant="warning"><TriangleAlert aria-hidden="true"/><AlertTitle>Mağazada gizli</AlertTitle>
       <AlertDescription>Ürün mağazada, sepette, bayi API&apos;sinde ve bakım setlerinde görünmez; kaynaklar satışa kapalı görünür.{recentReviews > 0
-        && ` Son bir yılda onaylanmış ${formatNumber(recentReviews)} değerlendirmesi olduğu için ürün sayfası, “Bu ürün artık satılmıyor” notu ve değerlendirmelerle açık kalır; satın alınamaz ve arama motorlarında görünmez.`}</AlertDescription></Alert>}
+        && ` Onaylı değerlendirmeleri olduğu için sayfası “artık satılmıyor” notuyla açık kalır.`}</AlertDescription></Alert>}
     {!edit?.hidden && recentReviews > 0 && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertTitle>Yayındaki değerlendirmeler</AlertTitle>
-      <AlertDescription>Bu ürünün son bir yılda onaylanmış {formatNumber(recentReviews)} değerlendirmesi var. Gizlerseniz ürün satışa kapanır; sayfası yalnızca değerlendirmelerle açık kalır, çünkü onaylı değerlendirmeler en az bir yıl yayında kalmalıdır.</AlertDescription></Alert>}
+      <AlertDescription>Son bir yılda {formatNumber(recentReviews)} onaylı değerlendirme var; gizlenirse sayfa yalnız değerlendirmelerle açık kalır.</AlertDescription></Alert>}
 
     <Tabs value={tab}><ScrollArea className="w-full pb-2">
       <TabsList variant="line" aria-label="Ürün bölümleri">{visibleProductTabs(Boolean(merged)).map(item =>
@@ -150,15 +161,20 @@ export default async function MasterProduct({ params, searchParams }: { params: 
     {tab === "bilgiler" && <>
     {!merged && <Card id="magaza">
       <CardHeader><CardTitle><h2>Mağaza bilgileri</h2></CardTitle>
-        <CardDescription>Elle girilen değer tedarikçi ve zenginleştirme verisinin yerine geçer; tedarikçi güncellemeleri ve yenilemeler onu değiştirmez. Boş bırakılan alan otomatik kaynaktan gelir.</CardDescription></CardHeader>
-      <CardContent>
+        <CardDescription>Boş alanlar otomatik kaynaktan gelir.</CardDescription>
+        <CardAction><EditDialog title="Mağaza bilgileri" description="Elle girilen değer otomatik verinin yerine geçer; boş alan otomatik kalır.">
         <ProductOverrideForm productId={product.id} values={edit && { name: edit.name, description: edit.description, short_description: edit.short_description, seo_title: edit.seo_title,
           seo_description: edit.seo_description, category_id: edit.category_id, hidden: edit.hidden, brand: edit.brand, part_number: edit.part_number }}
           version={edit?.version ?? automaticVersion} categories={categoryOptions} brands={brandOptions}
           automatic={{ name: override.automatic.name ?? product.code, description: override.automatic.description,
             category: override.automatic.categories.map(category => categoryLabels.get(String(category.id)) ?? category.name).join(", ") || null,
             brand: override.automatic.brand ?? "", partNumber: override.automatic.code ?? product.code }}/>
-      </CardContent>
+        </EditDialog></CardAction></CardHeader>
+      <CardContent><dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {storeSummary.map(([term, value, manual]) => <div key={term} className="flex min-w-0 flex-col gap-1">
+          <dt className="flex items-center gap-2 text-muted-foreground">{term}{manual && <Badge variant="info">Elle</Badge>}</dt><dd className="truncate">{value}</dd>
+        </div>)}
+      </dl></CardContent>
     </Card>}
 
     {identity}
@@ -167,18 +183,23 @@ export default async function MasterProduct({ params, searchParams }: { params: 
     {tab === "fiyat" && <>
     {!merged && <Card id="fiyat">
       <CardHeader><CardTitle><h2>Fiyat</h2></CardTitle>
-        <CardDescription>Sabit fiyat formülün yerine, kampanya fiyatı belirlenen süre boyunca normal fiyatın altında tüm kaynaklara uygulanır. Tedarikçi verisi eksik kaynak satışa açılmaz; maliyet altı fiyat uyarıyla kaydedilir.</CardDescription></CardHeader>
-      <CardContent>
+        <CardDescription>Sabit fiyat formülün, kampanya fiyatı normal fiyatın yerine geçer.</CardDescription>
+        <CardAction><EditDialog title="Fiyat" description="Tedarikçi verisi eksik kaynak satışa açılmaz; maliyet altı fiyat uyarıyla kaydedilir.">
         <ProductPriceForm productId={product.id} version={edit?.version ?? automaticVersion} now={now}
           values={edit && { price_kurus: edit.price_kurus, sale_price_kurus: edit.sale_price_kurus, sale_from: edit.sale_from, sale_until: edit.sale_until }}
           sources={sources.filter(source => source.saleable).map(source => ({ id: source.id, code: source.code, available: source.available,
             auto: source.auto_price, cost: source.cost_kurus, vat: source.vat_percent }))}/>
-      </CardContent>
+        </EditDialog></CardAction></CardHeader>
+      <CardContent><dl className="grid gap-4 sm:grid-cols-3">
+        <div className="flex flex-col gap-1"><dt className="text-muted-foreground">Satış fiyatı</dt><dd className="tabular-nums">{fixed === null ? "Formülle" : priceText(fixed)}</dd></div>
+        <div className="flex flex-col gap-1"><dt className="text-muted-foreground">Kampanya fiyatı</dt><dd className="tabular-nums">{edit?.sale_price_kurus == null ? "Yok" : priceText(edit.sale_price_kurus)}</dd></div>
+        <div className="flex flex-col gap-1"><dt className="text-muted-foreground">Kampanya süresi</dt><dd className="tabular-nums">{edit?.sale_price_kurus == null ? "—" : [edit.sale_from ? campaignTimeText(edit.sale_from) : "Hemen", edit.sale_until ? campaignTimeText(edit.sale_until) : "Süresiz"].join(" – ")}</dd></div>
+      </dl></CardContent>
     </Card>}
 
     <Card>
       <CardHeader><CardTitle><h2>Tedarikçi kaynakları</h2></CardTitle>
-        <CardDescription>Mağaza stokta olan en ucuz kaynağı satar; fiyat eşitse maliyeti düşük olan, o da eşitse ürünün kendi kaydı önce gelir. Kayıt bu ürün değilse “Ayır” deyin: ayrı bir ürün olur. Elle verilen kararları yenilemeler değiştirmez; “Geri al” kaydı kendi ürününe döndürür.</CardDescription></CardHeader>
+        <CardDescription>Stokta olan en ucuz kaynak satılır.</CardDescription></CardHeader>
       <CardContent className="flex flex-col gap-4">{edit && multiple && <Alert variant="warning"><TriangleAlert aria-hidden="true"/>
         <AlertDescription>Bu ürünün elle düzenlenmiş mağaza bilgileri veya fiyatı{edit.hidden ? " (mağazada gizli)" : ""} var. “Ayır” ile çıkan kayıt bu düzenlemeleri taşımaz{edit.hidden ? " ve mağazada yeniden görünür" : ""}.</AlertDescription></Alert>}
         {sources.length ? <Table><caption className="sr-only">Tedarikçi kaynakları</caption>
@@ -228,10 +249,10 @@ export default async function MasterProduct({ params, searchParams }: { params: 
     {tab === "eslestirme" && merge && equivalentSearch && <>
     <Card id="birlestir">
       <CardHeader><CardTitle><h2>Başka ürünle birleştir</h2></CardTitle>
-        <CardDescription>Otomatik eşleşmenin kaçırdığı aynı ürünü bulun: parça numarası veya tedarikçi koduyla arayın. Birleşince tüm kaynaklar tek üründe toplanır; Başbuğ&apos;un sattığı ürün kimliğini korur. Farklı marka aynı ürün değildir: yerine kullanılabiliyorsa “Muadil” ile bağlayın.</CardDescription></CardHeader>
+        <CardDescription>Otomatik eşleşmenin kaçırdığı aynı ürünü bul ve birleştir.</CardDescription></CardHeader>
       <CardContent className="flex flex-col gap-4">
         {edit && <Alert variant="warning"><TriangleAlert aria-hidden="true"/>
-          <AlertDescription>Bu ürünün elle düzenlenmiş mağaza bilgileri veya fiyatı{edit.hidden ? " (mağazada gizli)" : ""} var. Birleşince kimliğini koruyan üründe düzenleme yoksa bu düzenlemeler ona taşınır{edit.hidden ? " ve birleşen ürün gizli kalır" : ""}; varsa onunkiler geçerli olur.</AlertDescription></Alert>}
+          <AlertDescription>Bu ürünün elle düzenlenmiş mağaza bilgileri veya fiyatı{edit.hidden ? " (mağazada gizli)" : ""} var. Birleşince hedefte düzenleme yoksa bunlar taşınır{edit.hidden ? " (gizlilik dahil)" : ""}; varsa hedefinkiler geçerli olur.</AlertDescription></Alert>}
         <form className="flex flex-wrap items-center gap-2" action={`/yonetim/urunler/${product.id}#birlestir`}>
           <input type="hidden" name="tab" value="eslestirme"/>
           {query.eq_q !== undefined && <input type="hidden" name="eq_q" value={equivalentSearch.q}/>}
@@ -260,7 +281,7 @@ export default async function MasterProduct({ params, searchParams }: { params: 
 
     <Card id="muadil">
       <CardHeader><CardTitle><h2>Muadil ürünler</h2></CardTitle>
-        <CardDescription>Kod veya OEM numarasıyla arayıp muadil ekleyin. Aynı ürün değil, yerine kullanılabilecek ürünler: ortak OEM numarası, SETA gibi tedarikçilerin rakip kodu referansı, “Muadil” marka kararı veya elle bağlantı. Yanlış bağlantıyı “Kaldır” ile çıkarın; yenilemeler yeniden eklemez.</CardDescription></CardHeader>
+        <CardDescription>Yerine kullanılabilecek ürünler.</CardDescription></CardHeader>
       <CardContent className="flex flex-col gap-4">
         <form className="flex flex-wrap items-center gap-2" action={`/yonetim/urunler/${product.id}#muadil`}>
           <input type="hidden" name="tab" value="eslestirme"/>
@@ -311,7 +332,7 @@ export default async function MasterProduct({ params, searchParams }: { params: 
     {tab === "gecmis" && history && <>
     <Card id="gecmis">
       <CardHeader><CardTitle><h2>Değişiklik geçmişi</h2></CardTitle>
-        <CardDescription>Sayfa başına 50 kayıt; toplu araç ekleme ve kopyalar tek satırda gösterilir. “Otomatik”, alanın tedarikçi ve zenginleştirme verisinden (fiyatta formülden) geldiğini gösterir.</CardDescription></CardHeader>
+        <CardDescription>Bu ürünün değişiklik geçmişi.</CardDescription></CardHeader>
       <CardContent className="flex flex-col gap-4">
         {history.batch && <div className="flex flex-col items-start gap-2">
           <Alert variant="info"><Info aria-hidden="true"/><AlertDescription>Toplu işlemin {formatNumber(history.batchTypes ?? history.total)} araç tipi gösteriliyor.{history.batchTypes !== null && history.total > history.batchTypes && history.page === history.pages && " Son satır kopyanın özetidir."}</AlertDescription></Alert>

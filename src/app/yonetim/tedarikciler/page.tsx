@@ -1,3 +1,4 @@
+import { PageHelp } from "@/components/admin/page-help";
 import Link from "next/link";
 import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react";
 import { Suspense, type ReactNode } from "react";
@@ -154,19 +155,24 @@ export default async function Suppliers() {
   return <div className="flex flex-col gap-6">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Tedarikçi veri akışları</h1>
-        <p className="text-muted-foreground">Tedarikçilerden gelen ürün, fiyat ve stok verilerinin güncelliği, kapsamı ve açık sorunları.</p>
+        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Tedarikçi veri akışları</h1><PageHelp>
+          <p>Durum, her kapsamın güncellik süresi içinde çekilip çekilmediğini gösterir; zamanlayıcıdan bağımsızdır. Sorunlu kapsamlarda mağaza son başarılı çekimin verisini kullanır.</p>
+          <p>Oranlar tedarikçinin güncel listesindeki ürünlere göredir; satışa açık ürün fiyatlı ve stokta olandır.</p>
+          <p>Açık sorunlar yalnız şu an geçerli olanlardır. Başarısız ya da kalite kontrolünde reddedilen bir denemeden sonra aynı kapsam başarıyla yenilendiyse çözülmüş sayılır; reddedilen çekimlerde önceki veri korunur.</p>
+          <p>“Tüm tedarikçileri güncelle” zamanlayıcıyı beklemeden SETA’yı, Başbuğ gruplarını ve son 24 saatte güncellenmemiş Dinamik markalarını sırayla çeker; Dinamik markaları birkaç saniye, Başbuğ grupları yarım dakikaya kadar sürer.</p>
+        </PageHelp></div>
+        <p className="text-muted-foreground">Ürün, fiyat ve stok akışlarının durumu.</p>
       </div>
     </div>
 
     {feedProblems === 0 && allFresh
       ? <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertTitle>Tüm tedarikçi verileri güncel</AlertTitle>
-          <AlertDescription>Son güncelleme {time(lastUpdate)}. API akışlarının bütün kapsamları güncellik süresi içinde çekildi; eksik veya hata veren kapsam yok.</AlertDescription></Alert>
+          <AlertDescription>Son güncelleme {time(lastUpdate)}.</AlertDescription></Alert>
       : <Alert variant="warning"><TriangleAlert aria-hidden="true"/><AlertTitle>{number(feedProblems)} kapsamda veri sorunu var</AlertTitle>
-          <AlertDescription>Ayrıntılar “Açık sorunlar” bölümünde. Sorunlu kapsamlarda mağaza son başarılı çekimin verisini kullanıyor.</AlertDescription></Alert>}
+          <AlertDescription>Ayrıntılar “Açık sorunlar” bölümünde; mağaza son başarılı veriyi kullanıyor.</AlertDescription></Alert>}
     {!scheduler?.alive && <Alert variant="info"><Info aria-hidden="true"/><AlertTitle>{manualScheduler ? "Otomatik güncelleme kapalı" : "Otomatik güncelleme çalışmıyor"}</AlertTitle>
       <AlertDescription>
-        {manualScheduler ? "Bu ortamda zamanlayıcı bilerek çalıştırılmıyor (SUPPLIER_SCHEDULER=manual)." : automated ? "Zamanlayıcıdan çalışma sinyali gelmiyor; veriler kendiliğinden yenilenmeyecek." : "Bütün kapsamlarda otomatik çekim kapalı."} Güncellik süresi dolmadan “Tüm tedarikçileri güncelle” ile yenileyin. Son otomatik geçiş: {scheduler ? `${time(scheduler.finished_at ?? scheduler.started_at)}${scheduler.succeeded === false ? " (hatayla bitti)" : ""}` : "kayıt yok"}.
+        {manualScheduler ? "Bu ortamda zamanlayıcı bilerek kapalı (SUPPLIER_SCHEDULER=manual)." : automated ? "Zamanlayıcıdan sinyal gelmiyor; veriler kendiliğinden yenilenmez." : "Bütün kapsamlarda otomatik çekim kapalı."} Son otomatik geçiş: {scheduler ? `${time(scheduler.finished_at ?? scheduler.started_at)}${scheduler.succeeded === false ? " (hatayla bitti)" : ""}` : "kayıt yok"}.
       </AlertDescription></Alert>}
 
     <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Özet">
@@ -177,8 +183,7 @@ export default async function Suppliers() {
     </section>
 
     <Card role="region" aria-labelledby="supplier-issues">
-      <CardHeader><CardTitle><h2 id="supplier-issues">Açık sorunlar</h2></CardTitle>
-        <CardDescription>Yalnız şu an geçerli olanlar. Sonradan başarıyla yenilenen kapsamların eski hataları burada yer almaz.</CardDescription></CardHeader>
+      <CardHeader><CardTitle><h2 id="supplier-issues">Açık sorunlar</h2></CardTitle></CardHeader>
       <CardContent>
         {issues.length || rejected.length ? <div className="flex flex-col gap-3">
         {issues.length > 0 && <ItemGroup>{issues.map(issue => {
@@ -192,7 +197,7 @@ export default async function Suppliers() {
         <SupplierRejectedImports rows={rejected} showSupplier/>
         </div>
         : <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><CircleCheck aria-hidden="true" className="text-success"/></EmptyMedia>
-            <EmptyTitle>Açık sorun yok</EmptyTitle><EmptyDescription>Tüm akışlar güncellik süresi içinde ve son denemeler başarılı.</EmptyDescription></EmptyHeader></Empty>}
+            <EmptyTitle>Açık sorun yok</EmptyTitle><EmptyDescription>Tüm akışlar güncel.</EmptyDescription></EmptyHeader></Empty>}
       </CardContent>
     </Card>
 
@@ -200,14 +205,13 @@ export default async function Suppliers() {
 
     <Card role="region" aria-labelledby="supplier-refresh">
       <CardHeader><CardTitle><h2 id="supplier-refresh">Verileri güncelle</h2></CardTitle>
-        <CardDescription>Zamanlayıcıyı beklemeden API’lerden çeker: SETA, Başbuğ’un {number(plan.basbug.length)} grubu ve son 24 saatte güncellenmemiş {number(plan.dinamikStale.length)} Dinamik markası.</CardDescription></CardHeader>
+        <CardDescription>SETA · {number(plan.basbug.length)} Başbuğ grubu · {number(plan.dinamikStale.length)} eski Dinamik markası</CardDescription></CardHeader>
       <CardContent><SupplierRefreshRunner scopes={refreshScopes} label="Tüm tedarikçileri güncelle" ariaLabel="Tüm tedarikçileri güncelle"
-        description={`${number(refreshCount)} kapsam sırayla yenilenir; Dinamik markaları birkaç saniye, Başbuğ grupları yarım dakikaya kadar sürer. Sayfayı açık tutun.`}/></CardContent>
+        description={`${number(refreshCount)} kapsam sırayla yenilenir; sayfayı açık tutun.`}/></CardContent>
     </Card>
 
     <Card role="region" aria-labelledby="supplier-feeds">
-      <CardHeader><CardTitle><h2 id="supplier-feeds">Veri akışları</h2></CardTitle>
-        <CardDescription>Durum, her kapsamın güncellik süresi içinde çekilip çekilmediğini gösterir; zamanlayıcıdan bağımsızdır. Oranlar tedarikçinin güncel listesindeki ürünlere göredir; satışa açık ürün fiyatlı ve stokta olandır.</CardDescription></CardHeader>
+      <CardHeader><CardTitle><h2 id="supplier-feeds">Veri akışları</h2></CardTitle></CardHeader>
       <CardContent>
         <Table controls={false}>
           <caption className="sr-only">Tedarikçi veri akışları · İstanbul saati</caption>
@@ -234,8 +238,7 @@ export default async function Suppliers() {
     </Card>
 
     <Card role="region" aria-labelledby="supplier-history">
-      <CardHeader><CardTitle><h2 id="supplier-history">Son 24 saatteki çekimler</h2></CardTitle>
-        <CardDescription>Geçmiş kaydıdır. Başarısız ya da kalite kontrolünde reddedilen bir denemeden sonra aynı kapsam başarıyla yenilendiyse çözülmüş sayılır; reddedilen çekimlerde önceki veri korunur.</CardDescription></CardHeader>
+      <CardHeader><CardTitle><h2 id="supplier-history">Son 24 saatteki çekimler</h2></CardTitle></CardHeader>
       <CardContent>
         {history.length ? <Table controls={false}>
           <caption className="sr-only">Son 24 saatteki tedarikçi çekimleri</caption>

@@ -18,6 +18,7 @@ import { OrderStatusBadge, PaymentStatusBadge } from "@/components/admin/order-b
 import { OrdersChart } from "@/components/admin/orders-chart";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { PageHelp } from "@/components/admin/page-help";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -71,14 +72,14 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Se
   return <div className="flex flex-col gap-6">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Genel bakış</h1>
-        <p className="text-muted-foreground">Bugün {today()} · Siparişler, tedarikçi verisi ve katalog durumunun özeti.</p>
+        <h1 className="font-display text-3xl font-extrabold tracking-tight italic">Genel bakış</h1>
+        <p className="text-muted-foreground">Bugün {today()}</p>
       </div>
       <LiveRefresh seconds={30} defaultOn={false}/>
     </div>
     {approved && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>Servis başvurusu onaylandı.</AlertDescription></Alert>}
     {rejected && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>Servis başvurusu reddedildi. Hesap bireysel müşteri olarak kalır.</AlertDescription></Alert>}
-    {error && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>Başvuru işlenemedi. İndirim %0–50 olmalı; başvuru daha önce onaylanmış veya reddedilmiş olabilir.</AlertDescription></Alert>}
+    {error && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>Başvuru işlenemedi; indirim %0–50 olmalı ya da başvuru zaten sonuçlanmış.</AlertDescription></Alert>}
 
     <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Özet">
       <Card>
@@ -228,8 +229,8 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Se
     {pending.length > 0 && <Card>
       <CardHeader>
         <CardTitle><h2>Onay bekleyen servis başvuruları</h2></CardTitle>
-        <CardDescription>Onay, servise fiyat ve sepet erişimini hemen açar. Mevcut müşteri onaylanınca aynı hesap servis hesabına dönüşür.</CardDescription>
-        <CardAction><Button variant="outline" nativeButton={false} render={<Link href="/yonetim/servisler"/>}>Tüm servisler</Button></CardAction>
+        <CardDescription>{pending.length} başvuru</CardDescription>
+        <CardAction className="flex items-center gap-2"><PageHelp><p>Onay, servise fiyat ve sepet erişimini hemen açar. Mevcut müşteri onaylanınca aynı hesap servis hesabına dönüşür.</p></PageHelp><Button variant="outline" nativeButton={false} render={<Link href="/yonetim/servisler"/>}>Tüm servisler</Button></CardAction>
       </CardHeader>
       <CardContent>
         <ItemGroup>{pending.map((a, index) => <div key={a.id}>

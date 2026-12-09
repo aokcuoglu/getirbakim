@@ -23,6 +23,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/components/ui/input-group";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { PageHelp } from "@/components/admin/page-help";
+import { EditDialog } from "@/components/admin/edit-dialog";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Separator } from "@/components/ui/separator";
 
 const sourceLabel = { panel: "Panelden", env: "Varsayılan (ortam değişkeni)", none: "Tanımsız" } as const;
 const discountSourceLabel = { panel: "Panelden", env: "Varsayılan (ortam değişkeni)", none: "İndirim yok" } as const;
@@ -54,10 +58,8 @@ export default async function Partners({ searchParams }: { searchParams: Promise
   return <div className="flex min-w-0 flex-col gap-6">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Partnerler, cari limit ve B2B indirim</h1>
-        <p className="text-muted-foreground">Partner (API) siparişleri cari hesaba yazılır. Alacak; iptal edilmemiş ve teslim edilmemiş siparişler ile teslim edilmiş ama faturalanmamış siparişlerin toplamıdır (kargo dahil). Yeni sipariş alacağı limitin üstüne çıkaracaksa reddedilir; limiti olmayan partner sipariş veremez. Teslim edilen siparişler &quot;Faturalandı&quot; işaretlenince limitten düşer; yanlış işaret gerekçeyle düzeltilebilir ya da geri alınabilir.</p>
-        <p className="text-muted-foreground">B2B indirim, partnerin KDV hariç liste fiyatından düşülür ve ürün fiyatlarına, tekliflere ve siparişlere hemen uygulanır; fiyat hiçbir zaman maliyetin altına inmez. Partnerin kendi müşterilerine ayrı oran da verilebilir (Müşteriler bağlantısı); müşteri oranı partner oranının önüne geçer. Değişiklikten önce alınmış teklifle verilen sipariş &quot;fiyat değişti&quot; diye reddedilir, partner yeni teklif alır.</p>
-        <p className="text-muted-foreground">Bir partnerin sipariş alımı geçici olarak durdurulabilir; durdurulan partner yeni teklif alamaz ve sipariş veremez.</p>
+        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Partnerler, cari limit ve B2B indirim</h1><PageHelp><p>Partner (API) siparişleri cari hesaba yazılır. Alacak; iptal edilmemiş ve teslim edilmemiş siparişler ile teslim edilmiş ama faturalanmamış siparişlerin toplamıdır (kargo dahil). Yeni sipariş alacağı limitin üstüne çıkaracaksa reddedilir; limiti olmayan partner sipariş veremez. Teslim edilen siparişler &quot;Faturalandı&quot; işaretlenince limitten düşer; yanlış işaret gerekçeyle düzeltilebilir ya da geri alınabilir.</p><p>B2B indirim, partnerin KDV hariç liste fiyatından düşülür ve ürün fiyatlarına, tekliflere ve siparişlere hemen uygulanır; fiyat hiçbir zaman maliyetin altına inmez. Partnerin kendi müşterilerine ayrı oran da verilebilir (Müşteriler bağlantısı); müşteri oranı partner oranının önüne geçer. Değişiklikten önce alınmış teklifle verilen sipariş &quot;fiyat değişti&quot; diye reddedilir, partner yeni teklif alır.</p><p>Bir partnerin sipariş alımı geçici olarak durdurulabilir; durdurulan partner yeni teklif alamaz ve sipariş veremez.</p><p>Kapalı aya tarihli faturalar ve ödeme tarihi kapalı ayda olan tahsilatlar değiştirilemez. Dönemler sırayla kapatılır, sondan başa doğru gerekçeyle yeniden açılır. Ekstre ayın faturalarını, tahsilatlarını ve ay başı ile ay sonu bakiyesini içerir; eksi bakiye peşin ödemedir.</p><p>Webhook, partnerin sistemine sipariş değiştiğinde otomatik gönderilen doğrulanabilir HTTP bildirimidir. Partner siparişinin durumu, kargo bilgisi, iptali ya da iptal talebi değişince ve iade talebi onaylanınca ya da reddedilince gönderilir; teslim edilemeyen bildirim 72 saat boyunca yeniden denenir, sonra bırakılır.</p><p>En az bir kez teslim edilemeyen bildirimler. Bırakıldı: partnerin uç noktası 72 saat boyunca başarılı yanıt vermedi. Bu bildirim kendiliğinden yeniden gönderilmez; uç nokta düzeldikten sonra buradan yeniden gönderebilirsiniz. Partner sipariş durumunu API&apos;den sorgulayabilir; uç noktayı partnerle birlikte kontrol edin.</p><p>Faturalandı işaretlenen siparişler fatura numarası ve tarihine göre: kalan tutarı olan tüm faturalar ve tamamı ödenmiş son 100 fatura. Partnerin ödemeleri &quot;Tahsilat gir&quot; ile girilir; kısmi ödeme girilebilir, kalan tutardan fazlası girilemez. Vade tarihi = fatura tarihi + partnerin vadesi. Tahsilat ve vade yalnız takip içindir, cari limiti değiştirmez. Yanlış işaret gerekçeyle düzeltilir ya da geri alınır; tahsilatı olan faturanın işareti, tahsilatlar iptal edilmeden geri alınamaz. Tek bir siparişin işareti Siparişler sayfasından geri alınır. Kapalı aya tarihli fatura değiştirilemez.</p><p>Geçerli tüm tahsilatlar ve iptal edilen son 50 tahsilat. Yanlış girilen tahsilat düzeltilmez ya da silinmez; gerekçeyle iptal edilir ve doğrusu yeniden girilir. Tahsilatı olan faturanın işareti, tahsilatlar iptal edilmeden geri alınamaz.</p></PageHelp></div>
+        <p className="text-muted-foreground">Cari hesaplar, limitler ve B2B indirim.</p>
       </div>
       <Button variant="outline" nativeButton={false} render={<Link href="/yonetim/siparisler?sahip=partner"/>}>Partner siparişleri<ArrowUpRight data-icon="inline-end" aria-hidden="true"/></Button>
     </div>
@@ -65,25 +67,25 @@ export default async function Partners({ searchParams }: { searchParams: Promise
     {saved && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{saved} için limit kaydedildi; yeni siparişler bu limitle kontrol edilir.</AlertDescription></Alert>}
     {Number.isSafeInteger(invoiced) && invoiced > 0 && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{partner ? `${partner}: ` : ""}{formatNumber(invoiced)} sipariş faturalandı olarak işaretlendi ve limitten düştü.</AlertDescription></Alert>}
     {corrected && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{partner ? `${partner}: ` : ""}{formatNumber(corrected)} siparişin fatura bilgisi düzeltildi; alacak değişmedi.</AlertDescription></Alert>}
-    {undone && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{partner ? `${partner}: ` : ""}{formatNumber(undone)} siparişin faturalandı işareti geri alındı; bu siparişler yeniden alacağa ve limite sayılıyor.</AlertDescription></Alert>}
+    {undone && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{partner ? `${partner}: ` : ""}{formatNumber(undone)} siparişin faturalandı işareti geri alındı; yeniden limite sayılıyor.</AlertDescription></Alert>}
     {paused && <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>{paused} için sipariş alımı durduruldu; yeni teklif ve sipariş istekleri reddedilir.</AlertDescription></Alert>}
     {resumed && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{resumed} için sipariş alımı yeniden açıldı.</AlertDescription></Alert>}
-    {discountSaved && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{discountSaved} için B2B indirim kaydedildi; teklifler ve siparişler hemen, ürün fiyatları en geç {partnerDiscountTtlMs / 1000} saniye içinde bu oranla hesaplanır.</AlertDescription></Alert>}
+    {discountSaved && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{discountSaved} için B2B indirim kaydedildi; ürün fiyatlarına en geç {partnerDiscountTtlMs / 1000} saniyede yansır.</AlertDescription></Alert>}
     {params.webhook === "delivered" && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{partner ? `${partner}: ` : ""}bildirim yeniden gönderildi ve teslim edildi.</AlertDescription></Alert>}
-    {params.webhook === "pending" && <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>{partner ? `${partner}: ` : ""}bildirim yeniden kuyruğa alındı ama henüz teslim edilemedi; sistem 72 saat boyunca denemeyi sürdürür.</AlertDescription></Alert>}
-    {params.webhook === "queued" && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>{partner ? `${partner}: ` : ""}{requeuedCount ? `${formatNumber(requeuedCount)} bildirim` : "Bırakılan bildirimler"} yeniden kuyruğa alındı; birkaç dakika içinde gönderilir.</AlertDescription></Alert>}
+    {params.webhook === "pending" && <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertDescription>{partner ? `${partner}: ` : ""}bildirim henüz teslim edilemedi; sistem 72 saat denemeyi sürdürür.</AlertDescription></Alert>}
+    {params.webhook === "queued" && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>{partner ? `${partner}: ` : ""}{requeuedCount ? `${formatNumber(requeuedCount)} bildirim` : "Bırakılan bildirimler"} birkaç dakika içinde yeniden gönderilir.</AlertDescription></Alert>}
     {params.webhook === "gone" && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>Bildirim artık bırakılmış değil; liste güncellendi.</AlertDescription></Alert>}
-    {params.webhook === "no_endpoint" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>{partner ? `${partner}: ` : ""}Partnerin webhook uç noktası tanımlı ya da geçerli değil; bildirim yeniden gönderilemedi.</AlertDescription></Alert>}
-    {params.error === "discount" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertTitle>{partner ? `${partner}: indirim kaydedilemedi` : "İndirim kaydedilemedi"}</AlertTitle><AlertDescription>İndirim %0 ile %90 arasında, en fazla iki ondalıklı bir oran olmalı. Boş bırakılırsa varsayılan indirim geçerli olur.</AlertDescription></Alert>}
+    {params.webhook === "no_endpoint" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>{partner ? `${partner}: ` : ""}webhook uç noktası tanımlı değil; bildirim gönderilemedi.</AlertDescription></Alert>}
+    {params.error === "discount" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertTitle>{partner ? `${partner}: indirim kaydedilemedi` : "İndirim kaydedilemedi"}</AlertTitle><AlertDescription>İndirim %0–90 arasında, en fazla iki ondalıklı olmalı.</AlertDescription></Alert>}
     {termSaved && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{termSaved} için vade kaydedildi; faturaların vade tarihleri buna göre hesaplanır.</AlertDescription></Alert>}
     {collected && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{collected} için tahsilat kaydedildi.</AlertDescription></Alert>}
-    {periodClosed && donem && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{periodClosed} için {periodLabel(donem)} dönemi kapatıldı; bu aya tarihli faturalar ve bu ay ödenen tahsilatlar artık değiştirilemez.</AlertDescription></Alert>}
+    {periodClosed && donem && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{periodClosed} için {periodLabel(donem)} dönemi kapatıldı; bu ayın fatura ve tahsilatları kilitlendi.</AlertDescription></Alert>}
     {periodReopened && donem && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{periodReopened} için {periodLabel(donem)} dönemi yeniden açıldı.</AlertDescription></Alert>}
     {voided && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{voided} için tahsilat iptal edildi; faturanın kalan tutarı yeniden açıldı.</AlertDescription></Alert>}
-    {params.error === "term" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertTitle>{partner ? `${partner}: vade kaydedilemedi` : "Vade kaydedilemedi"}</AlertTitle><AlertDescription>Vade 0 ile 365 arasında tam gün olmalı. Boş bırakılırsa vade tanımsız olur ve faturalar vadesi geçmiş sayılmaz.</AlertDescription></Alert>}
-    {orphanCount > 0 && <Alert variant="warning" role="alert"><TriangleAlert aria-hidden="true"/><AlertTitle>Faturası bulunamayan tahsilat var</AlertTitle><AlertDescription>{formatNumber(orphanCount)} tahsilatın fatura numarası ve tarihi hiçbir işaretli siparişle eşleşmiyor; bu tahsilatlar hiçbir faturaya sayılmıyor. Tahsilatlar listesinden kontrol edip gerekiyorsa iptal edin.</AlertDescription></Alert>}
+    {params.error === "term" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertTitle>{partner ? `${partner}: vade kaydedilemedi` : "Vade kaydedilemedi"}</AlertTitle><AlertDescription>Vade 0–365 arasında tam gün olmalı.</AlertDescription></Alert>}
+    {orphanCount > 0 && <Alert variant="warning" role="alert"><TriangleAlert aria-hidden="true"/><AlertTitle>Faturası bulunamayan tahsilat var</AlertTitle><AlertDescription>{formatNumber(orphanCount)} tahsilat hiçbir faturayla eşleşmiyor; Tahsilatlar listesinden kontrol edin.</AlertDescription></Alert>}
     {params.error === "intake" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>Sipariş alımı ayarı kaydedilemedi. Sayfayı yenileyip yeniden deneyin.</AlertDescription></Alert>}
-    {params.error === "limit" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertTitle>{partner ? `${partner}: limit kaydedilemedi` : "Limit kaydedilemedi"}</AlertTitle><AlertDescription>Limit 0 TL&apos;den büyük, en fazla iki ondalıklı bir tutar olmalı. Boş bırakılırsa varsayılan limit geçerli olur.</AlertDescription></Alert>}
+    {params.error === "limit" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertTitle>{partner ? `${partner}: limit kaydedilemedi` : "Limit kaydedilemedi"}</AlertTitle><AlertDescription>Limit 0 TL&apos;den büyük, en fazla iki ondalıklı olmalı.</AlertDescription></Alert>}
 
     <Card>
       <CardHeader>
@@ -94,8 +96,8 @@ export default async function Partners({ searchParams }: { searchParams: Promise
         {partners.length ? <Table controls={false}>
           <TableHeader><TableRow>
             <TableHead>Partner</TableHead><TableHead className="text-right">Limit</TableHead><TableHead className="text-right">Açık siparişler</TableHead>
-            <TableHead className="text-right">Teslim edildi · faturalanmadı</TableHead><TableHead className="text-right">Toplam alacak</TableHead><TableHead>Kullanım</TableHead>
-            <TableHead>Panel limiti</TableHead><TableHead>B2B indirim</TableHead><TableHead><span className="sr-only">İşlem</span></TableHead>
+            <TableHead className="text-right">Teslim edildi · faturalanmadı</TableHead><TableHead className="text-right">Toplam alacak</TableHead>
+            <TableHead>B2B indirim</TableHead><TableHead><span className="sr-only">İşlem</span></TableHead>
           </TableRow></TableHeader>
           <TableBody>{partners.map(p => {
             const form = `partner-limit-${p.code}`;
@@ -109,35 +111,38 @@ export default async function Partners({ searchParams }: { searchParams: Promise
                   <span className="text-muted-foreground tabular-nums">Sipariş alımı durduruldu · {formatDateTime(p.intakePausedAt, { year: true })} · {p.intakePausedBy ?? "—"}</span>
                 </>}
               </div></TableCell>
-              <TableCell className="text-right"><div className="tabular-nums">{p.limitKurus == null ? "—" : money(p.limitKurus)}</div><div className="text-muted-foreground">{sourceLabel[p.source]}</div></TableCell>
+              <TableCell className="text-right"><div className="flex flex-col items-end gap-1"><span className="tabular-nums">{p.limitKurus == null ? "—" : money(p.limitKurus)}</span><span className="text-muted-foreground">{sourceLabel[p.source]}</span>{p.usage.percent == null
+                ? <StatusBadge tone="warning">Limit yok · sipariş kapalı</StatusBadge>
+                : <StatusBadge tone={p.usage.tone}>{p.usage.tone === "error" ? "Limit doldu" : p.usage.tone === "warning" ? "Limite yakın" : "Uygun"} · %{formatNumber(p.usage.percent)}</StatusBadge>}</div></TableCell>
               <TableCell className="text-right"><div className="tabular-nums">{money(p.openKurus)}</div><div className="text-muted-foreground tabular-nums">{formatNumber(p.openCount)} sipariş</div></TableCell>
               <TableCell className="text-right"><div className="tabular-nums">{money(p.uninvoicedKurus)}</div><div className="text-muted-foreground tabular-nums">{formatNumber(p.uninvoicedCount)} sipariş</div></TableCell>
               <TableCell className="text-right font-medium tabular-nums">{money(p.exposureKurus)}</TableCell>
-              <TableCell>{p.usage.percent == null
-                ? <StatusBadge tone="warning">Limit yok · sipariş kapalı</StatusBadge>
-                : <StatusBadge tone={p.usage.tone}>{p.usage.tone === "error" ? "Limit doldu" : p.usage.tone === "warning" ? "Limite yakın" : "Uygun"} · %{formatNumber(p.usage.percent)}</StatusBadge>}</TableCell>
-              <TableCell><InputGroup className="w-40">
-                <InputGroupInput className="text-right tabular-nums" form={form} name="limit" inputMode="decimal" aria-label={`${p.code} panel limiti (TL)`}
-                  placeholder={p.source === "env" && p.limitKurus != null ? tl(p.limitKurus) : "Boş"} defaultValue={p.panelKurus == null ? "" : tl(p.panelKurus)}/>
-                <InputGroupAddon align="inline-end"><InputGroupText>TL</InputGroupText></InputGroupAddon>
-              </InputGroup></TableCell>
               <TableCell className="max-w-48 whitespace-normal"><div className="flex flex-col gap-1">
-                <form action={savePartnerDiscountRate} className="flex flex-wrap items-center gap-2">
-                  <input type="hidden" name="partner" value={p.code}/>
-                  <InputGroup className="w-28">
-                    <InputGroupInput className="text-right tabular-nums" name="discount" inputMode="decimal" aria-label={`${p.code} B2B indirim (yüzde)`}
-                      placeholder={p.discount.source === "env" ? percentText(p.discount.discountBps) : "Boş"} defaultValue={p.panelDiscountBps == null ? "" : percentText(p.panelDiscountBps)}/>
-                    <InputGroupAddon align="inline-end"><InputGroupText>%</InputGroupText></InputGroupAddon>
-                  </InputGroup>
-                  <SubmitButton variant="outline" aria-label={`${p.code}: İndirimi kaydet`}>İndirimi kaydet</SubmitButton>
-                </form>
-                <span className="tabular-nums">Geçerli: %{percentText(p.discount.discountBps)}</span>
+                <span className="font-medium tabular-nums">%{percentText(p.discount.discountBps)}</span>
                 <span className="text-muted-foreground">{discountSourceLabel[p.discount.source]}</span>
                 <Button variant="outline" size="sm" className="self-start" nativeButton={false} render={<Link href={`/yonetim/partnerler/musteriler?partner=${encodeURIComponent(p.code)}`}/>}><Users data-icon="inline-start" aria-hidden="true"/>Müşteriler ({formatNumber(p.customerCount)})</Button>
                 {p.discountChange && <span className="text-muted-foreground tabular-nums">Son değişiklik: {discountText(p.discountChange.oldBps)} → {discountText(p.discountChange.newBps)} · {formatDateTime(p.discountChange.changedAt, { year: true })} · {p.discountChange.changedBy ?? "—"}</span>}
               </div></TableCell>
               <TableCell className="whitespace-normal"><div className="flex flex-col items-end gap-2">
-                <form id={form} action={savePartnerLimit}><input type="hidden" name="partner" value={p.code}/><SubmitButton variant="outline" aria-label={`${p.code}: Limiti kaydet`}>Limiti kaydet</SubmitButton></form>
+                <EditDialog title={p.code} description="Cari limit ve B2B indirim. Boş bırakılan alan varsayılan değeri kullanır." size="md" closeOnSubmit>
+                  <form action={savePartnerLimit} className="flex flex-col gap-3"><input type="hidden" name="partner" value={p.code}/>
+                    <Field><FieldLabel htmlFor={`${form}-limit`}>Panel limiti</FieldLabel><InputGroup>
+                      <InputGroupInput className="text-right tabular-nums" id={`${form}-limit`} name="limit" inputMode="decimal"
+                        placeholder={p.source === "env" && p.limitKurus != null ? tl(p.limitKurus) : "Boş"} defaultValue={p.panelKurus == null ? "" : tl(p.panelKurus)}/>
+                      <InputGroupAddon align="inline-end"><InputGroupText>TL</InputGroupText></InputGroupAddon>
+                    </InputGroup><FieldDescription>Boşsa PARTNER_ORDER_LIMIT_KURUS; o da yoksa partner sipariş veremez.</FieldDescription></Field>
+                    <div className="flex justify-end"><SubmitButton variant="outline">Limiti kaydet</SubmitButton></div>
+                  </form>
+                  <Separator/>
+                  <form action={savePartnerDiscountRate} className="flex flex-col gap-3"><input type="hidden" name="partner" value={p.code}/>
+                    <Field><FieldLabel htmlFor={`${form}-discount`}>B2B indirim</FieldLabel><InputGroup>
+                      <InputGroupInput className="text-right tabular-nums" id={`${form}-discount`} name="discount" inputMode="decimal"
+                        placeholder={p.discount.source === "env" ? percentText(p.discount.discountBps) : "Boş"} defaultValue={p.panelDiscountBps == null ? "" : percentText(p.panelDiscountBps)}/>
+                      <InputGroupAddon align="inline-end"><InputGroupText>%</InputGroupText></InputGroupAddon>
+                    </InputGroup><FieldDescription>Boşsa PARTNER_B2B_DISCOUNT_BPS; %0 indirimi kapatır.</FieldDescription></Field>
+                    <div className="flex justify-end"><SubmitButton variant="outline">İndirimi kaydet</SubmitButton></div>
+                  </form>
+                </EditDialog>
                 <PartnerInvoiceDialog partner={p.code} days={p.days} today={today}/>
                 {p.intakePausedAt
                   ? <form action={setPartnerIntake}><input type="hidden" name="partner" value={p.code}/><input type="hidden" name="paused" value="0"/>
@@ -150,18 +155,16 @@ export default async function Partners({ searchParams }: { searchParams: Promise
           <EmptyHeader>
             <EmptyMedia variant="icon"><Handshake/></EmptyMedia>
             <EmptyTitle>Henüz partner yok</EmptyTitle>
-            <EmptyDescription>Partnerler PARTNER_API_KEYS ortam değişkeniyle tanımlanır; tanımlanan partner burada listelenir.</EmptyDescription>
+            <EmptyDescription>Partnerler PARTNER_API_KEYS ile tanımlanır.</EmptyDescription>
           </EmptyHeader>
         </Empty>}
-        <p className="pt-4 text-muted-foreground">Panel limiti boş bırakılırsa varsayılan limit (PARTNER_ORDER_LIMIT_KURUS) geçerli olur; o da yoksa partner sipariş veremez.</p>
-        <p className="text-muted-foreground">B2B indirim boş bırakılırsa varsayılan indirim (PARTNER_B2B_DISCOUNT_BPS) geçerli olur; o da yoksa indirim uygulanmaz. %0 girilirse varsayılan yok sayılır, indirim uygulanmaz.</p>
       </CardContent>
     </Card>
 
     <Card>
       <CardHeader>
         <CardTitle>Tahsilat ve vade</CardTitle>
-        <CardDescription>Vade, faturanın tarihine eklenen gün sayısıdır; kalan tutarı olan fatura vade tarihinden sonraki gün vadesi geçmiş sayılır. Vade boş bırakılırsa tanımsızdır ve faturalar vadesi geçmiş sayılmaz. Tutarlar cari limiti etkilemez.</CardDescription>
+        <CardDescription>Vade tarihini geçen ödenmemiş faturalar vadesi geçmiş sayılır.</CardDescription>
       </CardHeader>
       <CardContent>
         {collections.length ? <Table controls={false}>
@@ -170,14 +173,16 @@ export default async function Partners({ searchParams }: { searchParams: Promise
           </TableRow></TableHeader>
           <TableBody>{collections.map(c => <TableRow key={c.code}>
             <TableCell className="font-medium">{c.code}</TableCell>
-            <TableCell><form action={savePartnerPaymentTerm} className="flex flex-wrap items-center gap-2">
-              <input type="hidden" name="partner" value={c.code}/>
-              <InputGroup className="w-28">
-                <InputGroupInput className="text-right tabular-nums" name="term" inputMode="numeric" aria-label={`Vade (gün) · ${c.code}`} placeholder="Tanımsız" defaultValue={c.termDays ?? ""}/>
-                <InputGroupAddon align="inline-end"><InputGroupText>gün</InputGroupText></InputGroupAddon>
-              </InputGroup>
-              <SubmitButton variant="outline" aria-label={`Vadeyi kaydet · ${c.code}`}>Vadeyi kaydet</SubmitButton>
-            </form></TableCell>
+            <TableCell><div className="flex items-center gap-2"><span className="tabular-nums">{c.termDays == null ? "Tanımsız" : `${c.termDays} gün`}</span>
+              <EditDialog title={`Vade · ${c.code}`} description="Faturanın tarihine eklenen gün sayısı; boşsa vade tanımsızdır." size="md" closeOnSubmit>
+                <form action={savePartnerPaymentTerm} className="flex flex-col gap-6"><input type="hidden" name="partner" value={c.code}/>
+                  <Field><FieldLabel htmlFor={`term-${c.code}`}>Vade</FieldLabel><InputGroup>
+                    <InputGroupInput className="text-right tabular-nums" id={`term-${c.code}`} name="term" inputMode="numeric" placeholder="Tanımsız" defaultValue={c.termDays ?? ""}/>
+                    <InputGroupAddon align="inline-end"><InputGroupText>gün</InputGroupText></InputGroupAddon>
+                  </InputGroup></Field>
+                  <div className="flex justify-end"><SubmitButton>Vadeyi kaydet</SubmitButton></div>
+                </form>
+              </EditDialog></div></TableCell>
             <TableCell className="text-right tabular-nums">{money(c.uncollectedKurus)}</TableCell>
             <TableCell className="text-right">{c.overdueCount > 0
               ? <><div className="flex items-center justify-end gap-1 font-medium text-destructive tabular-nums"><CircleAlert className="size-4" aria-hidden="true"/>{money(c.overdueKurus)}</div>
@@ -201,7 +206,7 @@ export default async function Partners({ searchParams }: { searchParams: Promise
     <Card>
       <CardHeader>
         <CardTitle>Kesilen faturalar</CardTitle>
-        <CardDescription>Faturalandı işaretlenen siparişler fatura numarası ve tarihine göre: kalan tutarı olan tüm faturalar ve tamamı ödenmiş son 100 fatura. Partnerin ödemeleri &quot;Tahsilat gir&quot; ile girilir; kısmi ödeme girilebilir, kalan tutardan fazlası girilemez. Vade tarihi = fatura tarihi + partnerin vadesi. Tahsilat ve vade yalnız takip içindir, cari limiti değiştirmez. Yanlış işaret gerekçeyle düzeltilir ya da geri alınır; tahsilatı olan faturanın işareti, tahsilatlar iptal edilmeden geri alınamaz. Tek bir siparişin işareti Siparişler sayfasından geri alınır. Kapalı aya tarihli fatura değiştirilemez.</CardDescription>
+        <CardDescription>Faturalandı işaretlenen siparişler.</CardDescription>
       </CardHeader>
       <CardContent>
         {invoices.length ? <Table controls={false}>
@@ -237,7 +242,7 @@ export default async function Partners({ searchParams }: { searchParams: Promise
           <EmptyHeader>
             <EmptyMedia variant="icon"><FileText/></EmptyMedia>
             <EmptyTitle>Henüz faturalandı işareti yok</EmptyTitle>
-            <EmptyDescription>Teslim edilen siparişler &quot;Faturalandı işaretle&quot; ile işaretlenince faturaları burada listelenir.</EmptyDescription>
+            <EmptyDescription>&quot;Faturalandı işaretle&quot; ile kesilen faturalar burada görünür.</EmptyDescription>
           </EmptyHeader>
         </Empty>}
       </CardContent>
@@ -246,7 +251,7 @@ export default async function Partners({ searchParams }: { searchParams: Promise
     <Card>
       <CardHeader>
         <CardTitle>Tahsilatlar</CardTitle>
-        <CardDescription>Geçerli tüm tahsilatlar ve iptal edilen son 50 tahsilat. Yanlış girilen tahsilat düzeltilmez ya da silinmez; gerekçeyle iptal edilir ve doğrusu yeniden girilir. Tahsilatı olan faturanın işareti, tahsilatlar iptal edilmeden geri alınamaz.</CardDescription>
+        <CardDescription>Geçerli tahsilatlar ve son 50 iptal.</CardDescription>
       </CardHeader>
       <CardContent>
         {payments.length ? <Table controls={false}>
@@ -279,7 +284,7 @@ export default async function Partners({ searchParams }: { searchParams: Promise
           <EmptyHeader>
             <EmptyMedia variant="icon"><Banknote/></EmptyMedia>
             <EmptyTitle>Henüz tahsilat yok</EmptyTitle>
-            <EmptyDescription>Kesilen faturalardan &quot;Tahsilat gir&quot; ile girilen ödemeler burada listelenir.</EmptyDescription>
+            <EmptyDescription>&quot;Tahsilat gir&quot; ile girilen ödemeler burada görünür.</EmptyDescription>
           </EmptyHeader>
         </Empty>}
       </CardContent>

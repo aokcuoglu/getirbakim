@@ -6,6 +6,7 @@ import { hideProductFitment, showProductFitment } from "@/app/yonetim/urunler/fi
 import { productFitmentAutomaticLimit } from "@/modules/admin/product-fitment-fields";
 import type { FitmentHide, FitmentHideTarget, OrphanHide, ProductFitmentSources } from "@/modules/admin/product-fitment-hide-store";
 import { formatNumber } from "@/modules/admin/format";
+import { PageHelp } from "@/components/admin/page-help";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { useFitmentChange } from "@/components/admin/use-fitment-change";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -47,8 +48,6 @@ export function ProductFitmentHidesManager({ productId, sources }: { productId: 
     </div>
     {result?.status === "error" && <Alert ref={errorRef} tabIndex={-1} variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>{result.message}</AlertDescription></Alert>}
   </>;
-  const orphanNote = (count: number) => count > 0 && <p className="text-muted-foreground">
-    “Kaynakta artık yok” satırları, kaynağın artık vermediği ya da farklı yazdığı çıkarılmış satırlardır. “Yeniden göster” yalnız çıkarma kaydını siler; kaynak satırı yeniden verirse mağazada görünür.</p>;
   const status = (hidden: FitmentHide | null, unused = false) => <div className="flex flex-wrap gap-1">
     {hidden ? <StatusBadge tone="warning" icon={EyeOff}>Mağazadan çıkarıldı</StatusBadge>
       : unused ? <StatusBadge tone="neutral">Mağazada kullanılmıyor</StatusBadge> : <StatusBadge tone="success">Mağazada</StatusBadge>}
@@ -79,10 +78,10 @@ export function ProductFitmentHidesManager({ productId, sources }: { productId: 
     {sources.decided && <Alert variant="info"><Info aria-hidden="true"/><AlertDescription>Bu üründe araç kararı var; model düzeyi listeler mağazada kullanılmıyor.</AlertDescription></Alert>}
 
     {(sources.vehicles.length > 0 || vehicleOrphans.length > 0) && <Section title="Bağlanmamış kaynak satırları"
-      description={`Zenginleştirmenin katalogdaki hiçbir motor tipine bağlanamayan ${formatNumber(sources.vehiclesTotal)} araç satırı. Ürün sayfasında kaynaktaki yazılışıyla listelenir; araç süzgecini ve marka sayfalarını etkilemez.`}>
+      description={`${formatNumber(sources.vehiclesTotal)} araç satırı motor tipine bağlanamadı.`}
+      help="Ürün sayfasında kaynaktaki yazılışıyla listelenir; araç süzgecini ve marka sayfalarını etkilemez.">
       {!vehicleListComplete && <Alert variant="info"><Info aria-hidden="true"/><AlertDescription>
         Burada ilk {formatNumber(productFitmentAutomaticLimit)} satır listeleniyor.</AlertDescription></Alert>}
-      {orphanNote(vehicleOrphans.length)}
       {feedback("source_vehicle")}
       <Table controls={false}><caption className="sr-only">Bağlanmamış kaynak satırları</caption>
         <TableHeader><TableRow><TableHead>Model</TableHead><TableHead>Motor</TableHead><TableHead>Güç / hacim</TableHead><TableHead>Üretim</TableHead>
@@ -108,8 +107,8 @@ export function ProductFitmentHidesManager({ productId, sources }: { productId: 
     </Section>}
 
     {(sources.models.length > 0 || modelOrphans.length > 0) && <Section title="Kaynağın model listesi"
-      description="Zenginleştirmenin motor tipi belirtmeden verdiği model adları. Ürün sayfasında ve arama sonucu açıklamasında uyumlu modeller olarak görünür.">
-      {orphanNote(modelOrphans.length)}
+      description="Motor tipi belirtilmeden verilen model adları."
+      help="Ürün sayfasında ve arama sonucu açıklamasında uyumlu modeller olarak görünür.">
       {feedback("source_model")}
       <Table controls={false}><caption className="sr-only">Kaynağın model listesi</caption>
         <TableHeader><TableRow><TableHead>Model</TableHead><TableHead>Durum</TableHead><TableHead><span className="sr-only">İşlem</span></TableHead></TableRow></TableHeader>
@@ -124,8 +123,8 @@ export function ProductFitmentHidesManager({ productId, sources }: { productId: 
     </Section>}
 
     {(sources.descriptionModels.length > 0 || descriptionOrphans.length > 0) && <Section title="Açıklamadan okunan modeller"
-      description="Tedarikçinin ürün açıklamasından okunan araç modelleri. Ürün, bu modellerin marka ve model sayfalarında, model site haritalarında ve araç önerilerinde listelenir.">
-      {orphanNote(descriptionOrphans.length)}
+      description="Tedarikçinin ürün açıklamasından okunan modeller."
+      help="Ürün, bu modellerin marka ve model sayfalarında, model site haritalarında ve araç önerilerinde listelenir.">
       {feedback("description_model")}
       <Table controls={false}><caption className="sr-only">Açıklamadan okunan modeller</caption>
         <TableHeader><TableRow><TableHead>Marka / Model</TableHead><TableHead>Yıl</TableHead><TableHead>Durum</TableHead>
@@ -146,9 +145,9 @@ export function ProductFitmentHidesManager({ productId, sources }: { productId: 
   </div>;
 }
 
-function Section({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+function Section({ title, description, help, children }: { title: string; description: string; help: string; children: ReactNode }) {
   return <section className="flex flex-col gap-3">
-    <div className="flex flex-col gap-1"><h3 className="font-medium">{title}</h3><p className="text-muted-foreground">{description}</p></div>
+    <div className="flex flex-col gap-1"><div className="flex items-center gap-1"><h3 className="font-medium">{title}</h3><PageHelp><p>{help}</p></PageHelp></div><p className="text-muted-foreground">{description}</p></div>
     {children}
   </section>;
 }

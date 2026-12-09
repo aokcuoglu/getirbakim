@@ -55,7 +55,11 @@ export default async function SetaAdmin({ searchParams }: { searchParams: Promis
   const scope = health.scopes[0];
   const schedule = scheduleLines(health.scopes);
   return <SupplierPage title="SETA API" tabsLabel="SETA yönetimi"
-    description="Seta Filtre B2B listesi: ürün, OEM, çapraz referans, KDV hariç bayi fiyatı ve stok durumu."
+    description="Seta Filtre B2B listesi."
+    help={<>
+      <p>Tüm liste tek istekle çekilir (yaklaşık 1.400 ürün, birkaç saniye).</p>
+      <p>Maliyet KDV hariç bayi alışıdır; satış fiyatı fiyatlandırma ekranındaki kâr ve KDV ile hesaplanır. 0,00 TL fiyatlı ürünler satışa kapalıdır. Stok adet değil, var/yok sinyalidir.</p>
+    </>}
     badge={<SupplierActivityBadge supplier="seta" initial={activity} unit="liste"><FeedStatusBadge status={feeds?.seta}/></SupplierActivityBadge>}
     attention={Boolean(params.error)} hasData={Boolean(snapshot)} tabKey={[params.error, params.updated].join("|")}
     alerts={<>
@@ -76,14 +80,13 @@ export default async function SetaAdmin({ searchParams }: { searchParams: Promis
           run: [lastRun?.error_reason && runError(lastRun.error_reason)],
         }}/>
       <SupplierHealthStatus health={health} supplier="seta" name="SETA" unit="liste" refresh={refreshSeta} liveCheckout={checkoutMode === "live"}
-        refreshDescription="Tüm liste tek istekle çekilir (yaklaşık 1.400 ürün, birkaç saniye)."/>
+        refreshDescription="Tüm liste tek istekle, birkaç saniyede çekilir."/>
       <SupplierRejectedImports rows={rejected}/>
     </>}
     sync={<div className="flex flex-col gap-4">
-      <SupplierSourceCard description="Tüm liste tek istekle çekilir (yaklaşık 1.400 ürün, birkaç saniye)." badge={<Badge variant="outline">API · tek liste</Badge>}
+      <SupplierSourceCard description="Tüm liste tek istekle, birkaç saniyede." badge={<Badge variant="outline">API · tek liste</Badge>}
         schedule={scope ? [...schedule, scope.enabled ? `sonraki tam liste ${formatDate(scope.next_run_at)}` : null].filter((line): line is string => Boolean(line)) : []}>
         <form action={refreshSeta} className="flex flex-wrap items-end gap-2"><SubmitButton icon={<RefreshCw data-icon="inline-start" aria-hidden="true"/>} pendingLabel="SETA verileri çekiliyor…">Listeyi API’den güncelle</SubmitButton></form>
-        <p className="text-muted-foreground">Maliyet KDV hariç bayi alışıdır; satış fiyatı fiyatlandırma ekranındaki kâr ve KDV ile hesaplanır. 0,00 TL fiyatlı ürünler satışa kapalıdır. Stok adet değil, var/yok sinyalidir.</p>
       </SupplierSourceCard>
       {/* The last full list: its duplicate/conflict counts match the product filters (price · stock runs recount the source only). */}
       <SupplierQualityCard quality={snapshot?.quality} completedAt={snapshot?.completed_at}

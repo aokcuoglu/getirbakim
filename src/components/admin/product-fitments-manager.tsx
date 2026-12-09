@@ -86,7 +86,7 @@ export function ProductFitmentsManager({ productId, fitments }: { productId: str
     </div>
     {full && <Alert variant="warning"><CircleAlert aria-hidden="true"/><AlertDescription>Bu ürün {formatNumber(productFitmentLimit)} araç kararı sınırına ulaştı; yeni karar için önce birini geri alın.</AlertDescription></Alert>}
     {fitments.automaticTotal > productFitmentAutomaticLimit && <Alert variant="info"><Info aria-hidden="true"/><AlertDescription>
-      Ürün {formatNumber(fitments.automaticTotal)} otomatik araç tipine bağlı; burada marka ve model sırasıyla ilk {formatNumber(productFitmentAutomaticLimit)} tanesi listeleniyor. Listede olmayan bir tipi “Araç ekle” ile seçip ekleyebilirsiniz.</AlertDescription></Alert>}
+      İlk {formatNumber(productFitmentAutomaticLimit)} otomatik tip listeleniyor; eksik tipi “Araç ekle” ile ekleyin.</AlertDescription></Alert>}
 
     <div aria-live="polite" className="empty:hidden">
       {/* A bulk add or copy can be taken back at once (#817); the undo's own result offers nothing more. */}
@@ -201,7 +201,7 @@ function AddFitmentsDialog({ open, pending, decided, automaticIds, remaining, er
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="max-h-5/6 overflow-y-auto sm:max-w-3xl">
       <DialogHeader><DialogTitle>Araç ekle</DialogTitle>
-        <DialogDescription>Markayı ve modeli seçin, ürünün uyduğu motor tiplerini işaretleyin. Bir seferde en çok {formatNumber(capacity)} tip eklenir{capacity < productFitmentBatch ? " (ürünün kalan karar hakkı)" : ""}; farklı modellerden seçim yapabilirsiniz.</DialogDescription></DialogHeader>
+        <DialogDescription>Marka ve modeli seçip motor tiplerini işaretleyin; bir seferde en çok {formatNumber(capacity)} tip.</DialogDescription></DialogHeader>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field>
           <FieldLabel htmlFor={ids.brand}>Marka</FieldLabel>
@@ -226,7 +226,7 @@ function AddFitmentsDialog({ open, pending, decided, automaticIds, remaining, er
             <Button type="button" variant="outline" size="sm" disabled={pending || !selectedInModel} onClick={clearModel}>
               <ListX data-icon="inline-start" aria-hidden="true"/>Bu modelin seçimini kaldır</Button>
           </div>
-          <p className="text-muted-foreground">Kararı olan ve otomatik uyumlu tipler atlanır; otomatik bir tipi sabitlemek için tek tek işaretleyin.</p>
+          <p className="text-muted-foreground">Kararı olan ve otomatik uyumlu tipler atlanır.</p>
           {full && unselected.length > 0 && <p className="text-muted-foreground">Seçim sınırı doldu: bu modelin seçilebilir {formatNumber(selectable.length)} tipinden {formatNumber(selectable.length - unselected.length)} tanesi seçildi.</p>}
         </div>
         <Table controls={false}><caption className="sr-only">Motor tipleri</caption>

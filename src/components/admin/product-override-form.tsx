@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { initialOverrideForm, overrideFormReducer, type OverrideFormValues } from "@/modules/admin/product-override-form-state";
 import { UnsavedInputGuard } from "@/components/admin/unsaved-input-guard";
+import { useCloseEditDialog } from "@/components/admin/edit-dialog";
 import { OptionCombobox, type ComboboxOption } from "./option-combobox";
 
 const excerpt = (text: string, length = 160) => text.length > length ? `${text.slice(0, length).trimEnd()}…` : text;
@@ -43,10 +44,13 @@ export function ProductOverrideForm({ productId, values, version, automatic, cat
     dispatch({ type: "server", values, version });
   }
   const [showResult, setShowResult] = useState(false);
+  const closeDialog = useCloseEditDialog();
   const [result, action, pending] = useActionState(async (previous: ProductOverrideResult, data: FormData): Promise<ProductOverrideResult> => {
     const next = await saveProductOverride(previous, data);
     dispatch({ type: "result", result: next });
     setShowResult(true);
+    // In an EditDialog a clean full save closes it; the page behind already shows the stored values.
+    if (next.status === "success" && !data.get("reset")) closeDialog?.();
     return next;
   }, { status: "idle" });
   const edit = (change: Partial<OverrideFormValues>) => { dispatch({ type: "edit", values: change }); setShowResult(false); };
@@ -109,12 +113,12 @@ export function ProductOverrideForm({ productId, values, version, automatic, cat
             {label("part_number", id("part_number"))}
             <Input {...textInput("part_number")} maxLength={60} placeholder={automatic.partNumber}/>
             <FieldDescription id={`${id("part_number")}-hint`}>Boş bırakılırsa: {automatic.partNumber}</FieldDescription>
-            <FieldDescription>Yalnız mağazada gösterilen numara değişir; tedarikçi kodu, sipariş ve eşleştirme aynı kalır.</FieldDescription>
+            <FieldDescription>Yalnız gösterilen numara değişir; tedarikçi kodu ve eşleştirme aynı kalır.</FieldDescription>
           </Field>
           <Field className="md:col-span-2">
             {label("short_description", id("short_description"))}
             <Textarea {...textArea("short_description")} rows={2} maxLength={300}/>
-            <FieldDescription id={`${id("short_description")}-hint`}>Ürün sayfasında başlığın altında gösterilir (en fazla 300 karakter). Boş bırakılırsa gösterilmez; otomatik karşılığı yoktur.</FieldDescription>
+            <FieldDescription id={`${id("short_description")}-hint`}>Ürün sayfasında başlığın altında gösterilir; en fazla 300 karakter.</FieldDescription>
           </Field>
           <Field className="md:col-span-2">
             {label("description", id("description"))}
@@ -126,7 +130,7 @@ export function ProductOverrideForm({ productId, values, version, automatic, cat
               aria-describedby={`${id("hidden")}-hint`}/>
             <FieldContent>
               {label("hidden", id("hidden"), "Mağazada yayında")}
-              <FieldDescription id={`${id("hidden")}-hint`}>Otomatik: yayında. Kapalıyken ürün mağazada, sepette, bayi API&apos;sinde ve bakım setlerinde görünmez; satışa kapanır.</FieldDescription>
+              <FieldDescription id={`${id("hidden")}-hint`}>Kapalıyken ürün mağazada, sepette, bayi API&apos;sinde ve bakım setlerinde görünmez.</FieldDescription>
             </FieldContent>
           </Field>
           <Field>

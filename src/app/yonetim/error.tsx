@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 // reach src/app/error.tsx. Kept light: error boundaries are client components shipped with every workspace route.
 export default function AdminError({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
   return <div className="flex flex-col gap-4">
-    <h1 className="text-2xl font-semibold tracking-tight">Sayfa açılamadı</h1>
+    <h1 className="font-display text-3xl font-extrabold tracking-tight italic">Sayfa açılamadı</h1>
     <Alert variant="destructive" role="alert">
       <CircleAlert aria-hidden="true"/>
       <AlertTitle>Veriler yüklenirken bir hata oluştu.</AlertTitle>

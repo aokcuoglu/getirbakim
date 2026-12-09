@@ -8,7 +8,7 @@
 
 /* shadcn/ui theme keys; the values come from :root (storefront, globals.css) and :root:has(.admin-app) (admin.css). */
 @theme inline {
-  /* Family stacks come from :root (storefront: Manrope / Plus Jakarta Sans, globals.css) and :root:has(.admin-app) (Inter, admin.css), #1779. */
+  /* Family stacks come from :root in globals.css (Manrope body, Plus Jakarta Sans display), for the storefront and /yonetim alike (#1779, #1807). */
   --font-sans: var(--font-body);
   --font-heading: var(--font-sans);
   --font-display: var(--font-display-face);

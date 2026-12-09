@@ -73,7 +73,7 @@ function historyCurrency(data: Record<string, unknown> | null, fallback: string)
 }
 function SupplierHistory({ changes, currency = "TRY" }: { changes: SupplierChange[]; currency?: string }) {
   return <Card>
-    <CardHeader><CardTitle><h2>Değişiklik geçmişi</h2></CardTitle><CardDescription>Son 90 gün içindeki en son 20 kayıt. Önce yalnız değişen alanlar gösterilir; ham kayıtlar ayrıntılarda korunur.</CardDescription></CardHeader>
+    <CardHeader><CardTitle><h2>Değişiklik geçmişi</h2></CardTitle><CardDescription>Son 90 günde en son 20 değişiklik</CardDescription></CardHeader>
     <CardContent>
       {changes.length ? <Card size="sm" className="py-0"><CardContent><Accordion multiple>{changes.map(change => {
         const fields = supplierFieldChanges(change.before_data, change.after_data);
@@ -132,8 +132,8 @@ function SupplierVariantRows({ variants }: { variants: unknown }) {
         && new Set(rows.map(row => JSON.stringify(row[key] ?? null))).size > 1);
       return <div key={group} className="flex min-w-0 flex-col gap-2">
         <h3 className="font-medium">Çakışan satırlar · {variantGroups[group] ?? group}</h3>
-        <p className="text-muted-foreground">Tedarikçi bu kod için {rows.length} farklı satır gönderdi. Yalnız birbirinden farklı alanlar gösteriliyor. {usedExact
-          ? "Kodu tam yazılan satır tedarikçinin asıl kaydı (sipariş bu kodla verilir) olduğu için kullanıldı; sonunda boşluk olan satır yok sayıldı."
+        <p className="text-muted-foreground">{rows.length} farklı satır; yalnız farklı alanlar gösteriliyor. {usedExact
+          ? "Kodu tam yazılan asıl satır kullanıldı; sonunda boşluk olan yok sayıldı."
           : "Hangisinin doğru olduğu belirsiz olduğu için ürün satışa açılmaz."}</p>
         <Table controls={false}>
           <TableHeader><TableRow><TableHead>Satır</TableHead>{keys.map(key => <TableHead key={key}>{variantFields[key] ?? key}</TableHead>)}{usedExact && <TableHead>Durum</TableHead>}</TableRow></TableHeader>
@@ -219,7 +219,7 @@ function SupplierProductBody({ item, sale, pricing, cost, sourcePriceLabel, noSa
         </div>
       </CardContent>
     </Card>
-    {item.conflicting && <Alert variant="warning"><TriangleAlert aria-hidden="true"/><AlertTitle>Kaynak verisi inceleme gerektiriyor</AlertTitle><AlertDescription>Tedarikçi bu kod için birbirini tutmayan satırlar gönderdi (ör. farklı fiyat); ürün satışa kapalı. Satırlar aşağıdaki “Veri kontrolü” bölümünde.</AlertDescription></Alert>}
+    {item.conflicting && <Alert variant="warning"><TriangleAlert aria-hidden="true"/><AlertTitle>Kaynak verisi inceleme gerektiriyor</AlertTitle><AlertDescription>Bu kod için çelişen satırlar geldi; ürün satışa kapalı. Ayrıntı “Veri kontrolü” bölümünde.</AlertDescription></Alert>}
     <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">{productInfo}{stockInfo}</div>
     <SupplierHistory changes={item.changes} currency={pricing.currency ?? "TRY"}/>
     <Card>

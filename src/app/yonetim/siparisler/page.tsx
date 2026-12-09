@@ -42,6 +42,9 @@ import { NO_FEE_LABEL, installmentCountIsFeeFree, isNoFeeInstallment } from "@/m
 import { installmentSettings } from "@/modules/payments/installment-settings";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PageHelp } from "@/components/admin/page-help";
+import { EditDialog } from "@/components/admin/edit-dialog";
+import { Field, FieldLabel } from "@/components/ui/field";
 
 const time = (value: Date | string) => formatDateTime(value, { year: true });
 const refundBadge: Record<RefundStatus, { variant: "success" | "destructive" | "warning" | "info"; icon: typeof CircleCheck }> = {
@@ -99,32 +102,31 @@ export default async function Orders({ searchParams }: { searchParams: Promise<S
   return <div className="flex flex-col gap-6">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Siparişler</h1>
-        <p className="text-muted-foreground">Ödemesi alınmış siparişlerde tedarikçi stokunu ve teslim süresini teyit ettikten sonra onayla. Stok yoksa iptal et; ödemeyi buradan TAMI ile iade et (TAMI&apos;ye ulaşılamazsa iadeyi portaldan yapıp referansı elle kaydet). Ödenmemiş siparişler süresi dolunca kendiliğinden iptal olur. Müşteri, ödenmemiş ya da henüz onaylanmamış siparişini kendisi iptal edebilir; ödenmiş olanlar &quot;İade bekleyen&quot; sekmesine düşer. Tedarik sütunundan kalemlerin tedarikçisini, deposunu ve maliyetini görüp tedarik durumunu işaretle. Partner (API) siparişleri cari hesaba yazılır; partner onaylanmış bir siparişi iptal etmek isterse &quot;İptal talebi&quot; sekmesine düşer, onaylayana ya da reddedene kadar kargoya verilemez. Teslim edilmiş bir partner siparişi yanlışlıkla faturalandı işaretlendiyse işaretini &quot;Teslimat ve ödeme&quot; bölümünden gerekçeyle geri alabilirsin.</p>
+        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Siparişler</h1><PageHelp><p>Ödemesi alınmış siparişlerde tedarikçi stokunu ve teslim süresini teyit ettikten sonra onayla. Stok yoksa iptal et; ödemeyi buradan TAMI ile iade et (TAMI&apos;ye ulaşılamazsa iadeyi portaldan yapıp referansı elle kaydet). Ödenmemiş siparişler süresi dolunca kendiliğinden iptal olur. Müşteri, ödenmemiş ya da henüz onaylanmamış siparişini kendisi iptal edebilir; ödenmiş olanlar &quot;İade bekleyen&quot; sekmesine düşer. Tedarik sütunundan kalemlerin tedarikçisini, deposunu ve maliyetini görüp tedarik durumunu işaretle. Partner (API) siparişleri cari hesaba yazılır; partner onaylanmış bir siparişi iptal etmek isterse &quot;İptal talebi&quot; sekmesine düşer, onaylayana ya da reddedene kadar kargoya verilemez. Teslim edilmiş bir partner siparişi yanlışlıkla faturalandı işaretlendiyse işaretini &quot;Teslimat ve ödeme&quot; bölümünden gerekçeyle geri alabilirsin.</p><p>Uyumluluk ve iadeler tablosu iptal edilmemiş siparişlerin satırlarını sayar; iadeler kargoya verilen veya teslim edilen siparişin sayfasından kaydedilir.</p></PageHelp></div>
       </div>
     </div>
     {params.saved && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>Sipariş güncellendi.</AlertDescription></Alert>}
     {params.error && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>Bu değişikliğe izin verilmiyor. Listeyi yenileyin.</AlertDescription></Alert>}
     {params.refunded && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>TAMI iadeyi onayladı; sipariş güncellendi.</AlertDescription></Alert>}
-    {params.refund_void_failed && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>TAMI iptali reddetti (hata kodu siparişin İadeler satırında). Tekrar &quot;TAMI&apos;den iade et&quot; derseniz iade olarak gönderilir.</AlertDescription></Alert>}
-    {params.refund_failed && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>TAMI iadeyi reddetti; ayrıntı siparişin İadeler satırında. Sorunu giderip yeniden deneyebilirsiniz.</AlertDescription></Alert>}
-    {params.refund_unknown && <Alert variant="warning" role="alert"><TriangleAlert aria-hidden="true"/><AlertDescription>TAMI yanıtı doğrulanamadı. TAMI&apos;de kontrol edin; iade görünüyorsa &quot;TAMI&apos;de kontrol et&quot; ile sonucu alın ya da referansı elle kaydedin.</AlertDescription></Alert>}
-    {params.refund_unavailable && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>TAMI ayarları eksik; TAMI&apos;ye istek gönderilmedi. Teknik ekibe bildirin; acilse iadeyi TAMI portalından yapıp referansı elle kaydedin.</AlertDescription></Alert>}
-    {params.label_created && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>Geliver etiketi oluşturuldu; sipariş kargoya verildi. Etiketi siparişin İşlem sütunundan açıp yazdırın.</AlertDescription></Alert>}
-    {params.label_unknown && <Alert variant="warning" role="alert"><TriangleAlert aria-hidden="true"/><AlertDescription>Geliver yanıtı doğrulanamadı; etiket alınmış olabilir. Birkaç dakika içinde siparişteki &quot;Geliver&apos;de kontrol et&quot; ile sonucu alın; o zamana kadar yeni etiket istenemez.</AlertDescription></Alert>}
-    {params.label_failed && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>Geliver etiketi oluşturulamadı; ayrıntı siparişin İşlem sütununda. Yeniden deneyebilir ya da elle sevk edebilirsiniz.</AlertDescription></Alert>}
-    {params.label_orphan && <Alert variant="warning" role="alert"><TriangleAlert aria-hidden="true"/><AlertDescription>{/^\d+$/.test(params.label_orphan) ? `#${params.label_orphan} siparişinin Geliver etiketi` : "Geliver etiketi"} alındı ama sipariş durumu değişmişti; etiketi Geliver panelinden iptal edin.</AlertDescription></Alert>}
-    {params.label_held && <Alert variant="warning" role="alert"><TriangleAlert aria-hidden="true"/><AlertDescription>{/^\d+$/.test(params.label_held) ? `#${params.label_held} siparişinin Geliver etiketi` : "Geliver etiketi"} alındı ama partnerin iptal talebi karar bekliyor. Talebi reddederseniz sipariş bu etiketle kargoya verilir; onaylarsanız etiketi Geliver panelinden iptal edin.</AlertDescription></Alert>}
-    {params.label_busy && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>Bu sipariş için başka bir Geliver isteği sürüyor veya sonucu bekleniyor. Listeyi yenileyip sonucu kontrol edin.</AlertDescription></Alert>}
-    {params.email_sent && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{emailOrder(params.email_sent)} e-postası gönderildi. Ayrıntı siparişin &quot;Teslimat ve ödeme&quot; bölümündeki E-posta satırında.</AlertDescription></Alert>}
-    {params.email_skipped && <Alert variant="warning" role="alert"><TriangleAlert aria-hidden="true"/><AlertDescription>{emailOrder(params.email_skipped)} e-postası gönderilmedi. Nedenini görmek için siparişin &quot;Teslimat ve ödeme&quot; bölümünü açın (E-posta satırı).</AlertDescription></Alert>}
-    {params.email_pending && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>{emailOrder(params.email_pending)} e-postası şu an gönderilemedi ya da sırada; sistem kendiliğinden yeniden dener. Son hata için siparişin &quot;Teslimat ve ödeme&quot; bölümünü açın (E-posta satırı).</AlertDescription></Alert>}
-    {params.email_busy && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>{emailOrder(params.email_busy)} e-postası şu an gönderiliyor ya da artık gönderilemez; siparişin &quot;Teslimat ve ödeme&quot; bölümündeki E-posta satırına bakın.</AlertDescription></Alert>}
+    {params.refund_void_failed && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>TAMI iptali reddetti; yeniden &quot;TAMI&apos;den iade et&quot; derseniz iade olarak gönderilir.</AlertDescription></Alert>}
+    {params.refund_failed && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>TAMI iadeyi reddetti; ayrıntı siparişin İadeler satırında.</AlertDescription></Alert>}
+    {params.refund_unknown && <Alert variant="warning" role="alert"><TriangleAlert aria-hidden="true"/><AlertDescription>TAMI yanıtı doğrulanamadı; siparişte &quot;TAMI&apos;de kontrol et&quot; ile sonucu alın.</AlertDescription></Alert>}
+    {params.refund_unavailable && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>TAMI ayarları eksik, istek gönderilmedi; iadeyi TAMI portalından yapıp referansı elle kaydedin.</AlertDescription></Alert>}
+    {params.label_created && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>Geliver etiketi oluşturuldu, sipariş kargoya verildi; etiket İşlem sütununda.</AlertDescription></Alert>}
+    {params.label_unknown && <Alert variant="warning" role="alert"><TriangleAlert aria-hidden="true"/><AlertDescription>Geliver yanıtı doğrulanamadı; birkaç dakika sonra &quot;Geliver&apos;de kontrol et&quot; ile sonucu alın.</AlertDescription></Alert>}
+    {params.label_failed && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>Geliver etiketi oluşturulamadı; ayrıntı İşlem sütununda.</AlertDescription></Alert>}
+    {params.label_orphan && <Alert variant="warning" role="alert"><TriangleAlert aria-hidden="true"/><AlertDescription>{/^\d+$/.test(params.label_orphan) ? `#${params.label_orphan} siparişinin Geliver etiketi` : "Geliver etiketi"} alındı ama sipariş durumu değişmişti; etiketi Geliver&apos;den iptal edin.</AlertDescription></Alert>}
+    {params.label_held && <Alert variant="warning" role="alert"><TriangleAlert aria-hidden="true"/><AlertDescription>{/^\d+$/.test(params.label_held) ? `#${params.label_held} siparişinin Geliver etiketi` : "Geliver etiketi"} alındı; iptal talebi onaylanırsa etiketi Geliver&apos;den iptal edin.</AlertDescription></Alert>}
+    {params.label_busy && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>Bu sipariş için başka bir Geliver isteği sürüyor; listeyi yenileyin.</AlertDescription></Alert>}
+    {params.email_sent && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{emailOrder(params.email_sent)} e-postası gönderildi.</AlertDescription></Alert>}
+    {params.email_skipped && <Alert variant="warning" role="alert"><TriangleAlert aria-hidden="true"/><AlertDescription>{emailOrder(params.email_skipped)} e-postası gönderilmedi; nedeni siparişin &quot;Teslimat ve ödeme&quot; bölümünde.</AlertDescription></Alert>}
+    {params.email_pending && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>{emailOrder(params.email_pending)} e-postası sırada; sistem kendiliğinden yeniden dener.</AlertDescription></Alert>}
+    {params.email_busy && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>{emailOrder(params.email_busy)} e-postası şu an gönderiliyor ya da artık gönderilemez.</AlertDescription></Alert>}
     {(params.invoice_undone || params.invoice_emptied) && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>
-      {emailOrder(params.invoice_undone ?? params.invoice_emptied ?? "")} faturalandı işareti geri alındı; sipariş yeniden partnerin alacağına ve limitine sayılıyor{params.invoice_emptied ? "; faturada başka sipariş kalmadı." : "."}
+      {emailOrder(params.invoice_undone ?? params.invoice_emptied ?? "")} faturalandı işareti geri alındı; sipariş yeniden limite sayılıyor{params.invoice_emptied ? "; faturada başka sipariş kalmadı." : "."}
     </AlertDescription></Alert>}
     {params.return_stale && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>İade talebi artık karar beklemiyor ya da kalan adede sığmıyor. Listeyi yenileyin.</AlertDescription></Alert>}
-    {params.refund_busy && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>Bu ödeme için başka bir TAMI isteği sürüyor veya sonucu bekleniyor. Listeyi yenileyip sonucu kontrol edin.</AlertDescription></Alert>}
+    {params.refund_busy && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>Bu ödeme için başka bir TAMI isteği sürüyor; listeyi yenileyin.</AlertDescription></Alert>}
 
     <Tabs value={filter}><ScrollArea className="pb-2">
       <TabsList variant="line" aria-label="Sipariş durumları">
@@ -329,12 +331,14 @@ export default async function Orders({ searchParams }: { searchParams: Promise<S
                     icon={<RefreshCw data-icon="inline-start" aria-hidden="true"/>}>TAMI&apos;de kontrol et</SubmitButton>
                 </form>)}
               </div>}
-              {o.payment_status === "refund_required" && <form action={recordRefund} className="mt-2 flex justify-end gap-2">
-                <input type="hidden" name="id" value={o.id}/>
-                <input type="hidden" name="back" value={back}/>
-                <Input className="w-40" name="reference" aria-label={`#${o.number} elle TAMI iade referansı`} placeholder="Elle: TAMI iade ref." minLength={3} maxLength={120} required/>
-                <SubmitButton variant="outline">İade yapıldı</SubmitButton>
-              </form>}
+              {o.payment_status === "refund_required" && <div className="mt-2 flex justify-end"><EditDialog title={`#${o.number} elle iade`} description="TAMI portalından yapılan iadenin referansını kaydedin." label="Elle iade kaydet" size="md" closeOnSubmit>
+                <form action={recordRefund} className="flex flex-col gap-4">
+                  <input type="hidden" name="id" value={o.id}/>
+                  <input type="hidden" name="back" value={back}/>
+                  <Field><FieldLabel htmlFor={`refund-ref-${o.id}`}>TAMI iade referansı</FieldLabel><Input id={`refund-ref-${o.id}`} name="reference" minLength={3} maxLength={120} required/></Field>
+                  <div><SubmitButton>İade yapıldı</SubmitButton></div>
+                </form>
+              </EditDialog></div>}
             </TableCell>
           </TableRow>;
           })}</TableBody>
@@ -342,7 +346,7 @@ export default async function Orders({ searchParams }: { searchParams: Promise<S
           <EmptyHeader>
             <EmptyMedia variant="icon"><Inbox/></EmptyMedia>
             <EmptyTitle>{filter === "all" && procurement === "all" && owner === "all" ? "Henüz sipariş yok" : "Bu filtrede sipariş yok"}</EmptyTitle>
-            {(filter !== "all" || procurement !== "all" || owner !== "all") && <EmptyDescription>Başka bir durum sekmesi seçebilir, tedarik filtresini kaldırabilir veya tüm siparişlere dönebilirsin.</EmptyDescription>}
+            {(filter !== "all" || procurement !== "all" || owner !== "all") && <EmptyDescription>Başka bir sekme seçin ya da filtreyi kaldırın.</EmptyDescription>}
           </EmptyHeader>
           {(filter !== "all" || procurement !== "all" || owner !== "all") && <EmptyContent><Button variant="outline" nativeButton={false} render={<Link href={href({ status: "all", procurement: "all", owner: "all" })}/>}>Tüm siparişleri göster</Button></EmptyContent>}
         </Empty>}
@@ -359,7 +363,7 @@ export default async function Orders({ searchParams }: { searchParams: Promise<S
     {fitment.length > 0 && <Card>
       <CardHeader>
         <CardTitle>Uyumluluk ve iadeler</CardTitle>
-        <CardDescription>İptal edilmemiş siparişlerin satırları, sipariş anındaki uyumluluk durumuna göre. İadeler kargoya verilen veya teslim edilen siparişin sayfasından kaydedilir.</CardDescription>
+        <CardDescription>Sipariş anındaki uyumluluğa göre satırlar.</CardDescription>
       </CardHeader>
       <CardContent>
         <Table controls={false}><TableHeader><TableRow><TableHead>Uyumluluk</TableHead><TableHead className="text-right">Satır</TableHead><TableHead className="text-right">İade edilen</TableHead><TableHead className="text-right">“Aracıma uymadı”</TableHead></TableRow></TableHeader>

@@ -5,7 +5,7 @@ import { LiveRefresh } from "@/components/admin/live-refresh";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -15,6 +15,7 @@ import { requireAdmin } from "@/modules/auth/session";
 import { formatDateTime, formatExact, formatNumber } from "@/modules/admin/format";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { vehicleOilsData, VEHICLE_OILS_ROWS } from "@/modules/admin/vehicle-oils";
+import { PageHelp } from "@/components/admin/page-help";
 
 const number = formatNumber;
 const time = (value: Date) => formatDateTime(value, { seconds: true });
@@ -42,8 +43,8 @@ export default async function VehicleOils({ searchParams }: { searchParams: Prom
   return <div className="flex flex-col gap-6">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Yağ verileri</h1>
-        <p className="text-muted-foreground">Trodo&apos;dan (TecRMI) toplanan araç tipi motor yağı verileri; yeni gelenler en üstte.</p>
+        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Yağ verileri</h1><PageHelp><p>Trodo&apos;dan (TecRMI) toplanan araç tipi motor yağı verileri; yeni gelenler en üstte.</p></PageHelp></div>
+        <p className="text-muted-foreground">Araç tipine göre motor yağı verileri.</p>
       </div>
       <LiveRefresh seconds={30}/>
     </div>
@@ -84,7 +85,8 @@ export default async function VehicleOils({ searchParams }: { searchParams: Prom
     <Card>
       <CardHeader>
         <CardTitle>Son toplanan araçlar</CardTitle>
-        <CardDescription>Değerler kaynağın yazdığı gibidir; dışa aktarımda normalize edilip data/vehicle_type_oil_specs.csv dosyasına yazılır. En yeni {VEHICLE_OILS_ROWS} kayıt gösterilir.</CardDescription>
+        <CardDescription>En yeni {VEHICLE_OILS_ROWS} kayıt, kaynağın yazdığı gibi.</CardDescription>
+        <CardAction><PageHelp><p>Dışa aktarımda değerler normalize edilip data/vehicle_type_oil_specs.csv dosyasına yazılır.</p></PageHelp></CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <form className="flex flex-wrap items-end gap-3" action="/yonetim/yag-verileri">
@@ -92,7 +94,7 @@ export default async function VehicleOils({ searchParams }: { searchParams: Prom
           <Button type="submit" variant="outline">Ara</Button>
           {data.q && <Button variant="ghost" nativeButton={false} render={<Link href="/yonetim/yag-verileri"/>}>Temizle</Button>}
         </form>
-        {data.rows.length >= VEHICLE_OILS_ROWS && <p className="text-sm text-muted-foreground">{data.q ? `Aramayla eşleşen ilk ${number(VEHICLE_OILS_ROWS)} kayıt gösteriliyor; aramayı daraltın.` : `İlk ${number(VEHICLE_OILS_ROWS)} kayıt (en yeniler) gösteriliyor; daha eskileri için arayın.`}</p>}
+        {data.rows.length >= VEHICLE_OILS_ROWS && <p className="text-sm text-muted-foreground">{data.q ? `İlk ${number(VEHICLE_OILS_ROWS)} eşleşme gösteriliyor; aramayı daraltın.` : `Daha eskileri için arayın.`}</p>}
         {data.rows.length ? <Table>
           <TableHeader><TableRow>
             <TableHead>Araç</TableHead><TableHead>Hacim (L)</TableHead><TableHead>Viskozite</TableHead><TableHead>Şartname / onay</TableHead><TableHead>Çekim</TableHead>

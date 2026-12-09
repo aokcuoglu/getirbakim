@@ -22,6 +22,7 @@ import { Progress } from "@/components/ui/progress";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Table, TableBody, TableCell, TableHead, TableFooter, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PageHelp } from "@/components/admin/page-help";
 
 const originColumns=[{key:"products",label:"Ürün"},{key:"images",label:"Görsel"},{key:"oems",label:"OEM numarası"},{key:"specs",label:"Teknik özellik"},{key:"vehicles",label:"Araç listesi"}] as const;
 const sourceStates:Record<string,string>={running:"Çalışıyor",idle:"Beklemede",empty:"Kuyruk boş",blocked:"Kapalı · kaynak engelledi"};
@@ -69,8 +70,8 @@ export default async function ProductDataAdmin({searchParams}:{searchParams:Prom
   return <div className="flex flex-col gap-6">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Ürün zenginleştirme</h1>
-        <p className="text-muted-foreground">Trodo, otoparcasan, spareto ve parts2world&apos;den toplanan görsel, OEM, özellik ve araç verileri. Son aktarım: {data.metrics.latest?date(data.metrics.latest):"henüz yok"}.</p>
+        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Ürün zenginleştirme</h1><PageHelp><p>Trodo, otoparcasan, spareto ve parts2world&apos;den toplanan görsel, OEM, özellik ve araç verileri.</p></PageHelp></div>
+        <p className="text-muted-foreground">Son aktarım: {data.metrics.latest?date(data.metrics.latest):"henüz yok"}</p>
       </div>
       <LiveRefresh seconds={30} defaultOn={false}/>
     </div>
@@ -117,7 +118,7 @@ export default async function ProductDataAdmin({searchParams}:{searchParams:Prom
     {data.tab==="sources"?<>
       <div className="grid items-start gap-4 2xl:grid-cols-5">
         <Card className="2xl:col-span-3">
-          <CardHeader><CardTitle><h2>Veri kaynakları</h2></CardTitle><CardDescription>Hız son 1 saatteki, diğer sayılar son 24 saatteki aramalardır. Son 15 dakikada arama yapan kaynak çalışıyor sayılır; yapılacak işi kalmayan kaynak &ldquo;Kuyruk boş&rdquo; görünür.</CardDescription></CardHeader>
+          <CardHeader><CardTitle><h2>Veri kaynakları</h2></CardTitle><CardDescription>Hız son 1 saat, diğer sayılar son 24 saat.</CardDescription><CardAction><PageHelp><p>Son 15 dakikada arama yapan kaynak çalışıyor sayılır; yapılacak işi kalmayan kaynak &ldquo;Kuyruk boş&rdquo; görünür.</p></PageHelp></CardAction></CardHeader>
           <CardContent>
             <Table controls={false}><TableHeader><TableRow><TableHead>Kaynak</TableHead><TableHead>Durum</TableHead><TableHead className="text-right">Aranan</TableHead><TableHead className="text-right">Bulunan</TableHead><TableHead className="text-right">İsabet</TableHead><TableHead className="text-right">Hız</TableHead><TableHead className="text-right">Hata</TableHead><TableHead>Son arama</TableHead></TableRow></TableHeader>
               <TableBody>{data.sourceSummary.filter(source=>!stoppedSources.has(source.source)).map(source=><TableRow key={source.source}>
@@ -134,7 +135,7 @@ export default async function ProductDataAdmin({searchParams}:{searchParams:Prom
           </CardContent>
         </Card>
         <Card className="2xl:col-span-2">
-          <CardHeader><CardTitle><h2>Verinin kaynağı</h2></CardTitle><CardDescription>Zenginleştirilen her ana ürünün verisini yazan kaynak ve sağladığı veri türleri. Durdurulan kaynakların geçmiş verileri de sayılır. Sayılar en çok 1 dakika gecikir.</CardDescription></CardHeader>
+          <CardHeader><CardTitle><h2>Verinin kaynağı</h2></CardTitle><CardDescription>Ürün verisini yazan kaynak ve veri türleri.</CardDescription><CardAction><PageHelp><p>Durdurulan kaynakların geçmiş verileri de sayılır. Sayılar en çok 1 dakika gecikir.</p></PageHelp></CardAction></CardHeader>
           <CardContent>
             <Table controls={false}>
               <TableHeader><TableRow><TableHead>Kaynak</TableHead>{originColumns.map(column=><TableHead key={column.key} className="text-right">{column.label}</TableHead>)}</TableRow></TableHeader>
@@ -156,7 +157,7 @@ export default async function ProductDataAdmin({searchParams}:{searchParams:Prom
           </TableRow>)}</TableBody></Table></CardContent>
         </Card>
         <Card id="marka-kapsami" className="xl:col-span-2">
-          <CardHeader><CardTitle><h2>Markalara göre zenginleştirme</h2></CardTitle><CardDescription>Ürünler sayfasındaki ana ürünler, markaya göre. Zenginleştirilen: verisi tamamlanan veya kısmi olan ürünler. Sayılar en çok 5 dakika gecikir.</CardDescription><CardAction><Badge variant="outline" className="tabular-nums">{bt.q?`${number(bt.total)} / ${number(bt.all)} marka`:`${number(bt.all)} marka`}</Badge></CardAction></CardHeader>
+          <CardHeader><CardTitle><h2>Markalara göre zenginleştirme</h2></CardTitle><CardDescription>Ana ürünler, markaya göre.</CardDescription><CardAction className="flex items-center gap-2"><PageHelp><p>Zenginleştirilen: verisi tamamlanan veya kısmi olan ürünler. Sayılar en çok 5 dakika gecikir.</p></PageHelp><Badge variant="outline" className="tabular-nums">{bt.q?`${number(bt.total)} / ${number(bt.all)} marka`:`${number(bt.all)} marka`}</Badge></CardAction></CardHeader>
           <CardContent className="flex flex-col gap-4">
             {bt.all>0&&<form method="get" action="/yonetim/urun-verileri#marka-kapsami" key={bt.q} className="flex flex-wrap items-center gap-2">
               {Object.entries(brandParams).filter(([key])=>key!=="brandQ"&&key!=="page").map(([key,value])=><input key={key} type="hidden" name={key} value={value}/>)}
@@ -184,7 +185,7 @@ export default async function ProductDataAdmin({searchParams}:{searchParams:Prom
       </div>
     </>:<>
       <Card role="region" aria-labelledby="enrichment-records">
-        <CardHeader><CardTitle><h2 id="enrichment-records">Kayıt listesi</h2></CardTitle><CardDescription>Her ana ürün bir kez listelenir; bağlı tedarikçi teklifleri aynı doğrulanmış veriyi kullanır.</CardDescription><CardAction><Badge variant="outline" className="tabular-nums">{number(data.total)} kayıt</Badge></CardAction></CardHeader>
+        <CardHeader><CardTitle><h2 id="enrichment-records">Kayıt listesi</h2></CardTitle><CardDescription>Her ana ürün bir kez listelenir.</CardDescription><CardAction className="flex items-center gap-2"><PageHelp><p>Bağlı tedarikçi teklifleri aynı doğrulanmış veriyi kullanır.</p><p>Kısmi veride eşleşme doğrulanmıştır; görsel, OEM ve özellikler ürün sayfasında görünür. Kendiliğinden kapanabilen neden: <strong>Görsel yok</strong> (saatlik yedek görev spareto&apos;dan görsel arar). Kaynak sınırı olanlar: <strong>Araç listesi yok</strong>, <strong>Araçların bir kısmı eşleşmedi</strong> ve <strong>Geçersiz araç satırı</strong> (kaynak yalnız yıl veriyor).</p></PageHelp><Badge variant="outline" className="tabular-nums">{number(data.total)} kayıt</Badge></CardAction></CardHeader>
         <CardContent className="flex flex-col gap-4">
           <Tabs value={data.filters.status}><ScrollArea><TabsList variant="line" aria-label="Zenginleştirme durumları" activateOnFocus={false}>{tabs.map(([key,label,count])=><TabsTrigger key={key} value={key} nativeButton={false} render={<Link href={href({status:key,match:"all",page:"1"})} scroll={false}/>}>{label}<Badge variant="secondary" className="tabular-nums">{number(count)}</Badge></TabsTrigger>)}</TabsList><ScrollBar orientation="horizontal"/></ScrollArea></Tabs>
           <form key={`${data.filters.status}:${data.filters.match}:${data.filters.q}`} className="flex flex-wrap items-center gap-2" method="get">
@@ -194,7 +195,7 @@ export default async function ProductDataAdmin({searchParams}:{searchParams:Prom
             <Button type="submit">Filtrele</Button>
             {(data.filters.q||data.filters.match!=="all")&&<Button variant="ghost" nativeButton={false} render={<Link href={href({q:"",match:"all",page:"1"})}/>}>Temizle</Button>}
           </form>
-          {data.filters.status==="partial"&&<Alert variant="info"><Info aria-hidden="true"/><AlertTitle>Kısmi veri mağazada yayında</AlertTitle><AlertDescription>Eşleşme doğrulandı; görsel, OEM ve özellikler ürün sayfasında görünür ve bu ürünler &quot;Zenginleştirilen&quot; sayısına dahildir. Neden Durum başlığındaki filtreden seçilir. Kendiliğinden kapanabilen: <strong>Görsel yok</strong> (saatlik yedek görev spareto&apos;dan görsel arar). Kaynak sınırı olanlar: <strong>Araç listesi yok</strong> (kaynakta uyumluluk tablosu yok), <strong>Araçların bir kısmı eşleşmedi</strong> (kaynağın saydığı bazı araç kimlikleri kendi sayfalarında yok; yeniden deneme 22 Ekim&apos;de 305 üründe sonuç vermedi) ve <strong>Geçersiz araç satırı</strong> (kaynak yalnız yıl veriyor, sözleşme ay/yıl ister). Elle yapılacak bir işlem yoktur.</AlertDescription></Alert>}
+          {data.filters.status==="partial"&&<Alert variant="info"><Info aria-hidden="true"/><AlertTitle>Kısmi veri mağazada yayında</AlertTitle><AlertDescription>Görsel, OEM ve özellikler ürün sayfasında görünür; elle yapılacak işlem yok.</AlertDescription></Alert>}
           {data.rows.length?<Table server><TableHeader><TableRow>
             <TableHead sortKey="name" filter={{param:"name",placeholder:"Ürün adı içeren…"}}>Ürün</TableHead>
             <TableHead sortKey="brand" filter={{param:"brand",options:data.brands}}>Marka</TableHead>

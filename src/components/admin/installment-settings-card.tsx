@@ -23,13 +23,13 @@ export function InstallmentSettingsCard({ settings }: { settings: InstallmentSet
     <Card id="taksit-ayarlari" role="region" aria-labelledby="installments-title">
       <CardHeader>
         <CardTitle><h2 id="installments-title" className="flex items-center gap-2"><CreditCard className="size-4" aria-hidden="true"/>Taksit ve vade farkı</h2></CardTitle>
-        <CardDescription>Müşteri toplamı = tek çekim fiyatı × (1 − tek çekim oranı) / (1 − taksit oranı). Taksit oranı 0 ise müşteriden vade farkı alınmaz ve taksit “vade farksız” gösterilir; TAMI komisyonunu işyeri öder. Tutar TAMI ortak ödeme sayfasında tahsil edilir.</CardDescription>
+        <CardDescription>Oran 0 ise taksit vade farksız gösterilir; komisyonu işyeri öder.</CardDescription>
         <CardAction>{settings.enabled
           ? <Badge variant="success"><CircleCheck data-icon="inline-start" aria-hidden="true"/>Taksit açık</Badge>
           : <Badge variant="secondary"><CircleMinus data-icon="inline-start" aria-hidden="true"/>Taksit kapalı</Badge>}</CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
-        {feeOffered && <Alert variant="warning" role="alert"><TriangleAlert aria-hidden="true"/><AlertDescription>Sözleşme metinleri taksiti vade farksız anlatıyor. Vade farkı olan bir taksit seçeneği açıksa yasal metni güncellemeden kaydetmeyin.</AlertDescription></Alert>}
+        {feeOffered && <Alert variant="warning" role="alert"><TriangleAlert aria-hidden="true"/><AlertDescription>Sözleşme taksiti vade farksız anlatıyor; vade farklı taksit için önce yasal metni güncelleyin.</AlertDescription></Alert>}
         <FieldGroup className="grid gap-6 md:grid-cols-2">
           <Field orientation="horizontal" className="md:col-span-2">
             <Switch id="installments-enabled" name="enabled" defaultChecked={settings.enabled}/>

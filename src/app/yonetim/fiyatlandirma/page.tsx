@@ -34,7 +34,7 @@ export default async function Pricing({ searchParams }: { searchParams: Promise<
   return <div className="flex min-w-0 flex-col gap-6">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 max-w-3xl flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Fiyatlandırma ve kargo</h1>
+        <h1 className="font-display text-3xl font-extrabold tracking-tight italic">Fiyatlandırma ve kargo</h1>
         <p className="text-muted-foreground">Satış fiyatını ve siparişlerin kargo koşullarını belirleyin.</p>
       </div>
       <Button variant="outline" nativeButton={false} render={<Link href="/yonetim/servisler"/>}>Servis indirimleri<ArrowUpRight data-icon="inline-end" aria-hidden="true"/></Button>
@@ -43,7 +43,7 @@ export default async function Pricing({ searchParams }: { searchParams: Promise<
     {params.saved && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertTitle>Ayarlar kaydedildi</AlertTitle><AlertDescription>Katalog ve sepetler yeni oranları kullanıyor.</AlertDescription></Alert>}
     {params.modeSaved === "1" && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertTitle>Sipariş veri kaynağı kaydedildi</AlertTitle><AlertDescription>Sepet ve siparişler yeni ayarı kullanıyor.</AlertDescription></Alert>}
     {params.error === "mode" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertTitle>Sipariş veri kaynağı kaydedilemedi</AlertTitle><AlertDescription>Listeden bir seçenek seçip yeniden deneyin.</AlertDescription></Alert>}
-    {params.error === "installments" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertTitle>Taksit ayarları kaydedilemedi</AlertTitle><AlertDescription>Oranlar 0 – 50 arasında olmalı ve her taksit oranı ya 0 (vade farksız) ya da tek çekim oranına eşit veya ondan yüksek olmalı; en düşük sepet 0 – 10.000.000 TL arasında olmalı.</AlertDescription></Alert>}
+    {params.error === "installments" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertTitle>Taksit ayarları kaydedilemedi</AlertTitle><AlertDescription>Oranlar 0–50 arasında, 0 ya da tek çekim oranından düşük olmamalı; en düşük sepet 0–10.000.000 TL.</AlertDescription></Alert>}
     {params.error && params.error !== "mode" && params.error !== "installments" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertTitle>Ayarlar kaydedilemedi</AlertTitle><AlertDescription>Kâr, KDV, veri geçerliliği ve kargo alanlarının izin verilen aralıklarda olduğunu kontrol edin.</AlertDescription></Alert>}
 
     <PricingWorkspace key={JSON.stringify(settings)} settings={settings} currencies={currencies}>

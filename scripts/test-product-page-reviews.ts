@@ -396,7 +396,7 @@ describe("source rules", () => {
     const page = await readFile("src/app/yonetim/urunler/[id]/page.tsx", "utf8");
     assert.match(page, /\{!edit\?\.hidden && recentReviews > 0 && <Alert variant="info"/);
     const hidden = page.slice(page.indexOf("{edit?.hidden && <Alert variant=\"warning\">"));
-    assert.match(hidden.slice(0, hidden.indexOf("</Alert>")), /recentReviews > 0[\s\S]*açık kalır; satın alınamaz ve arama motorlarında görünmez\./);
+    assert.match(hidden.slice(0, hidden.indexOf("</Alert>")), /recentReviews > 0[\s\S]*“artık satılmıyor” notuyla açık kalır\./);
   });
   test("the admin's recent review count checks the session first (#1728)", async () => {
     const source = await readFile("src/modules/admin/reviews.ts", "utf8");

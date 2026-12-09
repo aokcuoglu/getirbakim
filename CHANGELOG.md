@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.60.0 — 2026-12-09
+
+Release of `dev` since v0.59.0 (4 pull requests). This release brings the admin panel (`/yonetim`) to the storefront's design language and makes it quieter (epic [#1806](https://github.com/aokcuoglu/getirbakim/issues/1806)): a title and at most one short line per page, rules behind a "Nasıl çalışır?" button, and edits in dialogs. The storefront is unchanged.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`.
+
+### Changed
+- **Admin redesign** (epic [#1806](https://github.com/aokcuoglu/getirbakim/issues/1806); the IBM Carbon colour rule is retired):
+  - **Foundations and copy** ([#1812](https://github.com/aokcuoglu/getirbakim/pull/1812), [#1807](https://github.com/aokcuoglu/getirbakim/issues/1807)): cobalt primary `#1e50da`, navy-ink neutrals, 12px corners and Manrope in `admin.css`, with a navy dark theme; every text pair is at least 4.5:1. Page titles use the italic display style. Long page intros move into the new `PageHelp` popover; the Inter woff2 subsets are removed. AGENTS.md, DESIGN.md and the UI reviewer agent describe the new rule.
+  - **Product detail edits in dialogs** ([#1815](https://github.com/aokcuoglu/getirbakim/pull/1815), [#1814](https://github.com/aokcuoglu/getirbakim/issues/1814)): the store-info and price cards show a summary; their forms open from "Düzenle" in the new `EditDialog` and close after a clean save.
+  - **Settings and accounts in dialogs** ([#1817](https://github.com/aokcuoglu/getirbakim/pull/1817), [#1816](https://github.com/aokcuoglu/getirbakim/issues/1816)): service discount and status, "Yeni servis", partner limit and B2B discount, payment term and the synonym "Yeni grup" open in dialogs; the partners table loses two columns.
+  - **Quiet sub-pages** ([#1819](https://github.com/aokcuoglu/getirbakim/pull/1819), [#1818](https://github.com/aokcuoglu/getirbakim/issues/1818)): about 180 long card, field and alert texts across suppliers, catalog, product cards, orders, partners, reviews, search and matching become one short line, with the rules in a page or card `PageHelp`. Manual list and CSV uploads, the manual refund reference, and product reference and spec additions open in dialogs.
+- The pricing workspace stays inline because of its live preview; one-click row actions stay as buttons.
+
+### Deploy and operations
+- No `db:setup` change; no vehicle or oil data change.
+- After `release-aws`, sign in to `/yonetim` and check the overview, orders, a supplier page and a product detail on desktop and phone.
+
 ## v0.59.0 — 2026-12-09
 
 Release of `dev` since v0.58.0 (8 pull requests). This release:

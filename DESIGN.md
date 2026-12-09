@@ -2,7 +2,7 @@
 
 ## Direction
 
-A search-led auto-parts marketplace for individual vehicle owners, with a separate, denser workspace for professional services and administrators. Since #1778 the storefront follows a bright, confident consumer language: a white and pale-blue canvas, one saturated cobalt for every action, heavy italic display headlines, soft rounded surfaces, pill chips and long navy-tinted shadows, applied to technical product information. Use Carbon's flat, structured approach for operational screens. Keep Getirbakim's identity and existing server-side business rules.
+A search-led auto-parts marketplace for individual vehicle owners, with a separate, denser workspace for professional services and administrators. Since #1778 the storefront follows a bright, confident consumer language: a white and pale-blue canvas, one saturated cobalt for every action, heavy italic display headlines, soft rounded surfaces, pill chips and long navy-tinted shadows, applied to technical product information. Operational screens use the same language, denser and quieter. Keep Getirbakim's identity and existing server-side business rules.
 
 References: the storefront redesign epic #1778 (owner decisions of 2026-12-08), [Airbnb analysis](https://github.com/VoltAgent/awesome-design-md/blob/main/design-md/airbnb/DESIGN.md), [IBM analysis](https://github.com/VoltAgent/awesome-design-md/blob/main/design-md/ibm/DESIGN.md), [Carbon data tables](https://www.carbondesignsystem.com/building-blocks/core/components/data-table/guidelines). The collection contains third-party analyses; these are inspiration, not official brand specifications.
 
@@ -15,7 +15,7 @@ References: the storefront redesign epic #1778 (owner decisions of 2026-12-08), 
 - Use a 4px spacing base, commonly 8/12/16/24/32/48/56px. Content caps at 1280px including 32px desktop or 20px mobile gutters.
 - Shape (`--radius` 12px): buttons and fields 12px (`rounded-lg`), cards and tiles about 17px (`rounded-xl`), banners and hero panels 22px (`rounded-2xl`); chips, badges and fit pills are full pills; checkboxes 6px. Segmented search: pill on desktop, rounded stacked fields on mobile.
 - Elevation: resting cards are flat with a 1px `--border`; hover adds `shadow-card-hover` (long, negative-spread, ink-tinted) and a `--selected` border. The filled primary carries `shadow-cta` (blue glow) and lifts 1px on hover (not under reduced motion). Popovers, purchase summaries, the pinned phone header and the kit's sticky bar use `shadow-popover`-like navy halos; never short grey drop shadows.
-- Administration: 0–4px corners, thin borders, flat surfaces, aligned tabular numbers. Scope its styles to `.admin-workspace` / supplier classes.
+- Administration (#1806): the same cobalt language through the `.admin-app` tokens (stock shadcn only): Manrope, 12px corners, hairline borders, a pale `#f5f7fb` canvas with white cards, display-face page titles, aligned tabular numbers, and a navy dark mode. Pages are quiet: a title, at most one short line, the rules behind a "Nasıl çalışır?" popover, and create/edit forms in Dialogs (`EditDialog`: an outline "Düzenle" or a filled "Yeni …" trigger; a server-action form closes it as it submits, a client form after a clean save). Tables show current values as text. Exception: the pricing page stays an inline editor, because its live price preview reads the fields as they are typed.
 
 ### Site chrome (#1783)
 

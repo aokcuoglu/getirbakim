@@ -15,7 +15,7 @@ export function PartnerCustomerRequiredDialog({ partner }: { partner: string }) 
     <AlertDialogContent>
       <AlertDialogHeader>
         <AlertDialogTitle>{partner} için X-Partner-Customer-Id zorunlu olsun mu?</AlertDialogTitle>
-        <AlertDialogDescription>Başlığı göndermeyen ürün, teklif ve sipariş istekleri 400 VALIDATION_ERROR ile reddedilir. Partnerin her çağrıda başlığı gönderdiğinden emin olun. İstediğiniz zaman kapatabilirsiniz.</AlertDialogDescription>
+        <AlertDialogDescription>Başlığı göndermeyen ürün, teklif ve sipariş istekleri 400 VALIDATION_ERROR ile reddedilir.</AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>
         <AlertDialogCancel>Vazgeç</AlertDialogCancel>

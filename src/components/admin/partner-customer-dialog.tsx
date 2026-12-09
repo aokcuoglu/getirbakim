@@ -79,7 +79,7 @@ function CustomerForm({ customer, list, onSaved }: { customer: EditableCustomer;
             placeholder={percentText(customer.partnerDiscountBps)} onChange={set("discount")} aria-invalid={Boolean(errors.discount)} aria-describedby={describe("discount")}/>
           <InputGroupAddon align="inline-end"><InputGroupText>%</InputGroupText></InputGroupAddon>
         </InputGroup>
-        <FieldDescription id={`${id}-discount-hint`}>%0–%90. Boş bırakılırsa partnerin oranı (%{percentText(customer.partnerDiscountBps)}) geçerli olur; %0 girilirse bu müşteriye indirim uygulanmaz.</FieldDescription>
+        <FieldDescription id={`${id}-discount-hint`}>%0–%90. Boşsa partnerin oranı (%{percentText(customer.partnerDiscountBps)}) geçerli.</FieldDescription>
         {errors.discount && <FieldError id={`${id}-discount-error`}>{errors.discount[0]}</FieldError>}
       </Field>
     </FieldGroup></fieldset>
