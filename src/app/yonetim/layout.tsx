@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { AdminBreadcrumb } from "@/components/admin/admin-breadcrumb";
 import { AdminTheme } from "@/components/admin/admin-theme";
 import { AdminSidebar, type AdminNavStatus } from "@/components/admin/admin-nav";
+import { AdminSectionTabs } from "@/components/admin/admin-section-tabs";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Separator } from "@/components/ui/separator";
 import { Kbd } from "@/components/ui/kbd";
@@ -15,7 +16,7 @@ import { feedNavTone } from "@/modules/suppliers/data-status";
 export const metadata = { title: { default: "Yönetim", template: "%s | Getirbakim" }, robots: { index: false, follow: false } };
 
 // The workspace has its own shell: storefront header and footer live in (store)/layout.tsx only. .admin-app also
-// scopes the IBM Carbon tokens in admin.css, which carries the workspace utilities the storefront sheet (globals.css)
+// scopes the cobalt workspace tokens in admin.css, which carries the workspace utilities the storefront sheet (globals.css)
 // does not scan (#1027). Every page and data loader still checks the session itself: layouts do not re-run on client
 // navigation. TableControls gives every table sorting, header filters and search.
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -41,7 +42,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <AdminBreadcrumb/>
             <Kbd className="ml-auto hidden md:inline-flex">⌘B</Kbd>
           </header>
-          <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col p-4 md:p-6"><TableControls>{children}</TableControls></div>
+          <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col p-4 md:p-6"><AdminSectionTabs status={status}/><TableControls>{children}</TableControls></div>
         </SidebarInset>
       </SidebarProvider>
     </TooltipProvider>
