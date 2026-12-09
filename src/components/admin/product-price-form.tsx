@@ -7,6 +7,7 @@ import { belowCost, campaignTimeText, costWithVat, priceText, productOverrideLab
 import { productPriceValuesSchema } from "@/modules/admin/product-override-schema";
 import { initialPriceForm, priceFormReducer, type PriceFormValues } from "@/modules/admin/product-price-form-state";
 import { UnsavedInputGuard } from "@/components/admin/unsaved-input-guard";
+import { useCloseEditDialog } from "@/components/admin/edit-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -47,10 +48,13 @@ export function ProductPriceForm({ productId, values, version, sources, now }: {
     dispatch({ type: "server", values, version });
   }
   const [showResult, setShowResult] = useState(false);
+  const closeDialog = useCloseEditDialog();
   const [result, action, pending] = useActionState(async (previous: ProductPriceResult, data: FormData): Promise<ProductPriceResult> => {
     const next = await saveProductPrice(previous, data);
     dispatch({ type: "result", result: next });
     setShowResult(true);
+    // In an EditDialog a clean full save closes it; the page behind already shows the stored values.
+    if (next.status === "success" && !data.get("reset") && !next.warning) closeDialog?.();
     return next;
   }, { status: "idle" });
   const edit = (change: Partial<PriceFormValues>) => { dispatch({ type: "edit", values: change }); setShowResult(false); };
