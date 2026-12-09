@@ -17,7 +17,8 @@ import { listingWaitMs, stockMaxServeMs } from "./listing-wait";
 import { idCount, packIds, SearchOrderBuildError, searchFacetsEnabled, searchPriceOrderEnabled, searchPriceOrderMaxIds, searchRankOrderEnabled, unpackIds, type SearchOrder } from "./search-price-order";
 import { defaultListingLimitMs, listingStatementTimeoutMs, searchFailureHoldMs, suggestStatementTimeoutMs } from "./listing-timeout";
 export type { CatalogQuery } from "./catalog-query";
-import {groupBySignature} from './vehicle-picker';
+import {engineNote,engineRows,fitsModelYear,groupBySignature,type PickerType} from './vehicle-picker';
+import type {VehicleModelGroup} from './vehicle-model-groups';
 import type { CatalogQuery } from "./catalog-query";
 import {getStoreCategories} from './categories';
 import {legacyCategoryIds,type StoreCategory} from './category-tree';
@@ -277,9 +278,7 @@ export const categories = [
  * automatic fitment only (a search over several types still lists the row through another), an added type lists every
  * row of the product, enriched or not. The decisions of the selected types are read once, through their index.
  */
-async function fittedProductIds(typeIds:number[],scope:string,read?:ReadOptions){
- return (await foregroundLoad(()=>boundedQuery<{id:string}>(`catalog.fittedProductIds ${scope}`,
-  `WITH donors AS MATERIALIZED (SELECT f.supplier_item_id AS donor_id,array_agg(f.source_index) AS idx,array_agg(f.source_vehicle) AS veh,
+const fittedCtes=`WITH donors AS MATERIALIZED (SELECT f.supplier_item_id AS donor_id,array_agg(f.source_index) AS idx,array_agg(f.source_vehicle) AS veh,
     array_agg(f.vehicle_type_id) AS typ FROM product_vehicle_fitments f WHERE f.vehicle_type_id=ANY($1::int[]) GROUP BY 1),
   observed AS MATERIALIZED (SELECT d.donor_id,m.types FROM donors d JOIN product_enrichments e ON e.supplier_item_id=d.donor_id
    CROSS JOIN LATERAL (SELECT e.payload->'vehicles' AS vehicles OFFSET 0) v
@@ -289,10 +288,24 @@ async function fittedProductIds(typeIds:number[],scope:string,read?:ReadOptions)
    JOIN supplier_items s ON s.id=e.supplier_item_id AND s.code=e.supplier_code AND s.product_data->>'uk'=e.supplier_brand
    AND (e.match_basis->>'type'='exact_part' OR e.match_basis->>'supplierOem'=e.donor_oem)),
   decided AS MATERIALIZED (SELECT ps.supplier_item_id,o.vehicle_type_id,o.mode FROM product_override_fitments o
-   JOIN product_sources ps ON ps.product_id=o.product_id WHERE o.vehicle_type_id=ANY($1::int[]))
+   JOIN product_sources ps ON ps.product_id=o.product_id WHERE o.vehicle_type_id=ANY($1::int[]))`;
+async function fittedProductIds(typeIds:number[],scope:string,read?:ReadOptions){
+ return (await foregroundLoad(()=>boundedQuery<{id:string}>(`catalog.fittedProductIds ${scope}`,
+  `${fittedCtes}
   SELECT id::text FROM (SELECT t.supplier_item_id AS id FROM trusted t WHERE EXISTS (SELECT 1 FROM unnest(t.types) type_id
     WHERE (t.supplier_item_id,type_id) NOT IN (SELECT supplier_item_id,vehicle_type_id FROM decided WHERE mode='remove'))
   UNION SELECT supplier_item_id FROM decided WHERE mode='add') fitted`,[typeIds],Math.min(30_000,read?.timeoutMs||30_000),{signal:read?.signal}),{signal:read?.signal})).rows.map(row=>row.id);
+}
+/**
+ * fittedProductIds with the type of each fit (#1756): (product id, type id) pairs over the same rule, so a model-year
+ * listing can say which of the year's engines a card fits. An admin's removed type drops only that pair.
+ */
+async function fittedProductTypePairs(typeIds:number[],scope:string){
+ return (await foregroundLoad(()=>boundedQuery<{id:string;type_id:number}>(`catalog.fittedProductTypes ${scope}`,
+  `${fittedCtes}
+  SELECT id::text,type_id FROM (SELECT t.supplier_item_id AS id,u.type_id FROM trusted t CROSS JOIN unnest(t.types) u(type_id)
+    WHERE (t.supplier_item_id,u.type_id) NOT IN (SELECT supplier_item_id,vehicle_type_id FROM decided WHERE mode='remove')
+  UNION SELECT supplier_item_id,vehicle_type_id FROM decided WHERE mode='add') fitted`,[typeIds],30_000),{lane:"heavy"})).rows;
 }
 // Admin edits move products between categories (#575) and change vehicle fitments (#583): an edit bumps the listing
 // epoch and these reload (#585). The caches that read vehicle fits follow the fits value instead (`fitListings`, #1368,
@@ -452,6 +465,42 @@ export async function cardSeriesFits(ids:string[],modelIds:string[]):Promise<Map
 }
 /** Ids of the products linked to one vehicle type (cached per process). */
 export const typeFittedIds=(typeId:number)=>cachedFitted(`type:${typeId}`,()=>fittedProductIds([typeId],`type=${typeId}`));
+const cachedFittedTypes=staleCache<[string,number][]>(10*60*1000,200,{name:"fitted-types",...fitListings,weigh:weighJson,maxWeight:16*mebibyte});
+/** The (product id, type id) fits of the types (#1756), cached by the sorted type ids and following the fits value. */
+export function fittedProductTypes(typeIds:number[]){
+ const ids=[...new Set(typeIds)].sort((a,b)=>a-b);
+ return cachedFittedTypes(`types:${ids.join(",")}`,async()=>ids.length
+  ?(await fittedProductTypePairs(ids,`types=${ids.length}:${ids.slice(0,10).join(",")}`)).map(row=>[row.id,Number(row.type_id)] as [string,number]):[]);
+}
+// A model page unit's types change only with TecDoc imports.
+const cachedUnitTypes=staleCache<PickerType[]>(10*60*1000,300,{name:"unit-types",weigh:weighJson,maxWeight:8*mebibyte});
+/** The types of a model page unit that can carry the model year (the picker's window, #1741), smallest id first. */
+export async function unitYearTypes(group:VehicleModelGroup,year:number):Promise<PickerType[]>{
+ const ids=group.models.map(member=>member.id);
+ const types=await cachedUnitTypes(ids.join(","),async()=>(await db.query<PickerType>(`SELECT id::text,model_id::text AS "modelId",name,fuel_name AS fuel,cc,hp,kwt AS kw,
+   to_char(year_of_constr_from,'YYYY-MM') AS "dateFrom",to_char(year_of_constr_to,'YYYY-MM') AS "dateTo"
+   FROM vehicle_types WHERE model_id=ANY($1::int[]) AND year_of_constr_from IS NOT NULL ORDER BY id`,[ids])).rows);
+ const now=new Date().getFullYear();
+ return types.filter(type=>fitsModelYear(type,year,now));
+}
+/**
+ * A model-year listing's card notes (#1756): product id to "Yalnız: <engines>" for a card fitting only some of the year's
+ * engine rows (fuel, cc, kW). A failed read leaves the cards without notes.
+ */
+export async function yearEngineNotes(ids:string[],group:VehicleModelGroup,year:number):Promise<Map<string,string>>{
+ const notes=new Map<string,string>();
+ if(!ids.length)return notes;
+ try{
+  const types=await unitYearTypes(group,year),rows=engineRows(types);
+  if(rows.length<2)return notes;
+  const fits=new Map<string,Set<string>>();
+  for(const [id,type] of await fittedProductTypes(types.map(type=>Number(type.id)))){
+   const set=fits.get(id)??new Set<string>();set.add(String(type));fits.set(id,set);
+  }
+  for(const id of ids){const note=engineNote(fits.get(id)??new Set(),rows);if(note)notes.set(id,note);}
+ }catch(error){console.error("Model year engine notes could not be loaded",error);}
+ return notes;
+}
 /** At most this many types read their fitted products at once: a picker question must not fill the listing lane (#1741). */
 const fitGroupsConcurrency=3;
 /**
@@ -932,7 +981,11 @@ async function catalogFilter(query:CatalogQuery,context:CatalogContext={}) {
   const model=make&&await getVehicleModelGroup(make,query.model);
   if(!model)clauses.push('false');
   else {
-   idSet(`catalog.id=ANY(${bound(await modelFittedIds(model.models.map(member=>member.id)))})`);
+   // A model year (#1756) lists the engine-level fits of the unit's types that can carry it; description fits name no engine.
+   const year=query.year?Number(query.year):0;
+   const ids=year?[...new Set((await fittedProductTypes((await unitYearTypes(model,year)).map(type=>Number(type.id)))).map(([id])=>id))]
+    :await modelFittedIds(model.models.map(member=>member.id));
+   idSet(`catalog.id=ANY(${bound(ids)})`);
   }
  }
  else if(query.make) {
@@ -1127,7 +1180,7 @@ const cachedPriceOrders=staleCache<PriceOrder>(aggregateTtl,500, {name:"price-or
 // order older than the cache's longest window (maxFallbackMs, 48 hours) is not read: nothing could take it.
 const cachedPricedHeads=staleCache<string[]>(aggregateTtl,500, {name:"priced-heads",...persistedListings,weigh:weighIds,maxWeight:16*mebibyte,fallbackWhen:ids=>ids.length>0,
  store:priceOrderHeadStore(listingCacheStore<string[]>("page-ids",1),()=>cachedPages*catalogPageSize,persistedListings.maxFallbackMs)});
-const persistable=(query:CatalogQuery)=>!(query.q?.trim()||query.model||query.brand||query.brands||query.attributes||query.availability||query.fits||query.oil);
+const persistable=(query:CatalogQuery)=>!(query.q?.trim()||query.model||query.year||query.brand||query.brands||query.attributes||query.availability||query.fits||query.oil);
 /**
  * Whether a listing persistable leaves out (a brand, property, availability, model or garage vehicle filter) stores the
  * whole price order of its deep pages all the same (#1390): no search, the filtered orders on (filteredPriceOrderEnabled),
@@ -1167,14 +1220,14 @@ function lazyFilter(query:CatalogQuery,context:CatalogContext){
 }
 /** Cache key of everything that narrows the listing except the search, which the callers add (a plain search's and a search order's caches key it). */
 function filterKey(query:CatalogQuery,context:CatalogContext){
- return JSON.stringify([query.category,query.make,query.model,query.manufacturer,query.brand,query.brands,query.attributes,query.availability,query.fits,query.oil,query.fits||query.oil?context.vehicleTypeId:null]);
+ return JSON.stringify([query.category,query.make,query.model,query.manufacturer,query.brand,query.brands,query.attributes,query.availability,query.fits,query.oil,query.fits||query.oil?context.vehicleTypeId:null,...(query.model&&query.year?[query.year]:[])]);
 }
 /**
  * Whether listingSummary covers the listing (#1367): no search, no vehicle filter (fits, oil) and no narrowing filter
  * (brand, brands, attributes, availability), read from the raw fields as filterKey does. The plain, category, make, model
  * and manufacturer listings, and every listing's facet scope (catalogFacets).
  */
-const summarized=(query:CatalogQuery)=>!(query.q?.trim()||query.brand||query.brands||query.attributes||query.availability||query.fits||query.oil);
+const summarized=(query:CatalogQuery)=>!(query.q?.trim()||(query.model&&query.year)||query.brand||query.brands||query.attributes||query.availability||query.fits||query.oil);
 /** LISTING_ONE_SCAN=0 loads the count, page ids and facets with their own statements again (the rollback); read per load. */
 const oneScan=()=>process.env.LISTING_ONE_SCAN?.trim()!=="0";
 type ListingSummary={count:number;ids:string[];facets:Facets};
@@ -1750,7 +1803,7 @@ export async function productsFittingVehicle(ids:string[],vehicleTypeId:string) 
  return new Set(ids.filter(id=>linked.has(id)));
 }
 export async function catalogFacets(query:CatalogQuery,context:CatalogContext={}){
- const scope:CatalogQuery={q:query.q,searchBy:query.searchBy,category:query.category,make:query.make,model:query.model,manufacturer:query.manufacturer,fits:query.fits,oil:query.oil};
+ const scope:CatalogQuery={q:query.q,searchBy:query.searchBy,category:query.category,make:query.make,model:query.model,year:query.year,manufacturer:query.manufacturer,fits:query.fits,oil:query.oil};
  if(isPlainSearch(scope)){
   const plain=await plainSearch(query.q!,query.searchBy==="code"?"code":"all");
   return {brands:plain.brands,attributes:plain.attributes};

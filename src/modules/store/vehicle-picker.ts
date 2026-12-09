@@ -164,6 +164,18 @@ export function engineRows(types: PickerType[]): PickerOption[] {
   });
 }
 
+/**
+ * "Yalnız: …" for a card of a model-year listing (#1756): the year's engine rows the product fits, in registration
+ * language, when it fits some but not all of them. Beyond three rows the labels shorten to size and fuel.
+ */
+export function engineNote(fittedTypeIds: ReadonlySet<string>, rows: PickerOption[]): string | undefined {
+  const fits = rows.filter(row => row.typeIds.some(id => fittedTypeIds.has(id)));
+  if (!fits.length || fits.length === rows.length) return undefined;
+  const labels = fits.length > 3 ? [...new Set(fits.map(row => row.label.split(" · ")[0]))] : fits.map(row => row.label);
+  const more = labels.length - 3;
+  return `Yalnız: ${labels.slice(0, 3).join("; ")}${more > 0 ? ` ve ${more} motor daha` : ""}`;
+}
+
 // --- Picking one type ---------------------------------------------------------------------------------------------
 
 const rank = (kind: VehicleKind | undefined) => kind === "commercial" ? 1 : 0;

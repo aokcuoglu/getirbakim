@@ -49,6 +49,8 @@ export type VehicleCatalogResponse = {
   family?: { series: PickerSeries[]; types: PickerType[] };
   /** Groups of vehicle type ids that fit the same products of the asked category (`?fitGroups=&category=`). */
   fitGroups?: string[][];
+  /** "Motorumu bilmiyorum" (#1756): the family's units with a model-year listing (`?family=&yearListing=&category=`). */
+  yearUnits?: { slug: string; label: string; years: string | null; href: string }[];
 };
 
 /**

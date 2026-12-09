@@ -7,6 +7,7 @@ import { getStoreCategories } from "@/modules/store/categories";
 import { withinBudget } from "@/modules/store/generation-pick";
 import { parseFitTypeIds } from "@/modules/store/vehicle-picker";
 import { getMakeMenu } from "@/modules/store/make-menu.server";
+import { yearListingUnits } from "@/modules/store/year-listing.server";
 
 // The picker's category question is optional: past this the types stay separate choices.
 const fitGroupsBudgetMs = 2500;
@@ -54,6 +55,14 @@ export async function GET(request: Request) {
       return vehicles ? Response.json({ vehicles }) : Response.json({ error: "Model bulunamadı." }, { status: 404 });
     }
     const familyKey = params.get("family");
+    // "Motorumu bilmiyorum" (#1756): the family's units with a model-year listing in the category.
+    const yearParam = params.get("yearListing");
+    if (brandId && familyKey && yearParam !== null) {
+      const year = Number(yearParam), now = new Date().getFullYear();
+      if (!/^\d{4}$/.test(yearParam) || year < 1950 || year > now + 1 || familyKey.length > 60) return Response.json({ error: "Geçersiz model yılı." }, { status: 400 });
+      const units = await yearListingUnits(brandId, familyKey, year, params.get("category"));
+      return units ? Response.json({ yearUnits: units }) : Response.json({ error: "Model bulunamadı." }, { status: 404 });
+    }
     if (brandId && familyKey !== null) {
       if (!familyKey || familyKey.length > 60) return Response.json({ error: "Model bulunamadı." }, { status: 404 });
       const family = await getFamilyVehicles(brandId, familyKey);

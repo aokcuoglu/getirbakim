@@ -12,7 +12,7 @@ import { markListingWarm } from "@/lib/listing-warm-render";
 import { isCrawlerUserAgent } from "@/lib/crawler-user-agent";
 import { recordSearch } from "@/modules/search/analytics";
 import { typeNameFirstPage } from "@/modules/search/type-names";
-import { browseProducts,isPlainSearch,catalogFacets,productsFittingVehicle,servicePrice } from "@/modules/store/catalog";
+import { browseProducts,isPlainSearch,catalogFacets,productsFittingVehicle,servicePrice,yearEngineNotes } from "@/modules/store/catalog";
 import { fitmentVehicle } from "@/modules/store/fitment-level.server";
 import { currentAccount } from "@/modules/auth/session";
 import { currentVehicle } from "@/modules/store/garage";
@@ -98,7 +98,10 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
  // listing whenever it holds a product, read next to the plain listing's other data. When nothing in the listing fits, the
  // plain listing is read instead and the fit note says so. The URL stays the plain listing's (its links, chips, canonical).
  const askedFirstPage=!(Number(params.page)>1);
- const autoFits=Boolean(vehicleTypeId&&!params.fits);
+ // "Motorumu bilmiyorum" (#1756): a model page's model year lists the year's engine fits, each card naming its engines;
+ // the garage vehicle, possibly another car, does not narrow it.
+ const modelYear=model&&params.year?Number(params.year):0;
+ const autoFits=Boolean(vehicleTypeId&&!params.fits&&!modelYear);
  const listing=async(query:CatalogQuery)=>Promise.all([browseProducts(query,{vehicleTypeId}),catalogFacets(query,{vehicleTypeId})]);
  const [[fitsResult,fitsFacets],account,vehicleBrands,oilSpec]=await Promise.all([listing(autoFits?{...params,fits:"vehicle"}:params),currentAccount(),getVehicleBrands(),getVehicleOilSpec(vehicleTypeId)]);
  const narrowed=autoFits&&fitsResult.total>0;
@@ -129,7 +132,7 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
  // A category name inside a sentence keeps its all-caps words (ABS, LED).
  const parts=category&&categoryNameInText(category.name);
  const [images,logos,details,fitting,seriesNotes,scopeCounts,categoryModels]=await Promise.all([getCatalogProductImages(products),getManufacturerLogos(products.map(product=>product.display_brand)),getCatalogProductDetails(products),vehicleTypeId?productsFittingVehicle(products.map(product=>product.id),vehicleTypeId):new Set<string>(),
-  model&&make&&category&&unitCategory?listingSeriesNotes(products,model,make.id,category):new Map<string,string>(),
+  modelYear?yearEngineNotes(products.map(product=>product.id),model!,modelYear):model&&make&&category&&unitCategory?listingSeriesNotes(products,model,make.id,category):new Map<string,string>(),
   // On a make or model listing only the categories holding its products are linked: an empty one would be a 404 (#673).
   make?scopeCategoryCounts({make:params.make,model:params.model}):undefined,
   // A make × category page lists the make's generations with a product in it (#1706); the read is per category and persisted (#1709), the root guard is in categoryModelSections.
@@ -165,7 +168,8 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
  // Engine-oil listings: the oil categories, an oil filter, or a search for engine oil or a grade ("5w30").
  const oilListing=oilFilters.size>0||Boolean(category&&(category.path.includes(engineOilCategoryId)||category.id===legacyCategoryIds.yag))||/motor\s*ya[gğ]|\b\d{1,2}w-?\d{2}\b/i.test(params.q??"");
  const fitNoteClass="mb-4 flex items-start gap-2.5 rounded-[5px] border border-border bg-[#f8fafc] px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground";
- const fitNote=vehicle&&!result.searchTooShort&&(vehicleTypeId
+ const yearNote=modelYear>0&&modelName&&<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span><strong>{modelYear} model yılı {makeName} {modelLabels!.model}</strong> motorlarına bağlı {result.total.toLocaleString("tr-TR")} ürün listeleniyor. Kartta motor yazıyorsa ruhsatındaki silindir hacmi ve motor gücüyle (kW) karşılaştır; yazmıyorsa o yılın tüm motorlarına uyar. <Link className="font-semibold text-primary hover:underline" href={listingHref({year:undefined})}>Tüm model yılları</Link></span></p>;
+ const fitNote=!modelYear&&vehicle&&!result.searchTooShort&&(vehicleTypeId
   ?!(params.fits||narrowed)&&products.length>0&&!result.vehicleScope&&<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span>Bu listede garajındaki <strong>{vehicleName}</strong> aracına bağlı ürün bulunamadı. Ürünlerin uyumunu ürün sayfasında veya OEM numarasıyla kontrol et.</span></p>
   :<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span>Garajındaki <strong>{vehicleName}</strong> için uyum kontrolü yapılamıyor; aracını marka ve modelden seçersen uyan ürünleri gösterebiliriz.</span></p>);
  const oilBanner=oilSpec&&oilListing&&vehicleName&&<VehicleOilBanner spec={oilSpec} vehicleName={vehicleName} active={oilFilters} total={result.total}
@@ -222,7 +226,7 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
     <div id="urunler" tabIndex={-1} className="grid scroll-mt-4 grid-cols-[304px_minmax(0,1fr)] items-start gap-8 outline-none max-[768px]:order-1 max-[768px]:mb-8 max-[768px]:grid-cols-1 max-[768px]:gap-5">
      <CatalogSidebar branch={manufacturer?null:sidebarBranch} listed={scopeCounts&&[...scopeCounts.keys()]} brands={facetData.brands} facets={facetData.attributes} params={params}/>
      <div className="min-w-0">
-     {tooShort}{correction}{vehicleNotice}{oilBanner}{fitFilter}{fitNote}
+     {tooShort}{correction}{vehicleNotice}{oilBanner}{fitFilter}{yearNote}{fitNote}
     {!filtered&&!manufacturer&&<><CatalogCategoryChips categories={subcategories} makeSlug={params.make} modelSlug={modelSlug}/><CategoryCards className="mt-0 mb-8 max-[768px]:hidden" categories={subcategories} makeSlug={params.make} modelSlug={modelSlug}/></>}
      <CatalogResults count={result.total} page={result.page} pages={result.pages} pageSize={result.pageSize} params={params} defaultView={defaultListingView(account)}
       filters={<CatalogFilterSheet brands={facetData.brands} facets={facetData.attributes} chipFacets={chipFacets} params={params} count={result.total} vehicleName={vehicleName||undefined}/>}
