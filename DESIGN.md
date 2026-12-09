@@ -33,6 +33,13 @@ References: the storefront redesign epic #1778 (owner decisions of 2026-12-08), 
 - Hero headlines: `font-display font-extrabold italic`, about -0.02em tracking (home 44/52px, 30/36px on phones). Leads are white at 90%. Eyebrows are white at 80%, uppercase. The "YENİ" tag is a `bg-success-subtle text-success` pill. A CTA on the gradient is a white 12px button with primary text and `shadow-popover`, hovering to the accent tint.
 - Home section heads and promo-card titles use the display face (30/36px, 24/30px on phones); their "Tüm …" links are 600 primary. The featured band is `bg-tint`. Trust-line icons sit in 40px `bg-accent` wells. Featured cards and banners have 22px corners (`rounded-2xl`) and pill labels.
 
+### Listings (#1800)
+
+- The listing hero and the sticky OEM finder use `.hero-gradient` (no photo banners or preloads). The heading is in the display face (36/44, 24/30 on phones). The OEM tag is a primary block and the finder field has 12px corners.
+- Status boxes above the grid: the vehicle-fit confirmation is `bg-success-subtle` with `text-success` copy, info notes are `bg-tint`, and the engine-oil box is `bg-warning-subtle`. All of them are 17px cards with no coloured border.
+- Product card: 600 title, 800 price with slight negative tracking, primary compliance link, hover halo from the foundations. Category chips are 600 pills that hover to the accent tint with a primary border. The sidebar back tile is an accent square with primary text.
+- The brand-class badges (Premium red, Budget amber, standard green) keep their own colours: they are product semantics, not theme.
+
 ### Buttons and controls
 
 Storefront buttons take their size and colour from `storeButton({intent,size})` (`src/components/store-button.ts`) on `ui/button`; `ui/button` itself stays the registry's.
