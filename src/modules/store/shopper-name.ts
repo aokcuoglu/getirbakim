@@ -51,14 +51,18 @@ function withoutLeadingIdentity(name: string, brand: string, code: string): stri
   const words = name.split(/\s+/).filter(Boolean);
   const key = (text: string) => foldText(text).replace(/[^a-z0-9]/g, "");
   const brandWords = brand.split(/\s+/).filter(Boolean).map(key), codeKey = key(code);
-  let start = 0;
-  if (brandWords.length && brandWords.every((word, i) => key(words[i] ?? "") === word)) start = brandWords.length;
-  // The part number may be written with or without its spaces ("W 712/95", "W712/95").
-  for (let end = start + 1; codeKey && end <= words.length; end++) {
-    const joined = key(words.slice(start, end).join(""));
-    if (joined === codeKey) { start = end; break; }
-    if (!codeKey.startsWith(joined)) break;
-  }
+  // The words a part number spans from `from` (written with or without its spaces: "W 712/95", "W712/95"), else 0.
+  const codeEnd = (from: number) => {
+    for (let end = from + 1; codeKey && end <= words.length; end++) {
+      const joined = key(words.slice(from, end).join(""));
+      if (joined === codeKey) return end;
+      if (!codeKey.startsWith(joined)) break;
+    }
+    return 0;
+  };
+  // A part number may carry the brand itself ("BOSCH 0986494803").
+  let start = codeEnd(0);
+  if (!start && brandWords.length && brandWords.every((word, i) => key(words[i] ?? "") === word)) start = codeEnd(brandWords.length) || brandWords.length;
   return start && start < words.length ? words.slice(start).join(" ") : name;
 }
 
