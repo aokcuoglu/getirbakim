@@ -32,7 +32,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -97,6 +97,8 @@ export default async function Orders({ searchParams }: { searchParams: Promise<S
     return `/yonetim/siparisler${query.size ? `?${query}` : ""}`;
   };
   const shown = orders.slice(0, 50);
+  // "Ayrıntılar" (#1828): the fitment and returns report, off the order list.
+  const details = params.tab === "ayrintilar";
   // Actions return to this tab, sort and page.
   const back = href({ page });
   return <div className="flex flex-col gap-6">
@@ -128,16 +130,17 @@ export default async function Orders({ searchParams }: { searchParams: Promise<S
     {params.return_stale && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>İade talebi artık karar beklemiyor ya da kalan adede sığmıyor. Listeyi yenileyin.</AlertDescription></Alert>}
     {params.refund_busy && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>Bu ödeme için başka bir TAMI isteği sürüyor; listeyi yenileyin.</AlertDescription></Alert>}
 
-    <Tabs value={filter}><ScrollArea className="pb-2">
-      <TabsList variant="line" aria-label="Sipariş durumları">
+    <Tabs value={details ? "ayrintilar" : filter}><ScrollArea className="pb-2">
+      <TabsList aria-label="Sipariş durumları" activateOnFocus={false}>
         {tabOrder.map(key => <TabsTrigger key={key} value={key} nativeButton={false} render={<Link href={href({ status: key })} scroll={false}/>}>
-          {orderFilters[key].label}<Badge variant="secondary" className="tabular-nums">{formatNumber(counts[key])}</Badge>
+          {orderFilters[key].label}{counts[key] > 0 && <Badge variant="secondary" className="tabular-nums">{formatNumber(counts[key])}</Badge>}
         </TabsTrigger>)}
+        <TabsTrigger value="ayrintilar" nativeButton={false} render={<Link href="/yonetim/siparisler?tab=ayrintilar" scroll={false}/>}>Ayrıntılar</TabsTrigger>
       </TabsList>
       <ScrollBar orientation="horizontal"/>
     </ScrollArea></Tabs>
 
-    <Card>
+    {!details && <Card>
       <CardContent>
         {shown.length ? <Table server>
           <TableHeader><TableRow><TableHead sortKey="created">Sipariş</TableHead><TableHead sortKey="customer" filter={{ param: "sahip", options: [{ value: "partner", label: "Partner" }, { value: "store", label: "Mağaza" }] }}>Müşteri</TableHead>
@@ -159,9 +162,10 @@ export default async function Orders({ searchParams }: { searchParams: Promise<S
                 <div className="font-medium">{o.customer_name}</div>
               </div>
               <div className="text-muted-foreground">{[o.email, o.phone].filter(Boolean).join(" · ")}</div>
-              <Accordion><AccordionItem value="details">
-                <AccordionTrigger>Teslimat ve ödeme</AccordionTrigger>
-                <AccordionContent>
+              <Dialog>
+                <DialogTrigger render={<Button variant="link" size="sm" className="px-0"/>}>Teslimat ve ödeme<span className="sr-only"> · #{o.number}</span></DialogTrigger>
+                <DialogContent className="max-h-5/6 overflow-y-auto sm:max-w-2xl">
+                  <DialogHeader><DialogTitle>#{o.number} · teslimat ve ödeme</DialogTitle></DialogHeader>
                   <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
                     <OrderDeliveryDetails order={o}/>
                     {o.note && <div><dt className="text-muted-foreground">Not</dt><dd>{o.note}</dd></div>}
@@ -233,8 +237,8 @@ export default async function Orders({ searchParams }: { searchParams: Promise<S
                       </dd> : <dd><Badge variant="warning"><TriangleAlert data-icon="inline-start"/>Onay kaydı yok</Badge></dd>}
                     </div>
                   </dl>
-                </AccordionContent>
-              </AccordionItem></Accordion>
+                </DialogContent>
+              </Dialog>
               {o.payment_note && <p className="mt-1 text-destructive">{o.payment_note}</p>}
             </TableCell>
             <TableCell><div className="flex flex-col items-start gap-1">
@@ -358,16 +362,17 @@ export default async function Orders({ searchParams }: { searchParams: Promise<S
           <PaginationItem>{orders.length > 50 ? <Button variant="ghost" aria-label="Sonraki sayfa" nativeButton={false} render={<Link href={href({ page: page + 1 })} scroll={false}/>}>Sonraki<ChevronRight data-icon="inline-end" aria-hidden="true"/></Button> : <Button variant="ghost" aria-label="Sonraki sayfa" disabled>Sonraki<ChevronRight data-icon="inline-end" aria-hidden="true"/></Button>}</PaginationItem>
         </PaginationContent></Pagination>
       </CardFooter>}
-    </Card>
+    </Card>}
 
-    {fitment.length > 0 && <Card>
+    {details && <Card>
       <CardHeader>
-        <CardTitle>Uyumluluk ve iadeler</CardTitle>
+        <CardTitle><h2>Uyumluluk ve iadeler</h2></CardTitle>
         <CardDescription>Sipariş anındaki uyumluluğa göre satırlar.</CardDescription>
       </CardHeader>
       <CardContent>
-        <Table controls={false}><TableHeader><TableRow><TableHead>Uyumluluk</TableHead><TableHead className="text-right">Satır</TableHead><TableHead className="text-right">İade edilen</TableHead><TableHead className="text-right">“Aracıma uymadı”</TableHead></TableRow></TableHeader>
+        {fitment.length ? <Table controls={false}><TableHeader><TableRow><TableHead>Uyumluluk</TableHead><TableHead className="text-right">Satır</TableHead><TableHead className="text-right">İade edilen</TableHead><TableHead className="text-right">“Aracıma uymadı”</TableHead></TableRow></TableHeader>
           <TableBody>{fitment.map(row => <TableRow key={row.level}><TableCell>{row.level === "unrecorded" ? "Kayıt yok (eski sipariş)" : fitmentLevelLabels[row.level as FitmentLevel] ?? row.level}</TableCell><TableCell className="text-right tabular-nums">{row.lines}</TableCell><TableCell className="text-right tabular-nums">{row.returned}</TableCell><TableCell className="text-right tabular-nums">{row.not_fit}</TableCell></TableRow>)}</TableBody></Table>
+          : <Empty><EmptyHeader><EmptyTitle>Henüz satır yok</EmptyTitle></EmptyHeader></Empty>}
       </CardContent>
     </Card>}
   </div>;
