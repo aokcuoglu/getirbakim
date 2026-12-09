@@ -4,13 +4,13 @@ import { usePathname } from "next/navigation";
 import { CircleAlert, CircleCheck, CircleDashed, ChevronsUpDown, ExternalLink, LogOut, Moon, Sun, TriangleAlert } from "lucide-react";
 import { logout } from "@/modules/auth/actions";
 import { ADMIN_THEME_KEY } from "@/components/admin/admin-theme";
-import { adminSections, isAdminRouteActive, type AdminNavStatus, type AdminRoute } from "@/components/admin/admin-routes";
+import { adminNav, adminSectionOf, sectionCount, sectionTone, type AdminNavStatus } from "@/components/admin/admin-routes";
 import { currentAppVersion } from "@/lib/app-version";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
-  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu,
-  SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem, SidebarRail, useSidebar,
+  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarHeader, SidebarMenu,
+  SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarRail, useSidebar,
 } from "@/components/ui/sidebar";
 
 export type { AdminNavStatus };
@@ -18,11 +18,12 @@ const dotIcons = { success: CircleCheck, warning: TriangleAlert, danger: CircleA
 const dotLabels = { success: "veriler güncel", warning: "açık sorun var", danger: "veriler güncel değil", neutral: "veri yok" };
 const dotColors = { success: "text-success", warning: "text-warning", danger: "text-destructive", neutral: "text-muted-foreground" };
 
+export { ToneIcon };
+
 export function AdminSidebar({ status, account }: { status: AdminNavStatus; account: { name: string; email: string } }) {
   const pathname = usePathname();
   const { isMobile, setOpenMobile, state } = useSidebar();
   const collapsed = state === "collapsed" && !isMobile;
-  const active = (item: AdminRoute) => isAdminRouteActive(item, pathname, collapsed);
   const initials = account.name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]?.toLocaleUpperCase("tr")).join("") || "Y";
   return <Sidebar collapsible="icon">
     <SidebarHeader>
@@ -34,30 +35,20 @@ export function AdminSidebar({ status, account }: { status: AdminNavStatus; acco
       </SidebarMenuItem></SidebarMenu>
     </SidebarHeader>
     <SidebarContent>
-      {adminSections.map(section => <SidebarGroup key={section.title}>
-        <SidebarGroupLabel>{section.title}</SidebarGroupLabel>
-        <SidebarMenu>{section.items.map(item => {
-          const count = item.count ? status[item.count] : 0;
-          const tone = item.dot ? status[item.dot] : null;
-          return <SidebarMenuItem key={item.href}>
-            <SidebarMenuButton isActive={active(item)} tooltip={item.label} onClick={() => isMobile && setOpenMobile(false)}
-              render={<Link href={item.href} aria-current={active(item) ? "page" : undefined}/>}>
-              {item.icon && <item.icon aria-hidden="true"/>}<span>{item.label}</span>
+      <SidebarGroup>
+        <SidebarMenu>{adminNav.map(section => {
+          const href = section.tabs[0].href, current = adminSectionOf(pathname) === section;
+          const count = sectionCount(section, status), tone = sectionTone(section, status);
+          return <SidebarMenuItem key={href}>
+            <SidebarMenuButton isActive={current} tooltip={section.label} onClick={() => isMobile && setOpenMobile(false)}
+              render={<Link href={href} aria-current={current ? "page" : undefined}/>}>
+              <section.icon aria-hidden="true"/><span>{section.label}</span>
             </SidebarMenuButton>
             {count > 0 && <SidebarMenuBadge><span className="sr-only">Bekleyen: </span>{count}</SidebarMenuBadge>}
-            {tone && <SidebarMenuBadge><ToneIcon tone={tone}/></SidebarMenuBadge>}
-            {item.children && <SidebarMenuSub>{item.children.map(child => {
-              const childTone = child.dot ? status[child.dot] : null, current = active(child);
-              return <SidebarMenuSubItem key={child.href}>
-                <SidebarMenuSubButton isActive={current} onClick={() => isMobile && setOpenMobile(false)}
-                  render={<Link href={child.href} aria-current={current ? "page" : undefined}/>}>
-                  <span>{child.label}</span>{childTone && <span className="ml-auto flex"><ToneIcon tone={childTone}/></span>}
-                </SidebarMenuSubButton>
-              </SidebarMenuSubItem>;
-            })}</SidebarMenuSub>}
+            {tone && tone !== "success" && <SidebarMenuBadge><ToneIcon tone={tone}/></SidebarMenuBadge>}
           </SidebarMenuItem>;
         })}</SidebarMenu>
-      </SidebarGroup>)}
+      </SidebarGroup>
     </SidebarContent>
     <SidebarFooter>
       <SidebarMenu>
