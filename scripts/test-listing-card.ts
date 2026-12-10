@@ -179,3 +179,17 @@ test("the bulb type is on the card model only when given", () => {
   assert.equal(listingCardModel({product:product(),bulbType:"H7"}).bulbType,"H7");
   assert.equal("bulbType" in listingCardModel({product:product()}),false);
 });
+
+// The card imports SVG art, which tsx cannot load: its markup is pinned from the source, the model from listingCardModel.
+test("a catalog card prints the brand row: logo, wordmark or an aligned placeholder; the grid hides the specs (#1865)",async()=>{
+  const {readFileSync}=await import("node:fs");
+  const logo={src:"/media/brands/bosch.svg",width:80,height:24};
+  assert.deepEqual(listingCardModel({product:product(),logo}).logo,logo);
+  assert.equal(listingCardModel({product:product()}).brand,"BOSCH");
+  assert.equal(listingCardModel({product:product({display_brand:"Belirtilmemiş"})}).brand,"Belirtilmemiş");
+  const card=readFileSync(new URL("../src/components/catalog-product-card.tsx",import.meta.url),"utf8");
+  assert.match(card,/m\.brand==="Belirtilmemiş"\?<span className="product-card-brand" aria-hidden="true"\/>:<ManufacturerBadge brand=\{m\.brand\} logo=\{m\.logo\} className="product-card-brand" imageClassName="product-card-brand-logo"\/>/);
+  assert.match(card,/\{m\.brandClass&&<div className="product-card-labels">/);
+  const css=readFileSync(new URL("../src/app/catalog-card.css",import.meta.url),"utf8");
+  assert.match(css,/\.product-card-specs \{ @apply group-data-\[view=grid\]\/listing:hidden /);
+});

@@ -12,7 +12,7 @@ export function HomeProductCardView({model: m}: {model: HomeProductCardModel}) {
   return <article className="home-card">
     {images&&m.image?<Link className="home-card-image" href={m.href}><Image src={m.image} width={180} height={180} alt={m.title} className="home-card-img"/></Link>:<div className="home-card-image">{m.image&&<span className="home-card-img rounded-md bg-muted"/>}</div>}
     <div className="home-card-text">
-      {m.brand&&images?<ManufacturerBadge brand={m.brand} logo={m.logo} className="product-card-brand" imageClassName="product-card-brand-logo"/>:<span className="product-card-brand"/>}
+      {m.brand?<ManufacturerBadge brand={m.brand} logo={images?m.logo:undefined} className="product-card-brand" imageClassName="product-card-brand-logo"/>:<span className="product-card-brand" aria-hidden="true"/>}
       <Link className="home-card-category" href={m.categoryHref}>{m.categoryName}</Link>
       <Link className="home-card-title" href={m.href} title={m.title}>{m.name}</Link>
     </div>
