@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SiteIcon } from "@/components/site/site-icon";
 import { CarFront, Pencil } from "lucide-react";
 import { headerToolClass } from "@/components/navigation/header-tool";
@@ -23,10 +23,12 @@ const variantClass: Record<Variant, string> = {
   hero: "inline-flex min-h-16 max-w-full min-w-[260px] items-center gap-3 rounded-xl border border-border bg-muted px-4 py-2.5 text-left text-foreground shadow-none hover:border-primary hover:bg-accent",
 };
 
-export function GarageButton({ vehicle, variant = "header", className, edit = false, unitCategory, unitNotes, categorySlug }: { vehicle: ShownVehicle | null; variant?: Variant; className?: string; edit?: boolean; unitCategory?: string; unitNotes?: GenerationPickNotes; categorySlug?: string }) {
-  const [open, setOpen] = useState(false);
+export function GarageButton({ vehicle, variant = "header", className, edit = false, unitCategory, unitNotes, categorySlug, defaultOpen = false, initialQuery }: { vehicle: ShownVehicle | null; variant?: Variant; className?: string; edit?: boolean; unitCategory?: string; unitNotes?: GenerationPickNotes; categorySlug?: string; defaultOpen?: boolean; initialQuery?: string }) {
+  const [open, setOpen] = useState(defaultOpen);
   const trigger = useRef<HTMLButtonElement>(null);
   const sheet = vehicleSheet.useModule();
+  // Opened by the page (a kit search for another vehicle, #1862): the sheet opens once its code has loaded; closing it leaves the page as it is.
+  useEffect(() => { if (defaultOpen) vehicleSheet.preload().catch(() => setOpen(false)); }, [defaultOpen]);
   return <>
     <button ref={trigger} type="button" className={cn("cursor-pointer", variantClass[variant], className)} aria-label={variant === "product" ? undefined : vehicle && edit && variant === "catalog" ? `Aracı değiştir, ${vehicle.makeLabel} ${vehicle.modelLabel}` : vehicle ? `Araç seçimi, ${vehicle.makeLabel} ${vehicle.modelLabel}` : variant === "home" ? "Aracını seç: marka ve modele göre" : "Marka ve modele göre araç seç"} aria-haspopup="dialog" aria-expanded={open} aria-busy={open && !sheet ? true : undefined}
       onPointerEnter={vehicleSheet.preload} onFocus={vehicleSheet.preload}
@@ -37,6 +39,6 @@ export function GarageButton({ vehicle, variant = "header", className, edit = fa
         : variant === "catalog" ? <><span>{vehicle ? `${vehicle.makeLabel} ${vehicle.modelLabel}` : "Marka ve modele göre seç"}</span>{vehicle && edit ? <Pencil size={16} className="shrink-0 text-primary" aria-hidden="true" /> : <SiteIcon name="chevron" size={16} className="shrink-0 -rotate-90" />}</>
         : <><div className="flex size-[38px] flex-[0_0_38px] items-center justify-center rounded-full bg-white text-primary"><CarFront size={24} aria-hidden="true" /></div><span className="min-w-0 flex-1"><strong className="block text-sm leading-[22px] font-medium [overflow-wrap:anywhere]">{vehicle ? `${vehicle.makeLabel} ${vehicle.modelLabel}` : "Marka ve modele göre seç"}</strong><small className="block text-xs leading-[18px] text-muted-foreground">{vehicle ? `${vehicle.year}${vehicle.engine ? ` · ${vehicle.engine}` : " · Garajına kayıtlı"}` : "Aracına ait seçenekleri keşfet"}</small></span><SiteIcon name="chevron" size={18} className="text-muted-foreground" /></>}
     </button>
-    {sheet && <sheet.VehicleSheet open={open} vehicle={vehicle} unitCategory={unitCategory} unitNotes={unitNotes} categorySlug={categorySlug} initialTab={vehicle ? "garage" : "search"} onClose={() => setOpen(false)} finalFocus={trigger} />}
+    {sheet && <sheet.VehicleSheet open={open} vehicle={vehicle} unitCategory={unitCategory} unitNotes={unitNotes} categorySlug={categorySlug} initialTab={vehicle && !initialQuery ? "garage" : "search"} initialQuery={initialQuery} onClose={() => setOpen(false)} finalFocus={trigger} />}
   </>;
 }
