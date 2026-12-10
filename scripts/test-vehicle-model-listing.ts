@@ -508,6 +508,15 @@ test("listedCatalogIdsSql returns exactly the listed rows of the catalog view (#
     assert.equal(storeRows.length, 2);
     for (const id of [pending, inactive, priceOnly, ...storeRows]) assert.ok(listedRows.includes(id), `${id} is listed`);
     for (const id of [shadowed, conflicting, otherWarehouse, outside, hidden, secondary]) assert.ok(!listedRows.includes(id), `${id} is not listed`);
+    // listedAmongIdsSql (#1858) equals the catalog view filtered by the same id set, for a bound array and for an ARRAY(SELECT …) InitPlan.
+    const idSet = [...created, secondary, ...storeRows, ...catalogRows.slice(0, 300), "00000000-0000-4000-8000-000000000000"];
+    const expectedAmong = (await schema.pool.query<{ id: string }>(`SELECT catalog.id::text FROM (${catalog.catalogEntriesSql}) catalog WHERE ${catalog.listedOnly} AND catalog.id=ANY($2::uuid[])`, [storefrontCompanies(), idSet])).rows.map(row => row.id).sort();
+    assert.ok(expectedAmong.length > 300, "the id set holds listed rows");
+    for (const idsSql of ["$2::uuid[]", "ARRAY(SELECT unnest($2::uuid[]))::uuid[]"]) {
+      const among = (await schema.pool.query<{ id: string }>(catalog.listedAmongIdsSql("$1", idsSql), [storefrontCompanies(), idSet])).rows.map(row => row.id);
+      assert.equal(new Set(among).size, among.length, "no id twice");
+      assert.deepEqual([...among].sort(), expectedAmong, idsSql);
+    }
   } finally {
     await schema.pool.query("DELETE FROM store_products WHERE code LIKE 'LI %'");
     await schema.pool.query("DELETE FROM commerce_item_overrides WHERE supplier_item_id IN (SELECT id FROM supplier_items WHERE code LIKE 'LI %')");

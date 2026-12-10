@@ -360,7 +360,7 @@ const modelFittedIds=(modelIds:string[])=>cachedFitted(`model:${modelIds.join(",
  * A make's model page units that list at least one product (#639): the make page links only these, so no link ends in
  * the empty model page's 404. A unit counts when a fitted product (as in modelFittedIds) is in the storefront listing
  * (listedOnly); a fit pointing at a hidden or no longer supplied item does not. One query per make over the make's
- * series, cached like the fits (per process and in storefront_listing_cache, so a new container adopts it, #1391; reloaded when a listing edit or the fit sync moves the fits value). After a
+ * series (the fitted ids are checked with listedAmongIdsSql, not by scanning the catalog view, #1858), cached like the fits (per process and in storefront_listing_cache, so a new container adopts it, #1391; reloaded when a listing edit or the fit sync moves the fits value). After a
  * bump the make page waits at most LISTING_EPOCH_WAIT_MS for the reload, then links the earlier units (none: it waits).
  */
 const cachedListedModels=staleCache<string[]>(10*60*1000,300, {name:"listed-models",...fitListings,weigh:weighStrings,maxWeight:4*mebibyte,...boundedWait,...storedLinks,fallbackWhen:ids=>ids.length>0,store:listingCacheStore<string[]>("listed-models",1)});
@@ -372,8 +372,7 @@ export async function getListedModelGroups(brandId:string) {
     UNION SELECT f.model_id,COALESCE(o.primary_id,f.supplier_item_id) FROM storefront_description_fits f LEFT JOIN product_offers o ON o.item_id=f.supplier_item_id
     WHERE f.model_id=ANY($2::int[])),
    ids AS MATERIALIZED (SELECT DISTINCT id FROM fits),
-   listed AS MATERIALIZED (SELECT catalog.id FROM (SELECT e.* FROM storefront_catalog_entries e JOIN ids ON ids.id=e.id
-     WHERE e.source='store' OR e.company=ANY($1::text[])) catalog WHERE ${listedOnly})
+   listed AS MATERIALIZED (${listedAmongIdsSql("$1","ARRAY(SELECT id FROM ids)::uuid[]")})
    SELECT DISTINCT fits.model_id::text AS id FROM fits JOIN listed ON listed.id=fits.id`,[company(),modelIds]))).rows.map(row=>row.id)));
  return groups.filter(group=>group.models.some(member=>listedIds.has(member.id)));
 }
@@ -423,6 +422,7 @@ const listedCategoryModels=(category:StoreCategory,tree:()=>Promise<StoreCategor
    `WITH ${categoryLinkedCte},
     cat AS MATERIALIZED (${categoryItemsSql} UNION SELECT oil FROM unnest($4::uuid[]) oil),
     ids AS MATERIALIZED (SELECT array_agg(id) AS arr FROM cat),
+    -- Already id-driven; listedAmongIdsSql measured no faster here (#1858).
     listed AS MATERIALIZED (SELECT catalog.id FROM (SELECT e.* FROM storefront_catalog_entries e
       WHERE e.id=ANY((SELECT arr FROM ids)::uuid[]) AND (e.source='store' OR e.company=ANY($3::text[]))) catalog WHERE ${listedOnly})
     SELECT DISTINCT model_id AS id FROM (
@@ -900,6 +900,14 @@ export const listedCatalogIdsSql=(companies:string)=>`SELECT catalog.id FROM sup
    AND ${notSecondaryOffer}
   UNION ALL SELECT catalog.id FROM store_products catalog WHERE ${notSecondaryOffer}
   UNION ALL SELECT u.id FROM commerce_unavailable_items u WHERE u.company=ANY(${companies}::text[])`;
+/**
+ * The ids of `idsSql` (an array expression evaluated once: a bound `$n::uuid[]` or `ARRAY(SELECT …)::uuid[]`, an InitPlan) that
+ * are listed (#1858). The condition sits on the derived table, so the planner pushes it into each UNION ALL branch of
+ * listedCatalogIdsSql and reads supplier_items by primary key. Do not add OFFSET 0 / MATERIALIZED inside: that stops the push-down.
+ * Use the unfiltered listedCatalogIdsSql for whole-catalog reads (sitemaps) and this for an id set. Make page models, dev RDS:
+ * 37.6 s -> 0.2 s (500 ids), 48.8 s -> 2.7 s (69k ids) against the catalog view scan.
+ */
+export const listedAmongIdsSql=(companies:string,idsSql:string)=>`SELECT catalog.id FROM (${listedCatalogIdsSql(companies)}) catalog WHERE catalog.id=ANY(${idsSql})`;
 /** `vehicleTypeId` is the garage vehicle's catalog type; without it a `fits` or `oil` filter matches nothing. */
 export type CatalogContext={vehicleTypeId?:string|null};
 // Rows whose shown brand (display_brand) is one of `names`. display_brand cannot use an index, so every brand page
@@ -952,7 +960,7 @@ const brandStockScope=(names:string[]):StockScopeSource=>({key:`brand|${JSON.str
  clause:async()=>{const values:unknown[]=[company()];return {clause:await shownBrandClause(names,values),values};}});
 const makeStockScope=(makeId:string):StockScopeSource=>({key:`make|${makeId}`,epoch:fitsEpoch,
  clause:async()=>({clause:`catalog.id=ANY(ARRAY(${makeFitsSql("$2::int")})::uuid[])`,values:[company(),Number(makeId)]})});
-/** The listed ids of `clause` (catalogFilter's rows: listedOnly) as one array literal while they are at most `max`, and their count up to max+1. */
+/** The listed ids of `clause` (catalogFilter's rows: listedOnly) as one array literal while they are at most `max`, and their count up to max+1. Measured in #1858: the clause needs heap columns or is already id-driven, so listedAmongIdsSql gains nothing here. */
 const stockScopeSql=(clause:string,max:number)=>`SELECT count(*) AS size,CASE WHEN count(*)<=${max} THEN COALESCE(array_agg(id)::text,'{}') END AS ids
  FROM (SELECT catalog.id FROM (${catalogEntriesSql}) catalog WHERE ${listedOnly} AND ${clause} LIMIT ${max+1}) scope`;
 /** A stock scope (cached) and the statement that reads it (the timing script times it: stockListingStatements). */
