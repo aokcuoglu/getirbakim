@@ -112,6 +112,17 @@ test("a home card shows a consumer's price under its category", () => {
   assert.deepEqual(homeCardModel({product:product()}).categoryName,"Yedek parçalar");
 });
 
+test("a home card names the part under a brand row; the title stays branded (#1865)",()=>{
+  const logo={src:"/media/brands/bosch.svg",width:80,height:24};
+  const model=homeCardModel({product:product(),logo});
+  assert.equal(model.brand,"BOSCH");
+  assert.deepEqual(model.logo,logo);
+  assert.ok(model.title.includes("BOSCH")&&!model.name.includes("BOSCH"));
+  const unknown=homeCardModel({product:product({display_brand:"Belirtilmemiş"}),logo});
+  assert.equal(unknown.brand,undefined);
+  assert.equal(unknown.logo,undefined);
+});
+
 test("a home card discounts a service account's price and the campaign's regular price", () => {
   const model=homeCardModel({product:product({pricing_snapshot:{price_kind:"sale",list_price_kurus:150_000}}),discountPercent:10});
   assert.equal(model.amount,money(90_000));
@@ -167,4 +178,18 @@ test("the bulb type comes from the spec only and stays strict", () => {
 test("the bulb type is on the card model only when given", () => {
   assert.equal(listingCardModel({product:product(),bulbType:"H7"}).bulbType,"H7");
   assert.equal("bulbType" in listingCardModel({product:product()}),false);
+});
+
+// The card imports SVG art, which tsx cannot load: its markup is pinned from the source, the model from listingCardModel.
+test("a catalog card prints the brand row: logo, wordmark or an aligned placeholder; the grid hides the specs (#1865)",async()=>{
+  const {readFileSync}=await import("node:fs");
+  const logo={src:"/media/brands/bosch.svg",width:80,height:24};
+  assert.deepEqual(listingCardModel({product:product(),logo}).logo,logo);
+  assert.equal(listingCardModel({product:product()}).brand,"BOSCH");
+  assert.equal(listingCardModel({product:product({display_brand:"Belirtilmemiş"})}).brand,"Belirtilmemiş");
+  const card=readFileSync(new URL("../src/components/catalog-product-card.tsx",import.meta.url),"utf8");
+  assert.match(card,/m\.brand==="Belirtilmemiş"\?<span className="product-card-brand" aria-hidden="true"\/>:<ManufacturerBadge brand=\{m\.brand\} logo=\{m\.logo\} className="product-card-brand" imageClassName="product-card-brand-logo"\/>/);
+  assert.match(card,/\{m\.brandClass&&<div className="product-card-labels">/);
+  const css=readFileSync(new URL("../src/app/catalog-card.css",import.meta.url),"utf8");
+  assert.match(css,/\.product-card-specs \{ @apply group-data-\[view=grid\]\/listing:hidden /);
 });

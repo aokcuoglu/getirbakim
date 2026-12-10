@@ -112,7 +112,7 @@ export function vehicleFitLine(vehicle?: string | null): string | null {
   return vehicle ? `${vehicle} ile uyumlu` : null;
 }
 
-/** A home card has no brand badge: "TRW Ön Fren Balatası". */
+/** The branded name a card keeps for its image alt and link title: "TRW Ön Fren Balatası" (the card shows the brand in its own row, #1865). */
 export function brandedPartName(partName: string, brand: string): string {
   return brand && brand !== unspecifiedBrand ? `${brand} ${partName}` : partName;
 }

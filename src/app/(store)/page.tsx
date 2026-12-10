@@ -51,9 +51,9 @@ export default async function Home({searchParams}:{searchParams:Promise<SearchPa
   // Each entry links its manufacturer page under the master brand name (#660, #811); one without a page is left out.
   const manufacturers=featuredManufacturers(manufacturerOrder,brands,directory);
   const allProducts=[...new Map([...products,...collections.flatMap(collection=>collection.products)].map(product=>[product.id,product])).values()];
-  const [logos,images,details,productCategories]=await Promise.all([homeRead("manufacturer logos",()=>getManufacturerLogos(manufacturers.map(({brand})=>brand)),new Map()),homeRead("product images",()=>getCatalogProductImages(allProducts),new Map()),homeRead("product details",()=>getCatalogProductDetails(allProducts),new Map()),homeRead("product categories",()=>getHomeProductCategories(allProducts),new Map())]);
+  const [logos,images,details,productCategories]=await Promise.all([homeRead("manufacturer logos",()=>getManufacturerLogos([...manufacturers.map(({brand})=>brand),...allProducts.map(product=>product.display_brand)]),new Map()),homeRead("product images",()=>getCatalogProductImages(allProducts),new Map()),homeRead("product details",()=>getCatalogProductDetails(allProducts),new Map()),homeRead("product categories",()=>getHomeProductCategories(allProducts),new Map())]);
   const visibleProducts=spreadByBrand(products.filter(product=>images.has(product.id)&&details.has(product.id)),2);
-  const productCard=(product:typeof products[number])=><HomeProductCard key={product.id} product={product} image={images.get(product.id)} category={productCategories.get(product.id)} account={account}/>;
+  const productCard=(product:typeof products[number])=><HomeProductCard key={product.id} product={product} image={images.get(product.id)} category={productCategories.get(product.id)} account={account} logo={logos.get(product.display_brand)}/>;
   return <div className="bg-white text-foreground">
     <HomeScrollHeader/>
     <section className="hero-gradient relative flow-root min-h-[320px] overflow-hidden py-14 text-white max-[37.5rem]:min-h-[220px] max-[37.5rem]:py-8">
