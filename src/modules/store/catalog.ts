@@ -24,7 +24,7 @@ import {getStoreCategories} from './categories';
 import {legacyCategoryIds,type StoreCategory} from './category-tree';
 import {getVehicleBrandBySlug} from './vehicle-catalog.server';
 import {getVehicleModelGroup,getVehicleModelGroups} from './vehicle-model-groups.server';
-import {normalizeSearchText,parseSearchQuery,exactTsQuery,prefixTsQuery,searchTooShort,wholeWords,withoutSynonyms,type ParsedSearch} from '@/modules/search/query';
+import {normalizeSearchText,parseSearchQuery,exactTsQuery,prefixTsQuery,searchTooShort,wholeWords,withoutSynonyms,isRomanNumeral,type ParsedSearch} from '@/modules/search/query';
 import {ensureCustomSynonyms} from '@/modules/search/custom-synonyms';
 import {typeNamePrefixQuery} from '@/modules/search/type-names';
 import {binder,catalogRank,correctSearch,storedRank,overrideItemMatch,priceOnlyItemMatch,storeProductMatch,supplierItemMatch,vehicleTypeMatch,type Bind,type SearchMode} from '@/modules/search/sql';
@@ -832,7 +832,8 @@ async function vehicleSearch(raw:string,hits:(parsed:ParsedSearch)=>Promise<stri
  const deferred:Reading[]=[];
  for(const split of splits){
   if(best&&(best.vehicle?.fitted||split.vehicle.length<=best.vehicleWords))continue;
-  if(!parseSearchQuery(split.vehicle.join(" ")).terms.some(term=>term.required&&/[a-z]/.test(term.text)))continue;
+  // A generation numeral alone names no vehicle, like a bare number (#1861).
+  if(!parseSearchQuery(split.vehicle.join(" ")).terms.some(term=>term.required&&/[a-z]/.test(term.text)&&!isRomanNumeral(term.text)))continue;
   // Each part is spell-checked against its own vocabulary: "pasat" is a vehicle word, "balatsı" a part word.
   // Next to a name match the vehicle words must match as typed: "fren" (→ "brake") must not read as the
   // "shooting brake" body style of "fren balatası".
