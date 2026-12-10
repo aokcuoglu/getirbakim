@@ -89,6 +89,7 @@
     "test:search": "node --env-file=.env.local --conditions=react-server --import tsx --test scripts/test-search.ts",
     "search:suggest": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/suggest-search-synonyms.ts",
     "test:search-analytics": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-search-analytics.ts",
+    "test:cart-report": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-cart-report.ts",
     "test:unavailable": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-unavailable-catalog.ts",
     "test:vehicle-lead": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-vehicle-lead.ts",
     "test:sitemap": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-sitemap.ts",

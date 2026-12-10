@@ -14,7 +14,6 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ButtonGroup } from "@/components/ui/button-group";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { EditDialog } from "@/components/admin/edit-dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -24,6 +23,7 @@ import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHelp } from "@/components/admin/page-help";
+import { PeriodSwitch } from "@/components/admin/period-switch";
 
 export const metadata = { title: "Arama" };
 type Tab = SearchStatsTab | "suggestions" | "synonyms";
@@ -64,10 +64,7 @@ export default async function SearchAnalytics({ searchParams }: { searchParams: 
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Arama</h1><PageHelp><p>Mağazada yapılan aramalar (yalnız sorgu metni ve sayılar tutulur; kişisel veri yok, 180 gün saklanır). Sonuçsuz kalan sorgular için eş anlamlı ekleyerek aynı parçanın farklı yazılışlarını birbirine bağla.</p><p>Sonuçsuz aramalar: yalnız son aramasında hâlâ sonuç bulunamayan sorgular; eş anlamlı eklenip sorgu yeniden aranınca listeden düşer.</p><p>“İlk sayfada çeviri adlı”: tür adı içeren sorgularda ilk sayfada (24 kart) İngilizce tedarikçi adı Türkçeye çevrilerek gösterilen ürün sayısı. Yaklaşık bir ölçüdür; tür adı içermeyen sorgularda ve kod aramalarında “—” görünür.</p></PageHelp></div>
       </div>
-      <ButtonGroup aria-label="Dönem">
-        {searchStatsPeriods.map(period => <Button key={period} size="sm" variant={period === days ? "secondary" : "outline"} nativeButton={false}
-          render={<Link href={href(tab, period)} scroll={false} aria-current={period === days ? "true" : undefined}/>}>Son {period} gün</Button>)}
-      </ButtonGroup>
+      <PeriodSwitch periods={searchStatsPeriods} value={days} hrefFor={period => href(tab, period)}/>
     </div>
 
     {params.saved && savedMessage[params.saved] && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{savedMessage[params.saved]}</AlertDescription></Alert>}
