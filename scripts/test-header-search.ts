@@ -346,3 +346,19 @@ test("header strip and search submit carry a 44px hit area (#1181)", () => {
   assert.match(css.match(/\.site-nav-item \{[^}]*\}/)?.[0] ?? "", /\bmin-h-5\b/);
   assert.match(readFileSync("src/components/navigation/search-box.tsx", "utf8"), /type="submit"[^>]*tap-44/);
 });
+
+test("roman numerals and generation numbers read alike (#1861)", () => {
+  const last = (query: string) => new Set(parseSearchQuery(query).terms.at(-1)?.alternatives.map(a => `${a.value}:${a.prefix}`));
+  for (const [number, roman] of [["clio 6", "clio vi"], ["golf 7", "golf vii"], ["megane 4", "megane iv"], ["clio 6", "Clio VI"]]) {
+    assert.deepEqual(last(number), last(roman), roman);
+    assert.ok(![...last(roman)].some(alternative => alternative.endsWith(":true")), roman);
+  }
+  assert.equal(prefixTsQuery(parseSearchQuery("clio vi")), "('clio':*) & ('vi' | '6')");
+  assert.equal(prefixTsQuery(parseSearchQuery("5w30")), "('5w30':* | '5' <-> 'w30':* | '5w' <-> '30':* | '5' <-> 'w' <-> '30':*)");
+  assert.equal(prefixTsQuery(parseSearchQuery("1.6")), "('1.6':*)");
+  assert.equal(prefixTsQuery(parseSearchQuery("320d")), "('320d':* | '320' <-> 'd':*)");
+  assert.equal(prefixTsQuery(parseSearchQuery("b8")), "('b8':* | 'b' <-> '8':*)");
+  assert.equal(prefixTsQuery(parseSearchQuery("vites")), "('vites':*)");
+  assert.equal(prefixTsQuery(parseSearchQuery("iveco")), "('iveco':*)");
+  assert.equal(prefixTsQuery(parseSearchQuery("tesla model y")), "('tesla':*) & ('y':*)");
+});

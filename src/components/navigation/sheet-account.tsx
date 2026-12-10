@@ -2,8 +2,12 @@ import Link from "next/link";
 import {Suspense} from "react";
 import { StoreIcon } from "@/components/site/store-icon";
 import {currentAccount} from "@/modules/auth/session";
+import {assistantEnabled} from "@/modules/search/assistant";
 function AccountRow({signedIn}:{signedIn:boolean}){
- return <Link href={signedIn?"/hesap":"/giris"} className="sheet-account-row"><StoreIcon name="user-round" size={15}/><span>{signedIn?"Hesabım":"Giriş yap"}</span></Link>;
+ return <>
+  {assistantEnabled()&&<Link href="/asistan" prefetch={false} className="sheet-account-row"><StoreIcon name="wrench" size={15}/><span>Parça Asistanı</span></Link>}
+  <Link href={signedIn?"/hesap":"/giris"} className="sheet-account-row"><StoreIcon name="user-round" size={15}/><span>{signedIn?"Hesabım":"Giriş yap"}</span></Link>
+ </>;
 }
 
 async function SessionAccountRow(){

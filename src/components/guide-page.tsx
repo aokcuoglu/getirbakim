@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { guideCategoryLabels, guidesPath, type Guide } from "@/content/guides";
 import { guideBodies } from "@/content/guides/bodies";
-import { categoryPath, catalogPath } from "@/modules/seo/paths";
+import { categoryPath, catalogPath, manufacturerPath } from "@/modules/seo/paths";
+import { manufacturerSlug } from "@/modules/seo/manufacturer-path";
 import { storeButton } from "@/components/store-button";
 import { cn } from "@/lib/utils";
 
@@ -31,6 +32,7 @@ export function GuidePage({ guide }: { guide: Guide }) {
       <p className="text-[15px] leading-[1.8]">{guide.answer}</p>
     </section>
     <div className={prose}><Body/></div>
+    {guide.brand && <p className="mt-6 text-[13px] leading-6 text-muted-foreground">{guide.brand.name} adı ve logosu sahibine aittir. Bu yazı bilgilendirme amaçlıdır; Getirbakim ile marka sahibi arasında bir ortaklık veya yetkili satıcılık ilişkisi anlamına gelmez.</p>}
     <section aria-labelledby="kaynaklar"><h2 id="kaynaklar" className={h2}>Kaynaklar</h2>
       <ul className="list-disc pl-6 text-[15px] leading-[1.9] text-muted-foreground">{guide.sources.map(source => <li key={source.title}>{source.url ? <Link className="inline-block py-2 text-primary underline underline-offset-3" href={source.url}>{source.title}</Link> : source.title}</li>)}</ul>
     </section>
@@ -40,7 +42,7 @@ export function GuidePage({ guide }: { guide: Guide }) {
     {guide.related?.length ? <section aria-labelledby="ilgili-yazilar"><h2 id="ilgili-yazilar" className={h2}>İlgili sayfalar</h2>
       <ul className="list-disc pl-6 text-[15px] leading-[1.9]">{guide.related.map(link => <li key={link.path}><Link className="inline-block py-2 text-primary underline underline-offset-3" href={link.path}>{link.title}</Link></li>)}</ul>
     </section> : null}
-    <Button nativeButton={false} className={cn(storeButton({ intent: "primary", size: "lg" }), "mt-10")} render={<Link href={catalogPath}/>}>Kataloğa göz at →</Button>
+    <Button nativeButton={false} className={cn(storeButton({ intent: "primary", size: "lg" }), "mt-10")} render={<Link href={guide.brand ? manufacturerPath(manufacturerSlug(guide.brand.label)) : catalogPath}/>}>{guide.brand ? `Tüm ${guide.brand.label} ürünlerini gör →` : "Kataloğa göz at →"}</Button>
   </article>;
 }
 

@@ -1,6 +1,6 @@
 {
   "name": "getirbakim",
-  "version": "0.62.0",
+  "version": "0.63.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -89,6 +89,7 @@
     "test:search": "node --env-file=.env.local --conditions=react-server --import tsx --test scripts/test-search.ts",
     "search:suggest": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/suggest-search-synonyms.ts",
     "test:search-analytics": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-search-analytics.ts",
+    "test:cart-report": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-cart-report.ts",
     "test:unavailable": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-unavailable-catalog.ts",
     "test:vehicle-lead": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-vehicle-lead.ts",
     "test:sitemap": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-sitemap.ts",
@@ -146,6 +147,7 @@
     "test:service-application": "node --env-file-if-exists=.env.local --conditions=react-server --experimental-test-module-mocks --import tsx --test scripts/test-service-application.ts",
     "test:password-reset": "node --env-file-if-exists=.env.local --conditions=react-server --experimental-test-module-mocks --import tsx --test scripts/test-password-reset.ts",
     "test:email-verification": "node --env-file-if-exists=.env.local --conditions=react-server --experimental-test-module-mocks --import tsx --test scripts/test-email-verification.ts",
+    "test:assistant": "node --env-file-if-exists=.env.local --conditions=react-server --experimental-test-module-mocks --import tsx --test scripts/test-assistant.ts scripts/test-assistant-action.ts",
     "test:prune-attempt-rows": "node --env-file-if-exists=.env.local --import tsx --test scripts/test-prune-attempt-rows.ts",
     "db:prune-attempts": "node --env-file=.env.local --import tsx scripts/prune-attempt-rows.ts",
     "test:vehicle-label": "node --conditions=react-server --import tsx --test scripts/test-vehicle-label.ts",
@@ -241,6 +243,7 @@
     "test:enrichment-worker": "node --env-file=.env.local --import tsx --test scripts/test-enrichment-worker.ts",
     "test:enrichment-pending": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-enrichment-pending-queue.ts",
     "test:header-search": "node --import tsx --test scripts/test-header-search.ts",
+    "test:kit-search": "node --import tsx --test scripts/test-kit-search.ts",
     "test:manual": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-manual-template.ts scripts/test-manual-import.ts scripts/test-manual-bulk-csv.ts scripts/test-manual-bulk-db.ts",
     "test:stored-object": "node --conditions=react-server --import tsx --test scripts/test-stored-object.ts"
   },

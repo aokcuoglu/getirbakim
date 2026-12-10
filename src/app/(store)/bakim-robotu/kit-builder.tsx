@@ -41,9 +41,9 @@ function SlotChips({ compact, enabled, byKey, onToggle }: { compact: boolean; en
     {on ? <Check size={15} aria-hidden="true"/> : count ? <Plus size={15} aria-hidden="true"/> : <Minus size={15} aria-hidden="true"/>}{slot.name}{!count && !compact && <span className="font-normal">(ürün yok)</span>}</Button>; })}</>;
 }
 
-export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscosities }: { slots: KitSlotOptions[]; vehicleName: string; oilCapacityLabel: string | null; oilViscosities: string[] }) {
+export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscosities, initialSize }: { slots: KitSlotOptions[]; vehicleName: string; oilCapacityLabel: string | null; oilViscosities: string[]; initialSize?: 3 | 4 | 5 }) {
   const byKey = useMemo(() => new Map(slots.map(slot => [slot.key, slot])), [slots]);
-  const [enabled, setEnabled] = useState<Set<KitSlotKey>>(() => new Set(kitPackages[0].slots));
+  const [enabled, setEnabled] = useState<Set<KitSlotKey>>(() => new Set((kitPackages.find(pack => pack.size === initialSize) ?? kitPackages[0]).slots));
   const [choices, setChoices] = useState<Partial<Record<KitSlotKey, Choice>>>(() => Object.fromEntries(slots.flatMap(slot => { const choice = defaultChoice(slot); return choice ? [[slot.key, choice]] : []; })));
   const [result, setResult] = useState<KitCartResult | null>(null);
   const [pending, startTransition] = useTransition();

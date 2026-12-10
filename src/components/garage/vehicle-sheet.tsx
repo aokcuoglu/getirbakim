@@ -49,7 +49,7 @@ function vehicleSpecRows(vehicle: CatalogVehicle): [string, string][] {
 const emptyBox = "py-9 text-center text-muted-foreground [&>svg]:mx-auto [&>svg]:mb-4 [&>p]:mt-0 [&>p]:mb-2 [&>p]:text-sm [&>p]:leading-[22px] [&>p]:text-foreground [&>small]:text-xs [&>small]:leading-5";
 
 /** The vehicle picker (#1759): a centred dialog on wide screens, full screen on phones. */
-export function VehicleSheet({ open, vehicle, onClose, initialTab = "search", finalFocus, unitCategory, unitNotes, categorySlug }: { open: boolean; vehicle: ShownVehicle | null; onClose: () => void; initialTab?: Tab; finalFocus?: RefObject<HTMLElement | null>; unitCategory?: string; unitNotes?: GenerationPickNotes; categorySlug?: string }) {
+export function VehicleSheet({ open, vehicle, onClose, initialTab = "search", initialQuery, finalFocus, unitCategory, unitNotes, categorySlug }: { open: boolean; vehicle: ShownVehicle | null; onClose: () => void; initialTab?: Tab; initialQuery?: string; finalFocus?: RefObject<HTMLElement | null>; unitCategory?: string; unitNotes?: GenerationPickNotes; categorySlug?: string }) {
   const busyRef = useRef(false);
   const id = useId();
   return <Sheet open={open} onOpenChange={next => { if (!next && !busyRef.current) onClose(); }}>
@@ -57,13 +57,13 @@ export function VehicleSheet({ open, vehicle, onClose, initialTab = "search", fi
       <SheetOverlay className="bg-[rgba(33,43,54,.5)] supports-backdrop-filter:backdrop-blur-none" />
       <SheetPrimitive.Popup finalFocus={finalFocus} aria-labelledby={`${id}-title`}
         className="fixed top-1/2 left-1/2 z-50 flex h-[min(760px,calc(100dvh-48px))] w-[560px] max-w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[8px] bg-white text-sm leading-5 text-foreground shadow-[0_16px_48px_#212b3633] outline-none transition-[opacity,scale] duration-[180ms] ease-out data-ending-style:scale-[.97] data-ending-style:opacity-0 data-starting-style:scale-[.97] data-starting-style:opacity-0 max-[600px]:inset-0 max-[600px]:h-dvh max-[600px]:max-h-dvh max-[600px]:w-full max-[600px]:max-w-full max-[600px]:translate-x-0 max-[600px]:translate-y-0 max-[600px]:rounded-none max-[600px]:px-[env(safe-area-inset-left)] motion-reduce:transition-none">
-        <VehicleSheetBody id={id} vehicle={vehicle} initialTab={initialTab} unitCategory={unitCategory} unitNotes={unitNotes} categorySlug={categorySlug} onClose={onClose} busyRef={busyRef} />
+        <VehicleSheetBody id={id} vehicle={vehicle} initialTab={initialTab} initialQuery={initialQuery} unitCategory={unitCategory} unitNotes={unitNotes} categorySlug={categorySlug} onClose={onClose} busyRef={busyRef} />
       </SheetPrimitive.Popup>
     </SheetPortal>
   </Sheet>;
 }
 
-function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, unitNotes, categorySlug, busyRef }: { id: string; vehicle: ShownVehicle | null; onClose: () => void; initialTab: Tab; unitCategory?: string; unitNotes?: GenerationPickNotes; categorySlug?: string; busyRef: RefObject<boolean> }) {
+function VehicleSheetBody({ id, vehicle, onClose, initialTab, initialQuery, unitCategory, unitNotes, categorySlug, busyRef }: { id: string; vehicle: ShownVehicle | null; onClose: () => void; initialTab: Tab; initialQuery?: string; unitCategory?: string; unitNotes?: GenerationPickNotes; categorySlug?: string; busyRef: RefObject<boolean> }) {
   const content = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const result = useRef<HTMLHeadingElement>(null);
@@ -82,7 +82,7 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, unitCategory, unit
   const [unknownEngine, setUnknownEngine] = useState(false);
   // In a generation-pick category the engine field waits until the customer asks to save the exact vehicle (#1823).
   const [wantEngine, setWantEngine] = useState(false);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery ?? "");
   const [searchOffset, setSearchOffset] = useState(0);
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();

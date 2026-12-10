@@ -268,6 +268,12 @@ test("listing and product addresses", () => {
   assert.equal(listingPath({ makeSlug: "vw", categorySlug: "x" }), "/kategori/x/vw");
 });
 
+test("article: about names the brand only when given", () => {
+  const input = { title: "T", description: "D", path: "/rehber/x", published: "2026-11-17", updated: "2026-11-18" };
+  assert.equal((articleJsonLd(input, base) as Record<string, unknown>).about, undefined);
+  assert.deepEqual((articleJsonLd({ ...input, about: "Bosch" }, base) as Record<string, unknown>).about, { "@type": "Brand", name: "Bosch" });
+});
+
 test("article: organization as author and publisher, dates and canonical", () => {
   const node = articleJsonLd({ title: "T", description: "D", path: "/rehber/x", published: "2026-11-17", updated: "2026-11-18" }, base) as Record<string, unknown>;
   assert.equal(node["@type"], "Article");

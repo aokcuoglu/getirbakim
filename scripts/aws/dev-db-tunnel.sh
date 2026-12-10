@@ -209,7 +209,7 @@ ensure_task() {
     else
       TASK_ARN="$(aws ecs run-task --cluster "${CLUSTER}" --task-definition "${FAMILY}" --launch-type FARGATE --count 1 \
         --network-configuration "awsvpcConfiguration={subnets=[${SUBNETS}],securityGroups=[${SG}],assignPublicIp=DISABLED}" \
-        --started-by "${STARTED_BY}" --enable-execute-command --query 'tasks[0].taskArn' --output text)"
+        --started-by "${STARTED_BY}" --propagate-tags TASK_DEFINITION --enable-execute-command --query 'tasks[0].taskArn' --output text)"
       [[ -n "${TASK_ARN}" && "${TASK_ARN}" != None ]] || die "the tunnel task did not start"
       OWN_TASK=1
       log "started task ${TASK_ARN##*/} (stops itself after 12 h), waiting for it to be ready..."

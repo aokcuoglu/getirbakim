@@ -68,6 +68,8 @@ try {
    await apply("search");
    // Search statistics and admin synonyms (#822): reads accounts.
    await apply("search-analytics");
+   // Usage counters of the AI part assistant (#1868).
+   await apply("assistant");
    await apply("garage");
    // Saved address book of approved accounts (#950).
    await apply("account-addresses");

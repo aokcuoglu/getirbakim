@@ -110,12 +110,21 @@ export async function mergeGuestCart(accountId: string) {
   await lockCartOwner(client,{kind:'account',id:accountId});
   const guest=await client.query('SELECT token_hash FROM guest_carts WHERE token_hash=$1 AND expires_at>now() FOR UPDATE',[tokenHash(token)]);
   if (guest.rowCount) {
-   await client.query(`INSERT INTO commerce_cart_items(owner_kind,owner_id,product_id,quantity,vehicle) SELECT 'account',$1,product_id,quantity,vehicle FROM commerce_cart_items WHERE owner_kind='guest' AND owner_id=$2
-    ON CONFLICT(owner_kind,owner_id,product_id) DO UPDATE SET quantity=LEAST(99,commerce_cart_items.quantity+EXCLUDED.quantity),vehicle=COALESCE(EXCLUDED.vehicle,commerce_cart_items.vehicle)`,[accountId,tokenHash(token)]);
-   await client.query("DELETE FROM commerce_cart_items WHERE owner_kind='guest' AND owner_id=$1",[tokenHash(token)]);
+   await moveGuestCartLines(client,accountId,tokenHash(token));
    // Preserve the guest session for access to earlier guest orders.
   }
   await client.query('COMMIT');
  } catch(error) { await client.query('ROLLBACK'); throw error; }
  finally { client.release(); }
+}
+/**
+ * Moves a guest cart's lines into an account cart, adding quantities on a shared product. A line keeps the older
+ * `added_at` (#1866); LEAST skips a NULL (a line from before the column), so a known time wins over an unknown one.
+ */
+export async function moveGuestCartLines(client: Pick<PoolClient,'query'>, accountId: string, guestId: string) {
+ await client.query(`INSERT INTO commerce_cart_items(owner_kind,owner_id,product_id,quantity,vehicle,added_at)
+  SELECT 'account',$1,product_id,quantity,vehicle,added_at FROM commerce_cart_items WHERE owner_kind='guest' AND owner_id=$2
+  ON CONFLICT(owner_kind,owner_id,product_id) DO UPDATE SET quantity=LEAST(99,commerce_cart_items.quantity+EXCLUDED.quantity),
+   vehicle=COALESCE(EXCLUDED.vehicle,commerce_cart_items.vehicle),added_at=LEAST(commerce_cart_items.added_at,EXCLUDED.added_at)`,[accountId,guestId]);
+ await client.query("DELETE FROM commerce_cart_items WHERE owner_kind='guest' AND owner_id=$1",[guestId]);
 }

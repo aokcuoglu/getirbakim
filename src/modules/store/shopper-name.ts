@@ -1,8 +1,8 @@
 // The name shoppers read for a product (#1844): a generic part name ("Ön Fren Balatası") instead of the supplier's raw
 // line ("ON FREN BALATASI FISLI FABIA 1,4 00>03 TRW GDB1528"), and never the manufacturer's part number, which a shopper
 // could search elsewhere. Supplier rows keep their names and codes; search, orders, the Merchant feed and the structured
-// data still read them. With a garage vehicle the product fits, cards and the product heading lead with the vehicle:
-// "Renault Clio V (2019–2023) TRW Ön Fren Balatası".
+// data still read them. A garage vehicle the product fits is not part of the name: cards and the product page print it as its
+// own fit line, "Renault Clio V (2019–2023) ile uyumlu" (#1864).
 import { foldText, readableProductName, titleWithoutIdentity } from "./product-name";
 import { turkishTypeName } from "./suggestion-names";
 import { makeWordList, supplierPartType } from "@/modules/seo/product-meta";
@@ -107,16 +107,12 @@ export function shopperPartName(product: { name: string; name_overridden: boolea
   return readable && foldText(readable) !== foldText(product.display_brand) ? readable : fallbackName;
 }
 
-/**
- * The title a card or the product heading prints: the part name alone, or "‹araç› ‹marka› ‹parça›" when a garage
- * vehicle the product fits is given. "Belirtilmemiş" is no brand.
- */
-export function shopperTitle(partName: string, brand: string, vehicle?: string | null): string {
-  if (!vehicle) return partName;
-  return [vehicle, brand && brand !== unspecifiedBrand ? brand : "", partName].filter(Boolean).join(" ");
+/** The fit line under a card or the product heading: "Renault Clio V (2019–2023) ile uyumlu", or null without a vehicle. */
+export function vehicleFitLine(vehicle?: string | null): string | null {
+  return vehicle ? `${vehicle} ile uyumlu` : null;
 }
 
-/** A home card has no brand badge: "TRW Ön Fren Balatası". */
+/** The branded name a card keeps for its image alt and link title: "TRW Ön Fren Balatası" (the card shows the brand in its own row, #1865). */
 export function brandedPartName(partName: string, brand: string): string {
   return brand && brand !== unspecifiedBrand ? `${brand} ${partName}` : partName;
 }

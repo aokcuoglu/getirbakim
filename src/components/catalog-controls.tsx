@@ -151,8 +151,9 @@ export function CatalogFilterSheet({brands,facets,chipFacets,params,count,vehicl
  </Sheet>;
 }
 // `filters`: the phone filter button (CatalogFilterSheet), first in the toolbar's top row with the sort beside it; `active`:
-// the selected filters as removable chips (CatalogActiveFilters), under the toolbar.
-export function CatalogResults({count,page,pages,pageSize,params,children,defaultView="grid",filters,active}:{count:number;page:number;pages:number;pageSize:number;params:Query;children:ReactNode;defaultView?:"list"|"grid";filters?:ReactNode;active?:ReactNode}) {
+// the selected filters as removable chips (CatalogActiveFilters), under the toolbar; `footer`: a block after the pagination (the
+// unverified-fit section, #1867), inside the comparison provider so its cards can be compared.
+export function CatalogResults({count,page,pages,pageSize,params,children,defaultView="grid",filters,active,footer}:{count:number;page:number;pages:number;pageSize:number;params:Query;children:ReactNode;defaultView?:"list"|"grid";filters?:ReactNode;active?:ReactNode;footer?:ReactNode}) {
  const [view,setView]=useState(defaultView);const router=useRouter();
  // 44px touch targets on a phone (#878).
  // Phones (≤768px): filter and sort share the top row, the range and the view buttons the second (the right-hand group
@@ -178,5 +179,6 @@ export function CatalogResults({count,page,pages,pageSize,params,children,defaul
   <PaginationItem><span>Sayfa {page} / {pages}</span></PaginationItem>
   {page<pages && <PaginationItem><Button className={storeButton({intent:"primary",size:"lg"})} nativeButton={false} render={<Link href={listingUrl(params,{page:String(page+1)})}/>}>Sonraki sayfa</Button></PaginationItem>}
  </PaginationContent></Pagination>}
+ {footer}
  </div></ComparisonProvider>;
 }

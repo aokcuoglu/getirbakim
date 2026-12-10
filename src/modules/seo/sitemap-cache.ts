@@ -3,7 +3,7 @@ import { unstable_cache } from "next/cache";
 import { sitemapRevalidateSeconds } from "./sitemap";
 import { loadCategorySlugs, loadMakeSlugs, loadProductChunk } from "./sitemap.server";
 import { loadManufacturerSlugs } from "./manufacturer-sitemap.server";
-import { loadMakeCategoryPaths, loadModelCategoryPaths, loadModelPaths } from "./sitemap-models.server";
+import { loadModelPaths, loadVehicleCategoryPaths } from "./sitemap-models.server";
 
 // The product key carries a version: the entries hold the address (path), which older cached rows lack.
 // Sitemap data goes through Next's data cache, which cache-handler.mjs keeps in Valkey: one copy shared by every app
@@ -19,5 +19,8 @@ export const cachedCategorySlugs = unstable_cache(loadCategorySlugs, ["sitemap-c
 export const cachedMakeSlugs = unstable_cache(loadMakeSlugs, ["sitemap-makes"], options);
 export const cachedManufacturerSlugs = unstable_cache(loadManufacturerSlugs, ["sitemap-manufacturers"], options);
 export const cachedModelPaths = unstable_cache(loadModelPaths, ["sitemap-models"], options);
-export const cachedModelCategoryPaths = unstable_cache(loadModelCategoryPaths, ["sitemap-model-categories"], options);
-export const cachedMakeCategoryPaths = unstable_cache(loadMakeCategoryPaths, ["sitemap-make-categories"], options);
+// One statement builds the model × category and make × category addresses (#1857), so they share one cache entry: the five
+// category files read it, and the warm-up's make-categories request is a cache hit after the model-categories ones.
+const cachedVehicleCategoryPaths = unstable_cache(loadVehicleCategoryPaths, ["sitemap-vehicle-categories"], options);
+export const cachedModelCategoryPaths = async () => (await cachedVehicleCategoryPaths()).model;
+export const cachedMakeCategoryPaths = async () => (await cachedVehicleCategoryPaths()).make;

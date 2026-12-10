@@ -50,12 +50,12 @@ test("a consumer sees the price, a service account its discounted price", () => 
   assert.equal(listingCardModel({product:product(),discountPercent:0}).discounted,true);
 });
 
-test("a running campaign strikes the regular price through and names its end", () => {
+test("a running campaign names its end and carries no regular price (#1887)", () => {
   const sale=product({pricing_snapshot:{price_kind:"sale",list_price_kurus:150_000,sale_until:"2026-12-31T20:59:00Z"}});
   const model=listingCardModel({product:sale,discountPercent:10});
-  assert.equal(model.regular,money(135_000));
+  assert.ok(!("regular" in model));
+  assert.equal(model.price,money(90_000));
   assert.equal(model.campaignEnd,campaignEndText(new Date("2026-12-31T20:59:00Z")));
-  assert.equal(listingCardModel({product:product()}).regular,undefined);
   assert.ok(!("campaignEnd" in listingCardModel({product:product()})));
 });
 
@@ -65,7 +65,7 @@ test("an unavailable product shows its label, no price and no campaign", () => {
   assert.equal(model.price,"Şu an tedarik edilemiyor");
   assert.equal(model.unavailable,true);
   assert.equal(model.priceMuted,true);
-  assert.equal(model.regular,undefined);
+  assert.ok(!("regular" in model));
 });
 
 test("a product without a price says the price is being updated", () => {
@@ -107,15 +107,26 @@ test("a home card shows a consumer's price under its category", () => {
   assert.equal(model.categoryHref,"/kategori/filtre");
   assert.equal(model.image,"/media/p.webp");
   assert.equal(model.note,undefined);
-  assert.equal(model.regular,undefined);
+  assert.ok(!("regular" in model));
   assert.ok(model.href.startsWith("/urun/") && model.title.includes("BOSCH"));
   assert.deepEqual(homeCardModel({product:product()}).categoryName,"Yedek parçalar");
 });
 
-test("a home card discounts a service account's price and the campaign's regular price", () => {
+test("a home card names the part under a brand row; the title stays branded (#1865)",()=>{
+  const logo={src:"/media/brands/bosch.svg",width:80,height:24};
+  const model=homeCardModel({product:product(),logo});
+  assert.equal(model.brand,"BOSCH");
+  assert.deepEqual(model.logo,logo);
+  assert.ok(model.title.includes("BOSCH")&&!model.name.includes("BOSCH"));
+  const unknown=homeCardModel({product:product({display_brand:"Belirtilmemiş"}),logo});
+  assert.equal(unknown.brand,undefined);
+  assert.equal(unknown.logo,undefined);
+});
+
+test("a home card discounts a service account's price and carries no campaign regular price (#1887)", () => {
   const model=homeCardModel({product:product({pricing_snapshot:{price_kind:"sale",list_price_kurus:150_000}}),discountPercent:10});
   assert.equal(model.amount,money(90_000));
-  assert.equal(model.regular,money(135_000));
+  assert.ok(!("regular" in model));
   assert.deepEqual(structuredClone(model),model);
 });
 
@@ -123,7 +134,7 @@ test("an unavailable home card links to the notify form instead of a price", () 
   const model=homeCardModel({product:product({unavailable:true,available:false,stock_label:"Şu an tedarik edilemiyor",pricing_snapshot:{price_kind:"sale",list_price_kurus:150_000}})});
   assert.deepEqual(model.note,{text:"Şu an tedarik edilemiyor · Gelince haber ver",href:model.href+"#haber-ver"});
   assert.equal(model.amount,undefined);
-  assert.equal(model.regular,undefined);
+  assert.ok(!("regular" in model));
   assert.deepEqual(homeCardModel({product:product({price_kurus:null})}).note,{text:"Fiyat bilgisi güncelleniyor"});
 });
 
@@ -167,4 +178,18 @@ test("the bulb type comes from the spec only and stays strict", () => {
 test("the bulb type is on the card model only when given", () => {
   assert.equal(listingCardModel({product:product(),bulbType:"H7"}).bulbType,"H7");
   assert.equal("bulbType" in listingCardModel({product:product()}),false);
+});
+
+// The card imports SVG art, which tsx cannot load: its markup is pinned from the source, the model from listingCardModel.
+test("a catalog card prints the brand row: logo, wordmark or an aligned placeholder; the grid hides the specs (#1865)",async()=>{
+  const {readFileSync}=await import("node:fs");
+  const logo={src:"/media/brands/bosch.svg",width:80,height:24};
+  assert.deepEqual(listingCardModel({product:product(),logo}).logo,logo);
+  assert.equal(listingCardModel({product:product()}).brand,"BOSCH");
+  assert.equal(listingCardModel({product:product({display_brand:"Belirtilmemiş"})}).brand,"Belirtilmemiş");
+  const card=readFileSync(new URL("../src/components/catalog-product-card.tsx",import.meta.url),"utf8");
+  assert.match(card,/m\.brand==="Belirtilmemiş"\?<span className="product-card-brand" aria-hidden="true"\/>:<ManufacturerBadge brand=\{m\.brand\} logo=\{m\.logo\} className="product-card-brand" imageClassName="product-card-brand-logo"\/>/);
+  assert.match(card,/\{m\.brandClass&&<div className="product-card-labels">/);
+  const css=readFileSync(new URL("../src/app/catalog-card.css",import.meta.url),"utf8");
+  assert.match(css,/\.product-card-specs \{ @apply group-data-\[view=grid\]\/listing:hidden /);
 });

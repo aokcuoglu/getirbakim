@@ -14,6 +14,7 @@ import type { CatalogQuery } from "../src/modules/store/catalog-query";
 type Catalog = typeof import("../src/modules/store/catalog");
 let schema: Awaited<ReturnType<typeof isolatedSchema>>;
 let catalog: Catalog;
+let searchVehicleCatalog: typeof import("../src/modules/store/vehicle-catalog.server").searchVehicleCatalog;
 let closeDb: () => Promise<void>;
 let brands: string[];
 const ids: Record<string, string> = {};
@@ -65,9 +66,25 @@ before(async () => {
   await supplierRow("gone", { name: "FREN BALATASI", code: "BOS G900", presence: "inactive", ageMinutes: 14 });
   // Rank ties: the same name and age, so the id tie-break decides.
   for (const n of [1, 2, 3]) await supplierRow(`tie${n}`, { name: "FREN HORTUMU", brand: "FEBI", code: `FEB T${n}00`, ageMinutes: 20 });
+  // Generation numerals (#1861): "clio 6" and "clio vi" are one search; "VITES" is not a "vi" word.
+  await supplierRow("wiperVi", { name: "SILECEK KOLU RENAULT CLIO VI", code: "BOS V100", ageMinutes: 30 });
+  await supplierRow("beltSix", { name: "ALTERNATOR KASNAGI 6 KANAL RENAULT CLIO", code: "BOS V101", ageMinutes: 31 });
+  await supplierRow("lamp", { name: "FAR LAMBASI RENAULT CLIO", code: "BOS V103", ageMinutes: 33 });
+  await supplierRow("gearBoot", { name: "VITES KORUGU RENAULT CLIO", code: "BOS V102", ageMinutes: 32 });
+  await schema.pool.query("INSERT INTO vehicle_brands(id,name,display_name) VALUES(9001,'RENAULT','Renault')");
+  await schema.pool.query("INSERT INTO vehicle_brands(id,name,display_name) VALUES(9002,'BMW','BMW')");
+  await schema.pool.query("INSERT INTO vehicle_models(id,brand_id,name) VALUES(9101,9001,'CLIO VI'),(9102,9001,'CLIO V'),(9103,9002,'X5')");
+  for (const [id, model, name] of [[9201, 9101, "1.2 TCe"], [9202, 9102, "1.0 TCe"], [9203, 9103, "3.0d"]] as const) {
+    await schema.pool.query(`INSERT INTO vehicle_types(id,model_id,name,cc,fuel_type,fuel_name,hp,kwt,year_of_constr_from,search_text)
+      VALUES($1,$2,$3,1200,'petrol','Benzin',100,74,'2019-01-01',$4)`, [id, model, name, `${model === 9103 ? "bmw bmw x5" : `renault renault ${model === 9101 ? "clio vi" : "clio v"}`} ${name.toLowerCase()}`]);
+  }
   await storeRow("storeSet", "FREN BALATASI SETI", "STR 1", "BOSCH");
   await storeRow("storeFluid", "FREN SIVISI DOT 4", "STR 2", "TRW", "fren balatasi sistemi icin");
   await schema.pool.query("SELECT refresh_product_matches()");
+  // An admin-added fit lists the headlamp for the Clio VI type (its name carries no numeral).
+  await schema.pool.query(`INSERT INTO product_override_fitments(product_id,vehicle_type_id,mode)
+    SELECT product_id,9201,'add' FROM product_sources WHERE supplier_item_id=$1`, [ids.lamp]);
+  await schema.pool.query("SELECT storefront_make_fits_refresh()");
   await override("renamed", "name", "FREN BALATASI OZEL SERI");
   await override("described", "description", "fren balatasi ile uyumlu");
   await override("recoded", "part_number", "FRN 5555");
@@ -75,8 +92,9 @@ before(async () => {
   await schema.pool.query("INSERT INTO search_vocabulary(scope,word,frequency) VALUES('product','fren',100),('product','balatasi',100),('product','hortumu',50)");
   Object.assign(globalThis, { AsyncLocalStorage });
   workStorage = (await import("next/dist/server/app-render/work-async-storage.external")).workAsyncStorage;
-  const [{ db }, catalogModule] = await Promise.all([import("../src/lib/db"), import("../src/modules/store/catalog")]);
+  const [{ db }, catalogModule, vehicleModule] = await Promise.all([import("../src/lib/db"), import("../src/modules/store/catalog"), import("../src/modules/store/vehicle-catalog.server")]);
   catalog = catalogModule;
+  searchVehicleCatalog = vehicleModule.searchVehicleCatalog;
   closeDb = () => db.end();
   brands = (await schema.pool.query<{ brand: string }>("SELECT DISTINCT display_brand AS brand FROM storefront_catalog_entries")).rows.map(row => row.brand);
 });
@@ -123,4 +141,44 @@ test("plain and filtered searches rank the same hit set in the same order", asyn
     assert.deepEqual(filtered, plain, `${label}: plain (summarizeSearch) and filtered (catalogRank) orders differ`);
     assert.deepEqual(plain, expected, `${label}: fixed order`);
   }
+});
+
+test("a roman generation numeral reads like its number (#1861)", async () => {
+  const read = async (q: string) => {
+    const result = await browse({ q });
+    return { ids: result.items.map(item => key(item.id)), fitted: result.vehicleScope?.fitted, vehicleText: result.vehicleScope?.vehicleText };
+  };
+  for (const [number, roman] of [["renault clio 6", "renault clio vi"], ["renault clio 6", "Renault Clio VI"], ["clio 6", "clio vi"]]) {
+    const [byNumber, byRoman] = [await read(number), await read(roman)];
+    assert.ok(!byRoman.ids.includes("gearBoot"), `${roman}: VITES is not a "vi" hit`);
+    assert.notEqual(byRoman.vehicleText, "vi", roman);
+    assert.equal(byRoman.fitted, byNumber.fitted, roman);
+    assert.deepEqual(number.startsWith("clio") ? byRoman.ids.toSorted() : byRoman.ids, number.startsWith("clio") ? byNumber.ids.toSorted() : byNumber.ids, roman);
+  }
+});
+
+test("a vehicle reading is the same for a roman numeral and its number, and a bare numeral names no vehicle (#1861)", async () => {
+  const read = async (q: string) => (await browse({ q })).vehicleScope;
+  const byNumber = await read("far lambasi renault clio 6");
+  const byRoman = await read("far lambasi renault clio vi");
+  assert.ok(byNumber, "the number reads as a vehicle");
+  // Without a product word the numeral alone must not become the vehicle ("renault clio" + vehicle "vi").
+  const [bare, bareNumber] = [await read("renault clio vi"), await read("renault clio 6")];
+  assert.ok(bare && bareNumber, "both read as a vehicle");
+  assert.equal(bare.fitted, bareNumber.fitted);
+  assert.equal(bare.productText, bareNumber.productText);
+  assert.notEqual(bare.vehicleText, "vi");
+  assert.equal(byRoman?.fitted, true);
+  assert.equal(byRoman?.fitted, byNumber.fitted);
+  assert.equal(byRoman?.productText, byNumber.productText);
+  assert.notEqual(byRoman?.vehicleText, "vi");
+});
+
+test("the vehicle picker reads a roman numeral whole, but as a model prefix when nothing else matches (#1861)", async () => {
+  const names = async (q: string) => (await searchVehicleCatalog(q)).vehicles.map(vehicle => `${vehicle.model} ${vehicle.engine}`);
+  assert.deepEqual((await names("renault clio vi")).map(name => name.split(" ")[0]), ["CLIO"]);
+  assert.equal((await names("renault clio vi")).length, 1);
+  assert.equal((await names("clio vi")).length, 1);
+  assert.equal((await names("bmw x")).length, 1);
+  assert.match((await names("bmw x"))[0], /X5/);
 });

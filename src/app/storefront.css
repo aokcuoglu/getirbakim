@@ -118,10 +118,11 @@
   /* The country and currency are fixed (one option each), so they are plain text, sized like the select triggers they replaced. */
   .site-topbar-locale { @apply flex h-full items-center [&>span]:flex [&>span]:h-8 [&>span]:items-center [&>span]:py-1.5 [&>span]:pr-[25px] [&>span]:pl-2 [&>span]:text-sm [&>span]:leading-5 [&>span]:whitespace-nowrap [&>span:first-child]:w-[112px] [&>span:last-child]:w-20; }
   .site-logo { @apply w-[158px] max-[600px]:w-[148px] max-[370px]:w-[120px] group-data-[route=checkout]/route:w-[180px] group-data-[route=checkout]/route:max-[600px]:w-[148px] group-data-[route=checkout]/route:max-[370px]:w-[120px]; }
+  .site-nav-assistant { @apply inline-flex min-h-5 items-center font-semibold text-primary hover:underline hover:underline-offset-3 max-[600px]:hidden; }
   .site-nav-robot { @apply ml-auto inline-flex min-h-5 items-center gap-1.5 font-semibold text-primary hover:underline hover:underline-offset-3 max-[600px]:min-h-11; }
   .site-nav-help { @apply inline-flex min-h-5 items-center gap-1.5 text-destructive-strong max-[1300px]:hidden; }
   /* 44px hit area without changing the drawn size (#1181): a centred ::before at least 44x44. */
-  .tap-44, .site-nav-catalog, .site-nav-item, .site-nav-trigger, .site-nav-robot, .site-nav-help {
+  .tap-44, .site-nav-catalog, .site-nav-item, .site-nav-trigger, .site-nav-robot, .site-nav-assistant, .site-nav-help {
     @apply relative before:absolute before:top-1/2 before:left-1/2 before:h-11 before:w-full before:min-w-11 before:-translate-x-1/2 before:-translate-y-1/2 before:content-[''];
   }
   /* CategoryMenu: the bar's links and the buttons that open the mega menu (the buttons add the reset). */
@@ -190,20 +191,19 @@
 
 @layer components {
   /* Home page (#967): the product card, the make, manufacturer and category tiles, repeated dozens of times. */
-  .home-card { @apply flex min-h-[360px] min-w-0 flex-col text-foreground max-md:min-h-80 max-[37.5rem]:min-h-[300px]; }
+  .home-card { @apply flex min-h-[384px] min-w-0 flex-col text-foreground max-md:min-h-[344px] max-[37.5rem]:min-h-[324px]; }
   .home-card-image { @apply flex h-[210px] shrink-0 items-start justify-center pb-[30px] max-md:h-[190px] max-md:pb-5 max-[37.5rem]:h-[170px]; }
   .home-card-img { @apply size-[180px] max-w-full object-contain max-md:size-[170px] max-[37.5rem]:size-[150px]; }
-  .home-card-text { @apply min-h-[84.5px] max-md:min-h-[78px]; }
+  .home-card-text { @apply min-h-[108.5px] max-md:min-h-[102px]; }
   /* Both card links are at least 24px tall (WCAG 2.5.8 target size, #1327): the category line keeps its 19.5px text box
      and gains the bottom space below it (24 + 0.5 = the old 19.5 + 5 margin), a one-line title grows into the text
      block's reserved height, so nothing on the card moves. */
   .home-card-category { @apply mb-[0.5px] block min-h-6 truncate text-[13px] leading-[19.5px] text-muted-foreground; }
   .home-card-title { @apply line-clamp-3 min-h-6 text-sm leading-5 font-medium text-foreground hover:text-primary max-md:text-[13px] max-md:leading-[18px]; }
-  .home-card-price { @apply mt-2 min-h-[21px]; }
+  .home-card-price { @apply mt-2 min-h-6; }
   .home-card-note { @apply text-[13px] leading-5 text-muted-foreground; }
   .home-card-note-link { @apply hover:text-primary; }
-  .home-card-amount { @apply block text-base leading-[21px] font-medium; }
-  .home-card-regular { @apply block text-[13px] leading-[18px] text-muted-foreground; }
+  .home-card-amount { @apply block text-lg leading-6 font-extrabold tracking-[-.01em] tabular-nums; }
   .home-make-tile { @apply flex h-[88px] min-w-0 flex-col items-center justify-center gap-2 rounded-md border border-border bg-white p-2.5 text-center text-xs leading-4 font-medium text-foreground hover:border-brand hover:text-primary; }
   .home-brand-tile { @apply flex h-[70px] min-w-0 items-center justify-center bg-white px-[7px] text-center text-sm leading-[18px] font-medium text-foreground hover:bg-muted hover:text-primary max-md:px-2 max-md:text-[13px]; }
   .home-brand-logo { @apply h-[50px] w-[120px] max-w-full object-contain; }

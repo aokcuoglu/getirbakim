@@ -1,7 +1,7 @@
 // Shopper-facing product names and the hidden part number (#1844).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { brandedPartName, shopperPartName, shopperTitle, supplierTypeName, titleCase, turkishPartOrder } from "../src/modules/store/shopper-name";
+import { brandedPartName, shopperPartName, supplierTypeName, titleCase, turkishPartOrder, vehicleFitLine } from "../src/modules/store/shopper-name";
 import { hasStoreEquivalents, shopperDescription, shopperReferenceRows, storeEquivalentLabel, withoutPartNumber } from "../src/modules/store/shopper-references";
 import { listingCardModel, homeCardModel } from "../src/modules/store/listing-card";
 import { productSummary } from "../src/modules/store/product-summary";
@@ -39,10 +39,9 @@ test("layers: admin name, enrichment name, the supplier type naming the category
   assert.equal(shopperPartName(product("4100 POWER 15W50 4 LITRE MOTOR YAGI", { display_brand: "MOTUL", display_code: "100271" })), "4100 Power 15W50 4 Litre Motor Yağı");
 });
 
-test("titles: the part name alone, or the fitting garage vehicle, brand and part", () => {
-  assert.equal(shopperTitle("Ön Fren Balatası", "TRW"), "Ön Fren Balatası");
-  assert.equal(shopperTitle("Ön Fren Balatası", "TRW", "Renault Clio V (2019–2023)"), "Renault Clio V (2019–2023) TRW Ön Fren Balatası");
-  assert.equal(shopperTitle("Ön Fren Balatası", "Belirtilmemiş", "Renault Clio V (2019–2023)"), "Renault Clio V (2019–2023) Ön Fren Balatası");
+test("fit line: the garage vehicle with ile uyumlu, or nothing", () => {
+  assert.equal(vehicleFitLine("Renault Clio V (2019–2023)"), "Renault Clio V (2019–2023) ile uyumlu");
+  assert.equal(vehicleFitLine(null), null);
   assert.equal(brandedPartName("Ön Fren Balatası", "TRW"), "TRW Ön Fren Balatası");
 });
 
@@ -92,15 +91,20 @@ const row = {
   display_code: "GDB1528", name_overridden: false, brand_label: "TRW", price_only: false,
 } as unknown as CatalogProduct;
 
-test("cards carry no part number; a fitting garage vehicle leads the title", () => {
+test("cards carry no part number; a fitting garage vehicle is the fit line, not the title", () => {
   const plain = listingCardModel({ product: row });
   assert.equal(plain.title, "Ön Fren Balatası");
   assert.equal(plain.name, "Ön Fren Balatası");
   assert.ok(!JSON.stringify(plain).includes("GDB1528"), JSON.stringify(plain));
   const fitting = listingCardModel({ product: row, fitsVehicle: true, vehicleChecked: true, titleVehicle: "Renault Clio V (2019–2023)" });
-  assert.equal(fitting.title, "Renault Clio V (2019–2023) TRW Ön Fren Balatası");
+  assert.equal(fitting.title, "Ön Fren Balatası");
+  assert.equal(fitting.fitLine, "Renault Clio V (2019–2023) ile uyumlu");
   // A vehicle the product is not linked to does not name it.
-  assert.equal(listingCardModel({ product: row, vehicleChecked: true, titleVehicle: "Renault Clio V (2019–2023)" }).title, "Ön Fren Balatası");
+  const other = listingCardModel({ product: row, vehicleChecked: true, titleVehicle: "Renault Clio V (2019–2023)" });
+  assert.equal(other.title, "Ön Fren Balatası");
+  assert.ok(!("fitLine" in other));
+  assert.ok(!("fitLine" in plain));
+  assert.ok(!("fitLine" in listingCardModel({ product: row, fitsVehicle: true, vehicleChecked: true })));
   const home = homeCardModel({ product: row });
   assert.equal(home.title, "TRW Ön Fren Balatası");
   assert.ok(!JSON.stringify(home).includes("GDB1528"));

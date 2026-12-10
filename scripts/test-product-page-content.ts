@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { partTypeArticle, partTypeNoteNames } from "../src/content/part-type-notes";
-import { brandNote, brandNoteKey, brandNoteKeys } from "../src/content/brand-notes";
+import { brandGuide, brandNote, brandNoteKey, brandNoteKeys } from "../src/content/brand-notes";
 import { guideCategoryLabels } from "../src/content/guides";
 import { productSummary } from "../src/modules/store/product-summary";
 
@@ -71,4 +71,36 @@ test("the delivery and return dialogs print sections that exist in the reviewed 
   const lists = [...page.matchAll(/const (?:delivery|return)Sections = \[([^\]]+)\]/g)].map(match => [...match[1].matchAll(/"([^"]+)"/g)].map(m => m[1]));
   assert.equal(lists.length, 2);
   for (const title of lists.flat()) assert.ok(titles.has(title), title);
+});
+
+test("a part type with its own guide shows it first and not twice", () => {
+  const brake = partTypeArticle(["Fren balataları"]);
+  assert.ok(brake && "primary" in brake);
+  assert.equal(brake.primary?.slug, "fren-balatasi-ne-zaman-degisir-nasil-secilir");
+  assert.ok(!brake.guides.some(guide => guide.slug === brake.primary?.slug));
+  const wiper = partTypeArticle([], undefined, "Bosch silecek süpürgesi 600mm");
+  assert.equal(wiper && "primary" in wiper && wiper.primary?.slug, "silecek-supurgesi-olcusu-nasil-bulunur");
+  for (const name of ["BOSCH AEROTWIN ON CAM SILECEK SETI", "Bosch Ön Cam Silecek 600/450", "Aerotwin A 934 S"]) {
+    const found = partTypeArticle([], undefined, name);
+    assert.equal(found && "primary" in found && found.primary?.slug, "silecek-supurgesi-olcusu-nasil-bulunur", name);
+  }
+  assert.equal(noteName(partTypeArticle([], undefined, "SILECEK MOTORU ON")), null);
+  const oilFilter = partTypeArticle(["Filtreler", "Yağ filtreleri"]);
+  assert.equal(oilFilter && "primary" in oilFilter && oilFilter.primary?.slug, "yag-filtresi-ne-zaman-degisir");
+  assert.ok(oilFilter && oilFilter.guides.length <= 2);
+  assert.equal(oilFilter && "primaryExact" in oilFilter && oilFilter.primaryExact, true);
+  const wiperPath = partTypeArticle(["Silecekler", "Arka silecekler"]);
+  assert.ok(wiperPath && "primaryExact" in wiperPath);
+  assert.equal(wiperPath.primaryExact, true);
+  const noGuide = partTypeArticle(["Amortisörler"]);
+  assert.ok(noGuide && "primaryExact" in noGuide);
+  assert.equal(noGuide.primary, undefined);
+  assert.equal(noGuide.primaryExact, false);
+});
+
+test("brand guides resolve through aliases only for brands with an article", () => {
+  for (const name of ["MANN-FILTER", "Mann Filter", "MANN"]) assert.equal(brandGuide(name)?.slug, "mann-filter-markasi-ve-filtre-kodlari", name);
+  assert.equal(brandGuide("BOSCH")?.slug, "bosch-yedek-parca-markasi");
+  assert.equal(brandGuide("VALEO"), undefined);
+  assert.equal(brandGuide(""), undefined);
 });

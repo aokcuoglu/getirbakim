@@ -6,7 +6,7 @@ import type {ManufacturerLogo} from "./manufacturer-logos";
 import {money,servicePrice} from "./money";
 import {displaySpecifications,translateSpecificationValue,type CardSpecification} from "./specification-translations";
 import {campaignEndText,listPrice,saleUntil} from "./best-offer";
-import {brandedPartName,shopperPartName,shopperTitle} from "./shopper-name";
+import {brandedPartName,shopperPartName,vehicleFitLine} from "./shopper-name";
 import {productPath} from "@/modules/seo/product-path";
 import {catalogPath,categoryPath} from "@/modules/seo/paths";
 
@@ -39,12 +39,14 @@ export type ListingCardModel={
  id:string;
  /** The offer the cart adds: a grouped listing's chosen offer, else the product. */
  purchaseId:string;
- /** `name` is the shopper's part name (#1844), `title` the card title (the garage vehicle first when the product fits it). */
+ /** `name` is the shopper's part name (#1844), `title` the card title (the same name: the garage vehicle is the `fitLine`). */
  name:string;href:string;title:string;brand:string;
  logo?:ManufacturerLogo;image?:string;art?:string;
  /** The REPXPERT brand class (Premium, Budget, …) and its Turkish label. */
  brandClass?:string;brandClassLabel?:string;
  fit:"match"|"listed"|null;
+ /** "‹araç› ile uyumlu", only when the product is linked to the garage vehicle's engine type (#1864). */
+ fitLine?:string;
  /** "Yalnız: <series>" when the product fits only some of a model page unit's series (#1702). */
  seriesNote?:string;
  /** The bulb type ("H7") on a bulb category card (#1726). */
@@ -52,8 +54,6 @@ export type ListingCardModel={
  card:CardSpecification[];
  /** The formatted price, or the reason there is none. */
  price:string;priceMuted:boolean;
- /** A running campaign's regular price, struck through. */
- regular?:string;
  hasPrice:boolean;
  /** An approved service account's price ("Servisine özel fiyat"). */
  discounted:boolean;
@@ -72,7 +72,7 @@ type CardDetails={specifications:[string,string][];card:CardSpecification[];vehi
 export function listingCardModel({product:p,details,image,logo,discountPercent,art,fitsVehicle=false,vehicleChecked=false,seriesNote,bulbType,categoryName,titleVehicle}:{
  product:CatalogProduct;details?:CardDetails;image?:CatalogProductImage;logo?:ManufacturerLogo;discountPercent?:number;art?:string;
  fitsVehicle?:boolean;vehicleChecked?:boolean;seriesNote?:string;bulbType?:string;
- /** The product's category name (its enrichment's leaf) and the garage vehicle as titles name it (#1844). */
+ /** The product's category name (its enrichment's leaf) and the garage vehicle its fit line names (#1864). */
  categoryName?:string;titleVehicle?:string|null;
 }):ListingCardModel{
  const partName=shopperPartName(p,{curatedName:details?.curatedName,categoryName});
@@ -85,19 +85,20 @@ export function listingCardModel({product:p,details,image,logo,discountPercent,a
  // No supplier sells it now (#475): no price, a link to the product page's "Gelince haber ver" form instead of stock. The
  // view's label says why: "Şu an tedarik edilemiyor", or "Stok bilgisi bekleniyor" for a price-list-only code (#1068).
  const price=p.unavailable?p.stock_label:p.price_kurus===null?"Fiyat bilgisi güncelleniyor":money(servicePrice(p.price_kurus,discount));
- // A running campaign (#580): the regular price struck through, discounted like the price.
- const regular=priceMuted?null:listPrice(p),campaignEnd=regular===null?null:saleUntil(p);
+ // A running campaign (#580) shows its price and end date only: the struck-through regular price stays hidden until it is
+ // the lowest price of the previous 30 days (Yönetmelik art. 14(3), #1887; #1872 brings it back).
+ const campaignEnd=priceMuted||listPrice(p)===null?null:saleUntil(p);
  return {
   id:p.id,purchaseId:p.offer_id??p.id,name:partName,href:productPath(p),
-  // No manufacturer part number on a card (#1844); a fitting garage vehicle leads the title.
-  title:shopperTitle(partName,p.display_brand,fitsVehicle?titleVehicle:null),brand:p.display_brand,
+  // No manufacturer part number on a card (#1844); a fitting garage vehicle is the fit line, not part of the title (#1864).
+  title:partName,brand:p.display_brand,
+  ...(fitsVehicle&&vehicleFitLine(titleVehicle)&&{fitLine:vehicleFitLine(titleVehicle) as string}),
   ...(logo&&{logo}),...(image&&{image:image.src}),...(art&&{art}),
   ...(brandClass&&{brandClass,brandClassLabel:translateSpecificationValue(brandClass)}),
   fit:cardFitBadge({fitsVehicle,vehicleSpecific:Boolean(details?.vehicleSpecific),vehicleChecked}),
   ...(seriesNote&&{seriesNote}),
   ...(bulbType&&{bulbType}),
   card,price,priceMuted,
-  ...(regular!==null&&{regular:money(servicePrice(regular,discount))}),
   hasPrice:p.price_kurus!==null,discounted,
   ...(campaignEnd&&{campaignEnd:campaignEndText(campaignEnd)}),
   unavailable:Boolean(p.unavailable),available:p.available,stock:stockLabelParts(p.stock_label),maxQuantity:p.max_quantity,
@@ -107,31 +108,29 @@ export function listingCardModel({product:p,details,image,logo,discountPercent,a
 
 /** A home page card as finished strings (#1212): no price formatting or name dictionary on the client. */
 export type HomeProductCardModel={
- href:string;title:string;image?:string;categoryHref:string;categoryName:string;
+ href:string;
+ /** The shopper's part name without the brand (the title line); `title` is branded (image alt, link title). */
+ name:string;title:string;image?:string;categoryHref:string;categoryName:string;
+ /** The brand row above the name; left out when the brand is unknown. */
+ brand?:string;logo?:ManufacturerLogo;
  /** Instead of a price: why there is none, linked to the product page's form when it can be requested. */
  note?:{text:string;href?:string};
  amount?:string;
- /** A running campaign's regular price, struck through. */
- regular?:string;
 };
 
 /** A home page card; `discountPercent` is an approved service account's discount (0 for everyone else). */
-export function homeCardModel({product,image,category,discountPercent=0}:{
- product:CatalogProduct;image?:CatalogProductImage;partNumber?:string;category?:{name:string;slug:string};discountPercent?:number;
+export function homeCardModel({product,image,category,discountPercent=0,logo}:{
+ product:CatalogProduct;image?:CatalogProductImage;partNumber?:string;category?:{name:string;slug:string};discountPercent?:number;logo?:ManufacturerLogo;
 }):HomeProductCardModel{
- // The brand and the shopper's part name, no part number (#1844): the home card has no brand badge.
- const title=brandedPartName(shopperPartName(product),product.display_brand);
+ // The brand and the shopper's part name, no part number (#1844): the card shows the name under a brand row (#1865).
+ const name=shopperPartName(product),title=brandedPartName(name,product.display_brand);
  const href=productPath(product);
- // A running campaign (#580): the regular price struck through on its own line, discounted like the price. The card's
- // heights are minimums, so the extra line grows it (and its carousel row) instead of overflowing; the end date stays
- // on the product page and the catalog card.
- const regular=product.unavailable||product.price_kurus===null?null:listPrice(product);
  return {
-  href,title,...(image&&{image:image.src}),
+  href,name,title,...(image&&{image:image.src}),
+  ...(product.display_brand!=="Belirtilmemiş"&&{brand:product.display_brand,...(logo&&{logo})}),
   categoryHref:category?categoryPath(category.slug):catalogPath,categoryName:category?.name??"Yedek parçalar",
   ...(product.unavailable?{note:{text:product.stock_label+" · Gelince haber ver",href:href+"#haber-ver"}}
    :product.price_kurus===null?{note:{text:"Fiyat bilgisi güncelleniyor"}}
    :{amount:money(servicePrice(product.price_kurus,discountPercent))}),
-  ...(regular!==null&&{regular:money(servicePrice(regular,discountPercent))}),
  };
 }

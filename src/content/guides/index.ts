@@ -15,6 +15,10 @@ export type Guide = {
   updated: string;
   /** Keys of legacyCategoryIds. */
   categories: string[];
+  /** Store category names (keys of part-type-notes) this guide is the main read for. */
+  partTypes?: string[];
+  /** Brand introduction: `key` is the brand-notes key, `name` the spelling used in the article, `label` the store brand of the /marka page. */
+  brand?: { key: string; name: string; label: string };
   related?: { title: string; path: string }[];
   sources: { title: string; url?: string }[];
   reviewedBy?: { name: string; role: string };
@@ -49,6 +53,7 @@ export const guides: Guide[] = [
     published: "2026-11-17",
     updated: "2026-11-17",
     categories: ["filtre", "yag"],
+    partTypes: ["Yağ filtreleri"],
     related: [{ title: "Bakım Robotu", path: "/bakim-robotu" }, { title: "OEM numarası nedir, nasıl bulunur?", path: "/rehber/oem-numarasi-nedir-nasil-bulunur" }],
     sources: [
       { title: "Araç sahibinin kullanım kılavuzu ve araç üreticisinin bakım planı" },
@@ -63,6 +68,7 @@ export const guides: Guide[] = [
     published: "2026-11-21",
     updated: "2026-11-21",
     categories: ["fren"],
+    partTypes: ["Fren balataları"],
     related: [{ title: "OEM numarası nedir, nasıl bulunur?", path: "/rehber/oem-numarasi-nedir-nasil-bulunur" }, { title: "Doğru parçayı nasıl bulursun?", path: "/bilgi/uyumluluk" }],
     sources: [
       { title: "Araç sahibinin kullanım kılavuzu ve araç üreticisinin bakım planı" },
@@ -77,6 +83,7 @@ export const guides: Guide[] = [
     published: "2026-11-21",
     updated: "2026-11-21",
     categories: ["filtre"],
+    partTypes: ["Hava filtreleri", "Polen filtreleri"],
     related: [{ title: "Yağ filtresi ne zaman değişir?", path: "/rehber/yag-filtresi-ne-zaman-degisir" }, { title: "Bakım Robotu", path: "/bakim-robotu" }],
     sources: [
       { title: "Araç sahibinin kullanım kılavuzu ve araç üreticisinin bakım planı" },
@@ -91,6 +98,7 @@ export const guides: Guide[] = [
     published: "2026-11-21",
     updated: "2026-11-21",
     categories: ["yag"],
+    partTypes: ["Motor yağları"],
     related: [{ title: "Yağ filtresi ne zaman değişir?", path: "/rehber/yag-filtresi-ne-zaman-degisir" }, { title: "Bakım Robotu", path: "/bakim-robotu" }],
     sources: [
       { title: "SAE J300 motor yağı viskozite sınıflandırması" },
@@ -106,6 +114,7 @@ export const guides: Guide[] = [
     published: "2026-11-21",
     updated: "2026-11-21",
     categories: ["yedek-parca"],
+    partTypes: ["Aküler"],
     related: [{ title: "Doğru parçayı nasıl bulursun?", path: "/bilgi/uyumluluk" }],
     sources: [
       { title: "EN 50342 kurşun asit marş aküleri standardı (kapasite ve soğuk marş akımı)" },
@@ -120,6 +129,7 @@ export const guides: Guide[] = [
     published: "2026-11-21",
     updated: "2026-11-21",
     categories: ["yedek-parca"],
+    partTypes: ["Triger kayış setleri", "Triger kayışları"],
     related: [{ title: "OEM numarası nedir, nasıl bulunur?", path: "/rehber/oem-numarasi-nedir-nasil-bulunur" }, { title: "Doğru parçayı nasıl bulursun?", path: "/bilgi/uyumluluk" }],
     sources: [
       { title: "Araç üreticisinin bakım planı" },
@@ -132,8 +142,9 @@ export const guides: Guide[] = [
     description: "Silecek süpürgesinin uzunluğunu, bağlantı tipini ve sürücü-yolcu tarafı farkını nasıl belirleyeceğini, ne zaman değiştirmen gerektiğini öğren.",
     answer: "Silecek ölçüsü, süpürgenin lastik uzunluğunun milimetre (veya inç) olarak ölçülmesiyle ya da araç modeline göre üretici uygulama listesinden bulunur. Sürücü ve yolcu tarafı çoğu araçta farklı uzunluktadır. Uzunluk kadar kol bağlantı tipi de uymalıdır; süpürge iz bırakıyor, sekiyor veya ses yapıyorsa değiştirilir.",
     published: "2026-11-21",
-    updated: "2026-11-21",
+    updated: "2026-12-10",
     categories: ["silecek"],
+    partTypes: ["Silecekler"],
     related: [{ title: "Doğru parçayı nasıl bulursun?", path: "/bilgi/uyumluluk" }],
     sources: [
       { title: "Silecek üreticilerinin araç uygulama listeleri ve montaj bilgileri" },
@@ -148,6 +159,7 @@ export const guides: Guide[] = [
     published: "2026-11-21",
     updated: "2026-11-21",
     categories: ["yag"],
+    partTypes: ["Antifriz"],
     related: [{ title: "Motor yağı nasıl seçilir?", path: "/rehber/motor-yagi-nasil-secilir" }],
     sources: [
       { title: "Araç sahibinin kullanım kılavuzu (soğutma sıvısı özellikleri)" },
@@ -169,9 +181,52 @@ export const guides: Guide[] = [
       { title: "Araç sahibinin garanti belgesi" },
     ],
   },
+  {
+    slug: "mann-filter-markasi-ve-filtre-kodlari",
+    title: "MANN-FILTER markası ve filtre kodları",
+    description: "MANN-FILTER'ın hangi grubun filtre markası olduğunu, hangi filtreleri ürettiğini, ürün kodlarındaki harf öneklerini ve aracına uygun ürünü nasıl seçeceğini öğren.",
+    answer: "MANN-FILTER, Almanya merkezli MANN+HUMMEL grubunun filtre markasıdır. Hava, yağ, yakıt ve polen filtreleri binek ve ticari araçlar için üretilir. Doğru ürün, araç bilgisi ile OEM numarası veya ürün koduna göre seçilir.",
+    published: "2026-12-10",
+    updated: "2026-12-10",
+    categories: ["filtre"],
+    brand: { key: "MANN", name: "MANN-FILTER", label: "MANN" },
+    related: [{ title: "Hava filtresi ile polen filtresi arasındaki fark nedir?", path: "/rehber/hava-filtresi-ve-polen-filtresi-farki" }, { title: "Yağ filtresi ne zaman değişir?", path: "/rehber/yag-filtresi-ne-zaman-degisir" }],
+    sources: [
+      { title: "MANN-FILTER ürün kataloğu ve ürün bilgileri" },
+      { title: "Getirbakim: Doğru parçayı nasıl bulursun?", url: "/bilgi/uyumluluk" },
+    ],
+  },
+  {
+    slug: "bosch-yedek-parca-markasi",
+    title: "Bosch yedek parça markası: ürün grupları ve parça seçimi",
+    description: "Bosch'un kim olduğunu, yedek parça pazarında hangi ürün gruplarını sunduğunu, parça numarasının nasıl yazıldığını ve aracına uygun parçayı nasıl seçeceğini öğren.",
+    answer: "Bosch, Almanya merkezli bir teknoloji ve otomotiv tedarikçisidir. Hem araç üreticilerine ilk montaj parçası hem de yedek parça pazarına ürün sunar. Doğru parça, araç bilgisi ile OEM numarası veya Bosch parça numarasına göre seçilir.",
+    published: "2026-12-10",
+    updated: "2026-12-10",
+    categories: ["yedek-parca"],
+    brand: { key: "BOSCH", name: "Bosch", label: "BOSCH" },
+    related: [{ title: "OEM numarası nedir, nasıl bulunur?", path: "/rehber/oem-numarasi-nedir-nasil-bulunur" }, { title: "Muadil parça mı, orijinal parça mı?", path: "/rehber/muadil-parca-mi-orijinal-parca-mi" }],
+    sources: [
+      { title: "Bosch yedek parça ürün kataloğu ve ürün bilgileri" },
+      { title: "Getirbakim: Doğru parçayı nasıl bulursun?", url: "/bilgi/uyumluluk" },
+    ],
+  },
 ];
 
 export const guideBySlug = (slug: string) => guides.find(guide => guide.slug === slug);
 export const guidePath = (slug: string) => `${guidesPath}/${slug}`;
-export const guidesForCategory = (slug: string) => guides.filter(guide => guide.categories.includes(slug));
+/** Part and maintenance guides; brand introductions are listed separately. */
+export const partGuides = guides.filter(guide => !guide.brand);
+export const brandGuides = guides.filter(guide => guide.brand);
+export const guidesForCategory = (slug: string) => partGuides.filter(guide => guide.categories.includes(slug));
+
+const lower = (text: string) => text.toLocaleLowerCase("tr");
+/** The guide of the deepest category of a root-to-leaf path that has one (nearest ancestor wins). */
+export function guideForPartTypes(names: string[]): Guide | undefined {
+  for (const name of [...names].reverse()) {
+    const guide = partGuides.find(candidate => candidate.partTypes?.some(type => lower(type) === lower(name)));
+    if (guide) return guide;
+  }
+}
+export const guideForBrandKey = (key: string) => brandGuides.find(guide => guide.brand?.key === key);
 export const guideCategoryKeys = Object.keys(legacyCategoryIds);

@@ -46,8 +46,10 @@ Meta: Gerçek ustanın parçayı karşılaştırdığı kısa video. İlk cümle
 | Motor yağı nasıl seçilir? | `/rehber/motor-yagi-nasil-secilir` | Yağlar ve sıvılar | İkinci dilim (2026-11-21) |
 | Akü ne zaman değişir, hangi akü uyar? | `/rehber/aku-ne-zaman-degisir-hangi-aku-uyar` | Yedek parçalar | İkinci dilim (2026-11-21) |
 | Triger seti ne zaman değişir? | `/rehber/triger-seti-ne-zaman-degisir` | Yedek parçalar | İkinci dilim (2026-11-21) |
-| Silecek süpürgesi ölçüsü nasıl bulunur? | `/rehber/silecek-supurgesi-olcusu-nasil-bulunur` | Silecekler | İkinci dilim (2026-11-21) |
+| Silecek süpürgesi ölçüsü nasıl bulunur? | `/rehber/silecek-supurgesi-olcusu-nasil-bulunur` | Silecekler | İkinci dilim (2026-11-21); 2026-12-10: "ne işe yarar" ve "nasıl değiştirilir" bölümleri eklendi (#1863), sahip incelemesi bekliyor |
 | Antifriz rengi önemli mi? | `/rehber/antifriz-rengi-onemli-mi` | Yağlar ve sıvılar | İkinci dilim (2026-11-21) |
 | Muadil parça mı, orijinal parça mı? | `/rehber/muadil-parca-mi-orijinal-parca-mi` | Yedek parçalar | İkinci dilim (2026-11-21) |
+| MANN-FILTER markası ve filtre kodları | `/rehber/mann-filter-markasi-ve-filtre-kodlari` | Filtreler | Sahip incelemesi bekliyor (2026-12-10, #1863) |
+| Bosch yedek parça markası: ürün grupları ve parça seçimi | `/rehber/bosch-yedek-parca-markasi` | Yedek parçalar | Sahip incelemesi bekliyor (2026-12-10, #1863) |
 
 Yeni yazı ekleme adımları: [seo-geo.md](seo-geo.md#121-yeni-rehber-yazısı-ekleme-646).

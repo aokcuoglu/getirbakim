@@ -22,6 +22,7 @@ test("parser: Turkish suffixes, synonyms, roman numerals, filler words and years
   const golf = parseSearchQuery("VW Golf 7 dizel 2015", { years: true });
   assert.deepEqual(golf.years, [2015]);
   assert.equal(prefixTsQuery(golf), "('vw':* | 'volkswagen':*) & ('golf':*) & ('7' | 'vii') & ('dizel':* | 'diesel':* | 'mazot':* | 'motorin':*)");
+  assert.equal(prefixTsQuery(parseSearchQuery("golf vii")), "('golf':*) & ('vii' | '7')");
   assert.equal(parseSearchQuery("golf 2015").terms.at(-1)?.text, "2015");
   const tesla = parseSearchQuery("tesla model y");
   assert.equal(prefixTsQuery(tesla), "('tesla':*) & ('y':*)");

@@ -156,6 +156,7 @@ END $$;
 -- the two pg_get_viewdef outputs are compared, so editing a body (or a column added behind a `*`) still replaces the
 -- view on the next run. Dropping, renaming or reordering columns still needs a DROP VIEW first. A replace (like an ALTER
 -- TABLE of a table views read) first locks the views that read it, outermost first: setup_lock_dependent_views (#1046).
+-- listedCatalogIdsSql / saleableSupplierItemSql (src/modules/store/catalog.ts, #1774) restate this row condition: change them with it.
 DO $setup$ DECLARE def text := $view$
 SELECT i.* FROM supplier_items i
 WHERE ((i.supplier='basbug' AND i.warehouse='MRK') OR i.supplier IN ('seta','manual') OR (i.supplier='dinamik' AND i.stock_data IS NOT NULL)) AND i.presence='present' AND NOT i.conflicting
@@ -687,6 +688,14 @@ DO $$ BEGIN
  IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='commerce_order_items'::regclass AND attname='fitment_level' AND NOT attisdropped) THEN
   ALTER TABLE commerce_order_items ADD COLUMN fitment_level text
    CHECK(fitment_level IN ('guaranteed','likely','mismatch','unknown','no_vehicle'));
+ END IF;
+END $$;
+-- Abandoned-cart report (#1866): when the product first entered this cart. A quantity change keeps it; a guest cart
+-- merged into an account keeps the older time. Lines from before the column stay NULL (age unknown, left out of the report).
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='commerce_cart_items'::regclass AND attname='added_at' AND NOT attisdropped) THEN
+  ALTER TABLE commerce_cart_items ADD COLUMN added_at timestamptz;
+  ALTER TABLE commerce_cart_items ALTER COLUMN added_at SET DEFAULT now();
  END IF;
 END $$;
 -- Returns are recorded by operations per order line; several partial returns may add up to the ordered quantity.

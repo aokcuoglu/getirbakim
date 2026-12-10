@@ -29,7 +29,7 @@ import {categoryPath} from "@/modules/store/category-tree";
 import { getManufacturerLogos } from "@/modules/store/manufacturer-logos";
 import { ManufacturerBadge } from "@/components/manufacturer-badge";
 import { manufacturerPathForLabel } from "@/modules/store/manufacturers.server";
-import { shopperPartName, shopperTitle, brandedPartName } from "@/modules/store/shopper-name";
+import { shopperPartName, vehicleFitLine, brandedPartName } from "@/modules/store/shopper-name";
 import { garageTitleVehicle } from "@/modules/store/shopper-vehicle.server";
 import { hasStoreEquivalents, shopperDescription, shopperReferenceRows } from "@/modules/store/shopper-references";
 import { ProductGallery } from "@/components/product-gallery";
@@ -72,7 +72,7 @@ import { installmentOptions } from "@/modules/payments/installment-plan";
 import { shippingFee, shippingRule } from "@/modules/store/orders";
 import { PaymentOptions } from "@/components/payment-options";
 import { partTypeArticle } from "@/content/part-type-notes";
-import { brandNote, brandNoteKey } from "@/content/brand-notes";
+import { brandGuide, brandNote, brandNoteKey } from "@/content/brand-notes";
 import { guidePath } from "@/content/guides";
 import { productSummary } from "@/modules/store/product-summary";
 import { storeButton } from "@/components/store-button";
@@ -260,9 +260,9 @@ export default async function Detail({ params, searchParams }: { params: Promise
   const productCategoryPath=leafId?categoryPath(storeCategories,leafId):[];
   const category = categories.find(c => c.slug === product.category);
   const price = product.price_kurus === null ? null : money(servicePrice(product.price_kurus!, isB2B ? account!.discount_percent : 0));
-  // A running campaign (#580): the regular price struck through, with the same service discount as the price.
-  const regular = listPrice(product), campaignEnd = saleUntil(product);
-  const previousPrice = regular === null || product.price_kurus === null ? null : money(servicePrice(regular, isB2B ? account!.discount_percent : 0));
+  // A running campaign (#580) shows its price and end date; the struck-through regular price stays hidden until the
+  // 30-day lowest price reference exists (#1887, #1872).
+  const campaignEnd = listPrice(product) === null ? null : saleUntil(product);
 
   const ownPartNumber = product.code.startsWith(`${product.brand} `) ? product.code.slice(product.brand.length + 1) : product.code;
   // Dinamik codes carry the brand ("BOSCH 0986424285"); the brand is printed next to the number already.
@@ -303,8 +303,9 @@ export default async function Detail({ params, searchParams }: { params: Promise
     vehicles.length ? vehicles : descriptionModels.map(row => ({ vehicleTypeId: null, modelId: row.modelId })), fitmentOverrides.removed);
   // "Unknown" because of unlinked rows of other makes only (a Golf against LADA rows) is a plain "not listed" (#876).
   const makeOf = (text: string) => fitmentLabels({ model: text }, makeNames).makeKey;
-  // The heading leads with the garage vehicle when the product fits it (#1844): "Renault Clio V (2019–2023) TRW Ön Fren Balatası".
-  const heading = shopperTitle(partName, brand, fitment === "guaranteed" || fitment === "likely" ? titleVehicle : null);
+  // The heading is the part name; the garage vehicle an engine-type link fits is its own line (#1864).
+  const heading = partName;
+  const fitLine = fitment === "guaranteed" ? vehicleFitLine(titleVehicle) : null;
   const notListed = vehicleNotListed(notListedInput({ level: fitment, vehicle: garageVehicle, vehicleMake: vehicle ? makeOf(vehicle.make) : "",
     rows: vehicles, vehicleModels: fallbacks.vehicleModels, makeOf }));
   // The enrichment's specifications with the admin's edited, hidden and added keys (#603), labelled in Turkish like the catalog cards (#622).
@@ -330,6 +331,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
   // note), the brand's note and a summary built from the page's own data.
   const partArticle = partTypeArticle(productCategoryPath.map(node => node.name), product.category ?? undefined, `${partName} ${product.name}`);
   const brandInfo = brandNote(brand);
+  const brandArticle = brandGuide(brand);
   const summary = productSummary({ title: partName, brand, partNumber: "", models: fitmentSummary,
     modelsFromDescription: !vehicles.length && !fallbacks.vehicleModels.length && descriptionModels.length > 0,
     referenceBrands: rows.map(([name]) => name), oemBrands, original: brandNoteKey(brand) === "ORIJINAL" });
@@ -372,17 +374,13 @@ export default async function Detail({ params, searchParams }: { params: Promise
           {product.supplier === "demo" && <p className="mt-2 text-xs text-muted-foreground">Sentetik örnek ürün</p>}
         </div>
         <div className="min-w-0">
-          <p className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] leading-5 text-muted-foreground">
-            {brand && <span className="font-semibold tracking-[.3px] text-foreground uppercase">{brand}</span>}
-            {brand && partName !== heading && <span aria-hidden className="h-3.5 border-l border-border"/>}
-            {partName !== heading && <span>{partName}</span>}
-          </p>
+          {brand && <p className="mb-2 text-[13px] leading-5 text-muted-foreground"><span className="font-semibold tracking-[.3px] text-foreground uppercase">{brand}</span></p>}
           <h1 className="mb-2 text-[30px] leading-[38px] font-bold tracking-[-.02em] wrap-anywhere max-[1000px]:text-[26px] max-[1000px]:leading-[34px] max-[750px]:text-2xl max-[750px]:leading-8 max-[750px]:tracking-[-.5px]">{heading}</h1>
+          {fitLine && <p className="mb-2 text-[15px] leading-6 font-semibold text-success">{hasFitment ? <a className="flex items-center gap-1.5 hover:underline" href="#uyumlu-araclar"><StoreIcon name="circle-check" size={17} className="shrink-0"/>{fitLine}</a> : <span className="flex items-center gap-1.5"><StoreIcon name="circle-check" size={17} className="shrink-0"/>{fitLine}</span>}</p>}
           {reviews && <a className="mb-2 inline-flex min-h-11 items-center gap-2 text-[13px] text-primary hover:underline" href={`#${reviewsAnchor}`}><RatingStars value={reviews.average} small/>{ratingText(reviews.average)} · {reviews.total} değerlendirme</a>}
           {intro && <p className="mb-3 text-[15px] leading-6 wrap-anywhere text-muted-foreground">{intro}</p>}
           <div className={cn("mt-2 flex min-h-[52px] items-center gap-3 rounded-xl border px-4 py-2.5", vehicle ? "border-selected bg-accent" : "border-transparent bg-warning-subtle")}>{vehicle ? <StoreIcon name="car-front" size={20} className="shrink-0 text-primary"/> : <StoreIcon name="circle-alert" size={20} className="shrink-0 text-chart-3"/>}<GarageButton vehicle={shown} variant="product"/></div>
           <div className="mt-2 flex flex-col gap-2 empty:hidden">
-            {fitment === "guaranteed" && <p className={cn(garageNote, "text-success")}><StoreIcon name="clipboard-check" size={17}/>Garajındaki {shown!.makeLabel} {shown!.modelLabel}, bu ürünün uyumluluk listesinde yer alıyor.</p>}
             {fitment === "likely" && (descriptionModels.length
               ? <p className={cn(garageNote, "text-warning")}><StoreIcon name="info" size={17}/>Garajındaki {shown!.makeLabel} {shown!.modelLabel} modeli ürün açıklamasında geçiyor; motor tipi doğrulanmadı, siparişten önce OEM kodunu kontrol et.</p>
               : <p className={cn(garageNote, "text-warning")}><StoreIcon name="info" size={17}/>Garajındaki {shown!.makeLabel} {shown!.modelLabel} modeli listede; motor tipini <a className="underline" href="#uyumlu-araclar">uyumlu araçlar</a> tablosundan doğrula.</p>)}
@@ -413,8 +411,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
           </> : product.price_kurus === null ? <div><h2 className="text-xl leading-7 font-semibold">Fiyat bilgisi güncelleniyor</h2><p className="mt-1 text-muted-foreground">Güncel fiyat alındığında siparişe açılacak.</p></div> : <>
             {isB2B && <span className="text-xs text-muted-foreground">Servisine özel B2B fiyatı</span>}
             <p className="text-[32px] leading-10 font-extrabold tracking-[-.02em] tabular-nums">{price}</p>
-            {previousPrice && <p className="text-[15px] text-muted-foreground"><span className="sr-only">Önceki fiyat: </span><s>{previousPrice}</s>
-              {campaignEnd && <span className="block text-[13px]">Kampanya {campaignEndText(campaignEnd)} tarihine kadar</span>}</p>}
+            {campaignEnd && <p className="text-[13px] text-muted-foreground">Kampanya {campaignEndText(campaignEnd)} tarihine kadar</p>}
             <p className="mt-1 mb-4 text-[13px] text-muted-foreground">KDV dahil · <Link className="hover:text-primary hover:underline" href="/bilgi/teslimat">kargo ücreti hariç</Link></p>
             <PurchaseForm productId={product.offer_id ?? product.id} name={partName} available={product.available} maxQuantity={product.max_quantity} variant="product" price={price!} className="buy-form-card"/>
           </>}
@@ -451,6 +448,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
                 <h3 id="part-type-title" className="mb-2 text-lg leading-6 font-semibold">{partArticle.fallback.heading}</h3>
                 <p className="leading-6 text-muted-foreground">{partArticle.fallback.text}</p>
               </>}
+              {"primary" in partArticle && partArticle.primary && <Link prefetch={false} href={guidePath(partArticle.primary.slug)} className="mt-4 flex min-h-11 items-center gap-2 border-t border-border py-1 pt-2 font-semibold text-primary hover:underline"><StoreIcon name="book-open" size={15} className="shrink-0"/>{"primaryExact" in partArticle && partArticle.primaryExact ? "Rehberin tamamını oku" : "İlgili rehber"}: {partArticle.primary.title}</Link>}
               {partArticle.guides.length > 0 && <ul className="mt-4 flex flex-col border-t border-border pt-2">{partArticle.guides.map(guide => <li key={guide.slug}><Link prefetch={false} href={guidePath(guide.slug)} className="flex min-h-11 items-center gap-2 py-1 font-medium text-primary hover:underline"><StoreIcon name="arrow-right" size={15} className="shrink-0"/>{guide.title}</Link></li>)}</ul>}
             </article>}
             {brand && <article className="rounded-xl bg-tint p-5 max-[750px]:p-4" aria-labelledby="brand-note-title">
@@ -458,6 +456,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
               <h3 id="brand-note-title" className="mb-2 text-lg leading-6 font-semibold">{brandNoteKey(brand) === "ORIJINAL" ? "Orijinal parça nedir?" : `${brand} hakkında`}</h3>
               <p className="leading-6 text-muted-foreground">{brandInfo?.text ?? `${brand} ürünlerinin teknik bilgileri ve uyumluluk listeleri üretici kataloğuna dayanır.`}</p>
               <p className="mt-3 rounded-lg bg-white px-3 py-2 text-[13px] leading-5 text-muted-foreground">Ürün bilgileri bilgilendirme amaçlıdır; üretici ürün özelliklerinde ve ambalajında değişiklik yapabilir.</p>
+              {brandArticle && <Link prefetch={false} href={guidePath(brandArticle.slug)} className="mt-2 flex min-h-11 items-center gap-1.5 font-medium text-primary hover:underline"><StoreIcon name="book-open" size={15} className="shrink-0"/>{brandArticle.brand?.name} markasını tanı</Link>}
               {manufacturerHref && <Link prefetch={false} href={manufacturerHref} className="mt-2 inline-flex min-h-11 items-center gap-1.5 font-medium text-primary hover:underline">Tüm {brand} ürünlerini gör<StoreIcon name="chevron-right" size={15}/></Link>}
             </article>}
           </div>}

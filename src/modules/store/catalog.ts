@@ -24,7 +24,7 @@ import {getStoreCategories} from './categories';
 import {legacyCategoryIds,type StoreCategory} from './category-tree';
 import {getVehicleBrandBySlug} from './vehicle-catalog.server';
 import {getVehicleModelGroup,getVehicleModelGroups} from './vehicle-model-groups.server';
-import {normalizeSearchText,parseSearchQuery,exactTsQuery,prefixTsQuery,searchTooShort,wholeWords,withoutSynonyms,type ParsedSearch} from '@/modules/search/query';
+import {normalizeSearchText,parseSearchQuery,exactTsQuery,prefixTsQuery,searchTooShort,wholeWords,withoutSynonyms,isRomanNumeral,type ParsedSearch} from '@/modules/search/query';
 import {ensureCustomSynonyms} from '@/modules/search/custom-synonyms';
 import {typeNamePrefixQuery} from '@/modules/search/type-names';
 import {binder,catalogRank,correctSearch,storedRank,overrideItemMatch,priceOnlyItemMatch,storeProductMatch,supplierItemMatch,vehicleTypeMatch,type Bind,type SearchMode} from '@/modules/search/sql';
@@ -339,6 +339,9 @@ const cachedCategoryIds=staleCache<string[]>(10*60*1000,500, {name:"category-ids
 export const makeFitsSql=(param:string)=>`SELECT supplier_item_id FROM storefront_make_fits WHERE brand_id=${param}
   UNION SELECT COALESCE(o.primary_id,f.supplier_item_id) FROM storefront_make_description_fits f
   LEFT JOIN product_offers o ON o.item_id=f.supplier_item_id WHERE f.brand_id=${param}`;
+/** Every make fit as (brand_id, id) rows, a pair possibly repeated: the all-makes twin of modelFitsSql (a secondary offer counts as its primary). */
+export const makeFitRowsSql=`SELECT brand_id,supplier_item_id AS id FROM storefront_make_fits
+  UNION ALL SELECT f.brand_id,COALESCE(o.primary_id,f.supplier_item_id) FROM storefront_make_description_fits f LEFT JOIN product_offers o ON o.item_id=f.supplier_item_id`;
 /**
  * Every model fit as (model_id, id) rows, a pair possibly repeated: engine-level fits (storefront_model_fits, kept like
  * the make table) and models read from supplier descriptions (storefront_description_fits, model level only), a secondary
@@ -357,7 +360,7 @@ const modelFittedIds=(modelIds:string[])=>cachedFitted(`model:${modelIds.join(",
  * A make's model page units that list at least one product (#639): the make page links only these, so no link ends in
  * the empty model page's 404. A unit counts when a fitted product (as in modelFittedIds) is in the storefront listing
  * (listedOnly); a fit pointing at a hidden or no longer supplied item does not. One query per make over the make's
- * series, cached like the fits (per process and in storefront_listing_cache, so a new container adopts it, #1391; reloaded when a listing edit or the fit sync moves the fits value). After a
+ * series (the fitted ids are checked with listedAmongIdsSql, not by scanning the catalog view, #1858), cached like the fits (per process and in storefront_listing_cache, so a new container adopts it, #1391; reloaded when a listing edit or the fit sync moves the fits value). After a
  * bump the make page waits at most LISTING_EPOCH_WAIT_MS for the reload, then links the earlier units (none: it waits).
  */
 const cachedListedModels=staleCache<string[]>(10*60*1000,300, {name:"listed-models",...fitListings,weigh:weighStrings,maxWeight:4*mebibyte,...boundedWait,...storedLinks,fallbackWhen:ids=>ids.length>0,store:listingCacheStore<string[]>("listed-models",1)});
@@ -369,8 +372,7 @@ export async function getListedModelGroups(brandId:string) {
     UNION SELECT f.model_id,COALESCE(o.primary_id,f.supplier_item_id) FROM storefront_description_fits f LEFT JOIN product_offers o ON o.item_id=f.supplier_item_id
     WHERE f.model_id=ANY($2::int[])),
    ids AS MATERIALIZED (SELECT DISTINCT id FROM fits),
-   listed AS MATERIALIZED (SELECT catalog.id FROM (SELECT e.* FROM storefront_catalog_entries e JOIN ids ON ids.id=e.id
-     WHERE e.source='store' OR e.company=ANY($1::text[])) catalog WHERE ${listedOnly})
+   listed AS MATERIALIZED (${listedAmongIdsSql("$1","ARRAY(SELECT id FROM ids)::uuid[]")})
    SELECT DISTINCT fits.model_id::text AS id FROM fits JOIN listed ON listed.id=fits.id`,[company(),modelIds]))).rows.map(row=>row.id)));
  return groups.filter(group=>group.models.some(member=>listedIds.has(member.id)));
 }
@@ -420,6 +422,7 @@ const listedCategoryModels=(category:StoreCategory,tree:()=>Promise<StoreCategor
    `WITH ${categoryLinkedCte},
     cat AS MATERIALIZED (${categoryItemsSql} UNION SELECT oil FROM unnest($4::uuid[]) oil),
     ids AS MATERIALIZED (SELECT array_agg(id) AS arr FROM cat),
+    -- Already id-driven; listedAmongIdsSql measured no faster here (#1858).
     listed AS MATERIALIZED (SELECT catalog.id FROM (SELECT e.* FROM storefront_catalog_entries e
       WHERE e.id=ANY((SELECT arr FROM ids)::uuid[]) AND (e.source='store' OR e.company=ANY($3::text[]))) catalog WHERE ${listedOnly})
     SELECT DISTINCT model_id AS id FROM (
@@ -829,7 +832,8 @@ async function vehicleSearch(raw:string,hits:(parsed:ParsedSearch)=>Promise<stri
  const deferred:Reading[]=[];
  for(const split of splits){
   if(best&&(best.vehicle?.fitted||split.vehicle.length<=best.vehicleWords))continue;
-  if(!parseSearchQuery(split.vehicle.join(" ")).terms.some(term=>term.required&&/[a-z]/.test(term.text)))continue;
+  // A generation numeral alone names no vehicle, like a bare number (#1861).
+  if(!parseSearchQuery(split.vehicle.join(" ")).terms.some(term=>term.required&&/[a-z]/.test(term.text)&&!isRomanNumeral(term.text)))continue;
   // Each part is spell-checked against its own vocabulary: "pasat" is a vehicle word, "balatsı" a part word.
   // Next to a name match the vehicle words must match as typed: "fren" (→ "brake") must not read as the
   // "shooting brake" body style of "fren balatası".
@@ -879,6 +883,32 @@ async function resolvePart(text:string,scope:"vehicle"|"product",correct:boolean
 /** The secondary-offer test alone, for a query over commerce_catalog (supplied rows only, no `unavailable` column). */
 export const notSecondaryOffer="catalog.id NOT IN (SELECT o.item_id FROM product_offers o WHERE o.primary_id<>o.item_id)";
 export const listedOnly=`(catalog.unavailable OR ${notSecondaryOffer})`;
+/**
+ * The commerce_supplier_items row condition (db/commerce.sql) on `alias` (a supplier_items alias), without the store_products
+ * shadowing: the same predicate as supplier_items_saleable_order_v3_idx, so a query using only it and the id is an index-only scan.
+ */
+export const saleableSupplierItemSql=(alias:string)=>`(((${alias}.supplier='basbug' AND ${alias}.warehouse='MRK') OR ${alias}.supplier IN ('seta','manual') OR (${alias}.supplier='dinamik' AND ${alias}.stock_data IS NOT NULL)) AND ${alias}.presence='present' AND NOT ${alias}.conflicting)`;
+/**
+ * Every id that `(catalogEntriesSql) catalog WHERE listedOnly` returns (companies = a text[] parameter such as "$1"), read
+ * without the supplier_items heap (#1774): the saleable rows through the index only, the store's own rows, and the
+ * unavailable cards. Mirrors commerce_supplier_items + commerce_catalog_entries (hidden overrides) + storefront_catalog_entries
+ * (db/commerce.sql, db/storefront-catalog.sql): a change to those views must change this; scripts/test-vehicle-model-listing.ts keeps them equal.
+ */
+export const listedCatalogIdsSql=(companies:string)=>`SELECT catalog.id FROM supplier_items catalog
+  WHERE catalog.company=ANY(${companies}::text[]) AND ${saleableSupplierItemSql("catalog")}
+   AND catalog.id NOT IN (SELECT s.id FROM store_products p JOIN supplier_items s ON s.supplier=p.supplier AND s.code=p.code)
+   AND catalog.id NOT IN (SELECT h.supplier_item_id FROM commerce_item_overrides h WHERE h.hidden)
+   AND ${notSecondaryOffer}
+  UNION ALL SELECT catalog.id FROM store_products catalog WHERE ${notSecondaryOffer}
+  UNION ALL SELECT u.id FROM commerce_unavailable_items u WHERE u.company=ANY(${companies}::text[])`;
+/**
+ * The ids of `idsSql` (an array expression evaluated once: a bound `$n::uuid[]` or `ARRAY(SELECT …)::uuid[]`, an InitPlan) that
+ * are listed (#1858). The condition sits on the derived table, so the planner pushes it into each UNION ALL branch of
+ * listedCatalogIdsSql and reads supplier_items by primary key. Do not add OFFSET 0 / MATERIALIZED inside: that stops the push-down.
+ * Use the unfiltered listedCatalogIdsSql for whole-catalog reads (sitemaps) and this for an id set. Make page models, dev RDS:
+ * 37.6 s -> 0.2 s (500 ids), 48.8 s -> 2.7 s (69k ids) against the catalog view scan.
+ */
+export const listedAmongIdsSql=(companies:string,idsSql:string)=>`SELECT catalog.id FROM (${listedCatalogIdsSql(companies)}) catalog WHERE catalog.id=ANY(${idsSql})`;
 /** `vehicleTypeId` is the garage vehicle's catalog type; without it a `fits` or `oil` filter matches nothing. */
 export type CatalogContext={vehicleTypeId?:string|null};
 // Rows whose shown brand (display_brand) is one of `names`. display_brand cannot use an index, so every brand page
@@ -931,7 +961,7 @@ const brandStockScope=(names:string[]):StockScopeSource=>({key:`brand|${JSON.str
  clause:async()=>{const values:unknown[]=[company()];return {clause:await shownBrandClause(names,values),values};}});
 const makeStockScope=(makeId:string):StockScopeSource=>({key:`make|${makeId}`,epoch:fitsEpoch,
  clause:async()=>({clause:`catalog.id=ANY(ARRAY(${makeFitsSql("$2::int")})::uuid[])`,values:[company(),Number(makeId)]})});
-/** The listed ids of `clause` (catalogFilter's rows: listedOnly) as one array literal while they are at most `max`, and their count up to max+1. */
+/** The listed ids of `clause` (catalogFilter's rows: listedOnly) as one array literal while they are at most `max`, and their count up to max+1. Measured in #1858: the clause needs heap columns or is already id-driven, so listedAmongIdsSql gains nothing here. */
 const stockScopeSql=(clause:string,max:number)=>`SELECT count(*) AS size,CASE WHEN count(*)<=${max} THEN COALESCE(array_agg(id)::text,'{}') END AS ids
  FROM (SELECT catalog.id FROM (${catalogEntriesSql}) catalog WHERE ${listedOnly} AND ${clause} LIMIT ${max+1}) scope`;
 /** A stock scope (cached) and the statement that reads it (the timing script times it: stockListingStatements). */
@@ -959,13 +989,15 @@ async function catalogFilter(query:CatalogQuery,context:CatalogContext={}) {
  // their listing clauses stay as they are; the stock scope is read only for a stock filter (see below).
  const scopeSources:StockScopeSource[]=[];
  let search:CatalogSearch|undefined;
- const fitted=query.fits==='vehicle'&&context.vehicleTypeId?await typeFittedIds(Number(context.vehicleTypeId)):undefined;
+ const fitted=query.fits&&context.vehicleTypeId?await typeFittedIds(Number(context.vehicleTypeId)):undefined;
  if(query.q?.trim()) {
   search=await catalogSearch(query.q,query.searchBy==="code"?"code":"all");
   // A search for the vehicle's fits passes their intersection as one small array (#884): the two id arrays (a broad
   // search's 20k+ and a type's ~2k) took ~0.1 s per query, twice per page with the "Aracına uyanlar" lead.
   const linked=fitted&&new Set(fitted);
-  idSet(`catalog.id=ANY(${bound(linked?search.ids.filter(id=>linked.has(id)):search.ids)})`);
+  // fits=unverified (#1867) keeps the hits the vehicle has no link to: the complement of the same fits.
+  const kept=linked?search.ids.filter(id=>linked.has(id)===(query.fits==='vehicle')):search.ids;
+  idSet(`catalog.id=ANY(${bound(kept)})`);
  }
  if(query.category) {
   const selected=(await getStoreCategories()).find(c=>c.slug===query.category);
@@ -1000,6 +1032,11 @@ async function catalogFilter(query:CatalogQuery,context:CatalogContext={}) {
  if(query.fits==='vehicle') {
   if(!fitted)clauses.push('false');
   else if(!search)idSet(`catalog.id=ANY(${bound(fitted)})`);
+ }
+ // The products the vehicle has no fit for (#1867): a plain exclusion, neither an id set nor a stock scope, so it does not
+ // change how a price order or a stock filter reads the listing. Without a vehicle the filter is a no-op.
+ else if(query.fits==='unverified'&&fitted&&!search){
+  values.push(fitted);clauses.push(`catalog.id NOT IN (SELECT unnest($${values.length}::uuid[]))`);
  }
  const oil=parseOilFilters(query.oil);
  if(oil.size) {
@@ -1201,7 +1238,8 @@ const persistable=(query:CatalogQuery)=>!(query.q?.trim()||query.model||query.ye
  * (a Volkswagen-size make) still read the whole set, so the rule stays until those are scoped too or measured otherwise.
  */
 const stockFiltered=(query:CatalogQuery)=>query.availability==="in_stock"||query.availability==="out_of_stock";
-const filteredOrder=(query:CatalogQuery,total:number)=>!query.q?.trim()&&!persistable(query)&&filteredPriceOrderEnabled()&&(stockFiltered(query)||total>=filteredPriceOrderMinIds());
+// An unverified-fit listing (#1867) is the rest of the catalog (~900k ids per vehicle type): its price order is read live, never stored.
+const filteredOrder=(query:CatalogQuery,total:number)=>!query.q?.trim()&&query.fits!=='unverified'&&!persistable(query)&&filteredPriceOrderEnabled()&&(stockFiltered(query)||total>=filteredPriceOrderMinIds());
 const persistablePage=(query:CatalogQuery,page:number)=>persistable(query)&&page<=(query.make?1:cachedPages);
 /**
  * A listing that reads vehicle fits (#1368): a make's or model's, or one with a garage vehicle's filter (fits, oil; their
@@ -1472,7 +1510,7 @@ export const rankedFittingSearchIds=(raw:string,mode:SearchMode,typeId:number)=>
  });
 /** No filter but the search (mirrors the clauses catalogFilter adds). */
 export function isPlainSearch(query:CatalogQuery){
- return Boolean(query.q?.trim())&&!query.category&&!query.make&&!query.model&&!query.manufacturer&&query.fits!=="vehicle"&&!query.oil&&!query.availability
+ return Boolean(query.q?.trim())&&!query.category&&!query.make&&!query.model&&!query.manufacturer&&!query.fits&&!query.oil&&!query.availability
   &&!selectedBrands(query).length&&!Object.values(selectedAttributes(query)).some(options=>options.length);
 }
 /**
@@ -1574,6 +1612,39 @@ export function primeListing(query:CatalogQuery,context:CatalogContext={}){
  if(!pricedOrder(query)&&firstPageAsked(query))started.push(listingPageIds(query,context,filter,1));
  for(const promise of started)promise.catch(()=>{});
 }
+/**
+ * How many products of the listing the garage vehicle has no fit for (fits=unverified, #1867): the listing's count without
+ * the vehicle filter minus its `fits=vehicle` count, both entries the plain and fitting listings already read (a search's
+ * from its cached plain total and the fitting order vehicleFitCount reads, never a complement order of its own).
+ */
+export async function unverifiedCount(query:CatalogQuery,vehicleTypeId:string):Promise<number>{
+ const base:CatalogQuery={...query,fits:undefined,page:undefined,sort:undefined},context={vehicleTypeId};
+ // The vehicle context matters for an oil filter (it reads the vehicle's oils); without fits or oil the cache key does not carry it.
+ const search=base.q?.trim();
+ const all:number=search?(isPlainSearch(base)?(await plainSearch(base.q!,base.searchBy==="code"?"code":"all")).total:(await browseProducts(base,context,{limit:1})).total):await listingTotal(base,context);
+ return Math.max(0,all-await vehicleFitCount(base,vehicleTypeId));
+}
+/**
+ * One page of an unverified listing in the default order, read from the plain listing's cached pages minus the vehicle's
+ * fits (a SQL exclusion over the whole catalog took 3-4 s on /katalog). Null when the plain pages do not reach far enough
+ * (a filtered listing, or fits so dense that the cached pages run out): the caller reads the exclusion live.
+ */
+async function unverifiedPageIds(query:CatalogQuery,context:CatalogContext,page:number){
+ const base:CatalogQuery={...query,fits:undefined,page:undefined,sort:undefined};
+ const need=page*catalogPageSize;
+ // The cached pages hold at most this many ids (a make's only its first page): a deeper page reads the exclusion live.
+ if(need>(base.make?1:cachedPages)*catalogPageSize)return null;
+ const linked=new Set(await typeFittedIds(Number(context.vehicleTypeId))),kept:string[]=[];
+ for(let at=1;persistablePage(base,at);at++){
+  const ids=await listingPageIds(base,context,lazyFilter(base,context),at);
+  for(const id of ids)if(!linked.has(id))kept.push(id);
+  if(kept.length>=need||ids.length<catalogPageSize){
+   const slice=kept.slice((page-1)*catalogPageSize,need);
+   return slice.length||page===1?slice:null;
+  }
+ }
+ return null;
+}
 /** `limit`: read only the first `limit` cards of the page (vehicleLead); counts, pages and cached page ids stay the page's. */
 export async function browseProducts(query:CatalogQuery,context:CatalogContext={},{limit=catalogPageSize}:{limit?:number}={}){
  if(isPlainSearch(query)&&(query.sort??"relevance")==="relevance"){
@@ -1607,18 +1678,19 @@ export async function browseProducts(query:CatalogQuery,context:CatalogContext={
  const filter=lazyFilter(query,context),search=query.q?.trim()?(await filter()).search:undefined;
  const pricedSort = pricedOrder(query), pricedKey=`${filterKey(query,context)}|${query.sort}`;
  // Page 1 of the default order does not depend on the total: its ids load beside the count (#771).
- const firstIds=!search&&!pricedSort&&firstPageAsked(query)?listingPageIds(query,context,filter,1):undefined;
+ const unverified=query.fits==='unverified'&&Boolean(context.vehicleTypeId);
+ const firstIds=!search&&!pricedSort&&!unverified&&firstPageAsked(query)?listingPageIds(query,context,filter,1):undefined;
  firstIds?.catch(()=>{});
  // A price-sorted search over two or more id sets prices its page by the ids it counts (listedIds, #1345).
  const pricedSearch=search&&pricedSort&&(await filter()).idSets>=2?await listedIds(await filter(),pricedKey):undefined;
  const count=(at:number)=>loadCount(query,filter,filterKey(query,context),at);
- const total = pricedSearch ? pricedSearch.total : search ? await count(0) : await countCache(query)(filterKey(query,context),count,readOptions(query,persistable(query)));
+ const total = pricedSearch ? pricedSearch.total : search ? await count(0) : unverified ? await unverifiedCount(query,context.vehicleTypeId!) : await countCache(query)(filterKey(query,context),count,readOptions(query,persistable(query)));
  const pageSize = catalogPageSize, pages = Math.max(1,Math.ceil(total/pageSize)), take = Math.min(pageSize,Math.max(1,Number.isFinite(limit)?Math.trunc(limit):pageSize));
  const requested = Number(query.page);
  const page = Number.isSafeInteger(requested) ? Math.min(pages,Math.max(1,requested)) : 1;
  const order=listingOrder(query);
  if(!search&&!pricedSort){
-  const ids=await (page===1&&firstIds?firstIds:listingPageIds(query,context,filter,page));
+  const ids=await (page===1&&firstIds?firstIds:(unverified?await unverifiedPageIds(query,context,page):null)??listingPageIds(query,context,filter,page));
   const items=await storefrontRowsByIds(ids.slice(0,take));
   return {items:await withBestOffers(items),total,page,pages,pageSize};
  }
@@ -1803,7 +1875,7 @@ export async function productsFittingVehicle(ids:string[],vehicleTypeId:string) 
  return new Set(ids.filter(id=>linked.has(id)));
 }
 export async function catalogFacets(query:CatalogQuery,context:CatalogContext={}){
- const scope:CatalogQuery={q:query.q,searchBy:query.searchBy,category:query.category,make:query.make,model:query.model,year:query.year,manufacturer:query.manufacturer,fits:query.fits,oil:query.oil};
+ const scope:CatalogQuery={q:query.q,searchBy:query.searchBy,category:query.category,make:query.make,model:query.model,year:query.year,manufacturer:query.manufacturer,fits:query.fits==='unverified'?undefined:query.fits,oil:query.oil};
  if(isPlainSearch(scope)){
   const plain=await plainSearch(query.q!,query.searchBy==="code"?"code":"all");
   return {brands:plain.brands,attributes:plain.attributes};

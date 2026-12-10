@@ -197,6 +197,7 @@ test("seven sections; a page belongs to the section of its longest tab, with sum
   assert.equal(adminNav.length, 7);
   assert.equal(adminSectionOf("/yonetim")?.label, "Genel bakış");
   assert.equal(adminSectionOf("/yonetim/degerlendirmeler")?.label, "Siparişler");
+  assert.equal(adminSectionOf("/yonetim/sepetler")?.label, "Siparişler");
   assert.equal(adminSectionOf("/yonetim/partnerler/musteriler")?.label, "Müşteriler");
   assert.equal(adminSectionOf("/yonetim/urunler/abc")?.label, "Ürünler");
   assert.equal(adminSectionOf("/yonetim/tedarikciler/basbug/urun/1")?.label, "Tedarikçiler");

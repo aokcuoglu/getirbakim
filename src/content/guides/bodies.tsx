@@ -221,6 +221,9 @@ function TimingBelt() {
 
 function WiperSize() {
   return <>
+    <h2>Silecek süpürgesi ne işe yarar, neden önemlidir?</h2>
+    <p>Silecek süpürgesi, ön ve arka camdaki yağmur, kar ve çamuru temizleyerek sürücünün görüşünü korur. Görüş, sürüş güvenliğinin temel parçasıdır; yıpranmış bir süpürge camı tam silemez ve ıslak havada görüşü azaltır. Lastik sertleştiğinde veya aşındığında cama sürtünürken çizik bırakabilir.</p>
+
     <h2>Silecek ölçüsü nasıl bulunur?</h2>
     <ul>
       <li><strong>Eski süpürgeyi ölç:</strong> Süpürgenin lastik kısmını bir uçtan diğerine ölç. Ölçüler genellikle milimetre (ör. 600 mm) veya inç (ör. 24 inç) olarak verilir; 1 inç 25,4 mm’dir.</li>
@@ -248,8 +251,82 @@ function WiperSize() {
 
     <h2>Silecek süpürgesi ne zaman değişir?</h2>
     <p>Süpürge camda iz veya çizgi bırakıyorsa, camda sekiyorsa, gıcırdıyorsa ya da lastikte çatlak ve sertleşme varsa değiştirilir. Güneş ve sıcak lastiği yaşlandırır; birçok sürücü süpürgeleri yılda bir, kış öncesinde yeniler. Silecekleri kuru camda çalıştırmamak ve camı temiz tutmak lastik ömrünü uzatır.</p>
+
+    <h2>Silecek süpürgesi nasıl değiştirilir?</h2>
+    <p>Bağlantı tipine göre ayrıntılar değişir; genel adımlar şöyledir. Süpürgenin kutusundaki montaj talimatı her zaman önceliklidir.</p>
+    <ul>
+      <li>Silecek kolunu cama zarar vermeden camdan kaldır. Bazı araçlarda kolu bir servis konumuna almak gerekir; bunun nasıl yapıldığı aracın kullanım kılavuzunda yazar.</li>
+      <li>Bağlantıdaki kilidi veya düğmeyi aç ve eski süpürgeyi koldan çıkar.</li>
+      <li>Yeni süpürgeyi, yerine oturduğunu hissedene veya duyana kadar bağlantıya tak.</li>
+      <li>Kolu cama yavaşça indir.</li>
+    </ul>
+    <p>Süpürgesiz kolu bırakma; yay etkisiyle cama sertçe çarpıp camı çatlatabilir. Gerekirse kolun altına katlanmış bir bez koy.</p>
   </>;
 }
+
+/* brand-guide-bodies:start */
+function MannFilter() {
+  return <>
+    <h2>MANN-FILTER kimdir?</h2>
+    <p>MANN-FILTER, Almanya merkezli MANN+HUMMEL grubunun filtre markasıdır. Marka altında binek ve ticari araçlar için filtreler üretilir. Bu yazı bilgilendirme amaçlıdır.</p>
+
+    <h2>Hangi filtreleri üretir?</h2>
+    <ul>
+      <li><strong>Hava filtresi:</strong> Motorun emdiği havayı temizler.</li>
+      <li><strong>Yağ filtresi:</strong> Motor yağındaki metal tozu ve tortuyu tutar.</li>
+      <li><strong>Yakıt filtresi:</strong> Yakıttaki tortu ve kirleri tutar.</li>
+      <li><strong>Polen (kabin) filtresi:</strong> Kabine giren havayı temizler.</li>
+    </ul>
+    <p>Aralarındaki farklar için <Link href="/rehber/hava-filtresi-ve-polen-filtresi-farki">Hava filtresi ile polen filtresi arasındaki fark nedir?</Link> ve <Link href="/rehber/yag-filtresi-ne-zaman-degisir">Yağ filtresi ne zaman değişir?</Link> yazılarına bak.</p>
+
+    <h2>MANN-FILTER ürün kodları ne anlama gelir?</h2>
+    <p>MANN-FILTER kodları harf önekiyle başlar ve ardından sayılar gelir. Önek çoğunlukla filtrenin türünü gösterir; sonda harf eki bulunabilir.</p>
+    <div className={tableWrap} tabIndex={0} role="region" aria-label="MANN-FILTER kod önekleri">
+      <table>
+        <thead><tr><th scope="col">Önek</th><th scope="col">Genellikle</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">W</th><td>Vidalı (spin-on) yağ filtresi</td></tr>
+          <tr><th scope="row">HU</th><td>Kartuş (eleman) tipi yağ filtresi</td></tr>
+          <tr><th scope="row">WK</th><td>Yakıt filtresi</td></tr>
+          <tr><th scope="row">C</th><td>Hava filtresi</td></tr>
+          <tr><th scope="row">CU</th><td>Polen (kabin) filtresi</td></tr>
+          <tr><th scope="row">CUK</th><td>Aktif karbonlu polen (kabin) filtresi</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Kodun tam anlamı ürün grubuna göre değişebilir; kesin bilgi MANN-FILTER kataloğunda yazar. Kodu eski filtrenin kutusundan veya üzerinden okuyabilir, ürün sayfasındaki ürün koduyla karşılaştırabilirsin.</p>
+
+    <h2>Aracına uygun MANN-FILTER ürününü nasıl seçersin?</h2>
+    <p>Aynı model adı altında farklı motorlar ve üretim yılları farklı filtreler kullanabilir. Bu yüzden önce OEM numarasını eski parçanın üzerinden, motor kodunu ise ruhsattan veya araç belgelerinden bul. Ürün sayfasındaki OEM numaralarını ve uyumlu araç listesini karşılaştır. Ayrıntılar için <Link href="/rehber/oem-numarasi-nedir-nasil-bulunur">OEM numarası nedir, nasıl bulunur?</Link> ve <Link href="/bilgi/uyumluluk">Doğru parçayı nasıl bulursun?</Link> sayfalarına bak.</p>
+  </>;
+}
+
+function Bosch() {
+  return <>
+    <h2>Bosch kimdir?</h2>
+    <p>Bosch, Almanya merkezli bir teknoloji ve otomotiv tedarikçisidir. Hem araç üreticilerine ilk montaj parçası hem de yedek parça pazarına ürün sunar. Bu yazı bilgilendirme amaçlıdır.</p>
+
+    <h2>Hangi yedek parça gruplarını sunar?</h2>
+    <ul>
+      <li>Silecek süpürgeleri</li>
+      <li>Fren parçaları</li>
+      <li>Filtreler</li>
+      <li>Buji ve kızdırma bujisi</li>
+      <li>Akü</li>
+      <li>Sensörler</li>
+      <li>Yakıt sistemi parçaları</li>
+    </ul>
+    <p>Hangi ürünün hangi araca uyduğu ürün sayfasındaki uyumlu araç listesinde ve markanın kataloğunda yazar.</p>
+
+    <h2>Bosch parça numarası nasıl okunur?</h2>
+    <p>Bosch parça numaraları genellikle 10 karakterlidir; çoğu rakamdan oluşur, bazıları harf içerir. Boşluklu veya boşluksuz yazılabilir. Numara kutunun etiketinde yazar; parçanın üzerinde farklı, kısa bir tip kodu bulunabilir. Arama yaparken numarayı etikette yazdığı biçimde gir.</p>
+
+    <h2>Aracına uygun Bosch parçasını nasıl seçersin?</h2>
+    <p>Önce eski parçanın numarasını veya OEM numarasını bul; motor kodu ve üretim yılıyla birlikte karşılaştır. Ürün sayfasındaki OEM numaralarını ve uyumlu araç listesini siparişten önce kontrol et. Ayrıntılar için <Link href="/rehber/oem-numarasi-nedir-nasil-bulunur">OEM numarası nedir, nasıl bulunur?</Link>, <Link href="/rehber/muadil-parca-mi-orijinal-parca-mi">Muadil parça mı, orijinal parça mı?</Link> ve <Link href="/bilgi/uyumluluk">Doğru parçayı nasıl bulursun?</Link> sayfalarına bak.</p>
+  </>;
+}
+
+/* brand-guide-bodies:end */
 
 function Coolant() {
   return <>
@@ -320,4 +397,6 @@ export const guideBodies: Record<string, () => React.JSX.Element> = {
   "silecek-supurgesi-olcusu-nasil-bulunur": WiperSize,
   "antifriz-rengi-onemli-mi": Coolant,
   "muadil-parca-mi-orijinal-parca-mi": AftermarketVsOriginal,
+  "mann-filter-markasi-ve-filtre-kodlari": MannFilter,
+  "bosch-yedek-parca-markasi": Bosch,
 };

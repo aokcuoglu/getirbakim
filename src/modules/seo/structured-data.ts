@@ -181,7 +181,7 @@ export function collectionJsonLd(input: { name: string; description?: string; pa
       itemListElement: input.items.map((item, index) => ({ "@type": "ListItem", position: index + 1, url: absoluteUrl(base, item.path), name: item.name })) } };
 }
 
-type ArticleInput = { title: string; description: string; path: string; published: string; updated: string; image?: { url: string } };
+type ArticleInput = { title: string; description: string; path: string; published: string; updated: string; image?: { url: string }; about?: string };
 
 /** An Article whose author and publisher is the organization (no person is named). */
 export function articleJsonLd(input: ArticleInput, base: string): JsonLdNode {
@@ -190,7 +190,8 @@ export function articleJsonLd(input: ArticleInput, base: string): JsonLdNode {
     datePublished: input.published, dateModified: input.updated, inLanguage: "tr-TR",
     mainEntityOfPage: { "@type": "WebPage", "@id": absoluteUrl(base, input.path) },
     author: org, publisher: org,
-    image: absoluteUrl(base, (input.image ?? defaultSocialImage).url) };
+    image: absoluteUrl(base, (input.image ?? defaultSocialImage).url),
+    ...input.about ? { about: { "@type": "Brand", name: input.about } } : {} };
 }
 
 /** A FAQPage; the answer text is the plain text the page shows. Null without questions. */

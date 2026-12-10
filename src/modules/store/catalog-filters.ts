@@ -67,7 +67,7 @@ export function listingRangeLabel(count: number, page: number, pageSize: number)
   return count ? `${(page - 1) * pageSize + 1} – ${Math.min(page * pageSize, count)} / ${count.toLocaleString("tr-TR")} ürün` : "0 ürün";
 }
 
-type FilterQuery={brand?:string;brands?:string;attributes?:string;availability?:"in_stock"|"out_of_stock"|"supplied";fits?:"vehicle";oil?:string};
+type FilterQuery={brand?:string;brands?:string;attributes?:string;availability?:"in_stock"|"out_of_stock"|"supplied";fits?:"vehicle"|"unverified";oil?:string};
 /** A change to a listing's filters; an `undefined` value drops that filter. */
 export type FilterUpdate={[K in keyof FilterQuery]?:FilterQuery[K]|undefined};
 /** The query change that ticks or unticks a manufacturer; a legacy single `brand` moves into `brands`. */
@@ -105,7 +105,8 @@ export function activeFilters(query:FilterQuery,facets:CatalogFacet[],{vehicleNa
   for(const option of [...options,...[...loose].map(([text,values])=>({label:text,values}))])items.push({key:`attribute:${key}:${option.values[0]}`,label:`${label}: ${option.label}`,remove:toggleAttribute(query,key,option.values)});
  }
  if(query.availability)items.push({key:"availability",label:availabilityLabels[query.availability],remove:{availability:undefined}});
- if(query.fits)items.push({key:"fits",label:vehicleName?`Aracına uyanlar: ${vehicleName}`:"Aracına uyanlar",remove:{fits:undefined}});
+ if(query.fits==="unverified")items.push({key:"fits",label:"Uyumluluğu doğrulanmamış",remove:{fits:undefined}});
+ else if(query.fits)items.push({key:"fits",label:vehicleName?`Aracına uyanlar: ${vehicleName}`:"Aracına uyanlar",remove:{fits:undefined}});
  const oil=(query.oil??"").split(",").filter(filter=>Object.hasOwn(oilLabels,filter));
  for(const filter of oil)items.push({key:`oil:${filter}`,label:oilLabels[filter],remove:{oil:oil.filter(other=>other!==filter).join(",")||undefined}});
  return items;

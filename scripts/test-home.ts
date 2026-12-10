@@ -192,9 +192,11 @@ test("HomeCarousel renders <img> only in the first slides until armed; every lin
   const { renderToStaticMarkup } = await import("react-dom/server");
   const { HomeCarousel } = await import("@/components/home-controls");
   const { HomeProductCardView } = await import("@/components/home-product-card-view");
-  const cards = Array.from({ length: 8 }, (_, index) => createElement(HomeProductCardView, { key: index, model: { href: `/urun/p-${index}`, title: `Ürün ${index}`, image: `/img/${index}.jpg`, categoryHref: "/katalog", categoryName: "Parça", amount: "1,00 ₺" } }));
+  const cards = Array.from({ length: 8 }, (_, index) => createElement(HomeProductCardView, { key: index, model: { href: `/urun/p-${index}`, name: `Ürün ${index}`, title: `Ürün ${index}`, brand: "BOSCH", logo: { src: "/logo/bosch.svg", width: 80, height: 24 }, image: `/img/${index}.jpg`, categoryHref: "/katalog", categoryName: "Parça", amount: "1,00 ₺" } }));
   const html = renderToStaticMarkup(createElement(HomeCarousel, { label: "Ürünler", columns: 5, children: cards }));
-  assert.equal((html.match(/<img /g) ?? []).length, 5);
+  assert.equal((html.match(/<img /g) ?? []).length, 10);
+  assert.equal((html.match(/product-card-brand-logo/g) ?? []).length, 5);
+  assert.equal((html.match(/<span class="product-card-brand">BOSCH<\/span>/g) ?? []).length, 3);
   for (let index = 0; index < 8; index++) assert.ok(html.includes(`href="/urun/p-${index}"`));
   assert.equal((html.match(/<span class="home-card-img rounded-md bg-muted"><\/span>/g) ?? []).length, 3);
   assert.equal((html.match(/<div class="home-card-image"><span class="home-card-img rounded-md bg-muted"><\/span><\/div>/g) ?? []).length, 3);
@@ -207,7 +209,7 @@ test("a home card without an image renders no empty image link (#1313)", async (
   const { createElement } = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");
   const { HomeProductCardView } = await import("@/components/home-product-card-view");
-  const model = { href: "/urun/p-1", title: "Ürün 1", categoryHref: "/katalog", categoryName: "Parça", amount: "1,00 ₺" };
+  const model = { href: "/urun/p-1", name: "Ürün 1", title: "Ürün 1", categoryHref: "/katalog", categoryName: "Parça", amount: "1,00 ₺" };
   const noImage = renderToStaticMarkup(createElement(HomeProductCardView, { model }));
   assert.doesNotMatch(noImage, /<a [^>]*class="home-card-image"/);
   assert.match(noImage, /<div class="home-card-image"><\/div>/);

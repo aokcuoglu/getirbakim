@@ -7,6 +7,7 @@ import { SheetAccount } from "@/components/navigation/sheet-account";
 import { SearchBox } from "@/components/navigation/search-box";
 import { SiteIcon } from "@/components/site/site-icon";
 import { RouteFrame } from "@/components/layout/store-route";
+import { assistantEnabled } from "@/modules/search/assistant";
 import { getStoreCategoriesOrEmpty } from "@/modules/store/categories-degraded";
 import { headerCategoryLinks } from "@/modules/store/category-tree";
 import { MakeMenu, type MakeMenuMake } from "@/components/navigation/make-menu";
@@ -49,6 +50,7 @@ export async function SiteHeader() {
       <nav aria-label="Kategoriler" className="site-header-nav">
         <CategoryMenu links={headerCategoryLinks(categories)} account={<SheetAccount/>} after={<MakeMenu makes={menuMakes}/>}/>
         <Link className="site-nav-robot" href="/bakim-robotu" prefetch={false}><StoreIcon name="wrench" size={14}/> Bakım Robotu</Link>
+        {assistantEnabled() && <Link className="site-nav-assistant" href="/asistan" prefetch={false}>Parça Asistanı</Link>}
         <Link className="site-nav-help" href="/bilgi/yardim" prefetch={false}><SiteIcon name="help" size={14}/> Yardım al</Link>
       </nav>
     </header>

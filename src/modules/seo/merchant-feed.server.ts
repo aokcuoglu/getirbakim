@@ -247,7 +247,7 @@ export async function runMerchantFeed(options: MerchantFeedRunOptions = {}): Pro
           for (const source of loaded.sources) {
             const reason = feedSkipReason(source);
             if (reason) { result.skipped[reason]++; continue; }
-            const item = feedItem(source, base, now);
+            const item = feedItem(source, base);
             if (!item) continue;
             await write(renderFeedItem(item));
             result.items++;

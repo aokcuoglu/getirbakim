@@ -26,6 +26,7 @@ export const adminNav: AdminSection[] = [
   { label: "Genel bakış", icon: LayoutDashboard, tabs: [{ href: "/yonetim", label: "Genel bakış", exact: true }] },
   { label: "Siparişler", icon: ReceiptText, tabs: [
     { href: "/yonetim/siparisler", label: "Siparişler", count: "orders" },
+    { href: "/yonetim/sepetler", label: "Sepetler" },
     { href: "/yonetim/stok-bildirimleri", label: "Stok bildirimleri", count: "restock" },
     { href: "/yonetim/degerlendirmeler", label: "Değerlendirmeler", count: "reviews" },
   ] },

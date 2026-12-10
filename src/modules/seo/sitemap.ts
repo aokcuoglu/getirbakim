@@ -16,6 +16,15 @@ export const sitemapTtlSeconds = 2 * sitemapRevalidateSeconds;
 export const sitemapMaxWarmIntervalMs = (sitemapTtlSeconds - sitemapRevalidateSeconds) * 1000;
 export const sitemapWarmIntervalMs = sitemapRevalidateSeconds * 1000 / 2;
 export const productChunks = 64;
+// model-categories is split into fixed parts by a hash of each path (#1774): one file held 28,000 URLs and grows with the catalog.
+export const modelCategoryChunks = 4;
+
+/** The part (0 … chunks-1) a path belongs to: FNV-1a 32-bit over its UTF-16 code units, stable across runs and deploys. */
+export function pathChunk(path: string, chunks: number) {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < path.length; index++) hash = Math.imul(hash ^ path.charCodeAt(index), 0x01000193) >>> 0;
+  return hash % chunks;
+}
 
 const bytesPerChunk = 256 / productChunks;
 const hexByte = (value: number) => value.toString(16).padStart(2, "0");
@@ -26,13 +35,14 @@ export function productChunkRange(index: number) {
   return { from: `${first}000000-0000-0000-0000-000000000000`, to: `${last}ffffff-ffff-ffff-ffff-ffffffffffff` };
 }
 
+const modelCategoryFile = (index: number) => `model-categories-${index}.xml`;
 const productFile = (index: number) => `products-${String(index).padStart(2, "0")}.xml`;
 
 export function sitemapFiles() {
-  return ["pages.xml", "categories.xml", "makes.xml", "manufacturers.xml", "models.xml", "model-categories.xml", "make-categories.xml", ...Array.from({ length: productChunks }, (_, index) => productFile(index))];
+  return ["pages.xml", "categories.xml", "makes.xml", "manufacturers.xml", "models.xml", ...Array.from({ length: modelCategoryChunks }, (_, index) => modelCategoryFile(index)), "make-categories.xml", ...Array.from({ length: productChunks }, (_, index) => productFile(index))];
 }
 
-export type SitemapFile = { kind: "pages" | "categories" | "makes" | "manufacturers" | "models" | "modelCategories" | "makeCategories" } | { kind: "products"; index: number };
+export type SitemapFile = { kind: "pages" | "categories" | "makes" | "manufacturers" | "models" | "makeCategories" } | { kind: "modelCategories"; index: number } | { kind: "products"; index: number };
 
 export function parseSitemapFile(file: string): SitemapFile | null {
   if (file === "pages.xml") return { kind: "pages" };
@@ -41,7 +51,8 @@ export function parseSitemapFile(file: string): SitemapFile | null {
   if (file === "manufacturers.xml") return { kind: "manufacturers" };
   // Vehicle model pages and model × category pages with enough products to be indexed (#673).
   if (file === "models.xml") return { kind: "models" };
-  if (file === "model-categories.xml") return { kind: "modelCategories" };
+  const category = /^model-categories-(\d)\.xml$/.exec(file);
+  if (category && Number(category[1]) < modelCategoryChunks) return { kind: "modelCategories", index: Number(category[1]) };
   if (file === "make-categories.xml") return { kind: "makeCategories" };
   const match = /^products-(\d{2})\.xml$/.exec(file);
   const index = match ? Number(match[1]) : -1;
@@ -64,8 +75,9 @@ export type SitemapEntry = { url: string; lastModified?: string };
 export const escapeXml = (value: string) => value.replace(/[&<>"']/g, char =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[char] ?? char);
 
-export function renderUrlset(entries: SitemapEntry[]) {
-  if (entries.length > sitemapUrlLimit) console.error(`Sitemap file holds ${entries.length} URLs; only the first ${sitemapUrlLimit} are listed.`);
+/** `file` only names the file in the log: an overfull file is cut to the limit (crawlers reject more than 50,000 URLs) and logged. */
+export function renderUrlset(entries: SitemapEntry[], file = "sitemap file") {
+  if (entries.length > sitemapUrlLimit) console.error(`${file} holds ${entries.length} URLs; only the first ${sitemapUrlLimit} are listed.`);
   const urls = entries.slice(0, sitemapUrlLimit).map(entry =>
     `<url><loc>${escapeXml(entry.url)}</loc>${entry.lastModified ? `<lastmod>${escapeXml(entry.lastModified)}</lastmod>` : ""}</url>`);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;

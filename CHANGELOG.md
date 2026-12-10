@@ -2,6 +2,41 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.63.0 — 2026-12-10
+
+Release of `dev` since v0.62.0 (13 pull requests). This release:
+- shows the garage vehicle on its own "… ile uyumlu" line instead of in product names, and keeps products without fitment data reachable in a clearly labelled section;
+- redesigns product cards around a brand row and a prominent price;
+- routes "bakım seti" searches to the Bakım Robotu and links product pages to part guides and brand introductions;
+- adds an abandoned-cart report to the admin and ships the AI part assistant switched off.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`.
+
+### Added
+- **Maintenance-kit searches** ([#1878](https://github.com/aokcuoglu/getirbakim/pull/1878), [#1862](https://github.com/aokcuoglu/getirbakim/issues/1862)): "bakım seti/kiti/paketi" searches show a Bakım Robotu block above the results (ready for the garage vehicle, choose the engine of the searched model, or pick a vehicle); the type-ahead offers "Bakım setini aracına göre kur"; `/bakim-robotu` accepts `?arac=` and `?paket=`.
+- **Part guides and brand introductions on product pages** ([#1880](https://github.com/aokcuoglu/getirbakim/pull/1880), [#1863](https://github.com/aokcuoglu/getirbakim/issues/1863)): guides are tied to store categories (nearest-ancestor fallback) and the product page links "Rehberin tamamını oku"; new MANN-FILTER and Bosch introductions (owner-approved, trademark notice, no logos); the wiper guide gains "why it matters" and "how to replace"; `/rehber` is split into part guides and brand introductions.
+- **Unverified-fit section** ([#1882](https://github.com/aokcuoglu/getirbakim/pull/1882), [#1867](https://github.com/aokcuoglu/getirbakim/issues/1867)): with a garage vehicle, listings stay fits-only and link "Uyumluluğu doğrulanmamış N ürünü de gör"; the last page shows a labelled section and `?fits=unverified` lists the rest (noindex). Follow-ups: coverage tab #1874, per-category switch #1875.
+- **Abandoned-cart report** ([#1884](https://github.com/aokcuoglu/getirbakim/pull/1884), [#1866](https://github.com/aokcuoglu/getirbakim/issues/1866)): `/yonetim/sepetler` under Siparişler — abandoned carts, items left, paid orders, cart → order rate and the products left in carts for 7/30/90 days. Cart lines now record when they were added.
+- **AI part assistant, off by default** ([#1883](https://github.com/aokcuoglu/getirbakim/pull/1883), [#1868](https://github.com/aokcuoglu/getirbakim/issues/1868)): `/asistan` for signed-in shoppers turns a question into searches of our own catalog (no model-written text, no invented numbers), refuses personal data, and is capped at 500 questions/day. Stays off (`AI_SEARCH` unset) until the privacy text is updated (#1877).
+
+### Changed
+- **Vehicle fit line** ([#1879](https://github.com/aokcuoglu/getirbakim/pull/1879), [#1864](https://github.com/aokcuoglu/getirbakim/issues/1864)): product names no longer start with the garage vehicle; fitting cards say "‹Araç› ile uyumlu" and the product page shows the line under the title, linking to the compatible vehicles.
+- **Product cards** ([#1881](https://github.com/aokcuoglu/getirbakim/pull/1881), [#1865](https://github.com/aokcuoglu/getirbakim/issues/1865)): brand logo or wordmark row above the name, price first and bold, technical rows only in list view, campaign strike-through on its own line. Lawful discount display follows in #1871/#1872.
+- **Campaign strike-through hidden** ([#1887](https://github.com/aokcuoglu/getirbakim/issues/1887)): until the 30-day lowest-price reference exists (#1871, #1872), cards and the product page show only the campaign price, and the Merchant feed sends the actual selling price without `sale_price` (Ticari Reklam ve Haksız Ticari Uygulamalar Yönetmeliği art. 14(3)).
+
+### Fixed
+- **Roman generation numerals** ([#1870](https://github.com/aokcuoglu/getirbakim/pull/1870), [#1861](https://github.com/aokcuoglu/getirbakim/issues/1861)): "clio vi" and "clio 6" search the same.
+- **Dev DB tunnel tags** ([#1855](https://github.com/aokcuoglu/getirbakim/pull/1855)).
+
+### Performance
+- **Sitemap and listing reads** ([#1856](https://github.com/aokcuoglu/getirbakim/pull/1856), [#1859](https://github.com/aokcuoglu/getirbakim/pull/1859), [#1860](https://github.com/aokcuoglu/getirbakim/pull/1860)): bounded sitemap queries, a make's listed models read by id, model and make category sitemaps in one statement.
+
+### Deploy and operations
+- `db:setup` (part of `release-aws`) adds `commerce_cart_items.added_at` (guarded; one short ACCESS EXCLUSIVE on `commerce_cart_items` the first time) and creates `ai_search_usage`.
+- The first nightly `db:prune-attempts` after release deletes expired guest cart lines without `added_at` (unreachable data).
+- Do **not** set `AI_SEARCH=1` before #1877. No vehicle or oil data change.
+- Separate from this release: the WAF scraper rules and request logging are already live in count mode (getirbakim-infra#76, #1869).
+
 ## v0.62.0 — 2026-12-10
 
 Release of `dev` since v0.61.0 (4 pull requests). This release:
@@ -100,7 +135,7 @@ It does not deploy; AWS production is released separately through `release-aws.y
 
 ## v0.58.0 — 2026-12-08
 
-Release of `dev` since v0.57.0 (12 pull requests). This release:
+Release of `dev` since v0.57.0 (13 pull requests). This release:
 - turns the vehicle picker into a four-field form (Marka → Model yılı → Model → Motor), asks the year before the model in the words of the registration (ruhsat), and asks about the body or generation only when the answer matters;
 - lists only the garage vehicle's fitting products on a listing while a vehicle is selected;
 - redesigns the product page for shoppers, with part-type and brand notes, and brings the same language to listing cards and the sidebar;
@@ -632,7 +667,7 @@ It does not deploy; AWS production is released separately through `release-aws.y
 
 ## v0.46.0 — 2026-12-01
 
-Release of `dev` since v0.45.1 (12 pull requests). This release:
+Release of `dev` since v0.45.1 (13 pull requests). This release:
 - prices partner API traffic per partner customer (`X-Partner-Customer-Id`), exposes the reference in order contract 2.5 and the monthly statement, and adds an admin screen to manage customer rates;
 - makes the parts2world catalog crawl consumables-first, with a retry sweep for failed consumable groups and a second VPS crawl lane;
 - adds a nightly backup of the VPS crawl database.
@@ -702,7 +737,7 @@ It does not deploy; AWS production is released separately through `release-aws.y
 
 ## v0.45.0 — 2026-11-30
 
-Release of `dev` since v0.44.0 (12 pull requests). This release:
+Release of `dev` since v0.44.0 (13 pull requests). This release:
 - syncs the vehicle tree with parts2world (6 brands, 207 models and 1,047 types added locally) and answers moved vehicle model addresses with permanent redirects;
 - adds a guarded, dry-run-first vehicle tree import for AWS;
 - adds a local-only parts2world catalog clone (crawler, categories, matching into the collect queue) that runs on the VPS;
@@ -1263,7 +1298,7 @@ Patch release of `dev` since v0.32.0 (1 pull request): CI runner selection and a
 
 ## v0.32.0 — 2026-11-20
 
-Release of `dev` since v0.31.0 (12 pull requests). Unblocks the AWS release: v0.31.0's `db:setup` deadlocked with live storefront reads, so v0.31.0 never reached production and ships to AWS with this version. Also: order confirmation email, partner invoiced-mark correction, multi-window Turkish type-name search, single-row supplier currency anomalies kept out of pricing.
+Release of `dev` since v0.31.0 (13 pull requests). Unblocks the AWS release: v0.31.0's `db:setup` deadlocked with live storefront reads, so v0.31.0 never reached production and ships to AWS with this version. Also: order confirmation email, partner invoiced-mark correction, multi-window Turkish type-name search, single-row supplier currency anomalies kept out of pricing.
 
 ### Added
 - **Order confirmation email** after payment, logged per order ([#1033](https://github.com/aokcuoglu/getirbakim/pull/1033)); sent only once SMTP is configured (see below).
