@@ -57,6 +57,9 @@ import {categoryModelSections,listingSeriesNotes} from "@/modules/store/generati
 import {listingViewIndexable,manufacturerTexts,manufacturerTrail} from "@/modules/store/manufacturers";
 import {scopeCategoryCounts} from "@/modules/store/listing-categories.server";
 import { storeButton } from "@/components/store-button";
+import { KitSearchBlock } from "@/components/kit-search-block";
+import { kitSearchHref,kitSearchIntent } from "@/modules/store/kit-search";
+import { kitSearchTarget } from "@/modules/store/kit-search.server";
 import {catalogDescription} from "./catalog-descriptions";
 import {categoryGuideNote} from "@/content/category-guides";
 import {CategoryGuideNote} from "@/components/category-guide-note";
@@ -90,7 +93,8 @@ function CatalogFinder({compact,home,query,vehicle,unitCategory,unitNotes,catego
 // /marka/{manufacturer} (#660) passes the manufacturer of params.manufacturer and its unfiltered count.
 export async function CatalogView({params,make,model,plainTotal,manufacturer,manufacturerTotal}:{params:CatalogQuery;make?:VehicleBrand;model?:VehicleModelGroup;plainTotal?:number;manufacturer?:{name:string;slug:string};manufacturerTotal?:number}) {
  const vehicle=await currentVehicle();
- const vehicleTypeId=(await fitmentVehicle(vehicle))?.typeId ?? null;
+ const resolvedVehicle=await fitmentVehicle(vehicle);
+ const vehicleTypeId=resolvedVehicle?.typeId ?? null;
  // A garage vehicle narrows the listing to its fits (#1761): the listing, its count, facets and pages are the fits=vehicle
  // listing whenever it holds a product, read next to the plain listing's other data. When nothing in the listing fits, the
  // plain listing is read instead and the fit note says so. The URL stays the plain listing's (its links, chips, canonical).
@@ -99,8 +103,10 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
  // the garage vehicle, possibly another car, does not narrow it.
  const modelYear=model&&params.year?Number(params.year):0;
  const autoFits=Boolean(vehicleTypeId&&!params.fits&&!modelYear);
+ // A maintenance-kit search ("clio 6 bakım seti") shows the Bakım Robotu block above its first page (#1862); other searches read nothing extra.
+ const kitIntent=isPlainSearch(params)&&askedFirstPage?kitSearchIntent(params.q!,params.searchBy==="code"?"code":"all"):null;
  const listing=async(query:CatalogQuery)=>Promise.all([browseProducts(query,{vehicleTypeId}),catalogFacets(query,{vehicleTypeId})]);
- const [[fitsResult,fitsFacets],account,vehicleBrands,oilSpec]=await Promise.all([listing(autoFits?{...params,fits:"vehicle"}:params),currentAccount(),getVehicleBrands(),getVehicleOilSpec(vehicleTypeId)]);
+ const [[fitsResult,fitsFacets],account,vehicleBrands,oilSpec,kitTarget]=await Promise.all([listing(autoFits?{...params,fits:"vehicle"}:params),currentAccount(),getVehicleBrands(),getVehicleOilSpec(vehicleTypeId),kitIntent?kitSearchTarget(kitIntent,vehicle,resolvedVehicle):null]);
  const narrowed=autoFits&&fitsResult.total>0;
  const [result,facetData]=autoFits&&!narrowed?await listing(params):[fitsResult,fitsFacets];
  // The listing data loaded without throwing: the proxy may admit this URL while the gate is saturated (#1485).
@@ -224,6 +230,7 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
     <div id="urunler" tabIndex={-1} className="grid scroll-mt-4 grid-cols-[304px_minmax(0,1fr)] items-start gap-8 outline-none max-[768px]:order-1 max-[768px]:mb-8 max-[768px]:grid-cols-1 max-[768px]:gap-5">
      <CatalogSidebar branch={manufacturer?null:sidebarBranch} listed={scopeCounts&&[...scopeCounts.keys()]} brands={facetData.brands} facets={facetData.attributes} params={params}/>
      <div className="min-w-0">
+     {kitIntent&&kitTarget&&<KitSearchBlock target={kitTarget} size={kitIntent.size} href={size=>kitSearchHref({vehicleText:kitTarget.state==="engine"?kitIntent.vehicleText:"",size})} vehicle={shownVehicle(vehicle)}/>}
      {tooShort}{correction}{vehicleNotice}{oilBanner}{fitFilter}{yearNote}{fitNote}
     {!filtered&&!manufacturer&&<><CatalogCategoryChips categories={subcategories} makeSlug={params.make} modelSlug={modelSlug}/><CategoryCards className="mt-0 mb-8 max-[768px]:hidden" categories={subcategories} makeSlug={params.make} modelSlug={modelSlug}/></>}
      <CatalogResults count={result.total} page={result.page} pages={result.pages} pageSize={result.pageSize} params={params} defaultView={defaultListingView(account)}
