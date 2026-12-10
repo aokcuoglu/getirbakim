@@ -74,6 +74,21 @@ test("a product click is counted once per search that found something, on today'
   await analytics.recordSearch({ query: "zzc dun", mode: "all", total: 4 });
   assert.equal(await analytics.recordSearchClick({ query: "zzc dun", mode: "all" }), true);
   assert.deepEqual((await clicked("zzc dun")).map(row => row.clicked_searches), [1, 1, 0], "today's row first");
+  assert.equal(await analytics.recordSearchClick({ query: "zzc dun", mode: "all" }), false, "a full row of today does not spill into yesterday");
+  assert.deepEqual((await clicked("zzc dun")).map(row => row.clicked_searches), [1, 1, 0]);
+  // A search taken on without a click (#1873 redirect) counts as clicked, within the same cap.
+  await analytics.recordSearch({ query: "zzc yonlenen", mode: "all", total: 5, engaged: true });
+  await analytics.recordSearch({ query: "zzc yonlenen", mode: "all", total: 5, engaged: true });
+  await analytics.recordSearch({ query: "zzc yonlenen", mode: "all", total: 0, engaged: true });
+  assert.deepEqual((await clicked("zzc yonlenen")).map(row => row.clicked_searches), [2], "a zero-result search is not engaged");
+  assert.equal(await analytics.recordSearchClick({ query: "zzc yonlenen", mode: "all" }), false);
+  await analytics.recordSearch({ query: "zzc yonlenen", mode: "all", total: 5 });
+  assert.deepEqual((await clicked("zzc yonlenen")).map(row => row.clicked_searches), [2], "a plain search adds no click");
+  await analytics.recordSearch({ query: "zzc ilk sonucsuz", mode: "all", total: 0 });
+  await analytics.recordSearch({ query: "zzc ilk sonucsuz", mode: "all", total: 3, engaged: true });
+  assert.deepEqual((await clicked("zzc ilk sonucsuz")).map(row => row.clicked_searches), [1]);
+  await analytics.recordSearch({ query: "zzc eski", mode: "all", total: 7, engaged: true });
+  assert.deepEqual((await clicked("zzc eski")).map(row => row.clicked_searches), [null], "an untracked row stays untracked");
   // The zero-result rows would reach the AI suggestion test below.
   await schema.pool.query("DELETE FROM search_query_stats WHERE query LIKE 'zzc %'");
 });
@@ -113,6 +128,14 @@ test("a click post is counted only from this site, with a valid body, and never 
     assert.deepEqual(searchClickRequest({ ...base, body }), { status: 400 }, JSON.stringify(body));
   }
   assert.deepEqual(searchClickRequest({ ...base, userAgent: "Mozilla/5.0 (compatible; Googlebot/2.1)" }), { status: 204, record: null });
+});
+
+test("a request body is read up to its byte cap, whatever content-length says (#1866)", async () => {
+  const { cappedText } = await import("../src/lib/capped-body");
+  const post = (body: string) => new Request("http://localhost/api/search/click", { method: "POST", body, headers: { "content-length": "2" } });
+  assert.equal(await cappedText(post('{"q":"fren","mode":"all"}'), 1024), '{"q":"fren","mode":"all"}');
+  assert.equal(await cappedText(post("x".repeat(1025)), 1024), null);
+  assert.equal(await cappedText(new Request("http://localhost/", { method: "POST" }), 1024), "");
 });
 
 test("the browser reports one click per shown search, and a search shown again does not re-arm (#1866)", async () => {

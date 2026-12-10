@@ -22,7 +22,10 @@ export async function recordSearch(input: {
   query: string; mode: SearchMode; total: number; correctedQuery?: string | null;
   /** typeNameFirstPage of the first page (#989); null when the query names no type. */
   typeNameFirstPage?: number | null;
-  /** The search led straight to a page (a vehicle-only redirect, #1873), so it can never get a result click; unused until click tracking reads it. */
+  /**
+   * The search led straight to a page (a vehicle-only redirect, #1873), so it can never get a result click: counted as
+   * a clicked search (#1866), within the same cap as a click (only a search that found something).
+   */
   engaged?: true;
 }) {
   if (searchTooShort(input.query)) return;
@@ -30,11 +33,13 @@ export async function recordSearch(input: {
   const corrected = input.correctedQuery ? normalizeSearchText(input.correctedQuery).slice(0, 120) : null;
   try {
     await db.query(`INSERT INTO search_query_stats AS s (day,mode,query,searches,zero_results,last_total,corrected_query,last_type_name_first_page,clicked_searches)
-      VALUES (current_date,$1,$2,1,$3,$4,$5,$6,0)
+      VALUES (current_date,$1,$2,1,$3,$4,$5,$6,$7)
       ON CONFLICT (day,mode,query) DO UPDATE SET searches=s.searches+1,zero_results=s.zero_results+EXCLUDED.zero_results,
        last_total=EXCLUDED.last_total,corrected_query=EXCLUDED.corrected_query,
-       last_type_name_first_page=EXCLUDED.last_type_name_first_page,last_searched_at=now()`,
-      [input.mode, query, input.total === 0 ? 1 : 0, input.total, corrected, input.typeNameFirstPage ?? null]);
+       last_type_name_first_page=EXCLUDED.last_type_name_first_page,last_searched_at=now(),
+       clicked_searches=CASE WHEN s.clicked_searches IS NULL THEN NULL
+        ELSE LEAST(s.clicked_searches+EXCLUDED.clicked_searches, s.searches+1-s.zero_results-EXCLUDED.zero_results) END`,
+      [input.mode, query, input.total === 0 ? 1 : 0, input.total, corrected, input.typeNameFirstPage ?? null, input.engaged && input.total > 0 ? 1 : 0]);
     // About one search in 200 trims old days; the primary key starts with the day.
     if (Math.random() < 0.005) await db.query("DELETE FROM search_query_stats WHERE day < current_date - $1::int", [retentionDays]);
   } catch (error) {
@@ -44,8 +49,10 @@ export async function recordSearch(input: {
 
 /**
  * Counts a product opened from a search's results (#1866): one per search (the browser sends it once). Credits the
- * query's row of today, else of yesterday (a search opened before midnight), and never beyond the searches that found
- * something. Rows recorded before the count (clicked_searches NULL) stay untracked. Never throws; true when counted.
+ * query's newest tracked row, today's else yesterday's (a search opened before midnight), and never beyond that row's
+ * searches that found something: a full row is not spilled into another day. Rows recorded before the count
+ * (clicked_searches NULL) stay untracked. The browser reports the click, so the figure is indicative, not verified.
+ * Never throws; true when counted.
  */
 export async function recordSearchClick(input: { query: string; mode: SearchMode }) {
   if (searchTooShort(input.query)) return false;
@@ -53,7 +60,7 @@ export async function recordSearchClick(input: { query: string; mode: SearchMode
     const { rowCount } = await db.query(`UPDATE search_query_stats s SET clicked_searches = s.clicked_searches + 1
       WHERE (s.day, s.mode, s.query) = (SELECT day, mode, query FROM search_query_stats
         WHERE mode = $1 AND query = $2 AND day = ANY(ARRAY[current_date, current_date - 1])
-         AND clicked_searches IS NOT NULL AND clicked_searches < searches - zero_results
+         AND clicked_searches IS NOT NULL
         ORDER BY day DESC LIMIT 1)
        AND s.clicked_searches < s.searches - s.zero_results`, [input.mode, storedQuery(input.query)]);
     return (rowCount ?? 0) > 0;

@@ -135,14 +135,14 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
  }
  const cardProducts=[...products,...preview];
  // Search analytics (#822): a plain search's first page, counted after the response; crawlers and prefetches are not shoppers.
- // searchId (#1866) stays in the browser: it arms one product-click count per counted search.
+ // searchId (#1866) stays in the browser: it arms one product-click count per counted search that found products.
  let searchId:string|undefined;
  if(isPlainSearch(params)&&result.page===1){
   const shopper=await shopperSearchRequest();
   const mode=params.searchBy==="code"?"code":"all";
   // #989: how many first-page cards the type-name expansion translated, measured after the response too; a corrected
   // search ran the corrected query.
-  if(shopper){searchId=crypto.randomUUID();after(()=>recordSearch({query:params.q!,mode,total:result.total,correctedQuery:result.correctedQuery,typeNameFirstPage:typeNameFirstPage(result.correctedQuery??params.q!,mode,result.items)}));}
+  if(shopper){if(result.total>0)searchId=crypto.randomUUID();after(()=>recordSearch({query:params.q!,mode,total:result.total,correctedQuery:result.correctedQuery,typeNameFirstPage:typeNameFirstPage(result.correctedQuery??params.q!,mode,result.items)}));}
  }
  const categories=await getStoreCategories();
  const category=categories.find(c=>c.slug===params.category);

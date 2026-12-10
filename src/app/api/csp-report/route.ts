@@ -1,3 +1,4 @@
+import { cappedText } from "@/lib/capped-body";
 import { clientEvidence } from "@/lib/client-address";
 import { CSP_REPORT_MAX_BYTES, cspReportLine, parseCspReports } from "@/lib/csp-report";
 import { createRateLimiter } from "@/lib/rate-limit";
@@ -14,25 +15,6 @@ const limiters = {
 const acceptedTypes = new Set(["application/csp-report", "application/reports+json"]);
 const noContent = () => new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
 
-/** The body as text, or null once it passes the byte cap (a missing or false content-length is not trusted). */
-async function cappedText(request: Request): Promise<string | null> {
-  if (!request.body) return "";
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > CSP_REPORT_MAX_BYTES) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  return Buffer.concat(chunks).toString("utf8");
-}
-
 export async function POST(request: Request) {
   const contentType = request.headers.get("content-type");
   if (!acceptedTypes.has(contentType?.split(";")[0]?.trim().toLowerCase() ?? "")) return noContent();
@@ -40,7 +22,7 @@ export async function POST(request: Request) {
   if (!limiters.address(clientEvidence(request.headers).ip ?? "unknown").allowed) return noContent();
   let text: string | null;
   try {
-    text = await cappedText(request);
+    text = await cappedText(request, CSP_REPORT_MAX_BYTES);
   } catch {
     return noContent();
   }
