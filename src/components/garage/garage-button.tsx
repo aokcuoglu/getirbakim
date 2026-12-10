@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { SiteIcon } from "@/components/site/site-icon";
 import { CarFront, Pencil } from "lucide-react";
 import { headerToolClass } from "@/components/navigation/header-tool";
@@ -27,6 +28,16 @@ export function GarageButton({ vehicle, variant = "header", className, edit = fa
   const [open, setOpen] = useState(defaultOpen);
   const trigger = useRef<HTMLButtonElement>(null);
   const sheet = vehicleSheet.useModule();
+  const router = useRouter();
+  const pathname = usePathname();
+  // Closing the sheet a page opened (#1862) drops its `arac`, so a reload does not open it again.
+  function close() {
+    setOpen(false);
+    if (!defaultOpen) return;
+    const query = new URLSearchParams(window.location.search);
+    query.delete("arac");
+    router.replace(query.size ? `${pathname}?${query}` : pathname, { scroll: false });
+  }
   // Opened by the page (a kit search for another vehicle, #1862): the sheet opens once its code has loaded; closing it leaves the page as it is.
   useEffect(() => { if (defaultOpen) vehicleSheet.preload().catch(() => setOpen(false)); }, [defaultOpen]);
   return <>
@@ -39,6 +50,6 @@ export function GarageButton({ vehicle, variant = "header", className, edit = fa
         : variant === "catalog" ? <><span>{vehicle ? `${vehicle.makeLabel} ${vehicle.modelLabel}` : "Marka ve modele göre seç"}</span>{vehicle && edit ? <Pencil size={16} className="shrink-0 text-primary" aria-hidden="true" /> : <SiteIcon name="chevron" size={16} className="shrink-0 -rotate-90" />}</>
         : <><div className="flex size-[38px] flex-[0_0_38px] items-center justify-center rounded-full bg-white text-primary"><CarFront size={24} aria-hidden="true" /></div><span className="min-w-0 flex-1"><strong className="block text-sm leading-[22px] font-medium [overflow-wrap:anywhere]">{vehicle ? `${vehicle.makeLabel} ${vehicle.modelLabel}` : "Marka ve modele göre seç"}</strong><small className="block text-xs leading-[18px] text-muted-foreground">{vehicle ? `${vehicle.year}${vehicle.engine ? ` · ${vehicle.engine}` : " · Garajına kayıtlı"}` : "Aracına ait seçenekleri keşfet"}</small></span><SiteIcon name="chevron" size={18} className="text-muted-foreground" /></>}
     </button>
-    {sheet && <sheet.VehicleSheet open={open} vehicle={vehicle} unitCategory={unitCategory} unitNotes={unitNotes} categorySlug={categorySlug} initialTab={vehicle && !initialQuery ? "garage" : "search"} initialQuery={initialQuery} onClose={() => setOpen(false)} finalFocus={trigger} />}
+    {sheet && <sheet.VehicleSheet open={open} vehicle={vehicle} unitCategory={unitCategory} unitNotes={unitNotes} categorySlug={categorySlug} initialTab={vehicle && !initialQuery ? "garage" : "search"} initialQuery={initialQuery} onClose={close} finalFocus={trigger} />}
   </>;
 }

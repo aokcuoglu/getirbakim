@@ -38,10 +38,9 @@ export default async function MaintenanceRobot({ searchParams }: { searchParams:
   const vehicle = await currentVehicle();
   const resolved = await fitmentVehicle(vehicle);
   const typeId = resolved?.typeId ?? null;
-  // The searched vehicle is not the garage one: the vehicle sheet opens with its words so the shopper picks the engine.
-  const models = arac ? await kitSearchModels(arac) : [];
-  const askVehicle = arac !== "" && !(typeId && (!models.length || models.some(model => model.id === resolved?.modelId)));
-  const options = typeId ? await maintenanceKitOptions(typeId) : null;
+  const [options, match] = await Promise.all([typeId ? maintenanceKitOptions(typeId) : null, arac ? kitSearchModels(arac, resolved?.modelId ?? null) : null]);
+  // The searched vehicle is not the garage one: the vehicle sheet opens with its words so the shopper picks the engine. Words naming no model open nothing.
+  const askVehicle = Boolean(match?.total && !(typeId && match.garage));
   const vehicleName = vehicle ? garageVehicleLabel(vehicle) : null;
   return <div className="bg-white text-sm leading-5 text-foreground">
     <section className="hero-gradient relative overflow-hidden text-white">
@@ -59,7 +58,7 @@ export default async function MaintenanceRobot({ searchParams }: { searchParams:
             {perks.map(perk => <li key={perk} className="flex items-center gap-2.5"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-white/15"><StoreIcon name="check" size={13} strokeWidth={2.5}/></span>{perk}</li>)}
           </ul>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-3 [&>button]:h-14 [&>button]:min-h-14 [&>button]:w-[360px] max-[600px]:[&>button]:w-full">
-            <GarageButton vehicle={shownVehicle(vehicle)} variant="catalog" edit defaultOpen={askVehicle} initialQuery={askVehicle ? arac : undefined}/>
+            <GarageButton vehicle={shownVehicle(vehicle)} variant="catalog" edit key={askVehicle ? arac : ""} defaultOpen={askVehicle} initialQuery={askVehicle ? arac : undefined}/>
             <span className="text-[13px] leading-5 text-white/70">{options && vehicleName ? "Setin aşağıda hazır; aracını buradan değiştirebilirsin." : "Başlamak için aracını seç."}</span>
           </div>
         </div>
