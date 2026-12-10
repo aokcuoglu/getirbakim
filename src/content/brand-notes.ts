@@ -3,6 +3,8 @@
 // quality claims, so a note never needs a source and never reads as advertising. Keyed by the normalised brand label
 // (brandNoteKey); a brand without a note gets the page's generic text. Pure data so tests can read it.
 
+import { guideForBrandKey, type Guide } from "./guides";
+
 export type BrandNote = { text: string };
 
 const notes: Record<string, BrandNote> = {
@@ -75,10 +77,23 @@ export function brandNoteKey(brand: string): string {
   return brand.toLocaleUpperCase("tr").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Z0-9+]+/g, " ").trim();
 }
 
-export function brandNote(brand: string): BrandNote | null {
+/** The canonical key of a brand note after alias resolution, or null without a note. */
+export function brandNoteId(brand: string): string | null {
   const key = brandNoteKey(brand);
   if (!key) return null;
-  return notes[key] ?? notes[aliases[key] ?? ""] ?? notes[aliases[key.replace(/ /g, "")] ?? ""] ?? null;
+  for (const candidate of [key, aliases[key], aliases[key.replace(/ /g, "")]]) if (candidate && Object.hasOwn(notes, candidate)) return candidate;
+  return null;
+}
+
+export function brandNote(brand: string): BrandNote | null {
+  const id = brandNoteId(brand);
+  return id ? notes[id] : null;
+}
+
+/** The brand introduction article of a brand, when one is written. */
+export function brandGuide(brand: string): Guide | undefined {
+  const id = brandNoteId(brand);
+  return id ? guideForBrandKey(id) : undefined;
 }
 
 export const brandNoteKeys = Object.keys(notes);
