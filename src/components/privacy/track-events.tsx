@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { subscribeConsent } from "@/lib/cookie-consent";
 import { search, selectItem, viewItem, viewItemList, type AnalyticsItem } from "@/modules/analytics/events";
-import { productIdFromHref } from "@/modules/seo/product-id";
+import { productShortId, productShortIdFromHref } from "@/modules/seo/product-id";
 import { TAG_READY_EVENT, track } from "@/modules/analytics/track";
 
 /** Runs `send` until it reports the event queued: on mount, when the tag becomes ready, or when consent changes. */
@@ -51,8 +51,9 @@ function ItemList({ listId, listName, items, searchTerm }: ListProps) {
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
       const link = (event.target as Element | null)?.closest<HTMLAnchorElement>("[data-catalog-page] a[href^='/urun/']");
-      const id = productIdFromHref(link?.getAttribute("href") ?? "");
-      const item = items.find(entry => entry.item_id === id);
+      // Product links end with the short id (#1850); the items carry the full one.
+      const short = productShortIdFromHref(link?.getAttribute("href") ?? "");
+      const item = short ? items.find(entry => productShortId(entry.item_id) === short) : undefined;
       if (item) track("select_item", selectItem({ listId, listName, items: [item] }));
     };
     document.addEventListener("click", onClick);
