@@ -3036,7 +3036,7 @@
     "title": "Gizlilik Politikası",
     "sourceUrl": "https://getirbakim.com/gizlilik-politikasi",
     "importedAt": "2026-10-03",
-    "updatedAt": "2026-12-05",
+    "updatedAt": "2026-12-10",
     "description": "Mevcut site hizmetlerinde kişisel verilerin kullanılması, güvenliği ve başvuru hakları.",
     "sections": [
       {
@@ -3634,6 +3634,20 @@
             "children": [
               "Sitenin kullanılması ya da genel bir çerez tercihi, bu aktarım için verilmiş açık rıza sayılmaz."
             ]
+          },
+          {
+            "tag": "p",
+            "attrs": {},
+            "children": [
+              "Parça Asistanı. Üye girişi yapan kullanıcıların isteğe bağlı olarak kullanabildiği Parça Asistanı’na yazılan soru metni, sorunun kataloğumuzda aramaya çevrilmesi amacıyla Anthropic, PBC (ABD) tarafından sunulan yapay zekâ hizmetine gönderilir. Soruyla birlikte ad, e-posta, telefon, adres veya hesap bilgisi gönderilmez; telefon numarası, T.C. kimlik numarası veya e-posta adresi içeren sorular gönderilmeden reddedilir. Soru metni sitemizde saklanmaz; yalnızca günlük kullanım sayıları tutulur. Asistanı kullanmak zorunlu değildir; aynı aramayı site içi arama kutusuyla yapabilirsiniz."
+            ]
+          },
+          {
+            "tag": "p",
+            "attrs": {},
+            "children": [
+              "Bu aktarım, soruyu göndermeden önce formda verdiğiniz açık rızaya dayanır; rızanızı vermemeniz asistanı kullanamamanız dışında bir sonuç doğurmaz."
+            ]
           }
         ]
       },
@@ -4024,7 +4038,7 @@
     "title": "KVKK Aydınlatma Metni",
     "sourceUrl": "https://getirbakim.com/kvkk-aydinlatma-metni",
     "importedAt": "2026-10-03",
-    "updatedAt": "2026-12-05",
+    "updatedAt": "2026-12-10",
     "description": "Mevcut site hizmetlerinde işlenen kişisel veriler, işleme amaçları ve hukuki sebepler ile ilgili kişi hakları.",
     "sections": [
       {
@@ -4602,6 +4616,20 @@
             "attrs": {},
             "children": [
               "Sitenin kullanılması ya da genel bir çerez tercihi, bu aktarım için verilmiş açık rıza sayılmaz."
+            ]
+          },
+          {
+            "tag": "p",
+            "attrs": {},
+            "children": [
+              "Parça Asistanı. Üye girişi yapan kullanıcıların isteğe bağlı olarak kullanabildiği Parça Asistanı’na yazılan soru metni, sorunun kataloğumuzda aramaya çevrilmesi amacıyla Anthropic, PBC (ABD) tarafından sunulan yapay zekâ hizmetine gönderilir. Soruyla birlikte ad, e-posta, telefon, adres veya hesap bilgisi gönderilmez; telefon numarası, T.C. kimlik numarası veya e-posta adresi içeren sorular gönderilmeden reddedilir. Soru metni sitemizde saklanmaz; yalnızca günlük kullanım sayıları tutulur. Asistanı kullanmak zorunlu değildir; aynı aramayı site içi arama kutusuyla yapabilirsiniz."
+            ]
+          },
+          {
+            "tag": "p",
+            "attrs": {},
+            "children": [
+              "Bu aktarım, soruyu göndermeden önce formda verdiğiniz açık rızaya dayanır; rızanızı vermemeniz asistanı kullanamamanız dışında bir sonuç doğurmaz."
             ]
           }
         ]
