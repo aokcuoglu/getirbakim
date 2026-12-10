@@ -1,12 +1,29 @@
 // What shoppers see of a product's numbers (#1844): the vehicle makers' OEM numbers stay (a shopper compares them with
 // the part they took out), other brands' equivalent numbers and the manufacturer's own part number do not (a shopper
-// would look them up in other shops). The admin, the Merchant feed and the structured data keep every number.
-import type { ReferenceRow } from "./product-reference-view";
+// would look them up in other shops). Equivalents we sell ourselves stay as links into the store (#1848), without their
+// part number. The admin, the Merchant feed and the structured data keep every number.
+import type { ReferenceCode, ReferenceRow } from "./product-reference-view";
 
-/** The OEM rows of a product's reference list: rows of the vehicle makers (`oemBrands`) only. */
+/** The link label of an in-store equivalent: no part number, numbered when one brand has several. */
+export const storeEquivalentLabel = (index: number, count: number) => count > 1 ? `Mağazada gör (${index + 1})` : "Mağazada gör";
+
+/**
+ * A product's reference list as shoppers see it: the vehicle makers' (`oemBrands`) rows as they are, and of the other
+ * brands only the equivalents that link into our catalog, labelled without their number (#1848). Rows left without a
+ * code go.
+ */
 export function shopperReferenceRows({ rows, oemBrands }: { rows: ReferenceRow[]; oemBrands: Set<string> }): { rows: ReferenceRow[]; oemBrands: Set<string> } {
-  return { rows: rows.filter(([brand]) => oemBrands.has(brand)), oemBrands };
+  const shown: ReferenceRow[] = [];
+  for (const row of rows) {
+    if (oemBrands.has(row[0])) { shown.push(row); continue; }
+    const linked = row[1].filter((code): code is [string, string] => typeof code !== "string");
+    if (linked.length) shown.push([row[0], linked.map(([, href], index): ReferenceCode => [storeEquivalentLabel(index, linked.length), href])]);
+  }
+  return { rows: shown, oemBrands };
 }
+
+/** Whether a shopper's reference list carries in-store equivalents besides the OEM rows (the section's title says so). */
+export const hasStoreEquivalents = ({ rows, oemBrands }: { rows: ReferenceRow[]; oemBrands: Set<string> }) => rows.some(([brand]) => !oemBrands.has(brand));
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
