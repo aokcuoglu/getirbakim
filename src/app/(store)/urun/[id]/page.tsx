@@ -62,7 +62,8 @@ import { campaignEndText, listPrice, saleUntil } from "@/modules/store/best-offe
 import { hasAdminContent, hasMinimumContent, productContent, productIndexable } from "@/modules/seo/indexing";
 import { productPriced } from "@/modules/seo/sitemap.server";
 import { productPath } from "@/modules/seo/product-path";
-import { productIdFromSegment, productIdPath } from "@/modules/seo/product-id";
+import { productIdPath } from "@/modules/seo/product-id";
+import { productIdForSegment } from "@/modules/store/product-key.server";
 import { catalogPath, listingPath } from "@/modules/seo/paths";
 import { getDiscontinuedProduct } from "@/modules/store/discontinued-product.server";
 import { DiscontinuedProduct } from "@/components/discontinued-product";
@@ -160,7 +161,7 @@ function PolicySections({ titles }: { titles: string[] }) {
 // The route segment is "<slug>-<id>" (#640): only the id at its end finds the product, the slug is for people and engines.
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const segment = (await params).id;
-  const id = productIdFromSegment(segment);
+  const id = await productIdForSegment(segment);
   if (!id) return { title: "Ürün bulunamadı", robots: { index: false } };
   const { product, primaryId } = await storeProduct(id);
   // A redirect (another address, another product) is thrown by the page; the metadata of the target is read there.
@@ -206,7 +207,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
 export default async function Detail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const [{ id: segment }, query] = await Promise.all([params, searchParams]);
-  const id = productIdFromSegment(segment);
+  const id = await productIdForSegment(segment);
   if (!id) notFound();
   // This is the page's first await after the params: a redirect thrown once the response streams would become a meta tag.
   const { product, primaryId } = await storeProduct(id);

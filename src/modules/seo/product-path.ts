@@ -1,8 +1,8 @@
-// The storefront's one source of product addresses (#640): /urun/<slug>-<id>. The slug is brand and shopper part name
-// as ASCII words; the id (a uuid) alone finds the product (product-id.ts). Server and store components import it; client
+// The storefront's one source of product addresses (#640): /urun/<slug>-<short id>. The slug is brand and shopper part
+// name as ASCII words; the short id (#1850, product-id.ts) alone finds the product. Server and store components import it; client
 // components get a finished href (it pulls in the name dictionary of readableProductName).
 import { shopperPartName } from "@/modules/store/shopper-name";
-import { productIdPath } from "./product-id";
+import { productShortId } from "./product-id";
 
 /** What a product's address is built from: the catalog row's id, name (and whether an admin wrote it), brand and part number. */
 export type ProductAddress = { id: string; name: string; name_overridden: boolean; display_brand: string; display_code: string };
@@ -51,8 +51,9 @@ export function productSlug(product: Omit<ProductAddress, "id">): string {
   return words.join("-");
 }
 
-/** The public address of a product: `/urun/<slug>-<id>`, or `/urun/<id>` when nothing is left for a slug. */
+/** The public address of a product: `/urun/<slug>-<short id>`, or `/urun/<short id>` when nothing is left for a slug (#1850). */
 export function productPath(product: ProductAddress): string {
   const slug = productSlug(product);
-  return slug ? `/urun/${slug}-${product.id}` : productIdPath(product.id);
+  const short = productShortId(product.id);
+  return slug ? `/urun/${slug}-${short}` : `/urun/${short}`;
 }
