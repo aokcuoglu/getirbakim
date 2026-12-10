@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { brandGuides, guideBySlug, guideCategoryKeys, guideCategoryLabels, guideForPartTypes, guidePath, guides, guidesForCategory } from "../src/content/guides";
 import { partTypeNoteNames } from "../src/content/part-type-notes";
 import { brandNoteKeys } from "../src/content/brand-notes";
+import { manufacturerSlug } from "../src/modules/seo/manufacturer-path";
 import { readFileSync } from "node:fs";
 import { guideBodies } from "../src/content/guides/bodies";
 import { categoryGuideNote, categoryGuideNotes } from "../src/content/category-guides";
@@ -97,5 +98,10 @@ test("brand guides: known unique brand notes, kept out of category lists, no sup
     assert.ok(!guidesForCategory(guide.categories[0]).includes(guide), guide.slug);
     assert.doesNotMatch([guide.title, guide.description, guide.answer].join(" "), /en iyi|lider|bir numara|yetkili (satıcı|distribütör)|resmi/i, guide.slug);
   }
-  assert.doesNotMatch(readFileSync(new URL("../src/content/guides/bodies.tsx", import.meta.url), "utf8").split("function MannFilter")[1].split("function Coolant")[0], /en iyi|lider|bir numara|yetkili (satıcı|distribütör)|resmi/i);
+  const source = readFileSync(new URL("../src/content/guides/bodies.tsx", import.meta.url), "utf8");
+  const brandBodies = source.match(/brand-guide-bodies:start \*\/([\s\S]*?)\/\* brand-guide-bodies:end/)?.[1] ?? "";
+  assert.ok(brandBodies.includes("function MannFilter") && brandBodies.includes("function Bosch"), "brand body markers");
+  assert.doesNotMatch(brandBodies, /en iyi|lider|bir numara|yetkili (satıcı|distribütör)|resmi/i);
+  const slugs = Object.fromEntries(brandGuides.map(guide => [guide.brand?.key, manufacturerSlug(guide.brand?.label ?? "")]));
+  assert.deepEqual(slugs, { MANN: "mann", BOSCH: "bosch" });
 });

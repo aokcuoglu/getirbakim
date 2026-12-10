@@ -452,7 +452,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
                 <h3 id="part-type-title" className="mb-2 text-lg leading-6 font-semibold">{partArticle.fallback.heading}</h3>
                 <p className="leading-6 text-muted-foreground">{partArticle.fallback.text}</p>
               </>}
-              {"primary" in partArticle && partArticle.primary && <Link prefetch={false} href={guidePath(partArticle.primary.slug)} className="mt-4 flex min-h-11 items-center gap-2 border-t border-border py-1 pt-2 font-semibold text-primary hover:underline"><StoreIcon name="book-open" size={15} className="shrink-0"/>Rehberin tamamını oku: {partArticle.primary.title}</Link>}
+              {"primary" in partArticle && partArticle.primary && <Link prefetch={false} href={guidePath(partArticle.primary.slug)} className="mt-4 flex min-h-11 items-center gap-2 border-t border-border py-1 pt-2 font-semibold text-primary hover:underline"><StoreIcon name="book-open" size={15} className="shrink-0"/>{"primaryExact" in partArticle && partArticle.primaryExact ? "Rehberin tamamını oku" : "İlgili rehber"}: {partArticle.primary.title}</Link>}
               {partArticle.guides.length > 0 && <ul className="mt-4 flex flex-col border-t border-border pt-2">{partArticle.guides.map(guide => <li key={guide.slug}><Link prefetch={false} href={guidePath(guide.slug)} className="flex min-h-11 items-center gap-2 py-1 font-medium text-primary hover:underline"><StoreIcon name="arrow-right" size={15} className="shrink-0"/>{guide.title}</Link></li>)}</ul>}
             </article>}
             {brand && <article className="rounded-xl bg-tint p-5 max-[750px]:p-4" aria-labelledby="brand-note-title">

@@ -173,7 +173,7 @@ const lower = (text: string) => text.toLocaleLowerCase("tr");
 const folded = (text: string) => lower(text).replace(/ı/g, "i").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
 const byName = new Map(Object.entries(notes).map(([name, note]) => [lower(name), note]));
 
-export type PartTypeArticle = { note: PartTypeNote; primary?: Guide; guides: Guide[] } | { fallback: { heading: string; text: string }; guides: Guide[] };
+export type PartTypeArticle = { note: PartTypeNote; primary?: Guide; /** The guide lists this very part type (not only an ancestor). */ primaryExact?: boolean; guides: Guide[] } | { fallback: { heading: string; text: string }; guides: Guide[] };
 
 /**
  * The article for a product: the deepest category of its path with a note, else the first keyword of its name; without
@@ -222,19 +222,20 @@ const keywords: [string, string[], string[]?][] = [
 ];
 
 // The guide written for this very part type comes first as `primary`; the top-level category guides fill the rest.
-function article(note: PartTypeNote, primary: Guide | undefined) {
+function article(note: PartTypeNote, primary: Guide | undefined, own: string) {
   const others = (note.guideCategory ? guidesForCategory(note.guideCategory) : []).filter(guide => guide !== primary);
-  return { note, primary, guides: others.slice(0, primary ? 2 : 3) };
+  const primaryExact = !!primary?.partTypes?.some(type => lower(type) === lower(own));
+  return { note, primary, primaryExact, guides: others.slice(0, primary ? 2 : 3) };
 }
 
 export function partTypeArticle(categoryNames: string[], legacyCategory?: string, productName = ""): PartTypeArticle | null {
   for (const name of [...categoryNames].reverse()) {
     const note = byName.get(lower(name));
-    if (note) return article(note, guideForPartTypes(categoryNames));
+    if (note) return article(note, guideForPartTypes(categoryNames), name);
   }
   const text = folded(productName);
   if (text) for (const [name, words, not = []] of keywords)
-    if (words.some(word => text.includes(folded(word))) && !not.some(word => text.includes(folded(word)))) return article(notes[name], guideForPartTypes([name]));
+    if (words.some(word => text.includes(folded(word))) && !not.some(word => text.includes(folded(word)))) return article(notes[name], guideForPartTypes([name]), name);
   if (legacyCategory && Object.hasOwn(categoryGuideNotes, legacyCategory))
     return { fallback: categoryGuideNotes[legacyCategory], guides: guidesForCategory(legacyCategory).slice(0, 3) };
   return null;

@@ -184,7 +184,7 @@ export const guides: Guide[] = [
   {
     slug: "mann-filter-markasi-ve-filtre-kodlari",
     title: "MANN-FILTER markası ve filtre kodları",
-    description: "MANN-FILTER'ın hangi markanın filtre markası olduğunu, hangi filtreleri ürettiğini, ürün kodlarındaki harf öneklerini ve aracına uygun ürünü nasıl seçeceğini öğren.",
+    description: "MANN-FILTER'ın hangi grubun filtre markası olduğunu, hangi filtreleri ürettiğini, ürün kodlarındaki harf öneklerini ve aracına uygun ürünü nasıl seçeceğini öğren.",
     answer: "MANN-FILTER, Almanya merkezli MANN+HUMMEL grubunun filtre markasıdır. Hava, yağ, yakıt ve polen filtreleri binek ve ticari araçlar için üretilir. Doğru ürün, araç bilgisi ile OEM numarası veya ürün koduna göre seçilir.",
     published: "2026-12-10",
     updated: "2026-12-10",
@@ -200,7 +200,7 @@ export const guides: Guide[] = [
     slug: "bosch-yedek-parca-markasi",
     title: "Bosch yedek parça markası: ürün grupları ve parça seçimi",
     description: "Bosch'un kim olduğunu, yedek parça pazarında hangi ürün gruplarını sunduğunu, parça numarasının nasıl yazıldığını ve aracına uygun parçayı nasıl seçeceğini öğren.",
-    answer: "Bosch, Almanya merkezli bir teknoloji ve otomotiv tedarikçisidir. Parçaları hem araç üreticilerine ilk montaj olarak hem de yedek parça pazarına sunulur. Doğru parça, araç bilgisi ile OEM numarası veya Bosch parça numarasına göre seçilir.",
+    answer: "Bosch, Almanya merkezli bir teknoloji ve otomotiv tedarikçisidir. Hem araç üreticilerine ilk montaj parçası hem de yedek parça pazarına ürün sunar. Doğru parça, araç bilgisi ile OEM numarası veya Bosch parça numarasına göre seçilir.",
     published: "2026-12-10",
     updated: "2026-12-10",
     categories: ["yedek-parca"],

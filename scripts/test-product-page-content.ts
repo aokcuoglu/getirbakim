@@ -83,6 +83,14 @@ test("a part type with its own guide shows it first and not twice", () => {
   const oilFilter = partTypeArticle(["Filtreler", "Yağ filtreleri"]);
   assert.equal(oilFilter && "primary" in oilFilter && oilFilter.primary?.slug, "yag-filtresi-ne-zaman-degisir");
   assert.ok(oilFilter && oilFilter.guides.length <= 2);
+  assert.equal(oilFilter && "primaryExact" in oilFilter && oilFilter.primaryExact, true);
+  const wiperPath = partTypeArticle(["Silecekler", "Arka silecekler"]);
+  assert.ok(wiperPath && "primaryExact" in wiperPath);
+  assert.equal(wiperPath.primaryExact, true);
+  const noGuide = partTypeArticle(["Amortisörler"]);
+  assert.ok(noGuide && "primaryExact" in noGuide);
+  assert.equal(noGuide.primary, undefined);
+  assert.equal(noGuide.primaryExact, false);
 });
 
 test("brand guides resolve through aliases only for brands with an article", () => {
