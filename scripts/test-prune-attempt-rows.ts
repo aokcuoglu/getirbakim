@@ -47,16 +47,22 @@ test("pruneAttemptRows deletes customer signups unverified for over 7 days, with
   assert.equal((await schema.pool.query("SELECT 1 FROM account_tokens WHERE account_id=$1", [stale])).rowCount, 0);
 });
 
-test("pruneExpiredGuestCartLines deletes expired guest carts' lines and keeps live guest and account carts (#1866)", async () => {
-  const { pruneExpiredGuestCartLines } = await import("../src/modules/store/cart-retention");
+test("pruneExpiredGuestCartLines deletes expired guest carts' lines once they leave the report's longest period (#1866)", async () => {
+  const { guestCartLineKeepDays, pruneExpiredGuestCartLines } = await import("../src/modules/store/cart-retention");
   const account = (await schema.pool.query<{ id: string }>("INSERT INTO accounts (name,email,password_hash,role,approved) VALUES ('Ayşe','cart-prune@example.invalid','x','customer',true) RETURNING id::text")).rows[0].id;
   await schema.pool.query("INSERT INTO guest_carts (token_hash,expires_at) VALUES ('expired-cart',now()-interval '1 day'),('live-cart',now()+interval '1 day')");
-  await schema.pool.query(`INSERT INTO commerce_cart_items (owner_kind,owner_id,product_id,quantity) VALUES
-    ('guest','expired-cart',gen_random_uuid(),1),('guest','expired-cart',gen_random_uuid(),2),
-    ('guest','live-cart',gen_random_uuid(),1),('account',$1,gen_random_uuid(),1)`, [account]);
+  const add = (kind: string, owner: string, days: number | null) => schema.pool.query(
+    `INSERT INTO commerce_cart_items (owner_kind,owner_id,product_id,quantity,added_at)
+     VALUES ($1,$2,gen_random_uuid(),1,CASE WHEN $3::int IS NULL THEN NULL ELSE now()-make_interval(days=>$3::int) END)`, [kind, owner, days]);
+  await add("guest", "expired-cart", guestCartLineKeepDays + 1);  // left the longest period: deleted
+  await add("guest", "expired-cart", null);                       // age unknown: deleted
+  await add("guest", "expired-cart", 40);                         // still in the 90-day report: kept
+  await add("guest", "live-cart", guestCartLineKeepDays + 5);     // live cart: kept
+  await add("account", account, guestCartLineKeepDays + 5);       // account cart: kept
   assert.equal(await pruneExpiredGuestCartLines(schema.pool), 2);
-  const left = await schema.pool.query<{ owner_id: string }>("SELECT owner_id FROM commerce_cart_items ORDER BY owner_kind,owner_id");
-  assert.deepEqual(left.rows.map(row => row.owner_id), [account, "live-cart"]);
+  const left = await schema.pool.query<{ owner_id: string; days: number }>(
+    "SELECT owner_id,round(extract(epoch FROM now()-added_at)/86400)::int AS days FROM commerce_cart_items ORDER BY owner_kind,owner_id");
+  assert.deepEqual(left.rows.map(row => [row.owner_id, row.days]), [[account, guestCartLineKeepDays + 5], ["expired-cart", 40], ["live-cart", guestCartLineKeepDays + 5]]);
   assert.equal((await schema.pool.query("SELECT 1 FROM guest_carts WHERE token_hash='expired-cart'")).rowCount, 1, "the guest cart row stays");
   assert.equal(await pruneExpiredGuestCartLines(schema.pool), 0);
 });
