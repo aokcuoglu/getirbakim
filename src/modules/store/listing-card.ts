@@ -6,7 +6,7 @@ import type {ManufacturerLogo} from "./manufacturer-logos";
 import {money,servicePrice} from "./money";
 import {displaySpecifications,translateSpecificationValue,type CardSpecification} from "./specification-translations";
 import {campaignEndText,listPrice,saleUntil} from "./best-offer";
-import {brandedPartName,shopperPartName,shopperTitle} from "./shopper-name";
+import {brandedPartName,shopperPartName,vehicleFitLine} from "./shopper-name";
 import {productPath} from "@/modules/seo/product-path";
 import {catalogPath,categoryPath} from "@/modules/seo/paths";
 
@@ -39,12 +39,14 @@ export type ListingCardModel={
  id:string;
  /** The offer the cart adds: a grouped listing's chosen offer, else the product. */
  purchaseId:string;
- /** `name` is the shopper's part name (#1844), `title` the card title (the garage vehicle first when the product fits it). */
+ /** `name` is the shopper's part name (#1844), `title` the card title (the same name: the garage vehicle is the `fitLine`). */
  name:string;href:string;title:string;brand:string;
  logo?:ManufacturerLogo;image?:string;art?:string;
  /** The REPXPERT brand class (Premium, Budget, …) and its Turkish label. */
  brandClass?:string;brandClassLabel?:string;
  fit:"match"|"listed"|null;
+ /** "‹araç› ile uyumlu", only when the product is linked to the garage vehicle's engine type (#1864). */
+ fitLine?:string;
  /** "Yalnız: <series>" when the product fits only some of a model page unit's series (#1702). */
  seriesNote?:string;
  /** The bulb type ("H7") on a bulb category card (#1726). */
@@ -72,7 +74,7 @@ type CardDetails={specifications:[string,string][];card:CardSpecification[];vehi
 export function listingCardModel({product:p,details,image,logo,discountPercent,art,fitsVehicle=false,vehicleChecked=false,seriesNote,bulbType,categoryName,titleVehicle}:{
  product:CatalogProduct;details?:CardDetails;image?:CatalogProductImage;logo?:ManufacturerLogo;discountPercent?:number;art?:string;
  fitsVehicle?:boolean;vehicleChecked?:boolean;seriesNote?:string;bulbType?:string;
- /** The product's category name (its enrichment's leaf) and the garage vehicle as titles name it (#1844). */
+ /** The product's category name (its enrichment's leaf) and the garage vehicle its fit line names (#1864). */
  categoryName?:string;titleVehicle?:string|null;
 }):ListingCardModel{
  const partName=shopperPartName(p,{curatedName:details?.curatedName,categoryName});
@@ -89,8 +91,9 @@ export function listingCardModel({product:p,details,image,logo,discountPercent,a
  const regular=priceMuted?null:listPrice(p),campaignEnd=regular===null?null:saleUntil(p);
  return {
   id:p.id,purchaseId:p.offer_id??p.id,name:partName,href:productPath(p),
-  // No manufacturer part number on a card (#1844); a fitting garage vehicle leads the title.
-  title:shopperTitle(partName,p.display_brand,fitsVehicle?titleVehicle:null),brand:p.display_brand,
+  // No manufacturer part number on a card (#1844); a fitting garage vehicle is the fit line, not part of the title (#1864).
+  title:partName,brand:p.display_brand,
+  ...(fitsVehicle&&vehicleFitLine(titleVehicle)&&{fitLine:vehicleFitLine(titleVehicle) as string}),
   ...(logo&&{logo}),...(image&&{image:image.src}),...(art&&{art}),
   ...(brandClass&&{brandClass,brandClassLabel:translateSpecificationValue(brandClass)}),
   fit:cardFitBadge({fitsVehicle,vehicleSpecific:Boolean(details?.vehicleSpecific),vehicleChecked}),

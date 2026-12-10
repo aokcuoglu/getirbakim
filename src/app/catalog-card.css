@@ -48,6 +48,8 @@
      dark states a text-only link never has. The modifiers only set the colours. */
   .product-card-fit { @apply inline-flex h-auto w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-full border-0 border-transparent px-1.5 py-0.5 text-[11px] leading-4 font-medium whitespace-nowrap transition-all focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50; }
   .product-card-fit-match { @apply bg-success-subtle text-success; }
+  /* A fit line ("Renault Clio V (2019–2023) ile uyumlu") wraps inside a narrow grid card, at most two lines (the full text is its title). */
+  .product-card-fit-line { @apply max-w-full min-w-0 shrink! rounded-lg px-2 text-left leading-4 whitespace-normal wrap-anywhere line-clamp-2; }
   .product-card-fit-vehicle { @apply bg-muted text-foreground hover:bg-border; }
   /* "Yalnız: …" note (#1702): an outlined, icon-led note (not the grey fill of the vehicle-list badge), wrapping inside the card. */
   .product-card-series { @apply m-0 flex w-fit max-w-full items-start gap-1 rounded-full border border-border bg-white px-1.5 py-0.5 text-[11px] leading-4 font-medium text-foreground wrap-anywhere; }

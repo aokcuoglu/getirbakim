@@ -11,7 +11,7 @@ export function shopperVehicleLabel(make: string, model: string, years: string |
 }
 
 /**
- * The garage vehicle as product titles name it (#1844), with the years of its catalog model (vehicle_models); a
+ * The garage vehicle as a card or product page names it on its "ile uyumlu" fit line (#1844, #1864), with the years of its catalog model (vehicle_models); a
  * free-text vehicle has no catalog model and goes without years. Null without a vehicle.
  */
 export async function garageTitleVehicle(vehicle: GarageVehicle | null): Promise<string | null> {
