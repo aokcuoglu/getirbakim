@@ -75,8 +75,12 @@ export function SearchBox({ variant = "header", defaultQuery = "", defaultMode =
   const v = variants[variant];
   const suggestions = useSuggestions(query, mode);
   const [recent, setRecent] = useState<RecentSearch[]>([]);
+  // A new answer (the kit row may appear or go) shifts the options: the highlight starts over.
+  const [answered, setAnswered] = useState(suggestions);
+  if (answered !== suggestions) { setAnswered(suggestions); setActiveIndex(-1); }
   const showRecent = variant === "header" && query.trim() === "" && recent.length > 0;
   const options = showRecent ? recent.map(({ q, mode: recentMode }) => ({ href: searchPath({ q, searchBy: recentMode === "code" ? "code" : undefined }), label: q, detail: recentMode === "code" ? "Kod araması" : "" })) : suggestions ? [
+    ...(suggestions.kit ? [{ href: suggestions.kit.href, label: "Bakım setini aracına göre kur", detail: "Bakım Robotu" }] : []),
     ...suggestions.categories.map(item => ({ href: item.href, label: item.name, detail: "Kategori" })),
     ...suggestions.products.map(item => ({ href: item.href, label: item.name, detail: item.detail })),
   ] : [];

@@ -6,8 +6,10 @@ import { currentVehicle, garageVehicleLabel } from "@/modules/store/garage";
 import { shownVehicle } from "@/modules/store/vehicle-label";
 import { fitmentVehicle } from "@/modules/store/fitment-level.server";
 import { maintenanceKitOptions } from "@/modules/store/maintenance-kit.server";
-import { kitCountLabel, kitKindLabel, kitPackages } from "@/modules/store/maintenance-kit";
+import { kitSearchModels } from "@/modules/store/kit-search.server";
+import { KitPackageList } from "@/components/kit-search-block";
 import { GarageButton } from "@/components/garage/garage-button";
+import { z } from "zod";
 import { pageMetadata } from "@/lib/site";
 import { KitBuilder } from "./kit-builder";
 
@@ -25,11 +27,20 @@ const steps: { icon: ComponentProps<typeof StoreIcon>["name"]; title: string; te
 ];
 const perks = ["Yalnız aracına uyan filtre ve yağlar", "Her parçada Ekonomik, Ustaların Tercihi veya Premium öneri", "Set görseli ve toplam fiyat anında"];
 
-export default async function MaintenanceRobot() {
+// A kit search ("clio 6 bakım seti", #1862) links here with the vehicle words and the package size; anything else is ignored.
+const kitQuery = z.object({
+  arac: z.string().trim().max(120).catch(""),
+  paket: z.enum(["3", "4", "5"]).transform(size => Number(size) as 3 | 4 | 5).optional().catch(undefined),
+});
+
+export default async function MaintenanceRobot({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const { arac, paket } = kitQuery.parse(Object.fromEntries(Object.entries(await searchParams).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value])));
   const vehicle = await currentVehicle();
   const resolved = await fitmentVehicle(vehicle);
   const typeId = resolved?.typeId ?? null;
-  const options = typeId ? await maintenanceKitOptions(typeId) : null;
+  const [options, match] = await Promise.all([typeId ? maintenanceKitOptions(typeId) : null, arac ? kitSearchModels(arac, resolved?.modelId ?? null) : null]);
+  // The searched vehicle is not the garage one: the vehicle sheet opens with its words so the shopper picks the engine. Words naming no model open nothing.
+  const askVehicle = Boolean(match?.total && !(typeId && match.garage));
   const vehicleName = vehicle ? garageVehicleLabel(vehicle) : null;
   return <div className="bg-white text-sm leading-5 text-foreground">
     <section className="hero-gradient relative overflow-hidden text-white">
@@ -47,7 +58,7 @@ export default async function MaintenanceRobot() {
             {perks.map(perk => <li key={perk} className="flex items-center gap-2.5"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-white/15"><StoreIcon name="check" size={13} strokeWidth={2.5}/></span>{perk}</li>)}
           </ul>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-3 [&>button]:h-14 [&>button]:min-h-14 [&>button]:w-[360px] max-[600px]:[&>button]:w-full">
-            <GarageButton vehicle={shownVehicle(vehicle)} variant="catalog" edit/>
+            <GarageButton vehicle={shownVehicle(vehicle)} variant="catalog" edit defaultOpen={askVehicle} initialQuery={askVehicle ? arac : undefined}/>
             <span className="text-[13px] leading-5 text-white/70">{options && vehicleName ? "Setin aşağıda hazır; aracını buradan değiştirebilirsin." : "Başlamak için aracını seç."}</span>
           </div>
         </div>
@@ -73,7 +84,7 @@ export default async function MaintenanceRobot() {
       <nav aria-label="Sayfa yolu" className="flex min-h-[45px] flex-wrap items-center gap-[5px] pt-2 pb-4 text-[13px] leading-[21px] text-muted-foreground max-[600px]:text-xs">
         <Link href="/" className="hover:text-primary hover:underline underline-offset-4">Ana sayfa</Link><StoreIcon name="chevron-right" size={10}/><span aria-current="page">Bakım Robotu</span>
       </nav>
-      {options && vehicleName ? <KitBuilder key={typeId} slots={options.slots} vehicleName={vehicleName} oilCapacityLabel={options.oilCapacityLabel} oilViscosities={options.oilSpec?.viscosities ?? []}/>
+      {options && vehicleName ? <KitBuilder key={typeId} slots={options.slots} vehicleName={vehicleName} oilCapacityLabel={options.oilCapacityLabel} oilViscosities={options.oilSpec?.viscosities ?? []} initialSize={paket}/>
         : <div className="mx-auto my-4 grid max-w-[1000px] grid-cols-2 overflow-hidden rounded-xl border border-border bg-white max-[760px]:grid-cols-1">
           <div className="flex flex-col justify-center px-10 py-10 max-[600px]:px-5 max-[600px]:py-7">
             <span className="mb-4 grid size-12 place-items-center rounded-full bg-accent text-primary"><StoreIcon name="car-front" size={26} strokeWidth={1.6}/></span>
@@ -85,12 +96,7 @@ export default async function MaintenanceRobot() {
           </div>
           <div className="border-l border-border bg-tint px-8 py-8 max-[760px]:border-t max-[760px]:border-l-0 max-[600px]:px-5 max-[600px]:py-6">
             <p className="mb-4 text-xs leading-4 font-semibold tracking-[.6px] text-muted-foreground uppercase">Hazır paketler</p>
-            <ul className="grid gap-2.5">
-              {kitPackages.map(pack => <li key={pack.size} className="flex items-center gap-3.5 rounded-lg border border-border bg-white px-4 py-3">
-                <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-primary text-[15px] leading-none font-bold text-white">{kitCountLabel(pack.size, true)}</span>
-                <span className="min-w-0"><strong className="block text-[15px] leading-5 font-semibold">{kitCountLabel(pack.size)} {kitKindLabel(pack.slots)}</strong><span className="block text-[13px] leading-[18px] text-muted-foreground">{pack.description}</span></span>
-              </li>)}
-            </ul>
+            <KitPackageList/>
             <p className="mt-4 text-xs leading-[18px] text-muted-foreground">Paketi seçtikten sonra yuvaları tek tek ekleyip çıkarabilirsin; hidrolik filtre de seçilebilir.</p>
           </div>
         </div>}

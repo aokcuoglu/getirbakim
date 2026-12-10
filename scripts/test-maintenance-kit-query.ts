@@ -84,3 +84,47 @@ test("a kit product's brand class falls back to its brand's curated tier and maj
   const levels = await kitBrandLevelClasses();
   assert.equal(levels.get(await brandId("CCC"))?.majority, "Budget");
 });
+
+// The vehicle words of a kit search (#1862) run against the real vehicle tables; the garage model is decided over every match.
+test("a kit search's vehicle words are matched against the vehicle catalog", async () => {
+  const { kitSearchModels, kitSearchTarget } = await import("../src/modules/store/kit-search.server");
+  assert.deepEqual(await kitSearchModels("zzz"), { models: [], total: 0, garage: false });
+  assert.deepEqual(await kitSearchModels(""), { models: [], total: 0, garage: false });
+  const brand = async (id: number, name: string) => schema.pool.query("INSERT INTO vehicle_brands(id,name,display_name) VALUES($1,$2,$2)", [id, name]);
+  const model = async (id: number, brandId: number, name: string) => schema.pool.query("INSERT INTO vehicle_models(id,brand_id,name) VALUES($1,$2,$3)", [id, brandId, name]);
+  const type = async (id: number, modelId: number, text: string) => schema.pool.query(`INSERT INTO vehicle_types(id,model_id,name,fuel_type,fuel_name,hp,kwt,year_of_constr_from,search_text)
+    VALUES($1,$2,'1.5 dCi','Diesel','Diesel',90,66,'2015-01-01',$3)`, [id, modelId, text]);
+  await brand(9001, "RENAULT");
+  await brand(9002, "FIAT");
+  await model(9101, 9001, "CLIO VI");
+  await model(9102, 9001, "MEGANE IV");
+  await model(9103, 9002, "EGEA");
+  await type(9201, 9101, "renault clio vi 1.5 dci");
+  await type(9202, 9101, "renault clio vi 1.0 tce");
+  await type(9203, 9102, "renault megane iv 1.5 dci");
+  await type(9204, 9103, "fiat egea 1.3 multijet");
+  // Many more models than the 40 listed: the garage model must still be found.
+  for (let index = 0; index < 45; index++) { await model(9300 + index, 9001, `FILLER ${index}`); await type(9400 + index, 9300 + index, `renault filler ${index}`); }
+
+  const clio = await kitSearchModels("renault clio 6", "9101");
+  assert.deepEqual(clio, { models: [{ id: "9101", label: "Renault Clio VI", types: 2 }], total: 1, garage: true });
+  assert.equal((await kitSearchModels("renault clio 6", "9102"))?.garage, false);
+  const make = await kitSearchModels("renault", "9344");
+  assert.equal(make?.models.length, 40);
+  assert.equal(make?.total, 47);
+  assert.equal(make?.models.some(model => model.id === "9344"), false);
+  assert.equal(make?.garage, true);
+
+  const garage = (make: string, name: string) => ({ make, model: name, year: 2020, vehicleId: "9201" });
+  const clioGarage = { typeId: "9201", modelId: "9101" };
+  const intent = (vehicleText: string) => ({ vehicleText, size: null });
+  assert.deepEqual(await kitSearchTarget(intent("renault clio 6"), garage("Renault", "Clio"), clioGarage), { state: "ready", vehicleName: "Renault Clio 2020" });
+  assert.deepEqual(await kitSearchTarget(intent("renault"), garage("Renault", "Clio"), clioGarage), { state: "ready", vehicleName: "Renault Clio 2020" });
+  assert.deepEqual(await kitSearchTarget(intent(""), garage("Renault", "Clio"), clioGarage), { state: "ready", vehicleName: "Renault Clio 2020" });
+  assert.deepEqual(await kitSearchTarget(intent("fiat egea"), garage("Renault", "Clio"), clioGarage), { state: "engine", label: "Fiat Egea" });
+  assert.deepEqual(await kitSearchTarget(intent("renault megane"), null, null), { state: "engine", label: "Renault Megane IV" });
+  assert.deepEqual(await kitSearchTarget(intent("renault"), null, null), { state: "engine", label: "“renault”" });
+  assert.deepEqual(await kitSearchTarget(intent(""), null, null), { state: "pick" });
+  assert.deepEqual(await kitSearchTarget(intent(""), garage("Renault", "Clio"), { typeId: null, modelId: null }), { state: "pick" });
+  assert.equal(await kitSearchTarget(intent("kaliper"), garage("Renault", "Clio"), clioGarage), null);
+});

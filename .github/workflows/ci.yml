@@ -80,6 +80,7 @@ jobs:
       - run: npm run test:checkout-address
       - run: npm run test:cart-checkout-ui
       - run: npm run test:header-search
+      - run: npm run test:kit-search
       - run: npm run test:listing-bump
       - run: npm run test:stale-cache
       - run: npm run test:warmup-abort

@@ -7,6 +7,7 @@ import { suggestProducts, type VehicleSearchScope } from "./catalog";
 import { categoryPath } from "@/modules/seo/paths";
 import { productPath } from "@/modules/seo/product-path";
 import { mergeNameSuggestions } from "./name-suggestions";
+import { kitSearchHref, kitSearchIntent } from "./kit-search";
 
 export type SearchSuggestions = {
   categories: { name: string; href: string }[];
@@ -14,6 +15,8 @@ export type SearchSuggestions = {
   products: { name: string; detail: string; href: string }[];
   correctedQuery?: string;
   vehicleScope?: VehicleSearchScope;
+  /** A maintenance-kit search (#1862): the Bakım Robotu address that opens for it. */
+  kit?: { href: string };
 };
 
 /**
@@ -33,11 +36,13 @@ export async function searchSuggestions(raw: string, mode: SearchMode, { signal 
     // Whole-word spellings (a generation number or its roman numeral, #1861) must equal a word.
     return terms.length > 0 && terms.every(alternatives => alternatives.some(a => a.value.split(" ").every(part => words.some(word => (a.prefix ? word.startsWith(part) : word === part)))));
   }).sort((a, b) => leading(b) - leading(a) || a.path.length - b.path.length || a.name.localeCompare(b.name, "tr")).slice(0, 4);
+  const kit = kitSearchIntent(raw, mode);
   return {
     categories: matching.map(category => ({ name: category.name, href: categoryPath(category.slug) })),
     products: suggestedProducts(found.products),
     correctedQuery: found.correctedQuery,
     vehicleScope: found.vehicleScope,
+    ...(kit ? { kit: { href: kitSearchHref(kit) } } : {}),
   };
 }
 
