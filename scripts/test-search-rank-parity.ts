@@ -65,6 +65,16 @@ before(async () => {
   await supplierRow("gone", { name: "FREN BALATASI", code: "BOS G900", presence: "inactive", ageMinutes: 14 });
   // Rank ties: the same name and age, so the id tie-break decides.
   for (const n of [1, 2, 3]) await supplierRow(`tie${n}`, { name: "FREN HORTUMU", brand: "FEBI", code: `FEB T${n}00`, ageMinutes: 20 });
+  // Generation numerals (#1861): "clio 6" and "clio vi" are one search; "VITES" is not a "vi" word.
+  await supplierRow("wiperVi", { name: "SILECEK KOLU RENAULT CLIO VI", code: "BOS V100", ageMinutes: 30 });
+  await supplierRow("beltSix", { name: "ALTERNATOR KASNAGI 6 KANAL RENAULT CLIO", code: "BOS V101", ageMinutes: 31 });
+  await supplierRow("gearBoot", { name: "VITES KORUGU RENAULT CLIO", code: "BOS V102", ageMinutes: 32 });
+  await schema.pool.query("INSERT INTO vehicle_brands(id,name,display_name) VALUES(9001,'RENAULT','Renault')");
+  await schema.pool.query("INSERT INTO vehicle_models(id,brand_id,name) VALUES(9101,9001,'CLIO VI'),(9102,9001,'CLIO V')");
+  for (const [id, model, name] of [[9201, 9101, "1.2 TCe"], [9202, 9102, "1.0 TCe"]] as const) {
+    await schema.pool.query(`INSERT INTO vehicle_types(id,model_id,name,cc,fuel_type,fuel_name,hp,kwt,year_of_constr_from,search_text)
+      VALUES($1,$2,$3,1200,'petrol','Benzin',100,74,'2019-01-01',$4)`, [id, model, name, `renault renault ${model === 9101 ? "clio vi" : "clio v"} ${name.toLowerCase()}`]);
+  }
   await storeRow("storeSet", "FREN BALATASI SETI", "STR 1", "BOSCH");
   await storeRow("storeFluid", "FREN SIVISI DOT 4", "STR 2", "TRW", "fren balatasi sistemi icin");
   await schema.pool.query("SELECT refresh_product_matches()");
@@ -122,5 +132,20 @@ test("plain and filtered searches rank the same hit set in the same order", asyn
     assert.equal(plainTotal, filteredTotal, `${label}: hit count`);
     assert.deepEqual(filtered, plain, `${label}: plain (summarizeSearch) and filtered (catalogRank) orders differ`);
     assert.deepEqual(plain, expected, `${label}: fixed order`);
+  }
+});
+
+test("a roman generation numeral reads like its number (#1861)", async () => {
+  const read = async (q: string) => {
+    const result = await browse({ q });
+    return { ids: result.items.map(item => key(item.id)), fitted: result.vehicleScope?.fitted, vehicleText: result.vehicleScope?.vehicleText };
+  };
+  for (const [number, roman] of [["renault clio 6", "renault clio vi"], ["renault clio 6", "Renault Clio VI"], ["clio 6", "clio vi"]]) {
+    const [byNumber, byRoman] = [await read(number), await read(roman)];
+    assert.ok(!byRoman.ids.includes("gearBoot"), `${roman}: VITES is not a "vi" hit`);
+    assert.notEqual(byRoman.vehicleText, "vi", roman);
+    assert.equal(byRoman.fitted, byNumber.fitted, roman);
+    assert.equal(byRoman.vehicleText, byNumber.vehicleText, roman);
+    assert.deepEqual(number.startsWith("clio") ? byRoman.ids.toSorted() : byRoman.ids, number.startsWith("clio") ? byNumber.ids.toSorted() : byNumber.ids, roman);
   }
 });
