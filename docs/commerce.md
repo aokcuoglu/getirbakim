@@ -208,6 +208,12 @@ Bireysel kayıt (`registerCustomer`, `src/modules/auth/customer-signup.ts`) hesa
   - *Yeniden gönderim rahatsızlığı:* doğrulama bekleyen bir adres için herkes yeni bağlantı isteyebilir (adres başına saatte 3). Her istek sahibin gelen kutusundaki bağlantının ve kaynak nonce'unun yerini alır; sahibin kayıt yaptığı tarayıcı artık otomatik giriş yapmaz, doğrulamadan sonra yeni şifre belirler. Hesap ele geçirilemez; kabul edildi.
 - Test: `npm run test:email-verification` (kayıt: `npm run test:customer-signup`).
 
+## Bakım seti aramaları (#1862)
+
+"Clio 6 bakım seti", "3'lü filtre seti", "periyodik bakım" gibi aramalar `/katalog?q=` sonuçlarının üstünde Bakım Robotu bloğu gösterir; ürün listesi altında aynen kalır. Niyet cümleleri `src/modules/store/kit-search.ts` içindedir: bakım + set/paket/kit/robot, periyodik bakım, filtre + set/paket/kit. Yalnız "bakım", "filtre" ya da başka set ("debriyaj seti") niyet sayılmaz; kod aramasında ve ilk sayfa dışında blok çıkmaz. Başlık aracın sözcüklerini ve "3'lü/4'lü/5'li" boyutunu ayıklar.
+
+Blok üç durumdan birini gösterir (`kit-search.server.ts`): garajdaki katalog aracı aranan araçsa (ya da aramada araç yoksa) "bakım setin hazır" ve üç paket kutusu; aranan araç garajdakinden farklıysa "motorunu seç" ve `/bakim-robotu?arac=<sözcükler>&paket=<3|4|5>` bağlantısı (sayfa araç penceresini bu sözcüklerle açar); garajda katalog aracı yoksa araç seçtiren düğme. Bakım seti motor tipine ve garaj aracına bağlı olduğundan her durum garajdan geçer. Üst arama kutusunun önerilerine de "Bakım setini aracına göre kur" satırı eklenir (veritabanı okuması yok). `/bakim-robotu` kanonik adresi değişmez; `arac` ve `paket` yalnız başlangıç durumunu belirler.
+
 ## Ürün değerlendirmeleri
 
 Doğrulanmış alıcı değerlendirmesi (#1716, dilim 1). Bu dilimde hiçbir değerlendirme mağazada **yayınlanmaz**; yalnızca toplanır ve `/yonetim/degerlendirmeler` kuyruğunda moderasyona girer.
