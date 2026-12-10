@@ -72,7 +72,7 @@ import { installmentOptions } from "@/modules/payments/installment-plan";
 import { shippingFee, shippingRule } from "@/modules/store/orders";
 import { PaymentOptions } from "@/components/payment-options";
 import { partTypeArticle } from "@/content/part-type-notes";
-import { brandNote, brandNoteKey } from "@/content/brand-notes";
+import { brandGuide, brandNote, brandNoteKey } from "@/content/brand-notes";
 import { guidePath } from "@/content/guides";
 import { productSummary } from "@/modules/store/product-summary";
 import { storeButton } from "@/components/store-button";
@@ -330,6 +330,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
   // note), the brand's note and a summary built from the page's own data.
   const partArticle = partTypeArticle(productCategoryPath.map(node => node.name), product.category ?? undefined, `${partName} ${product.name}`);
   const brandInfo = brandNote(brand);
+  const brandArticle = brandGuide(brand);
   const summary = productSummary({ title: partName, brand, partNumber: "", models: fitmentSummary,
     modelsFromDescription: !vehicles.length && !fallbacks.vehicleModels.length && descriptionModels.length > 0,
     referenceBrands: rows.map(([name]) => name), oemBrands, original: brandNoteKey(brand) === "ORIJINAL" });
@@ -451,6 +452,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
                 <h3 id="part-type-title" className="mb-2 text-lg leading-6 font-semibold">{partArticle.fallback.heading}</h3>
                 <p className="leading-6 text-muted-foreground">{partArticle.fallback.text}</p>
               </>}
+              {"primary" in partArticle && partArticle.primary && <Link prefetch={false} href={guidePath(partArticle.primary.slug)} className="mt-4 flex min-h-11 items-center gap-2 border-t border-border py-1 pt-2 font-semibold text-primary hover:underline"><StoreIcon name="book-open" size={15} className="shrink-0"/>Rehberin tamamını oku: {partArticle.primary.title}</Link>}
               {partArticle.guides.length > 0 && <ul className="mt-4 flex flex-col border-t border-border pt-2">{partArticle.guides.map(guide => <li key={guide.slug}><Link prefetch={false} href={guidePath(guide.slug)} className="flex min-h-11 items-center gap-2 py-1 font-medium text-primary hover:underline"><StoreIcon name="arrow-right" size={15} className="shrink-0"/>{guide.title}</Link></li>)}</ul>}
             </article>}
             {brand && <article className="rounded-xl bg-tint p-5 max-[750px]:p-4" aria-labelledby="brand-note-title">
@@ -458,6 +460,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
               <h3 id="brand-note-title" className="mb-2 text-lg leading-6 font-semibold">{brandNoteKey(brand) === "ORIJINAL" ? "Orijinal parça nedir?" : `${brand} hakkında`}</h3>
               <p className="leading-6 text-muted-foreground">{brandInfo?.text ?? `${brand} ürünlerinin teknik bilgileri ve uyumluluk listeleri üretici kataloğuna dayanır.`}</p>
               <p className="mt-3 rounded-lg bg-white px-3 py-2 text-[13px] leading-5 text-muted-foreground">Ürün bilgileri bilgilendirme amaçlıdır; üretici ürün özelliklerinde ve ambalajında değişiklik yapabilir.</p>
+              {brandArticle && <Link prefetch={false} href={guidePath(brandArticle.slug)} className="mt-2 flex min-h-11 items-center gap-1.5 font-medium text-primary hover:underline"><StoreIcon name="book-open" size={15} className="shrink-0"/>{brandArticle.brand?.name} markasını tanı</Link>}
               {manufacturerHref && <Link prefetch={false} href={manufacturerHref} className="mt-2 inline-flex min-h-11 items-center gap-1.5 font-medium text-primary hover:underline">Tüm {brand} ürünlerini gör<StoreIcon name="chevron-right" size={15}/></Link>}
             </article>}
           </div>}

@@ -2,7 +2,7 @@
 // choosing, keyed by the store category's Turkish name (source_category_labels, locale tr). Like the category notes
 // (#646) they carry no interval, mileage or figure, so they never need a source: the vehicle maker's maintenance plan
 // decides. Pure data so tests can read it.
-import { guidesForCategory, type Guide } from "./guides";
+import { guideForPartTypes, guidesForCategory, type Guide } from "./guides";
 import { categoryGuideNotes } from "./category-guides";
 
 export type PartTypeNote = {
@@ -173,7 +173,7 @@ const lower = (text: string) => text.toLocaleLowerCase("tr");
 const folded = (text: string) => lower(text).replace(/ı/g, "i").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
 const byName = new Map(Object.entries(notes).map(([name, note]) => [lower(name), note]));
 
-export type PartTypeArticle = { note: PartTypeNote; guides: Guide[] } | { fallback: { heading: string; text: string }; guides: Guide[] };
+export type PartTypeArticle = { note: PartTypeNote; primary?: Guide; guides: Guide[] } | { fallback: { heading: string; text: string }; guides: Guide[] };
 
 /**
  * The article for a product: the deepest category of its path with a note, else the first keyword of its name; without
@@ -221,16 +221,20 @@ const keywords: [string, string[], string[]?][] = [
   ["Far ampulleri", ["far ampul", "h7 ampul", "h4 ampul", "h1 ampul"]],
 ];
 
-const article = (note: PartTypeNote) => ({ note, guides: note.guideCategory ? guidesForCategory(note.guideCategory).slice(0, 3) : [] });
+// The guide written for this very part type comes first as `primary`; the top-level category guides fill the rest.
+function article(note: PartTypeNote, primary: Guide | undefined) {
+  const others = (note.guideCategory ? guidesForCategory(note.guideCategory) : []).filter(guide => guide !== primary);
+  return { note, primary, guides: others.slice(0, primary ? 2 : 3) };
+}
 
 export function partTypeArticle(categoryNames: string[], legacyCategory?: string, productName = ""): PartTypeArticle | null {
   for (const name of [...categoryNames].reverse()) {
     const note = byName.get(lower(name));
-    if (note) return article(note);
+    if (note) return article(note, guideForPartTypes(categoryNames));
   }
   const text = folded(productName);
   if (text) for (const [name, words, not = []] of keywords)
-    if (words.some(word => text.includes(folded(word))) && !not.some(word => text.includes(folded(word)))) return article(notes[name]);
+    if (words.some(word => text.includes(folded(word))) && !not.some(word => text.includes(folded(word)))) return article(notes[name], guideForPartTypes([name]));
   if (legacyCategory && Object.hasOwn(categoryGuideNotes, legacyCategory))
     return { fallback: categoryGuideNotes[legacyCategory], guides: guidesForCategory(legacyCategory).slice(0, 3) };
   return null;

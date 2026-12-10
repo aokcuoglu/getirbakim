@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { guideBySlug, guideCategoryKeys, guideCategoryLabels, guidePath, guides, guidesForCategory } from "../src/content/guides";
+import { brandGuides, guideBySlug, guideCategoryKeys, guideCategoryLabels, guideForPartTypes, guidePath, guides, guidesForCategory } from "../src/content/guides";
+import { partTypeNoteNames } from "../src/content/part-type-notes";
+import { brandNoteKeys } from "../src/content/brand-notes";
+import { readFileSync } from "node:fs";
 import { guideBodies } from "../src/content/guides/bodies";
 import { categoryGuideNote, categoryGuideNotes } from "../src/content/category-guides";
 import { catalogDescription } from "../src/app/(store)/katalog/catalog-descriptions";
@@ -67,4 +70,32 @@ test("the guide note shows only on a plain first page of a top-level category", 
     assert.equal(categoryGuideNote(query), undefined, JSON.stringify(query));
   assert.equal(categoryGuideNote({ category: "filtre" }, { manufacturer: true }), undefined);
   assert.equal(categoryGuideNote({ category: "filtre" }, { vehicle: true }), undefined);
+});
+
+test("guide part types are real part-type notes and belong to one guide", () => {
+  const seen = new Set<string>();
+  for (const guide of guides) for (const type of guide.partTypes ?? []) {
+    assert.ok(partTypeNoteNames.includes(type), `${guide.slug}: ${type}`);
+    assert.ok(!seen.has(type), `${type} is in two guides`);
+    seen.add(type);
+  }
+});
+
+test("a part type finds its guide, falling back to the nearest ancestor", () => {
+  assert.equal(guideForPartTypes(["Filtreler", "Yağ filtreleri"])?.slug, "yag-filtresi-ne-zaman-degisir");
+  assert.equal(guideForPartTypes(["Silecekler", "Arka silecekler"])?.slug, "silecek-supurgesi-olcusu-nasil-bulunur");
+  assert.equal(guideForPartTypes(["Bilinmeyen"]), undefined);
+  assert.equal(guideForPartTypes([]), undefined);
+});
+
+test("brand guides: known unique brand notes, kept out of category lists, no superlatives", () => {
+  assert.ok(brandGuides.length >= 2);
+  const keys = brandGuides.map(guide => guide.brand?.key ?? "");
+  assert.equal(new Set(keys).size, keys.length);
+  for (const key of keys) assert.ok(brandNoteKeys.includes(key), key);
+  for (const guide of brandGuides) {
+    assert.ok(!guidesForCategory(guide.categories[0]).includes(guide), guide.slug);
+    assert.doesNotMatch([guide.title, guide.description, guide.answer].join(" "), /en iyi|lider|bir numara|yetkili (satıcı|distribütör)|resmi/i, guide.slug);
+  }
+  assert.doesNotMatch(readFileSync(new URL("../src/content/guides/bodies.tsx", import.meta.url), "utf8").split("function MannFilter")[1].split("function Coolant")[0], /en iyi|lider|bir numara|yetkili (satıcı|distribütör)|resmi/i);
 });
