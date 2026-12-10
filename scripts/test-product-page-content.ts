@@ -80,6 +80,11 @@ test("a part type with its own guide shows it first and not twice", () => {
   assert.ok(!brake.guides.some(guide => guide.slug === brake.primary?.slug));
   const wiper = partTypeArticle([], undefined, "Bosch silecek süpürgesi 600mm");
   assert.equal(wiper && "primary" in wiper && wiper.primary?.slug, "silecek-supurgesi-olcusu-nasil-bulunur");
+  for (const name of ["BOSCH AEROTWIN ON CAM SILECEK SETI", "Bosch Ön Cam Silecek 600/450", "Aerotwin A 934 S"]) {
+    const found = partTypeArticle([], undefined, name);
+    assert.equal(found && "primary" in found && found.primary?.slug, "silecek-supurgesi-olcusu-nasil-bulunur", name);
+  }
+  assert.equal(noteName(partTypeArticle([], undefined, "SILECEK MOTORU ON")), null);
   const oilFilter = partTypeArticle(["Filtreler", "Yağ filtreleri"]);
   assert.equal(oilFilter && "primary" in oilFilter && oilFilter.primary?.slug, "yag-filtresi-ne-zaman-degisir");
   assert.ok(oilFilter && oilFilter.guides.length <= 2);

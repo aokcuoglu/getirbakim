@@ -205,7 +205,7 @@ const keywords: [string, string[], string[]?][] = [
   ["Soğutma radyatörleri", ["su radyatör", "motor radyatör"]],
   ["Antifriz", ["antifriz"]],
   ["Motor yağları", ["motor yağı"]],
-  ["Silecekler", ["silecek süpürge", "silecek lastiğ", "muz silecek", "silecek takımı"], ["motor", "kol", "anahtar", "fıskiye"]],
+  ["Silecekler", ["silecek süpürge", "silecek lastiğ", "muz silecek", "silecek takımı", "silecek seti", "cam silecek", "aerotwin"], ["motor", "kol", "anahtar", "fıskiye"]],
   ["Lambda sensörleri", ["lambda", "oksijen sensör"]],
   ["ABS sensörleri ve halkaları", ["abs sensör", "abs halka"]],
   ["Motor takozları", ["motor takoz", "şanzıman takoz"]],
