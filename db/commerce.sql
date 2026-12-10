@@ -690,6 +690,14 @@ DO $$ BEGIN
    CHECK(fitment_level IN ('guaranteed','likely','mismatch','unknown','no_vehicle'));
  END IF;
 END $$;
+-- Abandoned-cart report (#1866): when the product first entered this cart. A quantity change keeps it; a guest cart
+-- merged into an account keeps the older time. Lines from before the column stay NULL (age unknown, left out of the report).
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='commerce_cart_items'::regclass AND attname='added_at' AND NOT attisdropped) THEN
+  ALTER TABLE commerce_cart_items ADD COLUMN added_at timestamptz;
+  ALTER TABLE commerce_cart_items ALTER COLUMN added_at SET DEFAULT now();
+ END IF;
+END $$;
 -- Returns are recorded by operations per order line; several partial returns may add up to the ordered quantity.
 CREATE TABLE IF NOT EXISTS commerce_returns (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
