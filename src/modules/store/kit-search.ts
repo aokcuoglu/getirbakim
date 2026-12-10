@@ -11,6 +11,7 @@ const maintenanceWords = new Set(["bakim", "bakimi"]);
 const filterWords = new Set(["filtre", "filtresi", "filtreler", "filtreleri"]);
 const sizeWords = new Set(["lu", "li"]);
 const fusedSize = /^([345])(?:lu|li)$/;
+const fuelWords = new Set(["dizel", "dizelli", "benzin", "benzinli", "lpg", "lpgli", "hibrit", "hybrid", "elektrikli"]);
 const maxTokens = 8;
 
 /** Length of the kit phrase starting at `index` ("bakım seti", "periyodik bakım [seti]", "filtre seti"), 0 when none. */
@@ -32,14 +33,16 @@ export function kitSearchIntent(raw: string, mode: "all" | "code" = "all"): KitS
   if (!tokens.length || tokens.length > maxTokens) return null;
   const start = tokens.findIndex((_, index) => phraseLength(tokens, index) > 0);
   if (start < 0) return null;
-  const before = tokens.slice(0, start);
-  const after = tokens.slice(start + phraseLength(tokens, start));
+  const rest = [...tokens.slice(0, start), ...tokens.slice(start + phraseLength(tokens, start))];
+  // The package size ("3'lü", "3lü") stands anywhere around the phrase.
   let size: KitSearchIntent["size"] = null;
-  const last = before.at(-1);
-  const fused = last ? fusedSize.exec(last) : null;
-  if (fused) { size = Number(fused[1]) as 3 | 4 | 5; before.pop(); }
-  else if (last && sizeWords.has(last) && /^[345]$/.test(before.at(-2) ?? "")) { size = Number(before.at(-2)) as 3 | 4 | 5; before.splice(-2); }
-  const words = [...before, ...after].filter(token => token !== "icin");
+  for (let index = 0; index < rest.length && !size; index++) {
+    const fused = fusedSize.exec(rest[index]);
+    if (fused) { size = Number(fused[1]) as 3 | 4 | 5; rest.splice(index, 1); }
+    else if (/^[345]$/.test(rest[index]) && sizeWords.has(rest[index + 1] ?? "")) { size = Number(rest[index]) as 3 | 4 | 5; rest.splice(index, 2); }
+  }
+  // Fuel words name no vehicle ("dizel filtre seti"); they would match thousands of engines.
+  const words = rest.filter(token => token !== "icin" && !fuelWords.has(token));
   return { vehicleText: words.some(token => /[a-z]/.test(token)) ? words.join(" ") : "", size };
 }
 

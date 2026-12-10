@@ -15,6 +15,10 @@ test("maintenance-kit searches are recognised with their vehicle words and size"
     ["egea için bakım kiti", { vehicleText: "egea", size: null }],
     ["BAKIM ROBOTU", { vehicleText: "", size: null }],
     ["bakım seti 2020", { vehicleText: "", size: null }],
+    ["filtre seti 3'lü", { vehicleText: "", size: 3 }],
+    ["bakım seti 3lü clio", { vehicleText: "clio", size: 3 }],
+    ["dizel filtre seti", { vehicleText: "", size: null }],
+    ["benzinli clio bakım seti", { vehicleText: "clio", size: null }],
   ];
   for (const [raw, expected] of cases) assert.deepEqual(kitSearchIntent(raw), expected, raw);
 });
