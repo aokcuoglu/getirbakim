@@ -17,7 +17,7 @@ const schema = z.object({
   // that can carry that year, each card naming the engines it fits. Read only together with `model`.
   year: z.string().regex(/^(19|20)\d{2}$/).optional().catch(undefined),
   // Only products linked to the garage vehicle's engine type; the vehicle itself comes from the garage cookie.
-  fits: z.enum(["vehicle"]).optional().catch(undefined),
+  fits: z.enum(["vehicle", "unverified"]).optional().catch(undefined),
   // Engine oils meeting the garage vehicle's recommended oil: "viscosity", "approval" or both, comma separated.
   oil: z.string().max(40).regex(/^(viscosity|approval)(,(viscosity|approval))?$/).optional().catch(undefined),
   sort: z.enum(["relevance", "newest", "price-asc", "price-desc"]).optional().catch(undefined),
