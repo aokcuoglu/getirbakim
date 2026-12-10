@@ -17,15 +17,19 @@ const tckn = (digits: string) => {
   return tenth === d[9] && d.slice(0, 10).reduce((sum, digit) => sum + digit, 0) % 10 === d[10];
 };
 
+// Phone shapes read on the text as typed, so unrelated numbers around them ("A5 2012 2.0 143 beygir") never join into one:
+// with a 0 / 90 / +90 prefix the groups may be run together; without a prefix they must be separated.
+const phonePrefixed = /(?<!\d)(?:\+90[\s.-]?|90[\s.-]?|0[\s.-]?)\(?5\d{2}\)?[\s.\-/]?\d{3}[\s.\-/]?\d{2}[\s.\-/]?\d{2}(?!\d)/;
+const phoneSeparated = /(?<!\d)5\d{2}[\s.\-/]\d{3}[\s.\-/]\d{2}[\s.\-/]\d{2}(?!\d)/;
+
 /**
  * A question with an address, link, Turkish mobile number or national id (11 digits with a valid checksum) is never sent to
  * the model. Part and OEM numbers, however long, are fine.
  */
 export function sendableQuestion(text: string) {
   if (text.includes("@") || /http|www\./i.test(text)) return false;
-  const stripped = text.replace(/[\s.\-()/]/g, "");
-  if (/(?<!\d)(?:\+?90)?0?5\d{9}(?!\d)/.test(stripped)) return false;
-  return !(stripped.match(/\d+/g) ?? []).some(run => run.length === 11 && tckn(run));
+  if (phonePrefixed.test(text) || phoneSeparated.test(text)) return false;
+  return !(text.match(/(?<!\d)\d{11}(?!\d)/g) ?? []).some(tckn);
 }
 
 export const planSchema = z.strictObject({
@@ -74,7 +78,7 @@ Examples: "2015 Passat 1.6 TDI ön fren balatası" -> search, part "ön fren bal
  */
 export function sectionTitle(search: AssistantSearch, question: string, index: number, fitted: boolean) {
   const typed = new Set(normalizeSearchText(question).split(" "));
-  const words = (value: string) => value.split(/\s+/).filter(word => word && typed.has(normalizeSearchText(word)));
+  const words = (value: string) => value.split(/\s+/).filter(word => { const key = normalizeSearchText(word); return key && typed.has(key); });
   const part = words(search.part).join(" ");
   if (fitted) return part ? `Aracına uyan: ${part}` : "Aracına uyan ürünler";
   return [part, words(search.vehicle).join(" "), words(search.code).join(" ")].filter(Boolean).join(" ") || `Arama ${index + 1}`;
