@@ -12,17 +12,19 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { assistantMessages, initialAssistantState } from "@/modules/search/assistant-state";
+import { type AssistantState, assistantMessages, consentRefusal, initialAssistantState } from "@/modules/search/assistant-state";
 
 /** The question box and the answer of the part assistant (#1868); every answer text is finished on the server. */
 export function AssistantForm() {
   const [state, action, pending] = useActionState(askAssistant, initialAssistantState);
   const [question, setQuestion] = useState("");
-  const [consent, setConsent] = useState(false);
+  // Consent is per question: it is tied to the state it was ticked under, so every new result unticks the box (the question text stays).
+  const [consentState, setConsentState] = useState<AssistantState | null>(null);
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const answer = state.status === "answer" ? state.answer : null;
   const error = state.status === "error" ? state.message : "";
+  const consentError = error === consentRefusal;
   const status = error || (answer?.kind === "message" ? assistantMessages[answer.key]
     : answer ? `${answer.sections.reduce((sum, section) => sum + section.cards.length, 0)} ürün bulundu.` : "");
   // A new answer's heading takes focus, so a keyboard or screen-reader user lands on the results.
@@ -31,12 +33,14 @@ export function AssistantForm() {
     <form action={action} aria-busy={pending} noValidate className="grid gap-3">
       <label htmlFor={`${id}-question`} className="text-sm leading-5 font-semibold">Ne arıyorsun?</label>
       <Textarea id={`${id}-question`} name="question" rows={3} maxLength={300} value={question} onChange={event => setQuestion(event.target.value)}
-        aria-invalid={error ? true : undefined} aria-describedby={`${id}-notice`} className={cn(checkoutTextarea, "min-h-24")}
+        aria-invalid={error && !consentError ? true : undefined} aria-describedby={`${id}-notice`} className={cn(checkoutTextarea, "min-h-24")}
         placeholder="Örnek: 2015 Passat 1.6 TDI için ön fren balatası"/>
       <p id={`${id}-notice`} className="text-[13px] leading-5 text-muted-foreground">Kişisel bilgi yazma.</p>
       <Field orientation="horizontal" className="items-start gap-2.5">
-        <Checkbox id={`${id}-consent`} name="consent" checked={consent} onCheckedChange={value => setConsent(value === true)} className={checkoutCheckbox}/>
-        <FieldLabel htmlFor={`${id}-consent`} className="block text-sm leading-[22px] font-normal">Sorumun aramaya çevrilmesi için yurt dışındaki yapay zekâ hizmetine (Anthropic, ABD) aktarılmasına <Link href="/gizlilik-politikasi" target="_blank" rel="noopener" className="text-primary underline-offset-4 hover:underline">gizlilik politikasında</Link> açıklandığı üzere açık rıza veriyorum.</FieldLabel>
+        <Checkbox id={`${id}-consent`} name="consent" checked={consentState === state} onCheckedChange={value => setConsentState(value === true ? state : null)} className={checkoutCheckbox}
+          aria-invalid={consentError ? true : undefined} aria-describedby={`${id}-risk`}/>
+        <FieldLabel htmlFor={`${id}-consent`} className="block text-sm leading-[22px] font-normal">Sorumun aramaya çevrilmesi için yurt dışındaki yapay zekâ hizmetine (Anthropic, ABD) aktarılmasına <Link href="/gizlilik-politikasi" target="_blank" rel="noopener" className="text-primary underline-offset-4 hover:underline">gizlilik politikasında</Link> açıklandığı üzere açık rıza veriyorum.
+          <span id={`${id}-risk`} className="block text-[13px] leading-5 text-muted-foreground">ABD’de Türkiye’deki koruma düzeyine eşdeğer güvence bulunmayabilir.</span></FieldLabel>
       </Field>
       <Button type="submit" disabled={pending} className={cn(storeButton({ intent: "primary", size: "lg" }), "w-full disabled:cursor-wait sm:w-fit")}>{pending ? "Aranıyor…" : "Asistana sor"}</Button>
     </form>

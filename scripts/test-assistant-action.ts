@@ -48,6 +48,17 @@ test("flag off, signed out, a bad or personal question: no upstream request", as
   assert.equal(requests.length, 0);
 });
 
+test("any consent value but the ticked checkbox's \"on\" is refused with no upstream request", async () => {
+  signedIn();
+  const refusal = { status: "error", message: "Soruyu gönderebilmek için yurt dışına aktarıma açık rıza vermelisin." };
+  for (const value of ["off", "true", "", "ON", undefined]) {
+    const data = form("ön fren balatası", false);
+    if (value !== undefined) data.set("consent", value);
+    assert.deepEqual(await askAssistant(idle, data), refusal, `consent=${String(value)}`);
+  }
+  assert.equal(requests.length, 0);
+});
+
 test("without the consent checkbox the question is refused before the budget and any upstream request", { skip: !process.env.DATABASE_URL && "DATABASE_URL is not set" }, async () => {
   signedIn();
   await schema!.pool.query("TRUNCATE ai_search_usage, service_application_attempts");

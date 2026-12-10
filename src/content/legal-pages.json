@@ -3564,6 +3564,13 @@
                 "tag": "li",
                 "attrs": {},
                 "children": [
+                  "Parça Asistanı’na yazılan sorunun katalog aramasına çevrilmesi (isteğe bağlı, üye girişi gerekir): her soru için verilen açık rıza, KVKK madde 5/1 ve yurt dışına aktarım bakımından KVKK madde 9/6(a); ayrıntılar Yurt Dışına Aktarım bölümündedir."
+                ]
+              },
+              {
+                "tag": "li",
+                "attrs": {},
+                "children": [
                   "Çerez kullanmayan anonim ziyaret istatistikleri: meşru menfaat (KVKK madde 5/2(f)); istatistik kayıtlarında IP adresi tutulmaz, ayrıntılar Çerez Politikası’ndadır."
                 ]
               }
@@ -3585,7 +3592,7 @@
             "tag": "p",
             "attrs": {},
             "children": [
-              "Kişisel veriler, yalnızca siparişin ödenmesi ve teslimi için gerekli olduğu ölçüde paylaşılır: ödeme kuruluşu TAMI ile ödeme tutarı, ödeme referansı ve telefon numarası; Geliver gönderi hizmeti aracılığıyla Yurtiçi Kargo ile alıcı adı, e-posta, telefon, teslimat adresi, ürün adları ve adetleri, sipariş numarası ve tutarı. Sipariş bildirimleri, teslimat sonrası değerlendirme daveti ile e-posta doğrulama ve şifre yenileme bağlantıları gibi işlem e-postaları, sitenin barındırıldığı Amazon Web Services’in e-posta gönderim hizmeti (Amazon SES) üzerinden gönderilir; bu kapsamda ad, e-posta adresi ve e-posta içeriği veri işleyen sıfatıyla AWS tarafından işlenir. Onaylanan ürün değerlendirmeleri (puan, başlık, yorum, maskeli görünen ad ve tarih) ürün sayfasında herkese açık olarak yayınlanır. Bunun dışında üçüncü kişilere aktarılmaz ve satılmaz."
+              "Kişisel veriler, yalnızca siparişin ödenmesi ve teslimi için gerekli olduğu ölçüde paylaşılır: ödeme kuruluşu TAMI ile ödeme tutarı, ödeme referansı ve telefon numarası; Geliver gönderi hizmeti aracılığıyla Yurtiçi Kargo ile alıcı adı, e-posta, telefon, teslimat adresi, ürün adları ve adetleri, sipariş numarası ve tutarı. Sipariş bildirimleri, teslimat sonrası değerlendirme daveti ile e-posta doğrulama ve şifre yenileme bağlantıları gibi işlem e-postaları, sitenin barındırıldığı Amazon Web Services’in e-posta gönderim hizmeti (Amazon SES) üzerinden gönderilir; bu kapsamda ad, e-posta adresi ve e-posta içeriği veri işleyen sıfatıyla AWS tarafından işlenir. Onaylanan ürün değerlendirmeleri (puan, başlık, yorum, maskeli görünen ad ve tarih) ürün sayfasında herkese açık olarak yayınlanır. Bunun dışında üçüncü kişilere aktarılmaz ve satılmaz; isteğe bağlı Parça Asistanı’na yazılan soru metni ise açık rızanız hâlinde Yurt Dışına Aktarım bölümünde açıklandığı şekilde Anthropic’e aktarılır."
             ]
           },
           {
@@ -3639,14 +3646,14 @@
             "tag": "p",
             "attrs": {},
             "children": [
-              "Parça Asistanı. Üye girişi yapan kullanıcıların isteğe bağlı olarak kullanabildiği Parça Asistanı’na yazılan soru metni, sorunun kataloğumuzda aramaya çevrilmesi amacıyla Anthropic, PBC (ABD) tarafından sunulan yapay zekâ hizmetine gönderilir. Soruyla birlikte ad, e-posta, telefon, adres veya hesap bilgisi gönderilmez; telefon numarası, T.C. kimlik numarası veya e-posta adresi içeren sorular gönderilmeden reddedilir. Soru metni sitemizde saklanmaz; yalnızca günlük kullanım sayıları tutulur. Asistanı kullanmak zorunlu değildir; aynı aramayı site içi arama kutusuyla yapabilirsiniz."
+              "Parça Asistanı. Üye girişi yapan kullanıcıların isteğe bağlı olarak kullanabildiği Parça Asistanı’na yazılan soru metni, sorunun kataloğumuzda aramaya çevrilmesi amacıyla Anthropic, PBC (ABD) tarafından sunulan yapay zekâ hizmetine gönderilir. Soruyla birlikte ad, e-posta, telefon, adres veya hesap bilgisi gönderilmez; cep telefonu numarası, T.C. kimlik numarası veya e-posta adresi içeren sorular gönderilmeden reddedilir. Soru metni sitemizde saklanmaz; yalnızca kullanım sayıları (saatlik ve günlük) tutulur. Asistanı kullanmak zorunlu değildir; aynı aramayı site içi arama kutusuyla yapabilirsiniz."
             ]
           },
           {
             "tag": "p",
             "attrs": {},
             "children": [
-              "Bu aktarım, soruyu göndermeden önce formda verdiğiniz açık rızaya dayanır; rızanızı vermemeniz asistanı kullanamamanız dışında bir sonuç doğurmaz."
+              "Bu aktarım KVKK madde 9/6(a) uyarınca, muhtemel riskler hakkında bilgilendirilmeniz kaydıyla, soruyu göndermeden önce formda her soru için verdiğiniz açık rızaya dayanır: alıcının bulunduğu ABD için Kurulca verilmiş bir yeterlilik kararı ve bu aktarıma özgü bir standart sözleşme bulunmamaktadır; bu nedenle soru metniniz Türkiye’deki koruma düzeyine eşdeğer bir güvence olmaksızın işlenebilir. Rızanızı vermemeniz asistanı kullanamamanız dışında bir sonuç doğurmaz."
             ]
           }
         ]
@@ -4547,6 +4554,13 @@
                 "tag": "li",
                 "attrs": {},
                 "children": [
+                  "Parça Asistanı’na yazılan sorunun katalog aramasına çevrilmesi (isteğe bağlı, üye girişi gerekir): her soru için verilen açık rıza, KVKK madde 5/1 ve yurt dışına aktarım bakımından KVKK madde 9/6(a); ayrıntılar Yurt Dışına Aktarım bölümündedir."
+                ]
+              },
+              {
+                "tag": "li",
+                "attrs": {},
+                "children": [
                   "Çerez kullanmayan anonim ziyaret istatistikleri: meşru menfaat (KVKK madde 5/2(f)); istatistik kayıtlarında IP adresi tutulmaz, ayrıntılar Çerez Politikası’ndadır."
                 ]
               }
@@ -4568,7 +4582,7 @@
             "tag": "p",
             "attrs": {},
             "children": [
-              "Kişisel veriler, yalnızca siparişin ödenmesi ve teslimi için gerekli olduğu ölçüde paylaşılır: ödeme kuruluşu TAMI ile ödeme tutarı, ödeme referansı ve telefon numarası; Geliver gönderi hizmeti aracılığıyla Yurtiçi Kargo ile alıcı adı, e-posta, telefon, teslimat adresi, ürün adları ve adetleri, sipariş numarası ve tutarı. Sipariş bildirimleri, teslimat sonrası değerlendirme daveti ile e-posta doğrulama ve şifre yenileme bağlantıları gibi işlem e-postaları, sitenin barındırıldığı Amazon Web Services’in e-posta gönderim hizmeti (Amazon SES) üzerinden gönderilir; bu kapsamda ad, e-posta adresi ve e-posta içeriği veri işleyen sıfatıyla AWS tarafından işlenir. Onaylanan ürün değerlendirmeleri (puan, başlık, yorum, maskeli görünen ad ve tarih) ürün sayfasında herkese açık olarak yayınlanır. Bunun dışında üçüncü kişilere aktarılmaz ve satılmaz."
+              "Kişisel veriler, yalnızca siparişin ödenmesi ve teslimi için gerekli olduğu ölçüde paylaşılır: ödeme kuruluşu TAMI ile ödeme tutarı, ödeme referansı ve telefon numarası; Geliver gönderi hizmeti aracılığıyla Yurtiçi Kargo ile alıcı adı, e-posta, telefon, teslimat adresi, ürün adları ve adetleri, sipariş numarası ve tutarı. Sipariş bildirimleri, teslimat sonrası değerlendirme daveti ile e-posta doğrulama ve şifre yenileme bağlantıları gibi işlem e-postaları, sitenin barındırıldığı Amazon Web Services’in e-posta gönderim hizmeti (Amazon SES) üzerinden gönderilir; bu kapsamda ad, e-posta adresi ve e-posta içeriği veri işleyen sıfatıyla AWS tarafından işlenir. Onaylanan ürün değerlendirmeleri (puan, başlık, yorum, maskeli görünen ad ve tarih) ürün sayfasında herkese açık olarak yayınlanır. Bunun dışında üçüncü kişilere aktarılmaz ve satılmaz; isteğe bağlı Parça Asistanı’na yazılan soru metni ise açık rızanız hâlinde Yurt Dışına Aktarım bölümünde açıklandığı şekilde Anthropic’e aktarılır."
             ]
           },
           {
@@ -4622,14 +4636,14 @@
             "tag": "p",
             "attrs": {},
             "children": [
-              "Parça Asistanı. Üye girişi yapan kullanıcıların isteğe bağlı olarak kullanabildiği Parça Asistanı’na yazılan soru metni, sorunun kataloğumuzda aramaya çevrilmesi amacıyla Anthropic, PBC (ABD) tarafından sunulan yapay zekâ hizmetine gönderilir. Soruyla birlikte ad, e-posta, telefon, adres veya hesap bilgisi gönderilmez; telefon numarası, T.C. kimlik numarası veya e-posta adresi içeren sorular gönderilmeden reddedilir. Soru metni sitemizde saklanmaz; yalnızca günlük kullanım sayıları tutulur. Asistanı kullanmak zorunlu değildir; aynı aramayı site içi arama kutusuyla yapabilirsiniz."
+              "Parça Asistanı. Üye girişi yapan kullanıcıların isteğe bağlı olarak kullanabildiği Parça Asistanı’na yazılan soru metni, sorunun kataloğumuzda aramaya çevrilmesi amacıyla Anthropic, PBC (ABD) tarafından sunulan yapay zekâ hizmetine gönderilir. Soruyla birlikte ad, e-posta, telefon, adres veya hesap bilgisi gönderilmez; cep telefonu numarası, T.C. kimlik numarası veya e-posta adresi içeren sorular gönderilmeden reddedilir. Soru metni sitemizde saklanmaz; yalnızca kullanım sayıları (saatlik ve günlük) tutulur. Asistanı kullanmak zorunlu değildir; aynı aramayı site içi arama kutusuyla yapabilirsiniz."
             ]
           },
           {
             "tag": "p",
             "attrs": {},
             "children": [
-              "Bu aktarım, soruyu göndermeden önce formda verdiğiniz açık rızaya dayanır; rızanızı vermemeniz asistanı kullanamamanız dışında bir sonuç doğurmaz."
+              "Bu aktarım KVKK madde 9/6(a) uyarınca, muhtemel riskler hakkında bilgilendirilmeniz kaydıyla, soruyu göndermeden önce formda her soru için verdiğiniz açık rızaya dayanır: alıcının bulunduğu ABD için Kurulca verilmiş bir yeterlilik kararı ve bu aktarıma özgü bir standart sözleşme bulunmamaktadır; bu nedenle soru metniniz Türkiye’deki koruma düzeyine eşdeğer bir güvence olmaksızın işlenebilir. Rızanızı vermemeniz asistanı kullanamamanız dışında bir sonuç doğurmaz."
             ]
           }
         ]
