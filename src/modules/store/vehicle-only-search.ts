@@ -59,6 +59,9 @@ function lastYear(group: VehicleModelGroup, groups: VehicleModelGroup[]) {
 export function resolveVehicleOnly({ parsed, typedWords, wholeModelIds, groups, listedSlugs, make }: {
   parsed: ParsedSearch; typedWords: number; wholeModelIds: ReadonlySet<string>; groups: VehicleModelGroup[]; listedSlugs: ReadonlySet<string>; make: { name: string };
 }): VehicleOnlyMatch | null {
+  // A make alone ("renault", "vw") is no model: the make page is its address.
+  const makeWords = new Set(normalizeSearchText(make.name).split(" "));
+  if (parsed.terms.filter(term => term.required).every(term => term.alternatives.some(alternative => makeWords.has(alternative.value)))) return null;
   let units = groups.filter(group => group.models.some(model => wholeModelIds.has(model.id)));
   // "doblo" names the Doblo family, not also the "Doblo Cargo" or "Doblo Panorama" series that merely start with it.
   const spellings = new Set(parsed.terms.flatMap(term => term.alternatives.map(alternative => alternative.value)));
