@@ -450,6 +450,13 @@ test("the category counts the make and model pages link equal the category pages
   assert.equal((await categories.scopeCategoryCounts({ make: "bmw" })).size, 0);
 }));
 
+// The one statement behind the model × category and make × category sitemap files (#1857), run on the test schema.
+async function vehicleCategories(minimum?: number) {
+  const query = await sitemap.vehicleCategoryPathsQuery(minimum);
+  const { rows } = await schema.pool.query<{ kind: number; unit: number; slug: string }>(query.text, query.values);
+  return { rows, ...sitemap.vehicleCategoryPaths(rows, query) };
+}
+
 test("the model sitemaps list exactly the indexable model and model × category pages (#673)", () => inRequest(async () => {
   const units = (await import("../src/modules/store/vehicle-model-groups.server")).getVehicleModelGroups;
   const slugs = (await schema.pool.query<{ slug: string }>("SELECT slug FROM source_category_labels WHERE source='trodo' AND locale='tr'")).rows.map(row => row.slug);
@@ -470,11 +477,8 @@ test("the model sitemaps list exactly the indexable model and model × category 
   assert.equal(root.plainTotal, 12);
   assert.equal(listingIndexable(root.query, root.plainTotal ?? 0), false);
   assert.deepEqual((await sitemap.loadModelPaths()).sort(), models.sort());
-  assert.deepEqual((await sitemap.loadModelCategoryPaths()).sort(), modelCategories);
-  const atTenQuery = await sitemap.modelCategoryPathsQuery(10);
-  const { rows } = await schema.pool.query<{ unit: number; slug: string }>(atTenQuery.text, atTenQuery.values);
-  const atTen = rows.map(row => listingPath({ makeSlug: atTenQuery.units[row.unit].makeSlug, modelSlug: atTenQuery.units[row.unit].modelSlug, categorySlug: row.slug }));
-  assert.ok(atTen.includes("/kategori/fren/vw/golf-7"));
+  assert.deepEqual((await sitemap.loadVehicleCategoryPaths()).model.sort(), modelCategories);
+  assert.ok((await vehicleCategories(10)).model.includes("/kategori/fren/vw/golf-7"));
 }));
 
 test("listedCatalogIdsSql returns exactly the listed rows of the catalog view (#1774)", () => inRequest(async () => {
@@ -525,13 +529,22 @@ test("listedCatalogIdsSql returns exactly the listed rows of the catalog view (#
   }
 }));
 
+test("one statement lists both the model × category and make × category pages (#1857)", () => inRequest(async () => {
+  // vw × fren has 9 products: the make page is listed at minimum 9 and not at 10, in the same execution as the model pages.
+  const atNine = await vehicleCategories(9), atTen = await vehicleCategories(10);
+  assert.ok(atNine.make.includes("/kategori/fren/vw") && !atTen.make.includes("/kategori/fren/vw"));
+  assert.ok(atTen.model.includes("/kategori/fren/vw/golf-7"));
+  const atOne = await vehicleCategories(1);
+  assert.ok(atOne.model.includes("/kategori/fren/vw/golf-7") && atOne.make.includes("/kategori/fren/vw"));
+  assert.ok(atOne.rows.every(row => row.kind === 0 || row.kind === 1));
+  assert.ok(atOne.rows.some(row => row.kind === 0) && atOne.rows.some(row => row.kind === 1));
+  const order = atOne.rows.map(row => [row.kind, row.unit]);
+  assert.deepEqual(order, [...order].sort((a, b) => a[0] - b[0] || a[1] - b[1]));
+}));
+
 test("the make × category sitemap lists exactly the indexable make × category pages (#1224)", () => inRequest(async () => {
   const slugs = (await schema.pool.query<{ slug: string }>("SELECT slug FROM source_category_labels WHERE source='trodo' AND locale='tr'")).rows.map(row => row.slug);
-  const pages = async (minimum?: number) => {
-    const { text, values, units } = await sitemap.makeCategoryPathsQuery(minimum);
-    const { rows } = await schema.pool.query<{ unit: number; slug: string }>(text, values);
-    return rows.map(row => listingPath({ makeSlug: units[row.unit], categorySlug: row.slug })).filter(path => path.endsWith("/vw")).sort();
-  };
+  const pages = async (minimum?: number) => (await vehicleCategories(minimum)).make.filter(path => path.endsWith("/vw")).sort();
   const expected: string[] = [], indexable: string[] = [];
   for (const category of slugs) {
     const listing = await load.findListing({ category, make: "vw", search: {} });
@@ -559,11 +572,7 @@ test("model × category SQL threshold sits at 24 products: 24 is listed, 23 is n
     const dacia = await groups.getVehicleModelGroups("3");
     const slugOf = (modelId: string) => dacia.find(group => group.models.some(model => model.id === modelId))!.slug;
     const [logan, sandero] = [slugOf("60"), slugOf("61")];
-    const paths = async (minimum?: number) => {
-      const query = await sitemap.modelCategoryPathsQuery(minimum);
-      const { rows } = await schema.pool.query<{ unit: number; slug: string }>(query.text, query.values);
-      return rows.map(row => listingPath({ makeSlug: query.units[row.unit].makeSlug, modelSlug: query.units[row.unit].modelSlug, categorySlug: row.slug }));
-    };
+    const paths = async (minimum?: number) => (await vehicleCategories(minimum)).model;
     const loganPath = listingPath({ makeSlug: "dacia", modelSlug: logan, categorySlug: "filtre" });
     const sanderoPath = listingPath({ makeSlug: "dacia", modelSlug: sandero, categorySlug: "filtre" });
     const page = (model: string) => load.findListing({ category: "filtre", make: "dacia", model, search: {} });
@@ -587,21 +596,13 @@ test("a product in two categories under one ancestor, fitting two models of one 
   // it in a second member model of the same unit: golf-7 × fren stays at 10 products and vw × fren at 9.
   await fit("storefront_model_fits", 11, "g3");
   try {
-    const pages = async (minimum: number) => {
-      const { text, values, units } = await sitemap.makeCategoryPathsQuery(minimum);
-      const { rows } = await schema.pool.query<{ unit: number; slug: string }>(text, values);
-      return rows.map(row => listingPath({ makeSlug: units[row.unit], categorySlug: row.slug }));
-    };
+    const pages = async (minimum: number) => (await vehicleCategories(minimum)).make;
     assert.ok((await pages(9)).includes("/kategori/fren/vw"));
     assert.ok(!(await pages(10)).includes("/kategori/fren/vw"));
-    const model = async (minimum: number) => {
-      const { text, values, units } = await sitemap.modelCategoryPathsQuery(minimum);
-      const { rows } = await schema.pool.query<{ unit: number; slug: string }>(text, values);
-      return rows.map(row => listingPath({ makeSlug: units[row.unit].makeSlug, modelSlug: units[row.unit].modelSlug, categorySlug: row.slug }));
-    };
+    const model = async (minimum: number) => (await vehicleCategories(minimum)).model;
     assert.ok((await model(10)).includes("/kategori/fren/vw/golf-7"));
     assert.ok(!(await model(11)).includes("/kategori/fren/vw/golf-7"));
-    assert.deepEqual(await sitemap.loadModelCategoryPaths(), []);
+    assert.deepEqual((await sitemap.loadVehicleCategoryPaths()).model, []);
   } finally {
     await schema.pool.query("DELETE FROM storefront_model_fits WHERE model_id=11 AND supplier_item_id=$1", [ids.g3]);
   }
@@ -740,7 +741,7 @@ test("hidden description models and a vehicle decision (#661, #583) leave the ma
   assert.equal(listingIndexable(page.query, page.plainTotal ?? 0), false);
   assert.equal((await load.findListing({ category: "fren", make: "vw", model: "golf-7", search: {} }))?.plainTotal, 8);
   assert.deepEqual(await sitemap.loadModelPaths(), []);
-  assert.deepEqual(await sitemap.loadModelCategoryPaths(), []);
+  assert.deepEqual((await sitemap.loadVehicleCategoryPaths()).model, []);
   const nodes = (await schema.pool.query<{ id: number; slug: string }>("SELECT category_id AS id,slug FROM source_category_labels WHERE source='trodo'")).rows;
   for (const scope of [{ make: "vw", model: "golf-7" }, { make: "vw", model: "tiguan-7" }, { make: "vw" }]) {
     const counts = await categories.scopeCategoryCounts(scope);
