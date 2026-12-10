@@ -3,10 +3,13 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { addRecentSearch, clearRecentSearches, parseRecentSearches, readRecentSearches, saveRecentSearch } from "../src/components/navigation/recent-searches";
 import { shownProductName } from "../src/modules/store/product-name";
-import { normalizeSearchText, parseSearchQuery, phraseKey, prefixTsQuery } from "../src/modules/search/query";
+import { normalizeSearchText, parseSearchQuery, phraseKey, prefixTsQuery, vehicleNameQuery } from "../src/modules/search/query";
 import { typeNameExactQueries, typeNameFirstPage, typeNamePrefixQuery, typeNameRankBoosts, typeNameTsQueries } from "../src/modules/search/type-names";
 import { mergeNameSuggestions } from "../src/modules/store/name-suggestions";
 import { searchPath } from "../src/modules/seo/paths";
+import { resolveVehicleOnly, vehicleOnlyWords } from "../src/modules/store/vehicle-only-search";
+import { vehicleModelGroups } from "../src/modules/store/vehicle-model-groups";
+import type { VehicleModel } from "../src/modules/store/vehicle-catalog";
 import { isEnglishTypeName, turkishTypeName, typeNameEntries } from "../src/modules/store/suggestion-names";
 import { nextHeaderPin, PIN_HIDE_DOWN, PIN_SHOW_UP, type HeaderPin, type PinTrack } from "../src/components/layout/header-pin-state";
 
@@ -361,4 +364,68 @@ test("roman numerals and generation numbers read alike (#1861)", () => {
   assert.equal(prefixTsQuery(parseSearchQuery("vites")), "('vites':*)");
   assert.equal(prefixTsQuery(parseSearchQuery("iveco")), "('iveco':*)");
   assert.equal(prefixTsQuery(parseSearchQuery("tesla model y")), "('tesla':*) & ('y':*)");
+});
+
+test("a vehicle name keeps vehicle synonyms and drops part synonyms (#1873)", () => {
+  const spellings = (query: string, text: string) => vehicleNameQuery(query).terms.find(term => term.text === text)?.alternatives.map(a => a.value) ?? [];
+  assert.deepEqual(spellings("buji", "buji"), ["buji"]);
+  assert.deepEqual(spellings("fren", "fren"), ["fren"]);
+  assert.ok(spellings("reno clio", "reno").includes("renault"));
+  assert.ok(spellings("megan 4", "megan").includes("megane"));
+  assert.ok(spellings("vw golf", "vw").includes("volkswagen"));
+  // Whole words only: "hava" is not "HAVAL".
+  assert.ok(vehicleNameQuery("hava").terms[0].alternatives.every(a => !a.prefix));
+  assert.deepEqual(vehicleNameQuery("golf 2018").years, [2018]);
+});
+
+test("only a vehicle name can be a vehicle-only search (#1873)", () => {
+  for (const [raw, mode] of [["clio 6", "code"], ["", "all"], ["a b c d e f g", "all"], ["clio 6 bakım seti", "all"], ["clio 2019 2020", "all"], ["6", "all"], ["vi", "all"], ["2019", "all"]] as const) assert.equal(vehicleOnlyWords(raw, mode), null, `${raw} ${mode}`);
+  assert.deepEqual(vehicleOnlyWords("Renault Clio VI", "all")?.words, ["renault", "clio", "vi"]);
+  assert.equal(vehicleOnlyWords("golf", "all")?.words.length, 1);
+});
+
+const model = (id: string, name: string, dateFrom: string | null, dateTo: string | null): VehicleModel => ({ id, brandId: "1", name, dateFrom, dateTo });
+const clioModels = [model("1", "CLIO IV", "2012-11", "2021-01"), model("2", "CLIO V", "2019-06", null), model("3", "CLIO VI", "2025-10", null), model("4", "CLIO BOX", "1998-01", "2005-01")];
+const doblo = [model("11", "DOBLO (119, 223)", "2001-01", "2010-12"), model("12", "DOBLO (152, 263)", "2010-02", null), model("13", "DOBLO CARGO (263)", "2010-02", null)];
+const golf = [model("21", "GOLF VII (5G1)", "2012-08", "2020-12"), model("22", "GOLF VII Variant (BA5)", "2013-04", "2020-12"), model("23", "GOLF SPORTSVAN (AM1)", "2014-02", "2020-12"), model("24", "POLO VI (AW1)", "2017-06", null)];
+const resolve = (raw: string, models: VehicleModel[], whole: string[], options: { unlisted?: string[]; make?: string } = {}) => {
+  const read = vehicleOnlyWords(raw, "all")!;
+  const groups = vehicleModelGroups(models);
+  return resolveVehicleOnly({ parsed: read.parsed, typedWords: read.words.length, wholeModelIds: new Set(whole), groups,
+    listedSlugs: new Set(groups.filter(group => !options.unlisted?.some(id => group.models.some(member => member.id === id))).map(group => group.slug)), make: { name: options.make ?? "RENAULT" } });
+};
+
+test("a vehicle-only search leads to its model, or lets the shopper choose the generation (#1873)", () => {
+  const slugs = (match: ReturnType<typeof resolve>) => match?.kind === "choose" ? match.units.map(unit => unit.slug) : match?.kind === "model" ? [match.unit.slug] : null;
+  const one = resolve("renault clio 6", clioModels, ["3"]);
+  assert.deepEqual(slugs(one), ["clio-6"]);
+  assert.equal(one?.kind === "model" && one.redirect, true);
+  assert.equal(one?.kind === "model" && one.unit.path, "/yedek-parca/renault/clio-6");
+  // One word never redirects: the block offers the page.
+  const single = resolve("clio", clioModels, ["3"]);
+  assert.equal(single?.kind === "model" && single.redirect, false);
+  // Several generations: newest first, the make page for the rest.
+  const several = resolve("renault clio", clioModels, ["1", "2", "3"]);
+  assert.deepEqual(slugs(several), ["clio-6", "clio-5", "clio-4"]);
+  assert.equal(several?.kind === "choose" && several.total, 3);
+  assert.equal(several?.kind === "choose" && several.make.path, "/yedek-parca/renault");
+  // A year picks the generations built then; the open Clio V ends where Clio VI starts.
+  assert.deepEqual(slugs(resolve("renault clio 2020", clioModels, ["1", "2", "3"])), ["clio-5", "clio-4"]);
+  assert.deepEqual(slugs(resolve("renault clio 2026", clioModels, ["1", "2", "3"])), ["clio-6"]);
+  // A year no unit was built in leaves the years out.
+  assert.equal(slugs(resolve("renault clio 1960", clioModels, ["1", "2", "3"]))?.length, 3);
+  // An unlisted unit has no page to lead to.
+  assert.deepEqual(slugs(resolve("renault clio", clioModels, ["1", "2", "3"], { unlisted: ["3"] })), ["clio-5", "clio-4"]);
+  assert.equal(resolve("renault clio", clioModels, ["3"], { unlisted: ["3"] }), null);
+  assert.equal(resolve("renault clio", clioModels, []), null);
+  // Body styles of one generation are one unit; the exact family wins over "Doblo Cargo".
+  assert.deepEqual(slugs(resolve("volkswagen golf 7", golf, ["21", "22"], { make: "VOLKSWAGEN" })), ["golf-7"]);
+  const fiat = resolve("fiat doblo 2016", doblo, ["11", "12", "13"], { make: "FIAT" });
+  assert.equal(fiat?.kind, "model");
+  assert.equal(fiat?.kind === "model" && fiat.unit.years, "2010–günümüz");
+  // A make alone is no model.
+  assert.equal(resolve("renault", clioModels, ["1", "2", "3"]), null);
+  assert.equal(resolve("reno", clioModels, ["1", "2", "3"]), null);
+  // Two families are no single vehicle.
+  assert.equal(resolve("volkswagen", golf, ["21", "24"], { make: "VOLKSWAGEN" }), null);
 });

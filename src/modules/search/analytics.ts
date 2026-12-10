@@ -1,16 +1,27 @@
 import "server-only";
 // Callers check the admin session for reads and edits; the storefront records searches.
+import { headers } from "next/headers";
 import { db } from "@/lib/db";
+import { isCrawlerUserAgent } from "@/lib/crawler-user-agent";
 import { normalizeSearchText, normalizeSynonym, searchTooShort } from "./query";
 import type { SearchMode } from "./sql";
 
 const retentionDays = 180;
+
+/** Whether the current request is a shopper's: crawlers and router prefetches are not counted as searches. */
+export async function shopperSearchRequest() {
+  const request = await headers();
+  const prefetch = request.has("next-router-prefetch") || /prefetch/i.test(request.get("sec-purpose") ?? request.get("purpose") ?? "");
+  return !isCrawlerUserAgent(request.get("user-agent")) && !prefetch;
+}
 
 /** Counts one storefront search (first result page, #822). Never throws: a failed count must not break the page. */
 export async function recordSearch(input: {
   query: string; mode: SearchMode; total: number; correctedQuery?: string | null;
   /** typeNameFirstPage of the first page (#989); null when the query names no type. */
   typeNameFirstPage?: number | null;
+  /** The search led straight to a page (a vehicle-only redirect, #1873), so it can never get a result click; unused until click tracking reads it. */
+  engaged?: true;
 }) {
   if (searchTooShort(input.query)) return;
   const query = normalizeSearchText(input.query.slice(0, 120)).slice(0, 120);
