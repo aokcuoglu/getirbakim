@@ -236,3 +236,15 @@ test("a model page's model year is read, kept in links and never indexed (#1756)
   assert.equal(listingUrl(query, {year: undefined}), "/yedek-parca/peugeot/3008-2");
   for (const year of ["19", "1850", "2019a", "abcd"]) assert.equal(parseCatalogQuery({year}).year, undefined);
 });
+test("the unverified-fit filter is parsed, shown as a chip, carried through sort and page, and never indexed (#1867)", () => {
+  assert.equal(parseCatalogQuery({fits:"unverified"}).fits,"unverified");
+  assert.equal(parseCatalogQuery({fits:"vehicle"}).fits,"vehicle");
+  assert.equal(parseCatalogQuery({fits:"other"}).fits,undefined);
+  const [chip]=activeFilters({fits:"unverified"},[],{vehicleName:"Volkswagen Golf 1.6 TDI"});
+  assert.equal(chip.label,"Uyumluluğu doğrulanmamış");
+  assert.deepEqual(chip.remove,{fits:undefined});
+  assert.equal(isPanelFilter(chip),false);
+  assert.equal(listingUrl({category:"fren",fits:"unverified"},{sort:"price-asc"}),"/kategori/fren?fits=unverified&sort=price-asc");
+  assert.equal(listingUrl({category:"fren",fits:"unverified"},{page:"2"}),"/kategori/fren?fits=unverified&page=2");
+  assert.equal(isIndexableListing({fits:"unverified"}),false);
+});

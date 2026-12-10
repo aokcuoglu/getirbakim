@@ -294,6 +294,45 @@ test("a brand listing's deep stock-filtered price page and its stored order neve
   }
 });
 
+test("fits=unverified lists the listing's products the vehicle has no fit for, in the plain order (#1867)", async () => {
+  const context = { vehicleTypeId: String(GOLF) };
+  const plain = await catalog.browseProducts({}, {});
+  const expected = idsOf(plain.items).filter(id => !fittingKeys.map(key => ids[key]).includes(id));
+  assert.deepEqual(new Set(expected), new Set([ids.ate1, ids.ate2, ids.mann2]));
+  const unverified = await catalog.browseProducts({ fits: "unverified" }, context);
+  assert.deepEqual(idsOf(unverified.items), expected);
+  assert.equal(unverified.total, 3);
+  assert.equal(unverified.total, plain.total - (await catalog.browseProducts({ fits: "vehicle" }, context)).total);
+  // A page past the last one reads the last, as every listing does; the live exclusion gives the same ids as the cached walk.
+  assert.deepEqual(idsOf((await catalog.browseProducts({ fits: "unverified", page: "2" }, context)).items), expected);
+  assert.deepEqual(idsOf((await catalog.browseProducts({ fits: "unverified", availability: "in_stock" }, context)).items).sort(), [...expected].sort());
+  // Every product of a vehicle without fits is unverified.
+  assert.equal((await catalog.browseProducts({ fits: "unverified" }, { vehicleTypeId: String(CLIO) })).total, plain.total);
+});
+
+test("fits=unverified keeps the search, the price order and the brand filter (#1867)", async () => {
+  const context = { vehicleTypeId: String(GOLF) };
+  const searched = await catalog.browseProducts({ q: "fren balatası", fits: "unverified" }, context);
+  assert.deepEqual(idsOf(searched.items), [ids.ate1]);
+  assert.equal(searched.total, 1);
+  const cheapest = await catalog.browseProducts({ fits: "unverified", sort: "price-asc" }, context);
+  assert.deepEqual(idsOf(cheapest.items), [ids.mann2, ids.ate1, ids.ate2]);
+  const branded = await catalog.browseProducts({ fits: "unverified", brand: "ATE" }, context);
+  assert.deepEqual(new Set(idsOf(branded.items)), new Set([ids.ate1, ids.ate2]));
+  assert.equal(branded.total, 2);
+  // The stock filter reads the listing, not the exclusion, as its scope: the same ids with and without it.
+  const inStock = await catalog.browseProducts({ fits: "unverified", availability: "in_stock", sort: "price-desc" }, context);
+  assert.deepEqual(idsOf(inStock.items), [ids.ate2, ids.ate1, ids.mann2]);
+});
+
+test("fits=unverified without a vehicle is the plain listing and shares its facets (#1867)", async () => {
+  const plain = await catalog.browseProducts({}, {});
+  const withoutVehicle = await catalog.browseProducts({ fits: "unverified" }, {});
+  assert.deepEqual(idsOf(withoutVehicle.items), idsOf(plain.items));
+  assert.equal(withoutVehicle.total, plain.total);
+  assert.deepEqual(await catalog.catalogFacets({ fits: "unverified" }, { vehicleTypeId: String(GOLF) }), await catalog.catalogFacets({}, {}));
+});
+
 // No stored stock set: a fresh process lists a stock change at once, without a sync or an epoch bump (#1429). A running
 // process's listing follows it with its count and page caches (10 minutes), as before.
 test("a scoped stock filter reads stock live (#1429)", async () => {
