@@ -4,9 +4,11 @@ import Link from "next/link";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { askAssistant } from "@/app/(store)/asistan/actions";
 import { HomeProductCardView } from "@/components/home-product-card-view";
-import { checkoutTextarea } from "@/components/checkout-field-classes";
+import { checkoutCheckbox, checkoutTextarea } from "@/components/checkout-field-classes";
 import { storeErrorBox } from "@/components/store-alert-classes";
 import { storeButton } from "@/components/store-button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
@@ -16,6 +18,7 @@ import { assistantMessages, initialAssistantState } from "@/modules/search/assis
 export function AssistantForm() {
   const [state, action, pending] = useActionState(askAssistant, initialAssistantState);
   const [question, setQuestion] = useState("");
+  const [consent, setConsent] = useState(false);
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const answer = state.status === "answer" ? state.answer : null;
@@ -30,7 +33,11 @@ export function AssistantForm() {
       <Textarea id={`${id}-question`} name="question" rows={3} maxLength={300} value={question} onChange={event => setQuestion(event.target.value)}
         aria-invalid={error ? true : undefined} aria-describedby={`${id}-notice`} className={cn(checkoutTextarea, "min-h-24")}
         placeholder="Örnek: 2015 Passat 1.6 TDI için ön fren balatası"/>
-      <p id={`${id}-notice`} className="text-[13px] leading-5 text-muted-foreground">Sorun, aramaya çevrilmek üzere yurt dışındaki bir yapay zekâ hizmetine (Anthropic) gönderilir. Kişisel bilgi yazma.</p>
+      <p id={`${id}-notice`} className="text-[13px] leading-5 text-muted-foreground">Kişisel bilgi yazma.</p>
+      <Field orientation="horizontal" className="items-start gap-2.5">
+        <Checkbox id={`${id}-consent`} name="consent" checked={consent} onCheckedChange={value => setConsent(value === true)} className={checkoutCheckbox}/>
+        <FieldLabel htmlFor={`${id}-consent`} className="block text-sm leading-[22px] font-normal">Sorumun aramaya çevrilmesi için yurt dışındaki yapay zekâ hizmetine (Anthropic, ABD) aktarılmasına <Link href="/gizlilik-politikasi" target="_blank" rel="noopener" className="text-primary underline-offset-4 hover:underline">gizlilik politikasında</Link> açıklandığı üzere açık rıza veriyorum.</FieldLabel>
+      </Field>
       <Button type="submit" disabled={pending} className={cn(storeButton({ intent: "primary", size: "lg" }), "w-full disabled:cursor-wait sm:w-fit")}>{pending ? "Aranıyor…" : "Asistana sor"}</Button>
     </form>
     <p aria-live="polite" role="status" className={error ? cn(storeErrorBox, "mb-0") : answer?.kind === "message" ? "rounded-xl bg-tint p-4 text-sm leading-6" : "sr-only"}>{status}</p>

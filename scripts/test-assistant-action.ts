@@ -14,7 +14,7 @@ let closeDb: (() => Promise<void>) | undefined;
 let askAssistant: typeof import("../src/app/(store)/asistan/actions").askAssistant;
 const requests: string[] = [];
 const env = { ...process.env };
-const form = (question: string) => { const data = new FormData(); data.set("question", question); return data; };
+const form = (question: string, consent = true) => { const data = new FormData(); data.set("question", question); if (consent) data.set("consent", "on"); return data; };
 const accountId = "6f1c2d3e-0000-4000-8000-000000000007";
 const idle = { status: "idle" } as const;
 const signedIn = () => { account = { id: accountId, name: "Test", email: "a@example.invalid", role: "customer", approved: true, discount_percent: 0 }; };
@@ -46,6 +46,14 @@ test("flag off, signed out, a bad or personal question: no upstream request", as
   assert.equal((await askAssistant(idle, form("abc"))).status, "error");
   assert.deepEqual(await askAssistant(idle, form("beni 05321234567 numarasından ara")), { status: "error", message: "Soruna telefon, e-posta gibi kişisel bilgi yazma." });
   assert.equal(requests.length, 0);
+});
+
+test("without the consent checkbox the question is refused before the budget and any upstream request", { skip: !process.env.DATABASE_URL && "DATABASE_URL is not set" }, async () => {
+  signedIn();
+  await schema!.pool.query("TRUNCATE ai_search_usage, service_application_attempts");
+  assert.deepEqual(await askAssistant(idle, form("ön fren balatası", false)), { status: "error", message: "Soruyu gönderebilmek için yurt dışına aktarıma açık rıza vermelisin." });
+  assert.equal(requests.length, 0);
+  assert.equal((await schema!.pool.query("SELECT 1 FROM ai_search_usage")).rowCount, 0, "a refused question spends no budget");
 });
 
 test("a full hourly budget answers with the limit message without a request", { skip: !process.env.DATABASE_URL && "DATABASE_URL is not set" }, async () => {
