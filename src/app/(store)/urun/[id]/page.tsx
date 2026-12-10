@@ -29,7 +29,7 @@ import {categoryPath} from "@/modules/store/category-tree";
 import { getManufacturerLogos } from "@/modules/store/manufacturer-logos";
 import { ManufacturerBadge } from "@/components/manufacturer-badge";
 import { manufacturerPathForLabel } from "@/modules/store/manufacturers.server";
-import { shopperPartName, shopperTitle, brandedPartName } from "@/modules/store/shopper-name";
+import { shopperPartName, vehicleFitLine, brandedPartName } from "@/modules/store/shopper-name";
 import { garageTitleVehicle } from "@/modules/store/shopper-vehicle.server";
 import { hasStoreEquivalents, shopperDescription, shopperReferenceRows } from "@/modules/store/shopper-references";
 import { ProductGallery } from "@/components/product-gallery";
@@ -303,8 +303,9 @@ export default async function Detail({ params, searchParams }: { params: Promise
     vehicles.length ? vehicles : descriptionModels.map(row => ({ vehicleTypeId: null, modelId: row.modelId })), fitmentOverrides.removed);
   // "Unknown" because of unlinked rows of other makes only (a Golf against LADA rows) is a plain "not listed" (#876).
   const makeOf = (text: string) => fitmentLabels({ model: text }, makeNames).makeKey;
-  // The heading leads with the garage vehicle when the product fits it (#1844): "Renault Clio V (2019–2023) TRW Ön Fren Balatası".
-  const heading = shopperTitle(partName, brand, fitment === "guaranteed" || fitment === "likely" ? titleVehicle : null);
+  // The heading is the part name; the garage vehicle an engine-type link fits is its own line (#1864).
+  const heading = partName;
+  const fitLine = fitment === "guaranteed" ? vehicleFitLine(titleVehicle) : null;
   const notListed = vehicleNotListed(notListedInput({ level: fitment, vehicle: garageVehicle, vehicleMake: vehicle ? makeOf(vehicle.make) : "",
     rows: vehicles, vehicleModels: fallbacks.vehicleModels, makeOf }));
   // The enrichment's specifications with the admin's edited, hidden and added keys (#603), labelled in Turkish like the catalog cards (#622).
@@ -374,15 +375,13 @@ export default async function Detail({ params, searchParams }: { params: Promise
         <div className="min-w-0">
           <p className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] leading-5 text-muted-foreground">
             {brand && <span className="font-semibold tracking-[.3px] text-foreground uppercase">{brand}</span>}
-            {brand && partName !== heading && <span aria-hidden className="h-3.5 border-l border-border"/>}
-            {partName !== heading && <span>{partName}</span>}
           </p>
           <h1 className="mb-2 text-[30px] leading-[38px] font-bold tracking-[-.02em] wrap-anywhere max-[1000px]:text-[26px] max-[1000px]:leading-[34px] max-[750px]:text-2xl max-[750px]:leading-8 max-[750px]:tracking-[-.5px]">{heading}</h1>
+          {fitLine && <p className="mb-2 flex items-center gap-1.5 text-[15px] leading-6 font-semibold text-success"><StoreIcon name="circle-check" size={17}/>{fitLine}</p>}
           {reviews && <a className="mb-2 inline-flex min-h-11 items-center gap-2 text-[13px] text-primary hover:underline" href={`#${reviewsAnchor}`}><RatingStars value={reviews.average} small/>{ratingText(reviews.average)} · {reviews.total} değerlendirme</a>}
           {intro && <p className="mb-3 text-[15px] leading-6 wrap-anywhere text-muted-foreground">{intro}</p>}
           <div className={cn("mt-2 flex min-h-[52px] items-center gap-3 rounded-xl border px-4 py-2.5", vehicle ? "border-selected bg-accent" : "border-transparent bg-warning-subtle")}>{vehicle ? <StoreIcon name="car-front" size={20} className="shrink-0 text-primary"/> : <StoreIcon name="circle-alert" size={20} className="shrink-0 text-chart-3"/>}<GarageButton vehicle={shown} variant="product"/></div>
           <div className="mt-2 flex flex-col gap-2 empty:hidden">
-            {fitment === "guaranteed" && <p className={cn(garageNote, "text-success")}><StoreIcon name="clipboard-check" size={17}/>Garajındaki {shown!.makeLabel} {shown!.modelLabel}, bu ürünün uyumluluk listesinde yer alıyor.</p>}
             {fitment === "likely" && (descriptionModels.length
               ? <p className={cn(garageNote, "text-warning")}><StoreIcon name="info" size={17}/>Garajındaki {shown!.makeLabel} {shown!.modelLabel} modeli ürün açıklamasında geçiyor; motor tipi doğrulanmadı, siparişten önce OEM kodunu kontrol et.</p>
               : <p className={cn(garageNote, "text-warning")}><StoreIcon name="info" size={17}/>Garajındaki {shown!.makeLabel} {shown!.modelLabel} modeli listede; motor tipini <a className="underline" href="#uyumlu-araclar">uyumlu araçlar</a> tablosundan doğrula.</p>)}

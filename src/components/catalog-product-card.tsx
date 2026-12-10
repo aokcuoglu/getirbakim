@@ -26,7 +26,7 @@ export function CatalogProductCard({model:m}:{model:ListingCardModel}){
  <div className="product-card-heading">
   <Link className="product-card-title" href={m.href} title={m.title}>{m.title}</Link>
   <div className="product-card-meta">
-   {m.fit==="match"?<Link data-slot="badge" data-variant="default" className="product-card-fit product-card-fit-match" href={m.href+"#uyumlu-araclar"}>ARACINA UYAR</Link>
+   {m.fit==="match"?<Link data-slot="badge" data-variant="default" className={cn("product-card-fit product-card-fit-match",m.fitLine&&"product-card-fit-line")} href={m.href+"#uyumlu-araclar"}>{m.fitLine??"ARACINA UYAR"}</Link>
      :m.fit==="listed"&&<Link data-slot="badge" data-variant="default" className="product-card-fit product-card-fit-vehicle" href={m.href+"#uyumlu-araclar"}>ARAÇ LİSTESİ</Link>}
   </div>
  </div>
