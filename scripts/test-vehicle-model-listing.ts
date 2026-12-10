@@ -477,6 +477,40 @@ test("the model sitemaps list exactly the indexable model and model × category 
   assert.ok(atTen.includes("/kategori/fren/vw/golf-7"));
 }));
 
+test("listedCatalogIdsSql returns exactly the listed rows of the catalog view (#1774)", () => inRequest(async () => {
+  const extra = async (key: string, over: { supplier?: string; company?: string; warehouse?: string; presence?: string; conflicting?: boolean; stock?: object | null }) => {
+    const { rows } = await schema.pool.query<{ id: string }>(`INSERT INTO supplier_items(supplier,company,list_group,warehouse,code,product_data,price_data,stock_data,
+      product_count,price_count,stock_count,presence,conflicting,first_seen_at,last_seen_at,changed_at)
+      VALUES($1,$2,'G',$3,$4,$5,$6,$7,1,1,1,$8,$9,now(),now(),now()) RETURNING id::text`,
+      [over.supplier ?? "basbug", over.company ?? basbug, over.warehouse ?? "MRK", `LI ${key}`, { uk: "TESTBRAND", ac: `${key} PARCA`, dc: "TL" }, { nf: 100 },
+        over.stock === undefined ? { stok: 1 } : over.stock, over.presence ?? "present", over.conflicting ?? false]);
+    return rows[0].id;
+  };
+  const created = [
+    await extra("shadowed", {}), await extra("pending", { presence: "pending_missing" }), await extra("inactive", { presence: "inactive" }),
+    await extra("conflicting", { conflicting: true }), await extra("other-warehouse", { warehouse: "ABC" }),
+    await extra("dinamik-no-stock", { supplier: "dinamik", stock: null }), await extra("outside", { company: "NOT-A-STOREFRONT-COMPANY" }), await extra("hidden", {}),
+  ];
+  const secondary = await extra("secondary", {}), priceOnly = created[5];
+  await schema.pool.query("INSERT INTO store_products(supplier,code,name,brand,price_kurus,stock) VALUES('basbug','LI shadowed','shadowing store row','TESTBRAND',1000,1),('demo','LI store','store row','TESTBRAND',1000,1)");
+  await schema.pool.query("INSERT INTO commerce_item_overrides(supplier_item_id,product_id,hidden) VALUES($1,gen_random_uuid(),true)", [created[7]]);
+  await schema.pool.query("INSERT INTO product_offers(item_id,primary_id) VALUES($1,$2) ON CONFLICT (item_id) DO UPDATE SET primary_id=EXCLUDED.primary_id", [secondary, ids.g1]);
+  await schema.pool.query("INSERT INTO storefront_price_only_items(supplier_item_id,name) VALUES($1,'price-only card')", [priceOnly]);
+  try {
+    const catalogRows = (await schema.pool.query<{ id: string }>(`SELECT catalog.id::text FROM (${catalog.catalogEntriesSql}) catalog WHERE ${catalog.listedOnly}`, [storefrontCompanies()])).rows.map(row => row.id);
+    const listedRows = (await schema.pool.query<{ id: string }>(catalog.listedCatalogIdsSql("$1"), [storefrontCompanies()])).rows.map(row => row.id);
+    assert.ok(catalogRows.length > 600, "the fixture catalog is read");
+    assert.equal(new Set(listedRows).size, listedRows.length, "no id twice");
+    assert.deepEqual([...listedRows].sort(), [...catalogRows].sort());
+    assert.ok(!listedRows.includes(secondary) && !listedRows.includes(created[0]) && !listedRows.includes(created[1]) && !listedRows.includes(created[3]) && !listedRows.includes(created[7]));
+  } finally {
+    await schema.pool.query("DELETE FROM store_products WHERE code IN ('LI shadowed','LI store')");
+    await schema.pool.query("DELETE FROM commerce_item_overrides WHERE supplier_item_id=ANY($1::uuid[])", [created]);
+    await schema.pool.query("DELETE FROM product_offers WHERE item_id=$1", [secondary]);
+    await schema.pool.query("DELETE FROM supplier_items WHERE id=ANY($1::uuid[])", [[...created, secondary]]);
+  }
+}));
+
 test("the make × category sitemap lists exactly the indexable make × category pages (#1224)", () => inRequest(async () => {
   const slugs = (await schema.pool.query<{ slug: string }>("SELECT slug FROM source_category_labels WHERE source='trodo' AND locale='tr'")).rows.map(row => row.slug);
   const pages = async (minimum?: number) => {

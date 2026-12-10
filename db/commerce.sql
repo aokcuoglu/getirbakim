@@ -156,6 +156,7 @@ END $$;
 -- the two pg_get_viewdef outputs are compared, so editing a body (or a column added behind a `*`) still replaces the
 -- view on the next run. Dropping, renaming or reordering columns still needs a DROP VIEW first. A replace (like an ALTER
 -- TABLE of a table views read) first locks the views that read it, outermost first: setup_lock_dependent_views (#1046).
+-- listedCatalogIdsSql / saleableSupplierItemSql (src/modules/store/catalog.ts, #1774) restate this row condition: change them with it.
 DO $setup$ DECLARE def text := $view$
 SELECT i.* FROM supplier_items i
 WHERE ((i.supplier='basbug' AND i.warehouse='MRK') OR i.supplier IN ('seta','manual') OR (i.supplier='dinamik' AND i.stock_data IS NOT NULL)) AND i.presence='present' AND NOT i.conflicting

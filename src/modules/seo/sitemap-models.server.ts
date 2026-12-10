@@ -1,7 +1,7 @@
 import "server-only";
 import { boundedQuery } from "@/lib/db";
 import { storefrontCompanies } from "@/modules/suppliers/storefront-sources";
-import { listedOnly, modelFitsSql } from "@/modules/store/catalog";
+import { listedCatalogIdsSql, makeFitRowsSql, modelFitsSql } from "@/modules/store/catalog";
 import { categoryAncestorsSql, categoryParams, itemCategoriesSql } from "@/modules/store/listing-categories.server";
 import { vehicleBrandSlug } from "@/modules/store/vehicle-catalog";
 import { getVehicleBrands } from "@/modules/store/vehicle-catalog.server";
@@ -31,13 +31,14 @@ async function modelUnits() {
   return { units, modelIds, unitIds };
 }
 
-// Each unit's distinct fitted products (modelFitsSql, as the model page reads them) that the store lists.
-// ~3.7 s locally: every fit is read once and the listing once (hashed), instead of a count per unit.
+// Each unit's distinct fitted products (modelFitsSql, as the model page reads them) that the store lists. `listed` reads the
+// listed ids without the supplier_items heap (listedCatalogIdsSql, an index-only scan), and the fits are filtered by it before the
+// dedup, so the 5.7M fit rows are not spooled to disk (#1774). Dev RDS: ~100 s -> see docs/seo-geo.md §1.4 for the current timing.
 const modelsSql = `WITH units AS MATERIALIZED (SELECT * FROM unnest($2::int[],$3::int[]) u(model_id,unit)),
- pairs AS MATERIALIZED (SELECT DISTINCT units.unit,fits.id FROM (${modelFitsSql}) fits JOIN units USING (model_id)),
- listed AS MATERIALIZED (SELECT catalog.id FROM (SELECT e.id,e.unavailable FROM storefront_catalog_entries e
-   WHERE e.source='store' OR e.company=ANY($1::text[])) catalog WHERE ${listedOnly})
- SELECT pairs.unit FROM pairs JOIN listed ON listed.id=pairs.id GROUP BY 1 HAVING count(*)>=$4 ORDER BY 1`;
+ listed AS MATERIALIZED (${listedCatalogIdsSql("$1")})
+ SELECT unit FROM (SELECT DISTINCT units.unit,fits.id FROM (${modelFitsSql}) fits JOIN units USING (model_id)
+   WHERE fits.id IN (SELECT id FROM listed)) pairs
+ GROUP BY 1 HAVING count(*)>=$4 ORDER BY 1`;
 
 /** The model pages query with its parameters; `units` maps a row's `unit` to its page (also read by seo:sitemap-timings). */
 export async function modelPathsQuery() {
@@ -59,24 +60,21 @@ export async function loadModelPaths(): Promise<string[]> {
  * fits of its offers, and its own when it groups no offer). `$6`/`$7` pair each model or brand id with its unit. The root
  * category ($9) is left out: on a model or make it repeats that page.
  * (unit, product) and (product, ancestor) are deduplicated before the join, so the count needs no DISTINCT and no sort
- * over the 7.6M joined rows (#1320). ~5–6.5 s locally; the floor is `listed` plus the fit reads. At 16 MB work_mem the
- * hash dedup still writes ~340 MB of temp (hash batches + the `pairs` spool), down from the 432 MB external sort.
+ * over the 7.6M joined rows (#1320). `listed` is listedCatalogIdsSql (no supplier_items heap, #1774) and `pairs` is every fit (modelFitsSql /
+ * makeFitRowsSql: the engine-level fits, and the description fits of an offer counting as its primary) restricted to the
+ * categorised, listed products before its dedup.
  */
-const scopeCategoriesSql = (key: "model_id" | "brand_id", engineFits: string, descriptionFits: string) => `WITH units AS MATERIALIZED (SELECT * FROM unnest($6::int[],$7::int[]) u(${key},unit)),
+const scopeCategoriesSql = (key: "model_id" | "brand_id", fitsSql: string) => `WITH units AS MATERIALIZED (SELECT * FROM unnest($6::int[],$7::int[]) u(${key},unit)),
  cats AS MATERIALIZED (${itemCategoriesSql({ legacySlugs: "$2", legacyIds: "$3", oilIds: "$4", oilCategory: "$5" })}),
- ids AS MATERIALIZED (SELECT DISTINCT id FROM cats),
- listed AS MATERIALIZED (SELECT ids.id FROM ids JOIN LATERAL (SELECT e.id,e.unavailable FROM storefront_catalog_entries e
-   WHERE e.id=ids.id AND (e.source='store' OR e.company=ANY($1::text[])) OFFSET 0) catalog ON true WHERE ${listedOnly}),
- pairs AS MATERIALIZED (SELECT units.unit,listed.id FROM listed JOIN ${engineFits} f ON f.supplier_item_id=listed.id JOIN units USING (${key})
-  UNION SELECT units.unit,listed.id FROM listed JOIN product_offers o ON o.primary_id=listed.id JOIN ${descriptionFits} f ON f.supplier_item_id=o.item_id JOIN units USING (${key})
-  UNION SELECT units.unit,listed.id FROM listed JOIN ${descriptionFits} f ON f.supplier_item_id=listed.id JOIN units USING (${key})
-   WHERE NOT EXISTS (SELECT 1 FROM product_offers o WHERE o.item_id=listed.id)),
+ listed AS MATERIALIZED (${listedCatalogIdsSql("$1")}),
+ pairs AS MATERIALIZED (SELECT DISTINCT units.unit,fits.id FROM (${fitsSql}) fits JOIN units USING (${key})
+   WHERE fits.id IN (SELECT id FROM cats) AND fits.id IN (SELECT id FROM listed)),
  tree AS MATERIALIZED (SELECT DISTINCT cats.id,ancestor.category_id FROM cats ${categoryAncestorsSql("cats.category_id")} WHERE ancestor.category_id<>$9)
  SELECT counted.unit,label.slug FROM (SELECT pairs.unit,tree.category_id FROM pairs JOIN tree USING (id) GROUP BY 1,2 HAVING count(*)>=$8) counted
  JOIN source_category_labels label ON label.source='trodo' AND label.category_id=counted.category_id AND label.locale='tr'
  ORDER BY 1,counted.category_id`;
-const modelCategoriesSql = scopeCategoriesSql("model_id", "storefront_model_fits", "storefront_description_fits");
-const makeCategoriesSql = scopeCategoriesSql("brand_id", "storefront_make_fits", "storefront_make_description_fits");
+const modelCategoriesSql = scopeCategoriesSql("model_id", modelFitsSql);
+const makeCategoriesSql = scopeCategoriesSql("brand_id", makeFitRowsSql);
 
 /** The model × category query with its parameters and `units` (see modelPathsQuery). */
 export async function modelCategoryPathsQuery(minimum = minIndexableCategoryListingProducts) {

@@ -339,6 +339,9 @@ const cachedCategoryIds=staleCache<string[]>(10*60*1000,500, {name:"category-ids
 export const makeFitsSql=(param:string)=>`SELECT supplier_item_id FROM storefront_make_fits WHERE brand_id=${param}
   UNION SELECT COALESCE(o.primary_id,f.supplier_item_id) FROM storefront_make_description_fits f
   LEFT JOIN product_offers o ON o.item_id=f.supplier_item_id WHERE f.brand_id=${param}`;
+/** Every make fit as (brand_id, id) rows, a pair possibly repeated: the all-makes twin of modelFitsSql (a secondary offer counts as its primary). */
+export const makeFitRowsSql=`SELECT brand_id,supplier_item_id AS id FROM storefront_make_fits
+  UNION ALL SELECT f.brand_id,COALESCE(o.primary_id,f.supplier_item_id) FROM storefront_make_description_fits f LEFT JOIN product_offers o ON o.item_id=f.supplier_item_id`;
 /**
  * Every model fit as (model_id, id) rows, a pair possibly repeated: engine-level fits (storefront_model_fits, kept like
  * the make table) and models read from supplier descriptions (storefront_description_fits, model level only), a secondary
@@ -879,6 +882,24 @@ async function resolvePart(text:string,scope:"vehicle"|"product",correct:boolean
 /** The secondary-offer test alone, for a query over commerce_catalog (supplied rows only, no `unavailable` column). */
 export const notSecondaryOffer="catalog.id NOT IN (SELECT o.item_id FROM product_offers o WHERE o.primary_id<>o.item_id)";
 export const listedOnly=`(catalog.unavailable OR ${notSecondaryOffer})`;
+/**
+ * The commerce_supplier_items row condition (db/commerce.sql) on `alias` (a supplier_items alias), without the store_products
+ * shadowing: the same predicate as supplier_items_saleable_order_v3_idx, so a query using only it and the id is an index-only scan.
+ */
+export const saleableSupplierItemSql=(alias:string)=>`(((${alias}.supplier='basbug' AND ${alias}.warehouse='MRK') OR ${alias}.supplier IN ('seta','manual') OR (${alias}.supplier='dinamik' AND ${alias}.stock_data IS NOT NULL)) AND ${alias}.presence='present' AND NOT ${alias}.conflicting)`;
+/**
+ * Every id that `(catalogEntriesSql) catalog WHERE listedOnly` returns (companies = a text[] parameter such as "$1"), read
+ * without the supplier_items heap (#1774): the saleable rows through the index only, the store's own rows, and the
+ * unavailable cards. Mirrors commerce_supplier_items + commerce_catalog_entries (hidden overrides) + storefront_catalog_entries
+ * (db/commerce.sql, db/storefront-catalog.sql): a change to those views must change this; scripts/test-vehicle-model-listing.ts keeps them equal.
+ */
+export const listedCatalogIdsSql=(companies:string)=>`SELECT catalog.id FROM supplier_items catalog
+  WHERE catalog.company=ANY(${companies}::text[]) AND ${saleableSupplierItemSql("catalog")}
+   AND catalog.id NOT IN (SELECT s.id FROM store_products p JOIN supplier_items s ON s.supplier=p.supplier AND s.code=p.code)
+   AND catalog.id NOT IN (SELECT h.supplier_item_id FROM commerce_item_overrides h WHERE h.hidden)
+   AND ${notSecondaryOffer}
+  UNION ALL SELECT catalog.id FROM store_products catalog WHERE ${notSecondaryOffer}
+  UNION ALL SELECT u.id FROM commerce_unavailable_items u WHERE u.company=ANY(${companies}::text[])`;
 /** `vehicleTypeId` is the garage vehicle's catalog type; without it a `fits` or `oil` filter matches nothing. */
 export type CatalogContext={vehicleTypeId?:string|null};
 // Rows whose shown brand (display_brand) is one of `names`. display_brand cannot use an index, so every brand page
