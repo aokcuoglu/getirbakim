@@ -5,6 +5,7 @@ import { requireAdmin } from "@/modules/auth/session";
 import { abandonedAfterHours, cartConversionRate, cartReportLimit, cartReportPeriods, loadAbandonedProducts, loadCartTotals, type CartReportPeriod } from "@/modules/admin/cart-report";
 import { formatDateTime, formatNumber } from "@/modules/admin/format";
 import { money } from "@/modules/store/catalog";
+import { guestCartLineKeepDays } from "@/modules/store/cart-retention";
 import { productIdPath } from "@/modules/seo/product-id";
 import { PageHelp } from "@/components/admin/page-help";
 import { PeriodSwitch } from "@/components/admin/period-switch";
@@ -29,8 +30,9 @@ export default async function CartReport({ searchParams }: { searchParams: Promi
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Sepetler</h1><PageHelp>
           <p>Terk edilen ürün: sepete eklenip {abandonedAfterHours} saat içinde satın alınmayan ve hâlâ sepette duran ürün. Ödemesi tamamlanan ürünler sepetten silinir; müşterinin sepetten çıkardığı ürün sayılmaz.</p>
+          <p>Ödenen sipariş: dönemde ödemesi alınan (sonradan iade edilenler dahil) mağaza siparişleri; partner siparişleri sayılmaz.</p>
           <p>Sepet → sipariş oranı yaklaşıktır: dönemde ödenmiş siparişi olan sepet sahipleri, bunlara sepetinde ürün bırakıp sipariş vermeyenler eklenerek bölünür.</p>
-          <p>Kişi bazlı görünüm yoktur; yalnız toplamlar ve ürün sayıları gösterilir. Süresi dolan misafir sepetleri gece silinir. Ölçüm bu sürümle başladı; önceki sepet satırlarının ekleme zamanı bilinmez ve sayılmaz.</p>
+          <p>Kişi bazlı görünüm yoktur; yalnız toplamlar ve ürün sayıları gösterilir. Süresi dolan misafir sepetlerinin ürünleri {guestCartLineKeepDays} gün sonra gece silinir; bu yüzden en uzun dönem {guestCartLineKeepDays} gündür. Ölçüm bu sürümle başladı; önceki sepet satırlarının ekleme zamanı bilinmez ve sayılmaz.</p>
         </PageHelp></div>
       </div>
       <PeriodSwitch periods={cartReportPeriods} value={days} hrefFor={href}/>
@@ -50,7 +52,7 @@ export default async function CartReport({ searchParams }: { searchParams: Promi
         <CardTitle className="text-2xl font-semibold tabular-nums">{formatNumber(totals.paid_orders)}</CardTitle>
       </CardHeader></Card>
       <Card size="sm"><CardHeader>
-        <CardDescription>Sepet → sipariş oranı</CardDescription>
+        <CardDescription>Sepet → sipariş oranı{rate === null && " · Veri yok"}</CardDescription>
         <CardTitle className="text-2xl font-semibold tabular-nums">{rate === null ? "—" : `%${(rate * 100).toLocaleString("tr-TR", { maximumFractionDigits: 1 })}`}</CardTitle>
       </CardHeader></Card>
     </section>
@@ -60,11 +62,11 @@ export default async function CartReport({ searchParams }: { searchParams: Promi
         {rows.length ? <Table>
           <TableHeader><TableRow>
             <TableHead>Ürün</TableHead><TableHead className="text-right">Sepet</TableHead><TableHead className="text-right">Adet</TableHead>
-            <TableHead className="text-right">Fiyat</TableHead><TableHead>Durum</TableHead><TableHead>Son ekleme</TableHead>
+            <TableHead className="text-right">Güncel fiyat</TableHead><TableHead>Durum</TableHead><TableHead>Son ekleme</TableHead>
           </TableRow></TableHeader>
           <TableBody>{rows.map(row => <TableRow key={row.product_id}>
             <TableCell className="min-w-56 whitespace-normal">
-              {row.code ? <Link className="font-medium underline-offset-4 hover:underline" href={productIdPath(row.product_id)} target="_blank">{row.display_brand} {row.name}</Link> : <span className="font-medium">{row.name}</span>}
+              {row.code ? <Link className="font-medium underline-offset-4 hover:underline" href={productIdPath(row.product_id)} target="_blank">{row.display_brand} {row.name}<span className="sr-only"> (yeni sekmede açılır)</span></Link> : <span className="font-medium">{row.name}</span>}
               {row.code && <div className="text-muted-foreground">{row.code}</div>}
             </TableCell>
             <TableCell className="text-right tabular-nums" value={String(row.carts)}>{formatNumber(row.carts)}</TableCell>
@@ -76,8 +78,8 @@ export default async function CartReport({ searchParams }: { searchParams: Promi
         </Table> : <Empty>
           <EmptyHeader>
             <EmptyMedia variant="icon"><ShoppingCart/></EmptyMedia>
-            <EmptyTitle>Bu dönemde terk edilen sepet yok</EmptyTitle>
-            <EmptyDescription>Ölçüm bu sürümle başladı; veriler birikince burada görünür.</EmptyDescription>
+            <EmptyTitle>Terk edilen sepet yok</EmptyTitle>
+            <EmptyDescription>Seçilen dönemde sepette bekleyen ürün yok.</EmptyDescription>
           </EmptyHeader>
         </Empty>}
         {rows.length >= cartReportLimit && <p className="mt-4 text-muted-foreground">En çok terk edilen ilk {formatNumber(cartReportLimit)} ürün gösteriliyor.</p>}
