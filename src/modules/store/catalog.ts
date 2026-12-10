@@ -1618,8 +1618,10 @@ export function primeListing(query:CatalogQuery,context:CatalogContext={}){
  * from its cached plain total and the fitting order vehicleFitCount reads, never a complement order of its own).
  */
 export async function unverifiedCount(query:CatalogQuery,vehicleTypeId:string):Promise<number>{
- const base:CatalogQuery={...query,fits:undefined,page:undefined,sort:undefined};
- const all:number=base.q?.trim()?(await browseProducts(base,{},{limit:1})).total:await listingTotal(base,{});
+ const base:CatalogQuery={...query,fits:undefined,page:undefined,sort:undefined},context={vehicleTypeId};
+ // The vehicle context matters for an oil filter (it reads the vehicle's oils); without fits or oil the cache key does not carry it.
+ const search=base.q?.trim();
+ const all:number=search?(isPlainSearch(base)?(await plainSearch(base.q!,base.searchBy==="code"?"code":"all")).total:(await browseProducts(base,context,{limit:1})).total):await listingTotal(base,context);
  return Math.max(0,all-await vehicleFitCount(base,vehicleTypeId));
 }
 /**

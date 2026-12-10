@@ -124,7 +124,8 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
  if(vehicleTypeId&&unfiltered&&(narrowed||unverifiedPage)){
   try{
    unverifiedTotal=await unverifiedCount(params,vehicleTypeId);
-   if(unverifiedPage&&unverifiedTotal>0)preview=(await browseProducts({...params,fits:"unverified",page:undefined,sort:undefined},{vehicleTypeId},{limit:4})).items;
+   // A search's cards would need an order of the whole complement; its section keeps the count and the link only.
+   if(unverifiedPage&&unverifiedTotal>0&&!params.q?.trim())preview=(await browseProducts({...params,fits:"unverified",page:undefined,sort:undefined},{vehicleTypeId},{limit:4})).items;
   }catch(error){
    console.error("Unverified-fit section skipped",error instanceof Error?error.message:error);
    unverifiedTotal=0;preview=[];
@@ -259,7 +260,7 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
       footer={unverifiedPage&&unverifiedTotal>0&&<section aria-labelledby="dogrulanmamis" className="mt-10 border-t border-border pt-8">
        <h2 id="dogrulanmamis" className="mb-3 text-lg font-semibold">Uyumluluğu doğrulanmamış ürünler</h2>
        <p className={fitNoteClass}><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span>Bu {unverifiedTotal.toLocaleString("tr-TR")} ürünün {vehicleName} aracına uyduğuna dair bir bilgimiz yok. Uymadıkları anlamına gelmez; sipariş vermeden önce OEM numarasını ve ürün sayfasındaki araç listesini kontrol et.</span></p>
-       <div className="group/listing" data-view="grid"><div className="grid grid-cols-2 items-stretch gap-x-4 gap-y-6 min-[1280px]:grid-cols-4 max-[600px]:gap-x-2 max-[600px]:gap-y-4">{preview.map(card)}</div></div>
+       {preview.length>0&&<div className="group/listing" data-view="grid"><div className="grid grid-cols-2 items-stretch gap-x-4 gap-y-6 min-[1280px]:grid-cols-4 max-[600px]:gap-x-2 max-[600px]:gap-y-4">{preview.map(card)}</div></div>}
        <Button className={cn(storeButton({intent:"outline",size:"lg"}),"mt-6")} variant="outline" nativeButton={false} render={<Link href={listingHref({fits:"unverified",sort:undefined})}/>}>Tümünü göster ({unverifiedTotal.toLocaleString("tr-TR")})</Button>
       </section>}>
       {products.length ? products.map(card) :
