@@ -2,6 +2,32 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.64.0 — 2026-12-10
+
+Release of `dev` since v0.63.0 (6 pull requests). This release:
+- leads vehicle-only searches ("renault clio 6", "golf 7") to the model's parts, or offers a model chooser;
+- adds admin reports for fitment coverage and for searches whose results were never opened;
+- starts the price history needed for lawful discount display;
+- adds the explicit-consent step and privacy texts for the (still switched off) AI part assistant;
+- fixes the header "Araç markaları" menu on iPhone.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`.
+
+### Added
+- **Vehicle-only searches** ([#1893](https://github.com/aokcuoglu/getirbakim/pull/1893), [#1873](https://github.com/aokcuoglu/getirbakim/issues/1873)): a search naming one model unit with two or more words redirects (307) to `/yedek-parca/<make>/<model>`; several generations show a "Hangi … ?" chooser above the results; the type-ahead lists model rows first. Part synonyms no longer count as vehicle names ("buji" is not Chevrolet Spark), also in the kit search.
+- **Fitment coverage tab** ([#1892](https://github.com/aokcuoglu/getirbakim/pull/1892), [#1874](https://github.com/aokcuoglu/getirbakim/issues/1874)): `/yonetim/uyumluluk-kapsami` under Katalog verisi — listed products vs engine-level and description-only fits per category, with an "Kategorisiz" row.
+- **No-click searches** ([#1894](https://github.com/aokcuoglu/getirbakim/pull/1894), [#1866](https://github.com/aokcuoglu/getirbakim/issues/1866)): search result pages count, without any identifier, whether a product was opened; `/yonetim/arama` gains "Tıklanmayan aramalar" and a no-click rate tile.
+- **Price history** ([#1891](https://github.com/aokcuoglu/getirbakim/pull/1891), [#1871](https://github.com/aokcuoglu/getirbakim/issues/1871)): change-point daily lowest prices per offer (45 days) with a run log, `npm run commerce:price-history -- record|report`, and an immediate record on admin price saves. Evidence for #1872.
+- **AI assistant consent** ([#1890](https://github.com/aokcuoglu/getirbakim/pull/1890), [#1877](https://github.com/aokcuoglu/getirbakim/issues/1877)): `/asistan` requires an explicit, per-question consent checkbox (KVKK m. 9/6(a)); Gizlilik Politikası and KVKK Aydınlatma Metni (updated 2026-12-10) describe the transfer to Anthropic. The assistant stays off.
+
+### Fixed
+- **"Araç markaları" on iPhone** ([#1896](https://github.com/aokcuoglu/getirbakim/pull/1896), [#1895](https://github.com/aokcuoglu/getirbakim/issues/1895)): the header make menu's panel is portalled out of the scrolling header strip, which iOS clipped; keyboard focus moves into the panel.
+
+### Deploy and operations
+- `db:setup` (part of `release-aws`) adds `search_query_stats.clicked_searches` (nullable, metadata-only) and creates `commerce_price_history`, `commerce_price_history_runs` and `ai_search_usage` if missing.
+- Price history: after release, one manual run (owner approval): `scripts/run-task.sh production -- node --import tsx scripts/record-price-history.ts record --dry-run`, then `record`; the hourly schedule is getirbakim-infra#77 (separate approval).
+- Do **not** set `AI_SEARCH=1` until a signed-in walk and one real API call are done. No vehicle or oil data change.
+
 ## v0.63.0 — 2026-12-10
 
 Release of `dev` since v0.62.0 (13 pull requests). This release:

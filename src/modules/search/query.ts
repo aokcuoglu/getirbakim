@@ -24,9 +24,9 @@ const optionalWords = new Set(["model", "seri", "serisi", "series", "sinif", "si
 
 // Spellings that should find each other, both ways (all keys normalised). An entry may be a phrase: a query
 // holding its words in a row ("soğutma sıvısı") reads as one term. A word may sit in several groups.
-const synonymGroups = [
+const partSynonymGroups = [
   ["dizel", "diesel", "mazot", "motorin"], ["benzin", "benzinli", "petrol", "gasoline"], ["elektrik", "elektrikli", "electric"],
-  ["hibrit", "hybrid"], ["vw", "volkswagen"], ["mercedes", "mb"], ["chevrolet", "chevy"],
+  ["hibrit", "hybrid"],
   ["filtre", "filter", "filitre"], ["yag", "oil"], ["fren", "brake"], ["balata", "pad"], ["aku", "akumulator", "battery"],
   ["silecek", "wiper"], ["ampul", "bulb"], ["amortisor", "shock"], ["kayis", "belt"], ["rulman", "bilya", "bearing"],
   ["pompa", "pump"], ["ayna", "mirror"], ["far", "headlight"], ["buji", "spark"], ["radyator", "radiator", "petek"],
@@ -49,6 +49,10 @@ const synonymGroups = [
   ["deflektor", "deflekt"], ["kontrol", "kontro"], ["teker", "tekerlek"], ["braket", "bracket"], ["exhaust", "xhaust"],
   ["express", "expres"], ["performans", "performance"], ["classic", "clasic"], ["series", "serie"], ["cabrio", "cabriolet"],
   ["hatchback", "hatcback"], ["avantgarde", "avangarde"], ["bridgestone", "brigestone"], ["yuceplast", "yuceplastik"],
+];
+/** The groups that name vehicles (#1873): a vehicle-only search keeps these and drops the part synonyms ("buji" ≠ Spark). */
+export const vehicleSynonymGroups = [
+  ["vw", "volkswagen"], ["mercedes", "mb"], ["chevrolet", "chevy"],
   // Model names the supplier lists cut or misspell.
   ["megane", "megan"], ["octavia", "octavi"], ["kangoo", "kango"], ["trafic", "traffic"],
   // Turkish market names of models TecDoc lists under their European name.
@@ -56,6 +60,8 @@ const synonymGroups = [
   // Spelled as pronounced, too far from the make for spelling correction.
   ["renault", "reno"], ["peugeot", "pejo", "pejot"],
 ];
+const synonymGroups = [...partSynonymGroups, ...vehicleSynonymGroups];
+export const isFillerWord = (word: string) => optionalWords.has(word);
 const romans = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"];
 export const isRomanNumeral = (word: string) => romans.includes(word);
 
@@ -215,6 +221,24 @@ export function withoutSynonyms(parsed: ParsedSearch): ParsedSearch {
 /** The same query matching whole words only ("hava" no longer finds "HAVAL"). */
 export function wholeWords(parsed: ParsedSearch): ParsedSearch {
   return { ...parsed, terms: parsed.terms.map(term => ({ ...term, alternatives: term.alternatives.map(a => ({ ...a, prefix: false })) })) };
+}
+
+/**
+ * The query as a vehicle name (#1873): whole words only, and a word keeps only the synonyms of the vehicle groups
+ * ("reno" → renault, "megan" → megane). Part synonyms ("buji" → spark, "fren" → brake) and admin-entered ones are dropped:
+ * they would match unrelated models (Chevrolet Spark, Shooting Brake).
+ */
+export function vehicleNameQuery(raw: string): ParsedSearch {
+  const parsed = wholeWords(parseSearchQuery(raw, { years: true }));
+  const vehicleSpellings = new Map<string, Set<string>>();
+  for (const group of vehicleSynonymGroups) for (const entry of group) {
+    const key = phraseKey(entry.split(" "));
+    vehicleSpellings.set(key, new Set([...vehicleSpellings.get(key) ?? [], ...group.filter(other => other !== entry)]));
+  }
+  return { ...parsed, terms: parsed.terms.map(term => {
+    const allowed = term.text.includes(" ") ? undefined : vehicleSpellings.get(stemKey(term.text));
+    return { ...term, alternatives: term.alternatives.filter(alternative => !alternative.synonym || allowed?.has(alternative.value)) };
+  }) };
 }
 
 const lexeme = (value: string, prefix = false, loose = false) => loose

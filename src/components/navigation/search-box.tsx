@@ -81,6 +81,7 @@ export function SearchBox({ variant = "header", defaultQuery = "", defaultMode =
   const showRecent = variant === "header" && query.trim() === "" && recent.length > 0;
   const options = showRecent ? recent.map(({ q, mode: recentMode }) => ({ href: searchPath({ q, searchBy: recentMode === "code" ? "code" : undefined }), label: q, detail: recentMode === "code" ? "Kod araması" : "" })) : suggestions ? [
     ...(suggestions.kit ? [{ href: suggestions.kit.href, label: "Bakım setini aracına göre kur", detail: "Bakım Robotu" }] : []),
+    ...(suggestions.vehicles ?? []).map(item => ({ href: item.href, label: item.name, detail: "Araç modeli" })),
     ...suggestions.categories.map(item => ({ href: item.href, label: item.name, detail: "Kategori" })),
     ...suggestions.products.map(item => ({ href: item.href, label: item.name, detail: item.detail })),
   ] : [];

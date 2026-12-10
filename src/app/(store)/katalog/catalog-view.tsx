@@ -8,10 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Breadcrumb,BreadcrumbItem,BreadcrumbLink,BreadcrumbList,BreadcrumbPage,BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { StoreIcon } from "@/components/site/store-icon";
 import { after } from "next/server";
-import { headers } from "next/headers";
 import { markListingWarm } from "@/lib/listing-warm-render";
-import { isCrawlerUserAgent } from "@/lib/crawler-user-agent";
-import { recordSearch } from "@/modules/search/analytics";
+import { recordSearch,shopperSearchRequest } from "@/modules/search/analytics";
 import { typeNameFirstPage } from "@/modules/search/type-names";
 import { browseProducts,isPlainSearch,catalogFacets,productsFittingVehicle,servicePrice,unverifiedCount,yearEngineNotes } from "@/modules/store/catalog";
 import { fitmentVehicle } from "@/modules/store/fitment-level.server";
@@ -50,6 +48,7 @@ import {productPath} from "@/modules/seo/product-path";
 import {catalogCardTitle} from "@/modules/store/product-override-display";
 import {siteUrl} from "@/lib/site";
 import {TrackItemList} from "@/components/privacy/track-events";
+import {SearchClickBeacon} from "@/components/search-click-beacon";
 import {catalogItem} from "@/modules/analytics/events";
 import {legacyCategoryIds} from "@/modules/store/category-tree";
 import {bulbCategory,bulbTypeFromSpecifications} from "@/modules/store/bulb-type";
@@ -61,6 +60,8 @@ import { storeButton } from "@/components/store-button";
 import { KitSearchBlock } from "@/components/kit-search-block";
 import { kitSearchHref,kitSearchIntent } from "@/modules/store/kit-search";
 import { kitSearchTarget } from "@/modules/store/kit-search.server";
+import { VehicleSearchBlock } from "@/components/vehicle-search-block";
+import type { VehicleOnlyMatch } from "@/modules/store/vehicle-only-search";
 import {catalogDescription} from "./catalog-descriptions";
 import {categoryGuideNote} from "@/content/category-guides";
 import {CategoryGuideNote} from "@/components/category-guide-note";
@@ -92,7 +93,7 @@ function CatalogFinder({compact,home,query,vehicle,unitCategory,unitNotes,catego
 // resolved from params.make, `model` the model page unit resolved from params.model (#639) and `plainTotal` a gated
 // listing's unfiltered count (model, model × category and make × category pages; #673).
 // /marka/{manufacturer} (#660) passes the manufacturer of params.manufacturer and its unfiltered count.
-export async function CatalogView({params:requested,make,model,plainTotal,manufacturer,manufacturerTotal}:{params:CatalogQuery;make?:VehicleBrand;model?:VehicleModelGroup;plainTotal?:number;manufacturer?:{name:string;slug:string};manufacturerTotal?:number}) {
+export async function CatalogView({params:requested,make,model,plainTotal,manufacturer,manufacturerTotal,vehicleMatch}:{params:CatalogQuery;make?:VehicleBrand;model?:VehicleModelGroup;plainTotal?:number;manufacturer?:{name:string;slug:string};manufacturerTotal?:number;vehicleMatch?:VehicleOnlyMatch|null}) {
  const vehicle=await currentVehicle();
  const resolvedVehicle=await fitmentVehicle(vehicle);
  const vehicleTypeId=resolvedVehicle?.typeId ?? null;
@@ -134,14 +135,14 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
  }
  const cardProducts=[...products,...preview];
  // Search analytics (#822): a plain search's first page, counted after the response; crawlers and prefetches are not shoppers.
+ // searchId (#1866) stays in the browser: it arms one product-click count per counted search that found products.
+ let searchId:string|undefined;
  if(isPlainSearch(params)&&result.page===1){
-  const request=await headers();
-  const crawler=isCrawlerUserAgent(request.get("user-agent"));
-  const prefetch=request.has("next-router-prefetch")||/prefetch/i.test(request.get("sec-purpose")??request.get("purpose")??"");
+  const shopper=await shopperSearchRequest();
   const mode=params.searchBy==="code"?"code":"all";
   // #989: how many first-page cards the type-name expansion translated, measured after the response too; a corrected
   // search ran the corrected query.
-  if(!crawler&&!prefetch)after(()=>recordSearch({query:params.q!,mode,total:result.total,correctedQuery:result.correctedQuery,typeNameFirstPage:typeNameFirstPage(result.correctedQuery??params.q!,mode,result.items)}));
+  if(shopper){if(result.total>0)searchId=crypto.randomUUID();after(()=>recordSearch({query:params.q!,mode,total:result.total,correctedQuery:result.correctedQuery,typeNameFirstPage:typeNameFirstPage(result.correctedQuery??params.q!,mode,result.items)}));}
  }
  const categories=await getStoreCategories();
  const category=categories.find(c=>c.slug===params.category);
@@ -205,7 +206,7 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
  const tooShort=result.searchTooShort&&<p className="mb-4 rounded-[5px] border border-border bg-tint px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground" role="status">Aramak için en az {minSearchLength} harf veya rakam yaz.</p>;
  const scope=result.vehicleScope,partHref=scope&&listingUrl({make:params.make,model:modelSlug,category:category?.slug,manufacturer:manufacturerSlug,q:scope.productText});
  // Product names never name vehicles: a "part + vehicle" query lists the parts linked to that vehicle.
- const vehicleNotice=scope&&<p className="mb-4 rounded-[5px] border border-border bg-tint px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground" role="status">
+ const vehicleNotice=scope&&!vehicleMatch&&<p className="mb-4 rounded-[5px] border border-border bg-tint px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground" role="status">
   {scope.fitted?<>“{scope.vehicleText}” aracına bağlı <strong>“{scope.productText}”</strong> ürünleri gösteriliyor. <Link className="font-semibold text-primary hover:underline" href={partHref!}>Tüm “{scope.productText}” sonuçları</Link></>
    :<>“{scope.vehicleText}” aracına bağlı <strong>“{scope.productText}”</strong> ürünü bulunamadı; tüm “{scope.productText}” sonuçları gösteriliyor. Aracına uyduğunu OEM numarasıyla kontrol et.</>}</p>;
  const trail=manufacturer?manufacturerTrail(manufacturer):catalogTrail({make:make&&{name:makeName!,slug:params.make!},model:model&&{name:modelLabels!.model,slug:params.model!},categories:category?categoryPath(categories,category.id):[]});
@@ -234,6 +235,7 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
     </div>
    </section>
    <JsonLd data={breadcrumbJsonLd(trail,siteUrl)}/><JsonLd data={collection}/><TrackItemList listId={category?.slug??params.make??(manufacturerSlug&&`marka-${manufacturerSlug}`)??"katalog"} listName={title} searchTerm={params.q} items={products.flatMap((product,index)=>product.price_kurus===null||product.unavailable?[]:[catalogItem({id:product.id,name:catalogCardTitle(product,details.get(product.id)?.partNumber),brand:product.display_brand,category:category?.name},servicePrice(product.price_kurus,account?.approved&&account.role==="service"?account.discount_percent:0),{index})])}/>
+   {params.q?.trim()&&<SearchClickBeacon query={params.q} mode={params.searchBy==="code"?"code":"all"} searchId={searchId}/>}
    <CatalogStickyFinder>{finder(true)}</CatalogStickyFinder>
    {/* Phones (≤768px) put the products before the introduction and the popular makes, the DOM order staying (#878). */}
    <section className="mx-auto w-[calc(100%-30px)] max-w-[1320px] pb-[50px] max-[768px]:flex max-[768px]:flex-col">
@@ -253,6 +255,7 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
      <CatalogSidebar branch={manufacturer?null:sidebarBranch} listed={scopeCounts&&[...scopeCounts.keys()]} brands={facetData.brands} facets={facetData.attributes} params={params}/>
      <div className="min-w-0">
      {kitIntent&&kitTarget&&<KitSearchBlock target={kitTarget} size={kitIntent.size} href={size=>kitSearchHref({vehicleText:kitTarget.state==="engine"?kitIntent.vehicleText:"",size})} vehicle={shownVehicle(vehicle)}/>}
+     {vehicleMatch&&<VehicleSearchBlock match={vehicleMatch} query={params.q!}/>}
      {tooShort}{correction}{vehicleNotice}{oilBanner}{fitFilter}{unverifiedNote}{yearNote}{fitNote}
     {!filtered&&!manufacturer&&<><CatalogCategoryChips categories={subcategories} makeSlug={params.make} modelSlug={modelSlug}/><CategoryCards className="mt-0 mb-8 max-[768px]:hidden" categories={subcategories} makeSlug={params.make} modelSlug={modelSlug}/></>}
      <CatalogResults count={result.total} page={result.page} pages={result.pages} pageSize={result.pageSize} params={params} defaultView={defaultListingView(account)}

@@ -78,12 +78,17 @@ before(async () => {
     await schema.pool.query(`INSERT INTO vehicle_types(id,model_id,name,cc,fuel_type,fuel_name,hp,kwt,year_of_constr_from,search_text)
       VALUES($1,$2,$3,1200,'petrol','Benzin',100,74,'2019-01-01',$4)`, [id, model, name, `${model === 9103 ? "bmw bmw x5" : `renault renault ${model === 9101 ? "clio vi" : "clio v"}`} ${name.toLowerCase()}`]);
   }
+  // The catalog calls the make VW, the make page's address is its display name (Volkswagen, #1873).
+  await schema.pool.query("INSERT INTO vehicle_brands(id,name,display_name) VALUES(9003,'VW','VOLKSWAGEN')");
+  await schema.pool.query("INSERT INTO vehicle_models(id,brand_id,name) VALUES(9104,9003,'GOLF VII (5G1)')");
+  await schema.pool.query(`INSERT INTO vehicle_types(id,model_id,name,cc,fuel_type,fuel_name,hp,kwt,year_of_constr_from,search_text)
+    VALUES(9204,9104,'1.4 TSI',1400,'petrol','Benzin',125,92,'2012-08-01','vw volkswagen golf vii 1.4 tsi')`);
   await storeRow("storeSet", "FREN BALATASI SETI", "STR 1", "BOSCH");
   await storeRow("storeFluid", "FREN SIVISI DOT 4", "STR 2", "TRW", "fren balatasi sistemi icin");
   await schema.pool.query("SELECT refresh_product_matches()");
   // An admin-added fit lists the headlamp for the Clio VI type (its name carries no numeral).
   await schema.pool.query(`INSERT INTO product_override_fitments(product_id,vehicle_type_id,mode)
-    SELECT product_id,9201,'add' FROM product_sources WHERE supplier_item_id=$1`, [ids.lamp]);
+    SELECT product_id,t,'add' FROM product_sources, unnest(ARRAY[9201,9204]) t WHERE supplier_item_id=$1`, [ids.lamp]);
   await schema.pool.query("SELECT storefront_make_fits_refresh()");
   await override("renamed", "name", "FREN BALATASI OZEL SERI");
   await override("described", "description", "fren balatasi ile uyumlu");
@@ -181,4 +186,34 @@ test("the vehicle picker reads a roman numeral whole, but as a model prefix when
   assert.equal((await names("clio vi")).length, 1);
   assert.equal((await names("bmw x")).length, 1);
   assert.match((await names("bmw x"))[0], /X5/);
+});
+
+test("a search naming only a vehicle leads to the model, a search with a part word does not (#1873)", async () => {
+  const { vehicleOnlySearch } = await import("../src/modules/store/vehicle-only-search.server");
+  const read = (q: string) => inRequest(() => vehicleOnlySearch(q, "all"));
+  // Clio VI is the one listed Clio unit (the admin-added headlamp fit); Clio V has no listed product, so it has no page.
+  for (const q of ["renault clio 6", "clio vi", "Renault Clio VI", "reno clio vi"]) {
+    const match = await read(q);
+    assert.equal(match?.kind, "model", q);
+    assert.equal(match?.kind === "model" && match.unit.path, "/yedek-parca/renault/clio-6", q);
+    assert.equal(match?.kind === "model" && match.redirect, true, q);
+  }
+  // The make page answers to the display name: VW is Volkswagen.
+  for (const q of ["golf 7", "vw golf 7", "volkswagen golf vii"]) {
+    const golf = await read(q);
+    assert.equal(golf?.kind === "model" && golf.unit.path, "/yedek-parca/volkswagen/golf-7", q);
+    assert.equal(golf?.kind === "model" && golf.unit.label, "Volkswagen Golf 7", q);
+  }
+  assert.equal(await read("vw"), null, "a make alone, either spelling");
+  assert.equal(await read("volkswagen"), null);
+  const single = await read("clio");
+  assert.equal(single?.kind === "model" && single.redirect, false, "one word does not redirect");
+  for (const q of ["far lambasi renault clio 6", "fren balatasi", "buji", "renault", "clio 6 fren balatasi"]) assert.equal(await read(q), null, q);
+  assert.equal(await inRequest(() => vehicleOnlySearch("renault clio 6", "code")), null);
+  // An engine word names some types of the model, not the model: "renault clio 1.2" is no vehicle-only search.
+  await schema.pool.query(`INSERT INTO vehicle_types(id,model_id,name,cc,fuel_type,fuel_name,hp,kwt,year_of_constr_from,search_text)
+    VALUES(9299,9101,'1.5 dCi',1500,'diesel','Dizel',90,66,'2019-01-01','renault renault clio vi 1.5 dci')`);
+  try { assert.equal(await read("renault clio 1.2"), null); } finally { await schema.pool.query("DELETE FROM vehicle_types WHERE id=9299"); }
+  // The product search itself is unchanged: the same hits as without the vehicle reading.
+  assert.equal((await browse({ q: "renault clio 6" })).items.length > 0, true);
 });

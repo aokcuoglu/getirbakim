@@ -10,6 +10,8 @@ export const assistantMessages = {
   limit: "Bugünlük soru hakkın doldu. Aramaya üstteki arama kutusundan devam edebilirsin.",
   busy: "Asistan şu anda yanıt veremiyor. Lütfen arama kutusunu kullan.",
 } as const;
+/** The refusal for a question sent without the per-question consent to transfer it abroad (#1877). */
+export const consentRefusal = "Soruyu gönderebilmek için yurt dışına aktarıma açık rıza vermelisin.";
 export type AssistantMessageKey = keyof typeof assistantMessages;
 
 export type AssistantSection = { title: string; fitted: boolean; cards: HomeProductCardModel[]; allHref: string };

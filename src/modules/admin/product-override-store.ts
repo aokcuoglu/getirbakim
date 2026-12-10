@@ -2,6 +2,7 @@ import "server-only";
 import type { Pool } from "pg";
 import { productCategoriesSql } from "./product-categories-sql";
 import { masterBrandJoinSql } from "@/modules/store/display-brand-sql";
+import { recordPriceHistory } from "@/modules/store/price-history";
 import { costWithVat, productOverrideFields, type ProductOverrideField, type ProductOverrideValues } from "./product-override-fields";
 
 /** A product's hand-set store card values (db/product-overrides.sql); NULL follows the automatic sources. */
@@ -27,6 +28,8 @@ export type PersistOverrideResult = { ok: false; reason: "not-found" | "merged" 
 };
 /** Version of a product's edits as the form saw them: the row's updated_at in microseconds, "auto" without a row. */
 export const automaticVersion = "auto";
+/** Fields that move a product's selling price or take it off sale. */
+const priceFields: ProductOverrideField[] = ["price_kurus", "sale_price_kurus", "sale_from", "sale_until", "hidden"];
 const versionSql = "(extract(epoch FROM updated_at)*1000000)::bigint::text";
 /**
  * The stored columns as ProductOverrideValues. Campaign times are timestamptz read and written as Istanbul wall clock
@@ -122,6 +125,16 @@ export async function persistProductOverride(database: Pick<Pool, "connect">, pr
       await client.query("SELECT product_hidden_oem_drop(ARRAY[$1::uuid])", [productId]);
     }
     await client.query("COMMIT");
+    // A price or visibility edit moves the product's selling price now: record it for today's history (#1871) instead of
+    // waiting for the hourly run. Best effort: the edit is saved either way, the hourly run catches up.
+    if (changed.some(field => priceFields.includes(field))) {
+      try {
+        const sources = await client.query<{ id: string }>("SELECT supplier_item_id::text AS id FROM product_sources WHERE product_id=$1", [productId]);
+        if (sources.rows.length) await recordPriceHistory(client, { itemIds: sources.rows.map(source => source.id) });
+      } catch (error) {
+        console.error("Price history was not recorded after a product edit", error);
+      }
+    }
     return { ok: true, changed, values: anySet ? next : empty, version };
   } catch (error) {
     await client.query("ROLLBACK");

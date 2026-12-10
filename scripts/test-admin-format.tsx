@@ -7,6 +7,7 @@ import { adminBreadcrumb, adminNav, adminSectionOf, isAdminTabActive, sectionCou
 import { supplierInitialTab } from "../src/components/admin/supplier-page";
 import { SupplierPagination, pageHref, pageWindow } from "../src/components/admin/supplier-pagination";
 import { summarizeFeedTones } from "../src/modules/admin/feed-summary";
+import { coverageSummary, coverageTableRows, coverageTone, coverageShare } from "../src/modules/admin/fitment-coverage-view";
 import { RunStatusBadge, StatusBadge } from "../src/components/admin/status-badge";
 import { FeedStatusBadge } from "../src/components/admin/feed-status-badge";
 import { SubmitButton } from "../src/components/admin/submit-button";
@@ -217,4 +218,36 @@ test("feed summary counters add up to the feed count and drive the card badge", 
   assert.deepEqual(summarizeFeedTones(["success", "success", "neutral"]), { current: 2, attention: 0, error: 0, idle: 1, badge: "warning" });
   assert.deepEqual(summarizeFeedTones(["success", "warning", "danger"]), { current: 1, attention: 1, error: 1, idle: 0, badge: "error" });
   assert.equal(summarizeFeedTones(null), null);
+});
+
+test("the fitment coverage page sits in Katalog verisi after Yağ verileri", () => {
+  const section = adminNav.find(entry => entry.label === "Katalog verisi")!;
+  const labels = section.tabs.map(tab => tab.label);
+  assert.equal(labels[labels.indexOf("Yağ verileri") + 1], "Uyumluluk kapsamı");
+  assert.equal(adminSectionOf("/yonetim/uyumluluk-kapsami")?.label, "Katalog verisi");
+});
+
+test("coverage tones switch at 80 and 50 percent and an empty category has none", () => {
+  assert.equal(coverageTone(80, 10), "success");
+  assert.equal(coverageTone(79.9, 10), "warning");
+  assert.equal(coverageTone(50, 10), "warning");
+  assert.equal(coverageTone(49.9, 10), "error");
+  assert.equal(coverageTone(0, 0), "neutral");
+});
+
+test("coverage counts engine and description fits over the listed products", () => {
+  assert.equal(coverageShare({ products: 0, engine: 0, descriptionOnly: 0 }), 0);
+  assert.equal(coverageShare({ products: 8, engine: 4, descriptionOnly: 2 }), 75);
+});
+
+test("the coverage table lists Kategorisiz first, then the tree in order, and drops unknown ids", () => {
+  const node = (id: number, parentId: number | null, position: number, name: string) => ({ id, parentId, name, slug: `s${id}`, path: [], position });
+  const categories = [node(3, null, 0, "Kök"), node(20, 3, 2, "İkinci"), node(10, 3, 1, "Birinci"), node(11, 10, 0, "Alt")];
+  const rows = [3, 20, 10, 11, 99, -1, 0].map(categoryId => ({ categoryId, products: 10, engine: 5, descriptionOnly: 1 }));
+  const table = coverageTableRows(rows, categories);
+  assert.deepEqual(table.map(row => row.name), ["Kategorisiz", "Kök", "Birinci", "Alt", "İkinci"]);
+  assert.deepEqual(table.map(row => row.depth), [0, 0, 1, 2, 1]);
+  assert.equal(table.find(row => row.name === "Alt")?.parent, "Birinci");
+  assert.deepEqual(coverageSummary([{ categoryId: -1, products: 6, engine: 1, descriptionOnly: 2 }, { categoryId: 0, products: 4, engine: 3, descriptionOnly: 0 }]),
+    { listed: 10, engine: 4, descriptionOnly: 2, uncategorised: 6 });
 });

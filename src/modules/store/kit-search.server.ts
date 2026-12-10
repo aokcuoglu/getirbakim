@@ -1,6 +1,6 @@
 import "server-only";
 import { boundedQuery } from "@/lib/db";
-import { parseSearchQuery, wholeWords } from "@/modules/search/query";
+import { vehicleNameQuery } from "@/modules/search/query";
 import { binder, vehicleTypeMatch } from "@/modules/search/sql";
 import type { FitmentVehicle } from "./fitment-level";
 import { garageVehicleLabel, type GarageVehicle } from "./garage";
@@ -23,7 +23,7 @@ export type KitVehicleMatch = { models: KitSearchModel[]; total: number; garage:
  * over every match, not over the 40 listed ones. Null when the read failed, so "no model matched" (total 0) stays apart.
  */
 export async function kitSearchModels(vehicleText: string, garageModelId: string | null = null): Promise<KitVehicleMatch | null> {
-  const parsed = wholeWords(parseSearchQuery(vehicleText, { years: true }));
+  const parsed = vehicleNameQuery(vehicleText);
   if (!parsed.terms.length && !parsed.years.length) return { models: [], total: 0, garage: false };
   const values: unknown[] = [];
   const bind = binder(values);

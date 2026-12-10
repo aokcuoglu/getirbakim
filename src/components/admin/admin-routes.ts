@@ -43,6 +43,7 @@ export const adminNav: AdminSection[] = [
     { href: "/yonetim/urun-verileri", label: "Zenginleştirme", count: "enrichment" },
     { href: "/yonetim/ortak-gorseller", label: "Ortak görseller" },
     { href: "/yonetim/yag-verileri", label: "Yağ verileri" },
+    { href: "/yonetim/uyumluluk-kapsami", label: "Uyumluluk kapsamı" },
     { href: "/yonetim/arama", label: "Arama" },
   ] },
   { label: "Tedarikçiler", icon: PlugZap, tabs: [
