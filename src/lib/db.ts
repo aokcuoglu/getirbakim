@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { Pool, type PoolClient, type PoolConfig, type QueryResult, type QueryResultRow } from "pg";
-import { isStatementTimeout } from "./db-errors";
+import { Client, Pool, type PoolClient, type PoolConfig, type QueryResult, type QueryResultRow } from "pg";
+import { flattenConnectError, isStatementTimeout } from "./db-errors";
 const globalDb = globalThis as unknown as { getirbakimPool?: Pool; getirbakimCancelPool?: Pool; getirbakimHealthPool?: Pool; getirbakimCheckIntervalWarned?: boolean };
 /** DATABASE_CLIENT_CHECK_INTERVAL_MS: blank or invalid 1000, 0 off (client_connection_check_interval, PostgreSQL 14+). */
 export function databaseClientCheckIntervalMs(env: string | undefined = process.env.DATABASE_CLIENT_CHECK_INTERVAL_MS) {
@@ -13,6 +13,18 @@ function warnCheckIntervalOnce(error: unknown) {
   if (globalDb.getirbakimCheckIntervalWarned) return;
   globalDb.getirbakimCheckIntervalWarned = true;
   console.warn("Database client_connection_check_interval was not set", error instanceof Error ? error.message : error);
+}
+/** Every pool's client: a failed connect rejects with a plain Error, never an AggregateError (#1900, flattenConnectError). */
+type ConnectCallback = (error: Error | null, client?: Client) => void;
+class FlatConnectClient extends Client {
+  override connect(): Promise<Client>;
+  override connect(callback: ((err: Error) => void) | ((err: null, c: Client) => void)): void;
+  override connect(callback?: ((err: Error) => void) | ((err: null, c: Client) => void)): Promise<Client> | void {
+    if (!callback) return super.connect().catch((error: unknown) => { throw flattenConnectError(error); });
+    const done = callback as ConnectCallback;
+    const flattened: ConnectCallback = (error, client) => done(error && flattenConnectError(error), client);
+    super.connect(flattened as (err: Error) => void);
+  }
 }
 // pg-pool awaits `onConnect` before it hands a new client out (pg-pool 3.14); @types/pg does not declare it yet.
 type PoolOptions = PoolConfig & { onConnect?: (client: PoolClient) => Promise<void> };
@@ -26,6 +38,7 @@ const createPool = () => {
   // (a rejected hook would fail the connection).
   const checkMs = databaseClientCheckIntervalMs();
   const options: PoolOptions = {
+    Client: FlatConnectClient,
     connectionString: process.env.DATABASE_URL,
     max: Number(process.env.DATABASE_POOL_MAX) || 15,
     connectionTimeoutMillis: Number(process.env.DATABASE_POOL_ACQUIRE_TIMEOUT_MS) || 10_000,
@@ -61,7 +74,7 @@ function boundedQuerySlowMs() {
 function cancelPool() {
   if (globalDb.getirbakimCancelPool) return globalDb.getirbakimCancelPool;
   const pool = new Pool({
-    connectionString: process.env.DATABASE_URL, max: 1, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 2_000,
+    Client: FlatConnectClient, connectionString: process.env.DATABASE_URL, max: 1, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 2_000,
     query_timeout: 2_000, application_name: "getirbakim-cancel", allowExitOnIdle: true,
   });
   pool.on("error", error => console.error("Idle database cancel client error", error.message));
@@ -73,7 +86,7 @@ function cancelPool() {
 function healthPool() {
   if (globalDb.getirbakimHealthPool) return globalDb.getirbakimHealthPool;
   const pool = new Pool({
-    connectionString: process.env.DATABASE_URL, max: 1, idleTimeoutMillis: 60_000, connectionTimeoutMillis: 1_500,
+    Client: FlatConnectClient, connectionString: process.env.DATABASE_URL, max: 1, idleTimeoutMillis: 60_000, connectionTimeoutMillis: 1_500,
     query_timeout: 2_000, application_name: "getirbakim-health", allowExitOnIdle: true,
   });
   pool.on("error", error => console.error("Idle database health client error", error.message));
