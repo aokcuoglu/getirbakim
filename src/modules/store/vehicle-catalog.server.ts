@@ -3,7 +3,7 @@ import { cache } from "react";
 import { db } from "@/lib/db";
 import { staleCache, weighJson } from "@/lib/stale-cache";
 import { binder, correctSearch, vehicleTypeMatch } from "@/modules/search/sql";
-import { exactTsQuery, parseSearchQuery, searchTooShort, type ParsedSearch } from "@/modules/search/query";
+import { exactTsQuery, isRomanNumeral, parseSearchQuery, searchTooShort, type ParsedSearch } from "@/modules/search/query";
 import { vehicleBrandSlug, vehicleDetails, vehicleModelFamilyKey, vehicleModelYears, type CatalogVehicle, type VehicleSpecs, type VehicleBrand, type VehicleModel } from "./vehicle-catalog";
 import { getVehicleModelImages, getVehicleTypeImages } from "./vehicle-images.server";
 import { getVehicleOilSpec } from "./vehicle-oil.server";
@@ -124,6 +124,13 @@ export async function searchVehicleCatalog(query: string, offset = 0, limit = 60
   if (searchTooShort(query) || (!parsed.terms.length && !parsed.years.length)) return { vehicles: [], total: 0 };
   const result = await rankedVehicleSearch(parsed, offset, limit);
   if (result.total) return result;
+  // A roman numeral reads whole ("clio vi"), but as the last word it may be a model prefix ("bmw x" → X5, "volvo v" → V60).
+  const last = parsed.terms.at(-1);
+  if (last && isRomanNumeral(last.text)) {
+    const typing = { ...parsed, terms: [...parsed.terms.slice(0, -1), { ...last, alternatives: last.alternatives.map(a => (a.value === last.text ? { ...a, prefix: true } : a)) }] };
+    const prefixed = await rankedVehicleSearch(typing, offset, limit);
+    if (prefixed.total) return prefixed;
+  }
   // Nothing matched as typed: retry with mistyped words corrected ("volksvagen pasat").
   const corrected = await correctSearch(query, "vehicle", { years: true });
   if (!corrected) return result;

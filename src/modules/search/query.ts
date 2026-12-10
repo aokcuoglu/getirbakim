@@ -57,6 +57,7 @@ const synonymGroups = [
   ["renault", "reno"], ["peugeot", "pejo", "pejot"],
 ];
 const romans = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"];
+export const isRomanNumeral = (word: string) => romans.includes(word);
 
 const softening: Record<string, string> = { g: "k", b: "p", d: "t" };
 /**
@@ -186,7 +187,9 @@ export function parseSearchQuery(raw: string, options: ParseOptions = {}): Parse
     const number = Number(word);
     const smallNumber = /^\d{1,2}$/.test(word) && number >= 1 && number <= 10;
     // "golf 7" means the seventh generation, not every "75 hp" variant: model numbers match whole.
-    const alternatives: SearchAlternative[] = [{ value: word, prefix: !smallNumber }];
+    // A roman numeral typed as a word is whole too, so "clio vi" does not match "VITES" or "VICTOR" (#1861).
+    const roman = romans.indexOf(word);
+    const alternatives: SearchAlternative[] = [{ value: word, prefix: !smallNumber && roman < 0 }];
     for (const stem of stems(word)) alternatives.push({ value: stem, prefix: true });
     const softened = softenedStem(word);
     if (softened) alternatives.push({ value: softened, prefix: true });
@@ -195,7 +198,6 @@ export function parseSearchQuery(raw: string, options: ParseOptions = {}): Parse
     for (const value of codeSpellings(word)) alternatives.push({ value, prefix: true });
     // "golf 7" finds "GOLF VII"; the numeral stays exact so "v" does not also match "vii".
     if (smallNumber) alternatives.push({ value: romans[number - 1], prefix: false });
-    const roman = romans.indexOf(word);
     if (roman >= 0) alternatives.push({ value: String(roman + 1), prefix: false });
     terms.push({ text: word, alternatives, required: !optionalWords.has(word) });
   }

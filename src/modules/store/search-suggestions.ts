@@ -23,13 +23,15 @@ export type SearchSuggestions = {
 export async function searchSuggestions(raw: string, mode: SearchMode, { signal }: { signal?: AbortSignal } = {}): Promise<SearchSuggestions> {
   if (searchTooShort(raw)) return { categories: [], products: [] };
   const [found, categories] = await Promise.all([suggestProducts(raw, mode, undefined, { signal }), mode === "all" ? getStoreCategories() : []]);
-  const prefixes = parseSearchQuery(raw).terms.map(term => term.alternatives.filter(a => a.prefix).map(a => a.value));
+  const terms = parseSearchQuery(raw).terms.map(term => term.alternatives);
+  const prefixes = terms.map(alternatives => alternatives.filter(a => a.prefix).map(a => a.value));
   // "fren" lists "Fren sistemi" before "Bisiklet frenleri".
   const leading = (category: { name: string }) => Number(prefixes[0]?.some(spelling => normalizeSearchText(category.name).startsWith(spelling)) ?? false);
   const matching = categories.filter(category => {
     const words = normalizeSearchText(category.name).split(" ");
     // A multi-word spelling ("sogutma sivi") needs each of its words.
-    return prefixes.length > 0 && prefixes.every(spellings => spellings.some(spelling => spelling.split(" ").every(part => words.some(word => word.startsWith(part)))));
+    // Whole-word spellings (a generation number or its roman numeral, #1861) must equal a word.
+    return terms.length > 0 && terms.every(alternatives => alternatives.some(a => a.value.split(" ").every(part => words.some(word => (a.prefix ? word.startsWith(part) : word === part)))));
   }).sort((a, b) => leading(b) - leading(a) || a.path.length - b.path.length || a.name.localeCompare(b.name, "tr")).slice(0, 4);
   return {
     categories: matching.map(category => ({ name: category.name, href: categoryPath(category.slug) })),
