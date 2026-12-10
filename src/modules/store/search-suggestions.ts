@@ -8,6 +8,7 @@ import { categoryPath } from "@/modules/seo/paths";
 import { productPath } from "@/modules/seo/product-path";
 import { mergeNameSuggestions } from "./name-suggestions";
 import { kitSearchHref, kitSearchIntent } from "./kit-search";
+import { vehicleOnlySearch } from "./vehicle-only-search.server";
 
 export type SearchSuggestions = {
   categories: { name: string; href: string }[];
@@ -17,6 +18,8 @@ export type SearchSuggestions = {
   vehicleScope?: VehicleSearchScope;
   /** A maintenance-kit search (#1862): the Bakım Robotu address that opens for it. */
   kit?: { href: string };
+  /** Model pages a search naming only a vehicle leads to (#1873), at most four. */
+  vehicles?: { name: string; href: string }[];
 };
 
 /**
@@ -25,7 +28,7 @@ export type SearchSuggestions = {
  */
 export async function searchSuggestions(raw: string, mode: SearchMode, { signal }: { signal?: AbortSignal } = {}): Promise<SearchSuggestions> {
   if (searchTooShort(raw)) return { categories: [], products: [] };
-  const [found, categories] = await Promise.all([suggestProducts(raw, mode, undefined, { signal }), mode === "all" ? getStoreCategories() : []]);
+  const [found, categories, vehicle] = await Promise.all([suggestProducts(raw, mode, undefined, { signal }), mode === "all" ? getStoreCategories() : [], vehicleOnlySearch(raw, mode)]);
   const terms = parseSearchQuery(raw).terms.map(term => term.alternatives);
   const prefixes = terms.map(alternatives => alternatives.filter(a => a.prefix).map(a => a.value));
   // "fren" lists "Fren sistemi" before "Bisiklet frenleri".
@@ -37,7 +40,9 @@ export async function searchSuggestions(raw: string, mode: SearchMode, { signal 
     return terms.length > 0 && terms.every(alternatives => alternatives.some(a => a.value.split(" ").every(part => words.some(word => (a.prefix ? word.startsWith(part) : word === part)))));
   }).sort((a, b) => leading(b) - leading(a) || a.path.length - b.path.length || a.name.localeCompare(b.name, "tr")).slice(0, 4);
   const kit = kitSearchIntent(raw, mode);
+  const units = vehicle?.kind === "model" ? [vehicle.unit] : vehicle?.units.slice(0, 4) ?? [];
   return {
+    ...(units.length ? { vehicles: units.map(unit => ({ name: `${unit.label} yedek parçaları`, href: unit.path })) } : {}),
     categories: matching.map(category => ({ name: category.name, href: categoryPath(category.slug) })),
     products: suggestedProducts(found.products),
     correctedQuery: found.correctedQuery,
