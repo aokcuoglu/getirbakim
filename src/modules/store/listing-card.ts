@@ -110,7 +110,11 @@ export function listingCardModel({product:p,details,image,logo,discountPercent,a
 
 /** A home page card as finished strings (#1212): no price formatting or name dictionary on the client. */
 export type HomeProductCardModel={
- href:string;title:string;image?:string;categoryHref:string;categoryName:string;
+ href:string;
+ /** The shopper's part name without the brand (the title line); `title` is branded (image alt, link title). */
+ name:string;title:string;image?:string;categoryHref:string;categoryName:string;
+ /** The brand row above the name; left out when the brand is unknown. */
+ brand?:string;logo?:ManufacturerLogo;
  /** Instead of a price: why there is none, linked to the product page's form when it can be requested. */
  note?:{text:string;href?:string};
  amount?:string;
@@ -119,18 +123,19 @@ export type HomeProductCardModel={
 };
 
 /** A home page card; `discountPercent` is an approved service account's discount (0 for everyone else). */
-export function homeCardModel({product,image,category,discountPercent=0}:{
- product:CatalogProduct;image?:CatalogProductImage;partNumber?:string;category?:{name:string;slug:string};discountPercent?:number;
+export function homeCardModel({product,image,category,discountPercent=0,logo}:{
+ product:CatalogProduct;image?:CatalogProductImage;partNumber?:string;category?:{name:string;slug:string};discountPercent?:number;logo?:ManufacturerLogo;
 }):HomeProductCardModel{
- // The brand and the shopper's part name, no part number (#1844): the home card has no brand badge.
- const title=brandedPartName(shopperPartName(product),product.display_brand);
+ // The brand and the shopper's part name, no part number (#1844): the card shows the name under a brand row (#1865).
+ const name=shopperPartName(product),title=brandedPartName(name,product.display_brand);
  const href=productPath(product);
  // A running campaign (#580): the regular price struck through on its own line, discounted like the price. The card's
  // heights are minimums, so the extra line grows it (and its carousel row) instead of overflowing; the end date stays
  // on the product page and the catalog card.
  const regular=product.unavailable||product.price_kurus===null?null:listPrice(product);
  return {
-  href,title,...(image&&{image:image.src}),
+  href,name,title,...(image&&{image:image.src}),
+  ...(product.display_brand!=="Belirtilmemiş"&&{brand:product.display_brand,...(logo&&{logo})}),
   categoryHref:category?categoryPath(category.slug):catalogPath,categoryName:category?.name??"Yedek parçalar",
   ...(product.unavailable?{note:{text:product.stock_label+" · Gelince haber ver",href:href+"#haber-ver"}}
    :product.price_kurus===null?{note:{text:"Fiyat bilgisi güncelleniyor"}}
