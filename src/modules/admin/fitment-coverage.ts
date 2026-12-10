@@ -14,15 +14,15 @@ import type { CoverageRow, FitmentCoverage } from "./fitment-coverage-view";
  * - Fits are read from the make tables (storefront_make_fits for engine-level, storefront_make_description_fits for the
  *   description-only ones): the same refresh pass fills them and they are far cheaper than the model tables. A product
  *   with both counts as engine-level only.
- * - A fit on a secondary offer counts for its primary offer (COALESCE(o.primary_id, …)), as the listings do
- *   (typeFittedListingIds, modelFitsSql); the secondary is not listed, so it is never counted itself.
+ * - Engine-level fits are read as stored, like the make and model pages do (a fit on a secondary offer is not one of
+ *   its primary). Description fits resolve a secondary offer to its primary (COALESCE(o.primary_id, …)), as the
+ *   listings do (modelFitsSql); the secondary is not listed, so it is never counted itself.
  * - The category tree is not filtered by listing first: the join with the listed set below is much faster than a
  *   scoped itemCategoriesSql over ~830k ids.
  */
 export const fitmentCoverageSql = `WITH listed AS MATERIALIZED (${listedCatalogIdsSql("$1")}),
  cats AS MATERIALIZED (${itemCategoriesSql({ legacySlugs: "$2", legacyIds: "$3", oilIds: "$4", oilCategory: "$5" })}),
- engine AS MATERIALIZED (SELECT DISTINCT COALESCE(o.primary_id,f.supplier_item_id) AS id
-   FROM (SELECT DISTINCT supplier_item_id FROM storefront_make_fits) f LEFT JOIN product_offers o ON o.item_id=f.supplier_item_id),
+ engine AS MATERIALIZED (SELECT DISTINCT supplier_item_id AS id FROM storefront_make_fits),
  described AS MATERIALIZED (SELECT DISTINCT COALESCE(o.primary_id,f.supplier_item_id) AS id
    FROM (SELECT DISTINCT supplier_item_id FROM storefront_make_description_fits) f LEFT JOIN product_offers o ON o.item_id=f.supplier_item_id),
  flagged AS MATERIALIZED (SELECT listed.id,engine.id IS NOT NULL AS engine,described.id IS NOT NULL AS described
@@ -44,11 +44,12 @@ export async function readFitmentCoverage(): Promise<FitmentCoverage> {
   return { computedAt: new Date().toISOString(), rows: rows.map((row): CoverageRow => ({ categoryId: row.category_id, products: row.products, engine: row.engine, descriptionOnly: row.description_only })) };
 }
 
-// Refreshed in the background every 30 minutes and persisted, so a new container serves the last result at once; the
-// value is the same for every admin, so one entry.
+// Not refreshed on a timer: a page open finding the value older than 30 minutes reloads it in the background (the page
+// shows the last result meanwhile, never one older than 24 hours). Persisted, so a new container serves the last result
+// at once; the value is the same for every admin, so one entry.
 const cached = staleCache<FitmentCoverage>(30 * 60 * 1000, 1, {
   name: "fitment-coverage", weigh: weighJson, store: listingCacheStore<FitmentCoverage>("fitment-coverage", 1),
   maxStaleMs: 24 * 60 * 60 * 1000, maxWaitMs: 2000, maxFallbackMs: 48 * 60 * 60 * 1000, fallbackWhen: value => value.rows.length > 0,
 });
 
-export const loadFitmentCoverage = () => cached("all", readFitmentCoverage);
+export const loadFitmentCoverage = () => cached("all", readFitmentCoverage, { maxServeMs: 24 * 60 * 60 * 1000 });

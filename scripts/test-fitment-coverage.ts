@@ -67,9 +67,18 @@ test("a product with both an engine fit and a description is engine-level only",
   assert.deepEqual({ products: fren.products, engine: fren.engine, descriptionOnly: fren.descriptionOnly }, { products: 5, engine: 2, descriptionOnly: 1 });
 });
 
-test("a fit on a secondary offer counts for its primary, and the secondary is not listed itself", async () => {
+test("an engine fit on a secondary offer is not its primary's, and the secondary is not listed itself", async () => {
   const filtre = (await read()).get(241)!;
-  assert.deepEqual({ products: filtre.products, engine: filtre.engine, descriptionOnly: filtre.descriptionOnly }, { products: 1, engine: 1, descriptionOnly: 0 });
+  assert.deepEqual({ products: filtre.products, engine: filtre.engine, descriptionOnly: filtre.descriptionOnly }, { products: 1, engine: 0, descriptionOnly: 0 });
+});
+
+test("a description fit on a secondary offer counts for its primary", async () => {
+  await described("sec");
+  await mirror();
+  const filtre = (await read()).get(241)!;
+  assert.deepEqual({ products: filtre.products, engine: filtre.engine, descriptionOnly: filtre.descriptionOnly }, { products: 1, engine: 0, descriptionOnly: 1 });
+  await schema.pool.query("DELETE FROM product_model_fitments WHERE supplier_item_id=$1", [ids.sec]);
+  await mirror();
 });
 
 test("a product counts once in every ancestor of its category", async () => {

@@ -31,7 +31,7 @@ export default async function FitmentCoverage() {
         <p>Motor düzeyi: ürün en az bir araç motoruna bağlı. Yalnız açıklama: araç modeli yalnız tedarikçi açıklamasından okunmuş.</p>
         <p>Kapsam = (motor düzeyi + yalnız açıklama) / listelenen ürün. Bir kategori alt kategorilerini de sayar.</p>
         <p>Kategori bilgisi de zenginleştirmeden geldiği için kategorili ürünlerde kapsam yüksek görünür; asıl açık Kategorisiz satırındadır.</p>
-        <p>Veriler en geç 30 dakikada bir yenilenir.</p>
+        <p>Sayfa açıldığında veri 30 dakikadan eskiyse arka planda yeniden hesaplanır; güncel sonuç için sayfayı yenileyin.</p>
         <p>Eşikler: %80 ve üzeri yüksek, %50–80 orta, %50 altı düşük.</p>
       </PageHelp></div>
       <p className="text-muted-foreground tabular-nums">Hesaplandı: {formatDateTime(coverage.computedAt)}</p>
@@ -47,8 +47,8 @@ export default async function FitmentCoverage() {
         <CardContent>
           <Table>
             <TableHeader><TableRow>
-              <TableHead>Kategori</TableHead><TableHead>Üst kategori</TableHead><TableHead>Listelenen</TableHead><TableHead>Motor düzeyi</TableHead>
-              <TableHead>Yalnız açıklama</TableHead><TableHead>Uyumsuz</TableHead><TableHead>Kapsam</TableHead>
+              <TableHead>Kategori</TableHead><TableHead>Üst kategori</TableHead><TableHead className="text-right">Listelenen</TableHead><TableHead className="text-right">Motor düzeyi</TableHead>
+              <TableHead className="text-right">Yalnız açıklama</TableHead><TableHead className="text-right">Uyumsuz</TableHead><TableHead>Kapsam</TableHead>
             </TableRow></TableHeader>
             <TableBody>{rows.map(row => {
               const share = coverageShare(row), tone = coverageTone(share, row.products);
