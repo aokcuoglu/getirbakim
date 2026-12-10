@@ -26,6 +26,9 @@ const variantClass: Record<Variant, string> = {
 
 export function GarageButton({ vehicle, variant = "header", className, edit = false, unitCategory, unitNotes, categorySlug, defaultOpen = false, initialQuery }: { vehicle: ShownVehicle | null; variant?: Variant; className?: string; edit?: boolean; unitCategory?: string; unitNotes?: GenerationPickNotes; categorySlug?: string; defaultOpen?: boolean; initialQuery?: string }) {
   const [open, setOpen] = useState(defaultOpen);
+  // A new search for another vehicle on the same page opens the sheet again; dropping `arac` on close changes nothing.
+  const [seenQuery, setSeenQuery] = useState(initialQuery);
+  if (seenQuery !== initialQuery) { setSeenQuery(initialQuery); if (defaultOpen) setOpen(true); }
   const trigger = useRef<HTMLButtonElement>(null);
   const sheet = vehicleSheet.useModule();
   const router = useRouter();

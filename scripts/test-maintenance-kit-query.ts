@@ -109,9 +109,10 @@ test("a kit search's vehicle words are matched against the vehicle catalog", asy
   const clio = await kitSearchModels("renault clio 6", "9101");
   assert.deepEqual(clio, { models: [{ id: "9101", label: "Renault Clio VI", types: 2 }], total: 1, garage: true });
   assert.equal((await kitSearchModels("renault clio 6", "9102"))?.garage, false);
-  const make = await kitSearchModels("renault", "9102");
+  const make = await kitSearchModels("renault", "9344");
   assert.equal(make?.models.length, 40);
   assert.equal(make?.total, 47);
+  assert.equal(make?.models.some(model => model.id === "9344"), false);
   assert.equal(make?.garage, true);
 
   const garage = (make: string, name: string) => ({ make, model: name, year: 2020, vehicleId: "9201" });
