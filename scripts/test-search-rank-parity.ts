@@ -175,7 +175,7 @@ test("a vehicle reading is the same for a roman numeral and its number, and a ba
 });
 
 test("the vehicle picker reads a roman numeral whole, but as a model prefix when nothing else matches (#1861)", async () => {
-  const names = async (q: string) => (await searchVehicleCatalog(q)).vehicles.map(vehicle => `${vehicle.model} ${vehicle.name}`);
+  const names = async (q: string) => (await searchVehicleCatalog(q)).vehicles.map(vehicle => `${vehicle.model} ${vehicle.engine}`);
   assert.deepEqual((await names("renault clio vi")).map(name => name.split(" ")[0]), ["CLIO"]);
   assert.equal((await names("renault clio vi")).length, 1);
   assert.equal((await names("clio vi")).length, 1);
