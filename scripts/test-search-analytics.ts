@@ -35,7 +35,7 @@ test("searches are counted per day, mode and normalized query; zero-result queri
   assert.equal(top.find(row => row.query === "fren balatsi")?.corrected_query, "fren balatasi");
   await analytics.recordSearch({ query: "soğutma sıvısı", mode: "all", total: 9 });
   assert.equal((await analytics.loadSearchStats("zero", 30)).length, 0);
-  assert.deepEqual(await analytics.loadSearchTotals(30), { searches: 5, zero_results: 2, queries: 3 });
+  assert.deepEqual(await analytics.loadSearchTotals(30), { searches: 5, zero_results: 2, queries: 3, result_searches: 3, clicked: 0 });
 });
 
 test("the latest first-page count of translated type names is kept per query (#989)", async () => {
@@ -48,6 +48,114 @@ test("the latest first-page count of translated type names is kept per query (#9
   await analytics.recordSearch({ query: "kapı camı", mode: "all", total: 30, typeNameFirstPage: 0 });
   assert.equal((await row("kapi cami"))?.type_name_first_page, 0);
   assert.equal((await row("kapi cami"))?.searches, 2);
+});
+
+test("a product click is counted once per search that found something, on today's row or else yesterday's (#1866)", async () => {
+  const clicked = async (query: string, mode: "all" | "code" = "all") => (await schema.pool.query<{ day: string; clicked_searches: number | null }>(
+    "SELECT day::text, clicked_searches FROM search_query_stats WHERE mode = $1 AND query = $2 ORDER BY day DESC", [mode, query])).rows;
+  await analytics.recordSearch({ query: "Zzc Fren Balatası", mode: "all", total: 5 });
+  await analytics.recordSearch({ query: "zzc fren balatası", mode: "all", total: 0 });
+  await analytics.recordSearch({ query: "zzc fren balatası", mode: "all", total: 5 });
+  assert.equal(await analytics.recordSearchClick({ query: "ZZC  fren BALATASI", mode: "all" }), true, "normalised like the search");
+  assert.equal(await analytics.recordSearchClick({ query: "zzc fren balatası", mode: "all" }), true);
+  assert.equal(await analytics.recordSearchClick({ query: "zzc fren balatası", mode: "all" }), false, "never beyond the searches that found something");
+  assert.deepEqual((await clicked("zzc fren balatasi")).map(row => row.clicked_searches), [2]);
+  assert.equal(await analytics.recordSearchClick({ query: "zzc fren balatası", mode: "code" }), false, "another mode is another row");
+  assert.equal(await analytics.recordSearchClick({ query: "zzc bilinmeyen", mode: "all" }), false, "a query never searched");
+  assert.equal(await analytics.recordSearchClick({ query: "x", mode: "all" }), false, "a too-short query");
+  await analytics.recordSearch({ query: "zzc sonucsuz", mode: "all", total: 0 });
+  assert.equal(await analytics.recordSearchClick({ query: "zzc sonucsuz", mode: "all" }), false, "a search that found nothing");
+  await schema.pool.query("INSERT INTO search_query_stats (day,mode,query,searches,last_total) VALUES (current_date,'all','zzc eski',3,7)");
+  assert.equal(await analytics.recordSearchClick({ query: "zzc eski", mode: "all" }), false, "a row recorded before clicks were tracked");
+  assert.deepEqual((await clicked("zzc eski")).map(row => row.clicked_searches), [null]);
+  await schema.pool.query("INSERT INTO search_query_stats (day,mode,query,searches,last_total,clicked_searches) VALUES (current_date - 1,'all','zzc dun',2,4,0), (current_date - 2,'all','zzc dun',2,4,0)");
+  assert.equal(await analytics.recordSearchClick({ query: "zzc dun", mode: "all" }), true, "a search opened before midnight");
+  assert.deepEqual((await clicked("zzc dun")).map(row => row.clicked_searches), [1, 0]);
+  await analytics.recordSearch({ query: "zzc dun", mode: "all", total: 4 });
+  assert.equal(await analytics.recordSearchClick({ query: "zzc dun", mode: "all" }), true);
+  assert.deepEqual((await clicked("zzc dun")).map(row => row.clicked_searches), [1, 1, 0], "today's row first");
+  assert.equal(await analytics.recordSearchClick({ query: "zzc dun", mode: "all" }), false, "a full row of today does not spill into yesterday");
+  assert.deepEqual((await clicked("zzc dun")).map(row => row.clicked_searches), [1, 1, 0]);
+  // A search taken on without a click (#1873 redirect) counts as clicked, within the same cap.
+  await analytics.recordSearch({ query: "zzc yonlenen", mode: "all", total: 5, engaged: true });
+  await analytics.recordSearch({ query: "zzc yonlenen", mode: "all", total: 5, engaged: true });
+  await analytics.recordSearch({ query: "zzc yonlenen", mode: "all", total: 0, engaged: true });
+  assert.deepEqual((await clicked("zzc yonlenen")).map(row => row.clicked_searches), [2], "a zero-result search is not engaged");
+  assert.equal(await analytics.recordSearchClick({ query: "zzc yonlenen", mode: "all" }), false);
+  await analytics.recordSearch({ query: "zzc yonlenen", mode: "all", total: 5 });
+  assert.deepEqual((await clicked("zzc yonlenen")).map(row => row.clicked_searches), [2], "a plain search adds no click");
+  await analytics.recordSearch({ query: "zzc ilk sonucsuz", mode: "all", total: 0 });
+  await analytics.recordSearch({ query: "zzc ilk sonucsuz", mode: "all", total: 3, engaged: true });
+  assert.deepEqual((await clicked("zzc ilk sonucsuz")).map(row => row.clicked_searches), [1]);
+  await analytics.recordSearch({ query: "zzc eski", mode: "all", total: 7, engaged: true });
+  assert.deepEqual((await clicked("zzc eski")).map(row => row.clicked_searches), [null], "an untracked row stays untracked");
+  // The zero-result rows would reach the AI suggestion test below.
+  await schema.pool.query("DELETE FROM search_query_stats WHERE query LIKE 'zzc %'");
+});
+
+test("no-click searches list found-but-unopened queries, most unclicked first (#1866)", async () => {
+  const rows = async () => (await analytics.loadNoClickSearches(30)).filter(row => row.query.startsWith("zzn "));
+  for (let i = 0; i < 3; i += 1) await analytics.recordSearch({ query: "zzn hic", mode: "all", total: 8 });
+  for (let i = 0; i < 4; i += 1) await analytics.recordSearch({ query: "zzn yarim", mode: "all", total: 6 });
+  await analytics.recordSearchClick({ query: "zzn yarim", mode: "all" });
+  await analytics.recordSearchClick({ query: "zzn yarim", mode: "all" });
+  await analytics.recordSearch({ query: "zzn tam", mode: "all", total: 3 });
+  await analytics.recordSearchClick({ query: "zzn tam", mode: "all" });
+  await analytics.recordSearch({ query: "zzn artik sonucsuz", mode: "all", total: 5 });
+  await analytics.recordSearch({ query: "zzn artik sonucsuz", mode: "all", total: 0 });
+  await schema.pool.query("INSERT INTO search_query_stats (day,mode,query,searches,last_total) VALUES (current_date,'all','zzn izlenmeyen',9,7)");
+  await analytics.recordSearch({ query: "ZZN-1", mode: "code", total: 2 });
+  assert.deepEqual((await rows()).map(row => [row.query, row.mode, row.result_searches, row.clicked, row.unclicked, row.last_total]), [
+    ["zzn hic", "all", 3, 0, 3, 8], ["zzn yarim", "all", 4, 2, 2, 6], ["zzn 1", "code", 1, 0, 1, 2],
+  ], "fully clicked, now zero-result and untracked queries stay out");
+  const totals = await analytics.loadSearchTotals(30);
+  const all = (await schema.pool.query<{ result: number; clicked: number }>(
+    "SELECT sum(searches - zero_results) FILTER (WHERE clicked_searches IS NOT NULL)::int AS result, sum(clicked_searches)::int AS clicked FROM search_query_stats")).rows[0];
+  assert.deepEqual([totals.result_searches, totals.clicked], [all.result, all.clicked], "untracked rows stay out of the ratio");
+  assert.ok(totals.result_searches < totals.searches - totals.zero_results);
+  await schema.pool.query("DELETE FROM search_query_stats WHERE query LIKE 'zzn %'");
+});
+
+test("a click post is counted only from this site, with a valid body, and never from a crawler (#1866)", async () => {
+  const { searchClickRequest } = await import("../src/modules/search/click-request");
+  const base = { origin: "https://getirbakim.com", hosts: ["getirbakim.com"], siteOrigin: "https://getirbakim.com", userAgent: "Mozilla/5.0 (iPhone)", body: { q: " fren balatası ", mode: "all" } };
+  assert.deepEqual(searchClickRequest(base), { status: 204, record: { q: "fren balatası", mode: "all" } });
+  assert.deepEqual(searchClickRequest({ ...base, hosts: ["internal:3000"] }), { status: 204, record: { q: "fren balatası", mode: "all" } }, "the site origin behind a proxy");
+  assert.deepEqual(searchClickRequest({ ...base, origin: "https://evil.example" }), { status: 403 });
+  assert.deepEqual(searchClickRequest({ ...base, origin: null }), { status: 403 });
+  assert.deepEqual(searchClickRequest({ ...base, origin: "not a url" }), { status: 403 });
+  for (const body of [null, {}, { q: "  ", mode: "all" }, { q: "a".repeat(121), mode: "all" }, { q: "fren", mode: "vin" }, "fren"]) {
+    assert.deepEqual(searchClickRequest({ ...base, body }), { status: 400 }, JSON.stringify(body));
+  }
+  assert.deepEqual(searchClickRequest({ ...base, userAgent: "Mozilla/5.0 (compatible; Googlebot/2.1)" }), { status: 204, record: null });
+});
+
+test("a request body is read up to its byte cap, whatever content-length says (#1866)", async () => {
+  const { cappedText } = await import("../src/lib/capped-body");
+  const post = (body: string) => new Request("http://localhost/api/search/click", { method: "POST", body, headers: { "content-length": "2" } });
+  assert.equal(await cappedText(post('{"q":"fren","mode":"all"}'), 1024), '{"q":"fren","mode":"all"}');
+  assert.equal(await cappedText(post("x".repeat(1025)), 1024), null);
+  assert.equal(await cappedText(new Request("http://localhost/", { method: "POST" }), 1024), "");
+});
+
+test("the browser reports one click per shown search, and a search shown again does not re-arm (#1866)", async () => {
+  const { createSearchClickTracker, searchClickKey } = await import("../src/modules/search/click-beacon");
+  assert.equal(searchClickKey(" FREN Balatası ", "all"), "all|fren balatası");
+  assert.equal(searchClickKey("IŞIK", "code"), "code|ışık", "Turkish case folding");
+  const tracker = createSearchClickTracker();
+  const key = searchClickKey("fren", "all");
+  assert.equal(tracker.clicked(key), false, "nothing shown yet");
+  tracker.opened("s1", key);
+  assert.equal(tracker.clicked(key), true);
+  assert.equal(tracker.clicked(key), false, "once per search");
+  tracker.opened("s1", key);
+  assert.equal(tracker.clicked(key), false, "back navigation shows the same search");
+  tracker.opened("s2", key);
+  assert.equal(tracker.clicked(searchClickKey("balata", "all")), false, "another query");
+  assert.equal(tracker.clicked(key), true, "a new search of the same query");
+  for (let i = 0; i < 250; i += 1) tracker.opened(`x${i}`, "all|x");
+  tracker.opened("s1", key);
+  assert.equal(tracker.clicked(key), true, "the oldest ids are forgotten past the cap");
 });
 
 test("a pair the parser already matches both ways is not worth a suggestion", async () => {
