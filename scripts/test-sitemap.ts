@@ -7,7 +7,7 @@ import { contentSignals, hasAdminContent, hasMinimumContent, minimumContentSql, 
 import { absoluteUrl, categoryPath, makePath } from "../src/modules/seo/paths";
 import { productPath } from "../src/modules/seo/product-path";
 import { shownProductName } from "../src/modules/store/product-name";
-import { parseSitemapFile, productChunkRange, productChunks, renderSitemapIndex, renderUrlset, sitemapEnabled, sitemapFiles,
+import { modelCategoryChunks, parseSitemapFile, pathChunk, productChunkRange, productChunks, renderSitemapIndex, renderUrlset, sitemapEnabled, sitemapFiles,
   sitemapUrlLimit, staticPaths, withAncestors } from "../src/modules/seo/sitemap";
 import { siteUrl } from "../src/lib/site";
 import { legalLinks } from "../src/content/legal";
@@ -84,16 +84,16 @@ describe("sitemap helpers", () => {
 
   test("file names round-trip; unknown names are rejected", () => {
     const files = sitemapFiles();
-    assert.equal(files.length, 7 + productChunks);
-    assert.deepEqual(files.slice(0, 8), ["pages.xml", "categories.xml", "makes.xml", "manufacturers.xml", "models.xml", "model-categories.xml", "make-categories.xml", "products-00.xml"]);
+    assert.equal(files.length, 10 + productChunks);
+    assert.deepEqual(files.slice(0, 11), ["pages.xml", "categories.xml", "makes.xml", "manufacturers.xml", "models.xml", "model-categories-0.xml", "model-categories-1.xml", "model-categories-2.xml", "model-categories-3.xml", "make-categories.xml", "products-00.xml"]);
     assert.equal(files.at(-1), "products-63.xml");
     assert.deepEqual(parseSitemapFile("products-07.xml"), { kind: "products", index: 7 });
     assert.deepEqual(parseSitemapFile("manufacturers.xml"), { kind: "manufacturers" });
     assert.deepEqual(parseSitemapFile("models.xml"), { kind: "models" });
-    assert.deepEqual(parseSitemapFile("model-categories.xml"), { kind: "modelCategories" });
+    assert.deepEqual(parseSitemapFile("model-categories-2.xml"), { kind: "modelCategories", index: 2 });
     assert.deepEqual(parseSitemapFile("make-categories.xml"), { kind: "makeCategories" });
     assert.deepEqual(files.map(file => parseSitemapFile(file)).filter(Boolean).length, files.length);
-    for (const bad of ["products-64.xml", "products-7.xml", "x.xml", "pages", "products-00.xml.gz", "model_categories.xml", "models"]) assert.equal(parseSitemapFile(bad), null, bad);
+    for (const bad of ["products-64.xml", "products-7.xml", "x.xml", "pages", "products-00.xml.gz", "model_categories.xml", "models", "model-categories.xml", "model-categories-4.xml", "model-categories-00.xml"]) assert.equal(parseSitemapFile(bad), null, bad);
   });
 
   test("XML is escaped and a file stops at the URL limit", () => {
@@ -105,13 +105,25 @@ describe("sitemap helpers", () => {
     let logged = "";
     console.error = (message: string) => { logged = message; };
     try {
-      const many = renderUrlset(Array.from({ length: sitemapUrlLimit + 2 }, (_, index) => ({ url: `https://a.test/${index}` })));
+      const many = renderUrlset(Array.from({ length: sitemapUrlLimit + 2 }, (_, index) => ({ url: `https://a.test/${index}` })), "model-categories-1.xml");
       assert.equal(many.match(/<loc>/g)?.length, sitemapUrlLimit);
-      assert.match(logged, /45002 URLs/);
+      assert.match(logged, /model-categories-1\.xml holds 45002 URLs/);
     } finally { console.error = original; }
     const index = renderSitemapIndex(["https://a.test/sitemaps/pages.xml?a&b"]);
     assert.match(index, /<sitemapindex xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">\n<sitemap><loc>https:\/\/a\.test\/sitemaps\/pages\.xml\?a&amp;b<\/loc><\/sitemap>/);
     assert.equal(renderSitemapIndex([]).includes("<sitemap>"), false);
+  });
+
+  test("model × category paths split into fixed parts without loss (#1774)", () => {
+    const paths = Array.from({ length: 100_000 }, (_, index) => `/kategori/c${index % 700}/marka-${index % 40}/model-${index}`);
+    const parts = Array.from({ length: modelCategoryChunks }, () => [] as string[]);
+    for (const path of paths) parts[pathChunk(path, modelCategoryChunks)].push(path);
+    assert.deepEqual(parts.flat().sort(), [...paths].sort());
+    for (const part of parts) assert.ok(part.length > 0 && part.length < sitemapUrlLimit);
+    assert.equal(pathChunk(paths[0], modelCategoryChunks), pathChunk(paths[0], modelCategoryChunks));
+    assert.equal(pathChunk("a", 2 ** 32), 0xe40c292c, "FNV-1a 32-bit test vector");
+    assert.equal(pathChunk("/kategori/yag-filtresi/volkswagen/golf", modelCategoryChunks), 2);
+    assert.equal(pathChunk("/kategori/fren-balatasi/bmw/3-serisi", modelCategoryChunks), 1);
   });
 
   test("withAncestors keeps categories with products and their ancestors", () => {

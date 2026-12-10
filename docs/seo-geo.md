@@ -74,10 +74,11 @@ Kurucular `src/modules/seo/structured-data.ts` ve `src/lib/site.ts`; basım `src
 | --- | --- |
 | `pages.xml` | Sabit mağaza ve hukuki sayfalar (`lastmod`: hukuki metin tarihi) |
 | `categories.xml`, `makes.xml`, `manufacturers.xml` | Kategori, araç markası, dizine açık üretici sayfaları |
-| `models.xml`, `model-categories.xml`, `make-categories.xml` | Dizine açık model, model × kategori ve marka × kategori sayfaları (#673, #1224). Kategorili sayfalar en az 24 ürün ister (`minIndexableCategoryListingProducts`, #1742; model sayfası 10). Bu değişiklikten önce `model-categories.xml` 77 bin adresten 45.000'e kesiliyordu; 28 bine iner |
+| `models.xml`, `make-categories.xml` | Dizine açık model ve marka × kategori sayfaları (#673, #1224). Kategorili sayfalar en az 24 ürün ister (`minIndexableCategoryListingProducts`, #1742; model sayfası 10). Sorgular tedarikçi satırlarının heap'ini okumadan, yalnız dizin üzerinden listelenen kimlikleri alır (`listedCatalogIdsSql`, #1774); geliştirme RDS'te `models.xml` sorgusu ~76–100 sn'den ~20–27 sn'ye, model × kategori ~45 sn'den ~26–36 sn'ye indi (`npm run seo:sitemap-timings`) |
+| `model-categories-0.xml` … `model-categories-3.xml` | Dizine açık model × kategori sayfaları (#673), ~28 bin adres; adres yolunun FNV-1a özetine göre 4 sabit parça (`pathChunk`, `modelCategoryChunks`, #1774), parça başına üst sınır 45.000. Eski `model-categories.xml` artık `404` döner |
 | `products-00.xml` … `products-63.xml` | Dizine açık ürünler, kimliğin ilk baytına göre 64 parça, `lastmod` ile; parça başına üst sınır 45.000 adres |
 
-Önbellek: yanıt `Cache-Control: public, max-age=3600` (`xmlHeaders`). Veri önbelleği 6 saatte bayatlar, 12 saatte düşer. Sunucunun başlangıçta ve her 3 saatte bir kendisi ısıttığı dosyalar yalnız `models.xml`, `model-categories.xml`, `make-categories.xml` ve `manufacturers.xml`'dir (`warmedSitemapFiles`, `src/modules/seo/sitemap-warmup.ts`, #778); ürün parçaları, `categories.xml` ve `makes.xml` ısıtılmaz, tazeliği tarayıcı isteklerine bağlıdır (en çok ~12 saat bayat + 1 saat CDN; soğuk ilk istek sorguyu bekler). Salt fiyat/stok değişimi IndexNow'a gitmez; fiyat tazeliğini `lastmod` taşır. IndexNow ayrıntıları: [indexnow.md](indexnow.md).
+Önbellek: yanıt `Cache-Control: public, max-age=3600` (`xmlHeaders`). Veri önbelleği 6 saatte bayatlar, 12 saatte düşer. Sunucunun başlangıçta ve her 3 saatte bir kendisi ısıttığı dosyalar yalnız `models.xml`, `model-categories-0.xml` (dört parça aynı veri önbelleğini paylaşır), `make-categories.xml` ve `manufacturers.xml`'dir (`warmedSitemapFiles`, `src/modules/seo/sitemap-warmup.ts`, #778); ürün parçaları, `categories.xml` ve `makes.xml` ısıtılmaz, tazeliği tarayıcı isteklerine bağlıdır (en çok ~12 saat bayat + 1 saat CDN; soğuk ilk istek sorguyu bekler). Salt fiyat/stok değişimi IndexNow'a gitmez; fiyat tazeliğini `lastmod` taşır. IndexNow ayrıntıları: [indexnow.md](indexnow.md).
 
 ### 1.5 Ortam değişkenleri
 
@@ -131,7 +132,7 @@ Sıra: önce hesaplar ve doğrulama değerleri hazırlanır (DNS'ten önce yapı
 
 - [x] `curl -sI http://getirbakim.com/` ve `https://www.getirbakim.com/` **tek adımda** `301` ile `https://getirbakim.com/` adresine gider; `http://www.getirbakim.com/` iki adımdır (önce `https://www`, sonra apex; §3'te **Kabul**) (doğrulandı 2 Ara 2026).
 - [x] `curl -s https://getirbakim.com/robots.txt`: `Disallow: /` yok, `Sitemap: https://getirbakim.com/sitemap.xml` var, `APP_ENV` staging değil. `curl -sI https://getirbakim.com/llms.txt` → 200 `text/plain` (doğrulandı 2 Ara 2026).
-- [x] `https://getirbakim.com/sitemap.xml` 71 dosya (7 sabit + 64 ürün) listeler; `products-00.xml` gerçek ürün adresi döner (9.575 adres) (doğrulandı 2 Ara 2026).
+- [x] `https://getirbakim.com/sitemap.xml` 74 dosya (10 sabit + 64 ürün) listeler; `products-00.xml` gerçek ürün adresi döner (9.575 adres) (doğrulandı 2 Ara 2026).
 - [x] Eski adres örnekleri tek adım `301`: `/automakers`, `/car-parts/bmw`, `/katalog?category=fren-diskleri-269` (doğrulandı 2 Ara 2026). Bilinmeyen adres ve geçersiz ürün id gerçek `404` (ve `200` "soft 404" değil) (doğrulandı 2 Ara 2026).
 - [ ] Zengin sonuç testi (search.google.com/test/rich-results) ve Schema Markup Validator: bir ürün (Offer: fiyat, stok, iade), bir kategori (`BreadcrumbList`, `CollectionPage`), ana sayfa (`Organization`).
 - [x] Search Console'a `https://getirbakim.com/sitemap.xml` gönderildi (27 Kas 2026); Bing'e de aynı site haritası gönderildi (27 Kas 2026).
