@@ -36,7 +36,7 @@ export function CatalogProductCard({model:m}:{model:ListingCardModel}){
  </div>}
  <CardSpecifications card={m.card}/>
  <div className="product-card-buy">
-  <div className={cn("product-card-price",m.priceMuted&&"product-card-price-muted")}>{m.price}{m.regular!==undefined&&<s className="product-card-regular"><span className="sr-only">Önceki fiyat: </span>{m.regular}</s>}</div>
+  <div className={cn("product-card-price",m.priceMuted&&"product-card-price-muted")}>{m.price}</div>
   {m.hasPrice&&<div className="product-card-vat">KDV dahil <span className="product-card-note">· Kargo hariç</span>{m.discounted&&<span className="product-card-note"> · Servisine özel fiyat</span>}{m.campaignEnd&&<span className="block">Kampanya {m.campaignEnd} tarihine kadar</span>}</div>}
   {m.unavailable?<Link className="product-card-stock font-medium text-primary hover:underline" href={m.href+"#haber-ver"}><BellRing size={18} className="shrink-0"/>Gelince haber ver</Link>
    :<p className={cn("product-card-stock product-card-stock-dated",m.available?"product-card-stock-in":"text-muted-foreground")}><span className="min-w-0"><span className="product-card-stock-status">{m.stock.status}</span>{m.stock.note&&<span className="product-card-stock-note">{m.stock.note}</span>}</span></p>}

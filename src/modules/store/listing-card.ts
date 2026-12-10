@@ -54,8 +54,6 @@ export type ListingCardModel={
  card:CardSpecification[];
  /** The formatted price, or the reason there is none. */
  price:string;priceMuted:boolean;
- /** A running campaign's regular price, struck through. */
- regular?:string;
  hasPrice:boolean;
  /** An approved service account's price ("Servisine özel fiyat"). */
  discounted:boolean;
@@ -87,8 +85,9 @@ export function listingCardModel({product:p,details,image,logo,discountPercent,a
  // No supplier sells it now (#475): no price, a link to the product page's "Gelince haber ver" form instead of stock. The
  // view's label says why: "Şu an tedarik edilemiyor", or "Stok bilgisi bekleniyor" for a price-list-only code (#1068).
  const price=p.unavailable?p.stock_label:p.price_kurus===null?"Fiyat bilgisi güncelleniyor":money(servicePrice(p.price_kurus,discount));
- // A running campaign (#580): the regular price struck through, discounted like the price.
- const regular=priceMuted?null:listPrice(p),campaignEnd=regular===null?null:saleUntil(p);
+ // A running campaign (#580) shows its price and end date only: the struck-through regular price stays hidden until it is
+ // the lowest price of the previous 30 days (Yönetmelik art. 14(3), #1887; #1872 brings it back).
+ const campaignEnd=priceMuted||listPrice(p)===null?null:saleUntil(p);
  return {
   id:p.id,purchaseId:p.offer_id??p.id,name:partName,href:productPath(p),
   // No manufacturer part number on a card (#1844); a fitting garage vehicle is the fit line, not part of the title (#1864).
@@ -100,7 +99,6 @@ export function listingCardModel({product:p,details,image,logo,discountPercent,a
   ...(seriesNote&&{seriesNote}),
   ...(bulbType&&{bulbType}),
   card,price,priceMuted,
-  ...(regular!==null&&{regular:money(servicePrice(regular,discount))}),
   hasPrice:p.price_kurus!==null,discounted,
   ...(campaignEnd&&{campaignEnd:campaignEndText(campaignEnd)}),
   unavailable:Boolean(p.unavailable),available:p.available,stock:stockLabelParts(p.stock_label),maxQuantity:p.max_quantity,
@@ -118,8 +116,6 @@ export type HomeProductCardModel={
  /** Instead of a price: why there is none, linked to the product page's form when it can be requested. */
  note?:{text:string;href?:string};
  amount?:string;
- /** A running campaign's regular price, struck through. */
- regular?:string;
 };
 
 /** A home page card; `discountPercent` is an approved service account's discount (0 for everyone else). */
@@ -129,10 +125,6 @@ export function homeCardModel({product,image,category,discountPercent=0,logo}:{
  // The brand and the shopper's part name, no part number (#1844): the card shows the name under a brand row (#1865).
  const name=shopperPartName(product),title=brandedPartName(name,product.display_brand);
  const href=productPath(product);
- // A running campaign (#580): the regular price struck through on its own line, discounted like the price. The card's
- // heights are minimums, so the extra line grows it (and its carousel row) instead of overflowing; the end date stays
- // on the product page and the catalog card.
- const regular=product.unavailable||product.price_kurus===null?null:listPrice(product);
  return {
   href,name,title,...(image&&{image:image.src}),
   ...(product.display_brand!=="Belirtilmemiş"&&{brand:product.display_brand,...(logo&&{logo})}),
@@ -140,6 +132,5 @@ export function homeCardModel({product,image,category,discountPercent=0,logo}:{
   ...(product.unavailable?{note:{text:product.stock_label+" · Gelince haber ver",href:href+"#haber-ver"}}
    :product.price_kurus===null?{note:{text:"Fiyat bilgisi güncelleniyor"}}
    :{amount:money(servicePrice(product.price_kurus,discountPercent))}),
-  ...(regular!==null&&{regular:money(servicePrice(regular,discountPercent))}),
  };
 }

@@ -3,7 +3,6 @@
 // src/app/feeds/[file]/route.ts serves it. Nothing here reads an account or a discount: the price is the store's own
 // list price (KDV included), the same the product page and its Offer show, so a service's B2B price never enters.
 import type { CatalogProduct } from "@/modules/store/catalog";
-import { listPrice, saleUntil } from "@/modules/store/best-offer";
 import { shownProductName } from "@/modules/store/product-name";
 import { absoluteUrl } from "./paths";
 import { numberWithoutBrand, productSeoDescription, productSeoTitle } from "./product-meta";
@@ -23,8 +22,8 @@ export type FeedSource = Pick<CatalogProduct, "id" | "supplier" | "source" | "co
 export type FeedItem = {
   id: string; title: string; description: string; link: string; imageLink: string;
   availability: "in_stock"; condition: "new";
-  /** "1234.50 TRY"; during a campaign the regular price, with the campaign price in salePrice. */
-  price: string; salePrice?: string; salePriceEffectiveDate?: string;
+  /** "1234.50 TRY", the price actually charged. No sale_price: the regular price is no lawful reference until #1872 (#1887). */
+  price: string;
   brand?: string; mpn?: string; gtin?: string; identifierExists?: "no";
   googleProductCategory: number; productType?: string;
 };
@@ -41,7 +40,6 @@ const productTypeLimit = 750;
 const unspecifiedBrand = "Belirtilmemiş";
 const mpnLimit = 70;
 /** ISO 8601 in UTC without milliseconds (2026-11-20T21:00:00Z). */
-const isoSeconds = (date: Date) => date.toISOString().replace(/\.\d{3}Z$/, "Z");
 
 /** The feed files the route serves, by public name; the object key in S3_BUCKET. */
 export const feedFiles: Readonly<Record<string, { key: string }>> = { "google.xml.gz": { key: "feeds/google.xml.gz" } };
@@ -93,14 +91,11 @@ export function feedSkipReason(source: FeedSource): FeedSkipReason | null {
 }
 
 /** The feed item of a row, or null when it stays out (feedSkipReason). `base` is the site origin without a trailing slash. */
-export function feedItem(source: FeedSource, base: string, now = new Date()): FeedItem | null {
+export function feedItem(source: FeedSource, base: string): FeedItem | null {
   if (feedSkipReason(source) !== null || !source.image || source.price_kurus === null) return null;
   const brand = source.display_brand.trim() === unspecifiedBrand ? "" : source.display_brand.trim();
   const name = shownProductName(source);
   const hint = `${source.name} ${source.description}`;
-  const regular = listPrice(source);
-  const onSale = regular !== null && regular > source.price_kurus;
-  const until = onSale ? saleUntil(source) : null;
   const productType = source.productType.join(" > ").slice(0, productTypeLimit);
   const mpn = numberWithoutBrand(source.display_code, source.display_brand).slice(0, mpnLimit).trim();
   return {
@@ -111,9 +106,7 @@ export function feedItem(source: FeedSource, base: string, now = new Date()): Fe
     link: absoluteUrl(base, productPath(source)),
     imageLink: new URL(source.image.src, `${base}/`).toString(),
     availability: "in_stock", condition: "new",
-    price: money(onSale ? regular : source.price_kurus),
-    ...onSale ? { salePrice: money(source.price_kurus) } : {},
-    ...until && until > now ? { salePriceEffectiveDate: `${isoSeconds(now)}/${isoSeconds(until)}` } : {},
+    price: money(source.price_kurus),
     ...brand ? { brand } : {},
     ...mpn ? { mpn } : {},
     ...source.gtin ? { gtin: source.gtin } : {},
@@ -138,7 +131,7 @@ export function renderFeedHeader(base: string) {
 export function renderFeedItem(item: FeedItem) {
   return `<item>${tag("id", item.id)}${tag("title", item.title)}${tag("description", item.description)}${tag("link", item.link)}`
     + `${tag("image_link", item.imageLink)}${tag("availability", item.availability)}${tag("condition", item.condition)}${tag("price", item.price)}`
-    + `${tag("sale_price", item.salePrice)}${tag("sale_price_effective_date", item.salePriceEffectiveDate)}${tag("brand", item.brand)}`
+    + `${tag("brand", item.brand)}`
     + `${tag("mpn", item.mpn)}${tag("gtin", item.gtin)}${tag("identifier_exists", item.identifierExists)}`
     + `${tag("google_product_category", item.googleProductCategory)}${tag("product_type", item.productType)}</item>\n`;
 }

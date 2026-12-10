@@ -50,12 +50,12 @@ test("a consumer sees the price, a service account its discounted price", () => 
   assert.equal(listingCardModel({product:product(),discountPercent:0}).discounted,true);
 });
 
-test("a running campaign strikes the regular price through and names its end", () => {
+test("a running campaign names its end and carries no regular price (#1887)", () => {
   const sale=product({pricing_snapshot:{price_kind:"sale",list_price_kurus:150_000,sale_until:"2026-12-31T20:59:00Z"}});
   const model=listingCardModel({product:sale,discountPercent:10});
-  assert.equal(model.regular,money(135_000));
+  assert.ok(!("regular" in model));
+  assert.equal(model.price,money(90_000));
   assert.equal(model.campaignEnd,campaignEndText(new Date("2026-12-31T20:59:00Z")));
-  assert.equal(listingCardModel({product:product()}).regular,undefined);
   assert.ok(!("campaignEnd" in listingCardModel({product:product()})));
 });
 
@@ -65,7 +65,7 @@ test("an unavailable product shows its label, no price and no campaign", () => {
   assert.equal(model.price,"Şu an tedarik edilemiyor");
   assert.equal(model.unavailable,true);
   assert.equal(model.priceMuted,true);
-  assert.equal(model.regular,undefined);
+  assert.ok(!("regular" in model));
 });
 
 test("a product without a price says the price is being updated", () => {
@@ -107,7 +107,7 @@ test("a home card shows a consumer's price under its category", () => {
   assert.equal(model.categoryHref,"/kategori/filtre");
   assert.equal(model.image,"/media/p.webp");
   assert.equal(model.note,undefined);
-  assert.equal(model.regular,undefined);
+  assert.ok(!("regular" in model));
   assert.ok(model.href.startsWith("/urun/") && model.title.includes("BOSCH"));
   assert.deepEqual(homeCardModel({product:product()}).categoryName,"Yedek parçalar");
 });
@@ -123,10 +123,10 @@ test("a home card names the part under a brand row; the title stays branded (#18
   assert.equal(unknown.logo,undefined);
 });
 
-test("a home card discounts a service account's price and the campaign's regular price", () => {
+test("a home card discounts a service account's price and carries no campaign regular price (#1887)", () => {
   const model=homeCardModel({product:product({pricing_snapshot:{price_kind:"sale",list_price_kurus:150_000}}),discountPercent:10});
   assert.equal(model.amount,money(90_000));
-  assert.equal(model.regular,money(135_000));
+  assert.ok(!("regular" in model));
   assert.deepEqual(structuredClone(model),model);
 });
 
@@ -134,7 +134,7 @@ test("an unavailable home card links to the notify form instead of a price", () 
   const model=homeCardModel({product:product({unavailable:true,available:false,stock_label:"Şu an tedarik edilemiyor",pricing_snapshot:{price_kind:"sale",list_price_kurus:150_000}})});
   assert.deepEqual(model.note,{text:"Şu an tedarik edilemiyor · Gelince haber ver",href:model.href+"#haber-ver"});
   assert.equal(model.amount,undefined);
-  assert.equal(model.regular,undefined);
+  assert.ok(!("regular" in model));
   assert.deepEqual(homeCardModel({product:product({price_kurus:null})}).note,{text:"Fiyat bilgisi güncelleniyor"});
 });
 

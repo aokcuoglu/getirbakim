@@ -4,7 +4,7 @@ All notable changes to this project are documented here. Versions follow [SemVer
 
 ## v0.63.0 — 2026-12-10
 
-Release of `dev` since v0.62.0 (12 pull requests). This release:
+Release of `dev` since v0.62.0 (13 pull requests). This release:
 - shows the garage vehicle on its own "… ile uyumlu" line instead of in product names, and keeps products without fitment data reachable in a clearly labelled section;
 - redesigns product cards around a brand row and a prominent price;
 - routes "bakım seti" searches to the Bakım Robotu and links product pages to part guides and brand introductions;
@@ -22,6 +22,7 @@ It does not deploy; AWS production is released separately through `release-aws.y
 ### Changed
 - **Vehicle fit line** ([#1879](https://github.com/aokcuoglu/getirbakim/pull/1879), [#1864](https://github.com/aokcuoglu/getirbakim/issues/1864)): product names no longer start with the garage vehicle; fitting cards say "‹Araç› ile uyumlu" and the product page shows the line under the title, linking to the compatible vehicles.
 - **Product cards** ([#1881](https://github.com/aokcuoglu/getirbakim/pull/1881), [#1865](https://github.com/aokcuoglu/getirbakim/issues/1865)): brand logo or wordmark row above the name, price first and bold, technical rows only in list view, campaign strike-through on its own line. Lawful discount display follows in #1871/#1872.
+- **Campaign strike-through hidden** ([#1887](https://github.com/aokcuoglu/getirbakim/issues/1887)): until the 30-day lowest-price reference exists (#1871, #1872), cards and the product page show only the campaign price, and the Merchant feed sends the actual selling price without `sale_price` (Ticari Reklam ve Haksız Ticari Uygulamalar Yönetmeliği art. 14(3)).
 
 ### Fixed
 - **Roman generation numerals** ([#1870](https://github.com/aokcuoglu/getirbakim/pull/1870), [#1861](https://github.com/aokcuoglu/getirbakim/issues/1861)): "clio vi" and "clio 6" search the same.
@@ -134,7 +135,7 @@ It does not deploy; AWS production is released separately through `release-aws.y
 
 ## v0.58.0 — 2026-12-08
 
-Release of `dev` since v0.57.0 (12 pull requests). This release:
+Release of `dev` since v0.57.0 (13 pull requests). This release:
 - turns the vehicle picker into a four-field form (Marka → Model yılı → Model → Motor), asks the year before the model in the words of the registration (ruhsat), and asks about the body or generation only when the answer matters;
 - lists only the garage vehicle's fitting products on a listing while a vehicle is selected;
 - redesigns the product page for shoppers, with part-type and brand notes, and brings the same language to listing cards and the sidebar;
@@ -666,7 +667,7 @@ It does not deploy; AWS production is released separately through `release-aws.y
 
 ## v0.46.0 — 2026-12-01
 
-Release of `dev` since v0.45.1 (12 pull requests). This release:
+Release of `dev` since v0.45.1 (13 pull requests). This release:
 - prices partner API traffic per partner customer (`X-Partner-Customer-Id`), exposes the reference in order contract 2.5 and the monthly statement, and adds an admin screen to manage customer rates;
 - makes the parts2world catalog crawl consumables-first, with a retry sweep for failed consumable groups and a second VPS crawl lane;
 - adds a nightly backup of the VPS crawl database.
@@ -736,7 +737,7 @@ It does not deploy; AWS production is released separately through `release-aws.y
 
 ## v0.45.0 — 2026-11-30
 
-Release of `dev` since v0.44.0 (12 pull requests). This release:
+Release of `dev` since v0.44.0 (13 pull requests). This release:
 - syncs the vehicle tree with parts2world (6 brands, 207 models and 1,047 types added locally) and answers moved vehicle model addresses with permanent redirects;
 - adds a guarded, dry-run-first vehicle tree import for AWS;
 - adds a local-only parts2world catalog clone (crawler, categories, matching into the collect queue) that runs on the VPS;
@@ -1297,7 +1298,7 @@ Patch release of `dev` since v0.32.0 (1 pull request): CI runner selection and a
 
 ## v0.32.0 — 2026-11-20
 
-Release of `dev` since v0.31.0 (12 pull requests). Unblocks the AWS release: v0.31.0's `db:setup` deadlocked with live storefront reads, so v0.31.0 never reached production and ships to AWS with this version. Also: order confirmation email, partner invoiced-mark correction, multi-window Turkish type-name search, single-row supplier currency anomalies kept out of pricing.
+Release of `dev` since v0.31.0 (13 pull requests). Unblocks the AWS release: v0.31.0's `db:setup` deadlocked with live storefront reads, so v0.31.0 never reached production and ships to AWS with this version. Also: order confirmation email, partner invoiced-mark correction, multi-window Turkish type-name search, single-row supplier currency anomalies kept out of pricing.
 
 ### Added
 - **Order confirmation email** after payment, logged per order ([#1033](https://github.com/aokcuoglu/getirbakim/pull/1033)); sent only once SMTP is configured (see below).
