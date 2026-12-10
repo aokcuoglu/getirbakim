@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import Image from "next/image";
+import {createPortal} from "react-dom";
 import {useEffect,useMemo,useRef,useState} from "react";
 import {ArrowLeft,CarFront,ChevronRight,Search,X} from "lucide-react";
 import {cn} from "@/lib/utils";
@@ -40,6 +41,7 @@ export function MakeMenu({makes}:{makes:MakeMenuMake[]}) {
  const [step,setStep]=useState<Step>("make");
  const [loads,setLoads]=useState<Record<string,Load>>({});
  const box=useRef<HTMLDivElement>(null);
+ const panel=useRef<HTMLDivElement>(null);
  const trigger=useRef<HTMLButtonElement>(null);
  const navBottom=()=>box.current?.parentElement?.getBoundingClientRect().bottom??0;
  function load(slug:string){
@@ -59,7 +61,7 @@ export function MakeMenu({makes}:{makes:MakeMenuMake[]}) {
   if(!isOpen)return;
   const previous=document.body.style.overflow;
   document.body.style.overflow="hidden";
-  function dismiss(event:Event){if(event.target instanceof Element&&!box.current?.contains(event.target))setOpen(null);}
+  function dismiss(event:Event){if(event.target instanceof Element&&!box.current?.contains(event.target)&&!panel.current?.contains(event.target))setOpen(null);}
   function escape(event:KeyboardEvent){if(event.key==="Escape"){setOpen(null);trigger.current?.focus();}}
   function resize(){setOpen(state=>state?{top:navBottom(),wide:desktop(),cards:cardColumns()}:null);}
   document.addEventListener('pointerdown',dismiss);
@@ -69,7 +71,7 @@ export function MakeMenu({makes}:{makes:MakeMenuMake[]}) {
   return()=>{document.body.style.overflow=previous;document.removeEventListener('pointerdown',dismiss);document.removeEventListener('focusin',dismiss);document.removeEventListener('keydown',escape);window.removeEventListener('resize',resize);};
  },[isOpen]);
  // Phones: the step's column replaces the one whose button had focus, so focus moves to the new column (its back button first).
- useEffect(()=>{if(isOpen&&!desktop())box.current?.querySelector<HTMLElement>(`[data-step=${step}]`)?.focus({preventScroll:true});},[step,isOpen]);
+ useEffect(()=>{if(isOpen&&!desktop())panel.current?.querySelector<HTMLElement>(`[data-step=${step}]`)?.focus({preventScroll:true});},[step,isOpen]);
  function close(){setOpen(null);trigger.current?.focus();}
  function toggle(){
   if(isOpen){setOpen(null);return;}
@@ -90,13 +92,13 @@ export function MakeMenu({makes}:{makes:MakeMenuMake[]}) {
  const column=(own:Step,extra:string)=>cn("min-h-0 min-w-0 overflow-y-auto overscroll-contain outline-none",wide?extra:step!==own&&"hidden");
  const back=(label:string,to:Step)=><button type="button" onClick={()=>setStep(to)} className={cn(row,wide&&"hidden","border-b border-border text-brand")}><ArrowLeft size={16} aria-hidden="true"/><span>{label}</span></button>;
  return <div ref={box} data-mega-open={isOpen?"":undefined} className="contents">
-  <button ref={trigger} type="button" className="site-nav-trigger" aria-expanded={isOpen} aria-controls="make-menu-panel" onPointerEnter={()=>load(make)} onFocus={()=>load(make)} onClick={toggle}>
+  <button ref={trigger} type="button" className="site-nav-trigger" aria-expanded={isOpen} aria-controls="make-menu-panel" onPointerEnter={event=>{if(event.pointerType==="mouse")load(make);}} onFocus={()=>load(make)} onClick={toggle}>
    <CarFront size={16} aria-hidden="true"/>Araç markaları
   </button>
-  {open&&<>
-   {wide&&<div className="fixed inset-x-0 bottom-0 z-1 bg-foreground/50" aria-hidden="true" style={{top:open.top}} onClick={close}/>}
-   <div id="make-menu-panel" role="region" aria-label="Araç markaları" style={wide?{top:open.top+1,height:`min(640px, calc(100dvh - ${open.top}px - 16px))`,gridTemplateColumns:"200px 250px minmax(0,1fr)"}:{top:open.top+1}}
-    className={cn("fixed z-2 grid overflow-hidden bg-white text-sm leading-5 font-normal whitespace-normal text-foreground",
+  {open&&createPortal(<>
+   {wide&&<div className="fixed inset-x-0 bottom-0 z-49 bg-foreground/50" aria-hidden="true" style={{top:open.top}} onClick={close}/>}
+   <div ref={panel} id="make-menu-panel" role="region" aria-label="Araç markaları" style={wide?{top:open.top+1,height:`min(640px, calc(100dvh - ${open.top}px - 16px))`,gridTemplateColumns:"200px 250px minmax(0,1fr)"}:{top:open.top+1}}
+    className={cn("fixed z-50 grid overflow-hidden bg-white text-sm leading-5 font-normal whitespace-normal text-foreground",
      wide?"inset-x-[max(15px,calc((100vw-1320px)/2))] rounded-b-[4px] border border-t-0 border-border shadow-[0_12px_24px_#0002]":"inset-x-0 bottom-0 border-t border-border")}>
     <Button type="button" variant="ghost" size="icon" aria-label="Araç markalarını kapat" onClick={close} className={cn(storeButton({intent:"ghost",size:"icon"}),"absolute top-1 right-1 z-1")}><X size={18} aria-hidden="true"/></Button>
     <nav data-step="make" tabIndex={-1} aria-label="Popüler araç markaları" className={cn(column("make","border-r border-border"),"py-3")}>
@@ -152,6 +154,6 @@ export function MakeMenu({makes}:{makes:MakeMenuMake[]}) {
      </div>
     </div>
    </div>
-  </>}
+  </>,document.body)}
  </div>;
 }
