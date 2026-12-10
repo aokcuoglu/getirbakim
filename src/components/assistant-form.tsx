@@ -1,0 +1,47 @@
+"use client";
+
+import Link from "next/link";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { askAssistant } from "@/app/(store)/asistan/actions";
+import { HomeProductCardView } from "@/components/home-product-card-view";
+import { checkoutTextarea } from "@/components/checkout-field-classes";
+import { storeErrorBox } from "@/components/store-alert-classes";
+import { storeButton } from "@/components/store-button";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
+import { assistantMessages, initialAssistantState } from "@/modules/search/assistant-state";
+
+/** The question box and the answer of the part assistant (#1868); every answer text is finished on the server. */
+export function AssistantForm() {
+  const [state, action, pending] = useActionState(askAssistant, initialAssistantState);
+  const [question, setQuestion] = useState("");
+  const id = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const answer = state.status === "answer" ? state.answer : null;
+  const error = state.status === "error" ? state.message : "";
+  const status = error || (answer?.kind === "message" ? assistantMessages[answer.key]
+    : answer ? `${answer.sections.reduce((sum, section) => sum + section.cards.length, 0)} ürün bulundu.` : "");
+  // A new answer's heading takes focus, so a keyboard or screen-reader user lands on the results.
+  useEffect(() => { if (answer) heading.current?.focus(); }, [answer]);
+  return <div className="grid gap-6">
+    <form action={action} aria-busy={pending} noValidate className="grid gap-3">
+      <label htmlFor={`${id}-question`} className="text-sm leading-5 font-semibold">Ne arıyorsun?</label>
+      <Textarea id={`${id}-question`} name="question" rows={3} maxLength={300} value={question} onChange={event => setQuestion(event.target.value)}
+        aria-invalid={error ? true : undefined} aria-describedby={`${id}-notice`} className={cn(checkoutTextarea, "min-h-24")}
+        placeholder="Örnek: 2015 Passat 1.6 TDI için ön fren balatası"/>
+      <p id={`${id}-notice`} className="text-[13px] leading-5 text-muted-foreground">Sorun, aramaya çevrilmek üzere yurt dışındaki bir yapay zekâ hizmetine (Anthropic) gönderilir. Kişisel bilgi yazma.</p>
+      <Button type="submit" disabled={pending} className={cn(storeButton({ intent: "primary", size: "lg" }), "w-full disabled:cursor-wait sm:w-fit")}>{pending ? "Aranıyor…" : "Asistana sor"}</Button>
+    </form>
+    <p aria-live="polite" role="status" className={error ? cn(storeErrorBox, "mb-0") : answer?.kind === "message" ? "rounded-xl bg-tint p-4 text-sm leading-6" : "sr-only"}>{status}</p>
+    {answer?.kind === "results" && <div className="grid gap-6">
+      <h2 ref={heading} tabIndex={-1} className="text-xl leading-7 font-semibold outline-none">Sonuçlar</h2>
+      {answer.sections.map((section, index) => <section key={index} aria-labelledby={`${id}-s${index}`} className="grid gap-3">
+        <h3 id={`${id}-s${index}`} className="text-lg leading-7 font-semibold wrap-anywhere">{section.title}</h3>
+        {!section.fitted && <p className="text-sm leading-5 text-muted-foreground">Aracına uygunluğu ürün sayfasından kontrol et.</p>}
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">{section.cards.map(card => <HomeProductCardView key={card.href} model={card}/>)}</div>
+        <Link href={section.allHref} aria-label={`${section.title} için tüm sonuçları gör`} className="inline-flex min-h-11 w-fit items-center font-semibold text-primary hover:underline">Tüm sonuçları gör</Link>
+      </section>)}
+    </div>}
+  </div>;
+}

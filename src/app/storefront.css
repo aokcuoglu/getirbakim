@@ -118,10 +118,11 @@
   /* The country and currency are fixed (one option each), so they are plain text, sized like the select triggers they replaced. */
   .site-topbar-locale { @apply flex h-full items-center [&>span]:flex [&>span]:h-8 [&>span]:items-center [&>span]:py-1.5 [&>span]:pr-[25px] [&>span]:pl-2 [&>span]:text-sm [&>span]:leading-5 [&>span]:whitespace-nowrap [&>span:first-child]:w-[112px] [&>span:last-child]:w-20; }
   .site-logo { @apply w-[158px] max-[600px]:w-[148px] max-[370px]:w-[120px] group-data-[route=checkout]/route:w-[180px] group-data-[route=checkout]/route:max-[600px]:w-[148px] group-data-[route=checkout]/route:max-[370px]:w-[120px]; }
+  .site-nav-assistant { @apply inline-flex min-h-5 items-center font-semibold text-primary hover:underline hover:underline-offset-3 max-[600px]:hidden; }
   .site-nav-robot { @apply ml-auto inline-flex min-h-5 items-center gap-1.5 font-semibold text-primary hover:underline hover:underline-offset-3 max-[600px]:min-h-11; }
   .site-nav-help { @apply inline-flex min-h-5 items-center gap-1.5 text-destructive-strong max-[1300px]:hidden; }
   /* 44px hit area without changing the drawn size (#1181): a centred ::before at least 44x44. */
-  .tap-44, .site-nav-catalog, .site-nav-item, .site-nav-trigger, .site-nav-robot, .site-nav-help {
+  .tap-44, .site-nav-catalog, .site-nav-item, .site-nav-trigger, .site-nav-robot, .site-nav-assistant, .site-nav-help {
     @apply relative before:absolute before:top-1/2 before:left-1/2 before:h-11 before:w-full before:min-w-11 before:-translate-x-1/2 before:-translate-y-1/2 before:content-[''];
   }
   /* CategoryMenu: the bar's links and the buttons that open the mega menu (the buttons add the reset). */
