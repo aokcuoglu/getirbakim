@@ -21,9 +21,10 @@ export default async function Catalog({ searchParams }: { searchParams: Promise<
   const make = vehicleMatch.make.slug, model = vehicleMatch.unit.slug;
   // Counted like a search that listed the model's products; request data is read before `after`.
   const shopper = await shopperSearchRequest();
-  const total = shopper ? await listingTotal({ make, model }) : 0;
-  if (shopper) after(() => recordSearch({ query: query.q!, mode: "all", total }));
-  redirect(listingUrl({ make, model }));
+  const total = shopper ? await listingTotal({ make, model }).catch(() => null) : null;
+  // `engaged`: the redirect is the visitor's click on a result. A failed count records nothing rather than a false zero.
+  if (total !== null) after(() => recordSearch({ query: query.q!, mode: "all", total, engaged: true }));
+  redirect(listingUrl({ make, model, sort: query.sort }));
  }
  return <CatalogView params={query} vehicleMatch={vehicleMatch}/>;
 }

@@ -20,6 +20,8 @@ export async function recordSearch(input: {
   query: string; mode: SearchMode; total: number; correctedQuery?: string | null;
   /** typeNameFirstPage of the first page (#989); null when the query names no type. */
   typeNameFirstPage?: number | null;
+  /** The search led straight to a page (a vehicle-only redirect, #1873), so it can never get a result click; unused until click tracking reads it. */
+  engaged?: true;
 }) {
   if (searchTooShort(input.query)) return;
   const query = normalizeSearchText(input.query.slice(0, 120)).slice(0, 120);

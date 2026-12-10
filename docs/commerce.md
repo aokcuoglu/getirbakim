@@ -227,7 +227,7 @@ Blok üç durumdan birini gösterir (`kit-search.server.ts`): garajdaki katalog 
 - **Yıl** ("renault clio 2020") yalnız o yılda üretilen nesilleri bırakır; açık uçlu bir birim, aynı ailenin 4+ yıl sonra başlayan sonraki nesline kadar sürer (model sayfası birimleriyle aynı kural). Hiçbir nesil uymazsa yıl yok sayılır.
 - **Araç sayılmayanlar:** yalnız marka ("renault"), yalnız sayı/rakam ("6", "vi"), kod araması, bakım seti aramaları (kendi bloğu), parça sözcüğü olan aramalar ("clio 6 fren balatası": o zaman araç + parça okuması çalışır), birden çok yıl ve 6'dan çok sözcük.
 - **Eş anlamlılar:** araç adı okunurken yalnız araç eş anlamlıları (`vehicleSynonymGroups`: vw/volkswagen, reno/renault, megan/megane…) geçerlidir; parça eş anlamlıları ("buji" ↔ spark, "fren" ↔ brake) ve yönetici eş anlamlıları dışarıda kalır. Bakım robotunun araç aramasına (`kitSearchModels`) da aynı okuma uygulanır.
-- Üst arama kutusu önerilerinde "Araç modeli" satırları (en çok 4) en başta listelenir. Sonuç 10 dakika süreyle işlem içinde önbelleğe alınır; okuma 1,5 sn ile sınırlıdır ve hatada arama eski haliyle çalışır. Şema değişikliği yoktur.
+- Üst arama kutusu önerilerinde "Araç modeli" satırları (en çok 4) en başta listelenir. Sonuç 10 dakika süreyle işlem içinde önbelleğe alınır; model okuması ve markanın birim okumaları birlikte 1,5 sn ile sınırlıdır: süre dolarsa arama eski haliyle çalışır, yükleme arka planda önbelleği doldurur ve o sözcükler 30 sn boyunca yeniden okunmaz. Hatada da arama eski haliyle çalışır. Marka adresi `display_name` slug'ıdır (VW → `/yedek-parca/volkswagen`). Şema değişikliği yoktur.
 - Test: `npm run test:header-search` (saf kurallar), `npm run test:search-rank-parity` (veritabanlı).
 
 ## Ürün değerlendirmeleri
