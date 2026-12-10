@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { makeMenuFamilies } from "../src/modules/store/make-menu";
 import { vehicleModelGroups } from "../src/modules/store/vehicle-model-groups";
@@ -44,4 +45,10 @@ test("two-wheeler families go last, a curated family stays popular", () => {
     series(21, "3008 SUV (MC_, MR_, MJ_, M4_)", "2016-07", null), series(22, "DJANGO (2014)", "2014-01", null), series(23, "106 I (1A, 1C)", "1991-08", "1996-04"),
   ]), new Map(), new Set(["22"]));
   assert.deepEqual(families.map(family => [family.key, family.section]), [["3008", "popular"], ["106", "classic"], ["django", "motorcycle"]]);
+});
+
+test("the open panel is portalled to document.body so iOS WebKit does not clip it inside the scrolling nav strip (#1895)", () => {
+  const source = readFileSync("src/components/navigation/make-menu.tsx", "utf8");
+  assert.match(source, /createPortal\(/);
+  assert.match(source, /,document\.body\)/);
 });

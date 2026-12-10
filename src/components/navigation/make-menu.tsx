@@ -1,6 +1,8 @@
 "use client";
 import Link from "next/link";
 import Image from "next/image";
+import {createPortal} from "react-dom";
+import type {KeyboardEvent as ReactKeyboardEvent,MouseEvent as ReactMouseEvent,PointerEvent as ReactPointerEvent} from "react";
 import {useEffect,useMemo,useRef,useState} from "react";
 import {ArrowLeft,CarFront,ChevronRight,Search,X} from "lucide-react";
 import {cn} from "@/lib/utils";
@@ -40,7 +42,9 @@ export function MakeMenu({makes}:{makes:MakeMenuMake[]}) {
  const [step,setStep]=useState<Step>("make");
  const [loads,setLoads]=useState<Record<string,Load>>({});
  const box=useRef<HTMLDivElement>(null);
+ const panel=useRef<HTMLDivElement>(null);
  const trigger=useRef<HTMLButtonElement>(null);
+ const focusPanel=useRef(false);
  const navBottom=()=>box.current?.parentElement?.getBoundingClientRect().bottom??0;
  function load(slug:string){
   if(!slug||loads[slug]&&loads[slug].state!=="error")return;
@@ -59,7 +63,7 @@ export function MakeMenu({makes}:{makes:MakeMenuMake[]}) {
   if(!isOpen)return;
   const previous=document.body.style.overflow;
   document.body.style.overflow="hidden";
-  function dismiss(event:Event){if(event.target instanceof Element&&!box.current?.contains(event.target))setOpen(null);}
+  function dismiss(event:Event){if(event.target instanceof Element&&!box.current?.contains(event.target)&&!panel.current?.contains(event.target))setOpen(null);}
   function escape(event:KeyboardEvent){if(event.key==="Escape"){setOpen(null);trigger.current?.focus();}}
   function resize(){setOpen(state=>state?{top:navBottom(),wide:desktop(),cards:cardColumns()}:null);}
   document.addEventListener('pointerdown',dismiss);
@@ -69,10 +73,24 @@ export function MakeMenu({makes}:{makes:MakeMenuMake[]}) {
   return()=>{document.body.style.overflow=previous;document.removeEventListener('pointerdown',dismiss);document.removeEventListener('focusin',dismiss);document.removeEventListener('keydown',escape);window.removeEventListener('resize',resize);};
  },[isOpen]);
  // Phones: the step's column replaces the one whose button had focus, so focus moves to the new column (its back button first).
- useEffect(()=>{if(isOpen&&!desktop())box.current?.querySelector<HTMLElement>(`[data-step=${step}]`)?.focus({preventScroll:true});},[step,isOpen]);
+ useEffect(()=>{if(isOpen&&!desktop())panel.current?.querySelector<HTMLElement>(`[data-step=${step}]`)?.focus({preventScroll:true});},[step,isOpen]);
+ // Keyboard open: the panel lives in document.body, so focus moves into it (first make) instead of staying on the trigger.
+ useEffect(()=>{
+  if(!isOpen||!focusPanel.current)return;
+  focusPanel.current=false;
+  panel.current?.querySelector<HTMLElement>('[data-step=make] button')?.focus({preventScroll:true});
+ },[isOpen]);
+ /** The panel is outside the nav in the DOM: Tab past its last control (or Shift+Tab before its first) closes it and returns to the trigger. */
+ function trap(event:ReactKeyboardEvent){
+  if(event.key!=="Tab")return;
+  const items=[...(panel.current?.querySelectorAll<HTMLElement>('button:not([disabled]),a[href],input:not([disabled])')??[])].filter(item=>item.getClientRects().length>0);
+  const edge=items[event.shiftKey?0:items.length-1];
+  if(edge&&document.activeElement===edge){event.preventDefault();close();}
+ }
  function close(){setOpen(null);trigger.current?.focus();}
- function toggle(){
+ function toggle(event:ReactMouseEvent){
   if(isOpen){setOpen(null);return;}
+  focusPanel.current=event.detail===0;
   load(make);
   setStep("make");
   setOpen({top:navBottom(),wide:desktop(),cards:cardColumns()});
@@ -85,24 +103,25 @@ export function MakeMenu({makes}:{makes:MakeMenuMake[]}) {
  }
  function chooseFamily(key:string,next:boolean){setFamily(key);if(next)setStep("unit");}
  const hover=(fn:()=>void)=>()=>{if(desktop())fn();};
+ const pointerHover=(fn:()=>void)=>(event:ReactPointerEvent)=>{if(event.pointerType==="mouse"&&desktop())fn();};
  const wide=open?.wide??true;
  const cards=({4:"grid-cols-4",3:"grid-cols-3",2:"grid-cols-2"} as Record<number,string>)[open?.cards??4];
  const column=(own:Step,extra:string)=>cn("min-h-0 min-w-0 overflow-y-auto overscroll-contain outline-none",wide?extra:step!==own&&"hidden");
  const back=(label:string,to:Step)=><button type="button" onClick={()=>setStep(to)} className={cn(row,wide&&"hidden","border-b border-border text-brand")}><ArrowLeft size={16} aria-hidden="true"/><span>{label}</span></button>;
  return <div ref={box} data-mega-open={isOpen?"":undefined} className="contents">
-  <button ref={trigger} type="button" className="site-nav-trigger" aria-expanded={isOpen} aria-controls="make-menu-panel" onPointerEnter={()=>load(make)} onFocus={()=>load(make)} onClick={toggle}>
+  <button ref={trigger} type="button" className="site-nav-trigger" aria-expanded={isOpen} aria-controls="make-menu-panel" onPointerEnter={event=>{if(event.pointerType==="mouse")load(make);}} onFocus={()=>load(make)} onClick={toggle}>
    <CarFront size={16} aria-hidden="true"/>Araç markaları
   </button>
-  {open&&<>
-   {wide&&<div className="fixed inset-x-0 bottom-0 z-1 bg-foreground/50" aria-hidden="true" style={{top:open.top}} onClick={close}/>}
-   <div id="make-menu-panel" role="region" aria-label="Araç markaları" style={wide?{top:open.top+1,height:`min(640px, calc(100dvh - ${open.top}px - 16px))`,gridTemplateColumns:"200px 250px minmax(0,1fr)"}:{top:open.top+1}}
-    className={cn("fixed z-2 grid overflow-hidden bg-white text-sm leading-5 font-normal whitespace-normal text-foreground",
+  {open&&createPortal(<>
+   {wide&&<div className="fixed inset-x-0 bottom-0 z-49 bg-foreground/50" aria-hidden="true" style={{top:open.top}} onClick={close}/>}
+   <div ref={panel} id="make-menu-panel" role={wide?"region":"dialog"} aria-modal={wide?undefined:true} aria-label="Araç markaları" onKeyDown={trap} style={wide?{top:open.top+1,height:`min(640px, calc(100dvh - ${open.top}px - 16px))`,gridTemplateColumns:"200px 250px minmax(0,1fr)"}:{top:open.top+1}}
+    className={cn("fixed z-50 grid overflow-hidden bg-white text-sm leading-5 font-normal whitespace-normal text-foreground",
      wide?"inset-x-[max(15px,calc((100vw-1320px)/2))] rounded-b-[4px] border border-t-0 border-border shadow-[0_12px_24px_#0002]":"inset-x-0 bottom-0 border-t border-border")}>
     <Button type="button" variant="ghost" size="icon" aria-label="Araç markalarını kapat" onClick={close} className={cn(storeButton({intent:"ghost",size:"icon"}),"absolute top-1 right-1 z-1")}><X size={18} aria-hidden="true"/></Button>
     <nav data-step="make" tabIndex={-1} aria-label="Popüler araç markaları" className={cn(column("make","border-r border-border"),"py-3")}>
      <p className="px-4 pb-2 text-xs font-semibold text-muted-foreground uppercase">Markalar</p>
      {makes.map(item=><button key={item.slug} type="button" aria-current={item.slug===make?"true":undefined} aria-controls="make-menu-models"
-      onMouseEnter={hover(()=>chooseMake(item.slug,false))} onFocus={hover(()=>chooseMake(item.slug,false))} onClick={()=>chooseMake(item.slug,!desktop())} className={row}>
+      onPointerEnter={pointerHover(()=>chooseMake(item.slug,false))} onFocus={hover(()=>chooseMake(item.slug,false))} onClick={()=>chooseMake(item.slug,!desktop())} className={row}>
       <span className="grid size-8 shrink-0 place-items-center">{item.logo?<Image src={item.logo[0]} width={item.logo[1]} height={item.logo[2]} alt="" unoptimized className="h-7 w-auto max-w-8 object-contain"/>:<span aria-hidden="true" className="text-xs font-semibold text-muted-foreground">{item.label.slice(0,2).toUpperCase()}</span>}</span>
       <span>{item.label}</span><ChevronRight size={14} aria-hidden="true"/>
      </button>)}
@@ -127,7 +146,7 @@ export function MakeMenu({makes}:{makes:MakeMenuMake[]}) {
        return items.length>0&&<section key={section} aria-label={sectionTitles[section]}>
         {(section!=="popular"||items.length<shown.length)&&<p className="px-4 pt-3 pb-1 text-xs font-semibold text-muted-foreground uppercase">{sectionTitles[section]}</p>}
         {items.map(item=><button key={item.key} type="button" aria-current={item.key===selected?.key?"true":undefined} aria-controls="make-menu-units"
-         onMouseEnter={hover(()=>chooseFamily(item.key,false))} onFocus={hover(()=>chooseFamily(item.key,false))} onClick={()=>chooseFamily(item.key,!desktop())} className={row}>
+         onPointerEnter={pointerHover(()=>chooseFamily(item.key,false))} onFocus={hover(()=>chooseFamily(item.key,false))} onClick={()=>chooseFamily(item.key,!desktop())} className={row}>
          <span>{item.label}</span><ChevronRight size={14} aria-hidden="true"/>
         </button>)}
        </section>;
@@ -152,6 +171,6 @@ export function MakeMenu({makes}:{makes:MakeMenuMake[]}) {
      </div>
     </div>
    </div>
-  </>}
+  </>,document.body)}
  </div>;
 }
