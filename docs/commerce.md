@@ -218,6 +218,18 @@ Bireysel kayıt (`registerCustomer`, `src/modules/auth/customer-signup.ts`) hesa
 
 Blok üç durumdan birini gösterir (`kit-search.server.ts`): garajdaki katalog aracı aranan araçsa (ya da aramada araç yoksa) "bakım setin hazır" ve üç paket kutusu; aranan araç garajdakinden farklıysa "motorunu seç" ve `/bakim-robotu?arac=<sözcükler>&paket=<3|4|5>` bağlantısı (sayfa araç penceresini bu sözcüklerle açar); garajda katalog aracı yoksa araç seçtiren düğme. Bakım seti motor tipine ve garaj aracına bağlı olduğundan her durum garajdan geçer. Üst arama kutusunun önerilerine de "Bakım setini aracına göre kur" satırı eklenir (veritabanı okuması yok). `/bakim-robotu` kanonik adresi değişmez; `arac` ve `paket` yalnız başlangıç durumunu belirler.
 
+## Yalnız araç adı içeren aramalar (#1873)
+
+"Renault Clio 6", "clio vi", "golf 7" gibi yalnız araç adı içeren bir `/katalog?q=` araması aracın model sayfasına götürür (`src/modules/store/vehicle-only-search.ts`, okuma `vehicle-only-search.server.ts`). Arama; araç sözcüklerinin tam sözcük olarak tüm tiplerine uyduğu serileri bulur (yalnız bazı tiplere uyan "clio 1.5 dci" araç adı sayılmaz), bunları model sayfası birimlerine ve markanın listelenen birimlerine indirir:
+
+- **Tek birim ve en az iki sözcük:** 307 ile `/yedek-parca/<marka>/<model>` adresine yönlenir (yalnız süzgeçsiz arama; arama sayılıp `search_query_stats`'a yazılır, tarayıcı ve prefetch sayılmaz).
+- **Birden çok nesil** ("renault clio", "fiat doblo", "bmw 3 serisi"): ürün listesi aynen kalır, üstünde "Hangi Renault Clio?" bloğu en yeni nesilden başlayarak en çok 8 modeli sunar; fazlası için marka sayfası bağlantısı vardır. Tek sözcüklük arama ("clio") hiç yönlenmez, birim tekse model sayfasına giden blok çıkar.
+- **Yıl** ("renault clio 2020") yalnız o yılda üretilen nesilleri bırakır; açık uçlu bir birim, aynı ailenin 4+ yıl sonra başlayan sonraki nesline kadar sürer (model sayfası birimleriyle aynı kural). Hiçbir nesil uymazsa yıl yok sayılır.
+- **Araç sayılmayanlar:** yalnız marka ("renault"), yalnız sayı/rakam ("6", "vi"), kod araması, bakım seti aramaları (kendi bloğu), parça sözcüğü olan aramalar ("clio 6 fren balatası": o zaman araç + parça okuması çalışır), birden çok yıl ve 6'dan çok sözcük.
+- **Eş anlamlılar:** araç adı okunurken yalnız araç eş anlamlıları (`vehicleSynonymGroups`: vw/volkswagen, reno/renault, megan/megane…) geçerlidir; parça eş anlamlıları ("buji" ↔ spark, "fren" ↔ brake) ve yönetici eş anlamlıları dışarıda kalır. Bakım robotunun araç aramasına (`kitSearchModels`) da aynı okuma uygulanır.
+- Üst arama kutusu önerilerinde "Araç modeli" satırları (en çok 4) en başta listelenir. Sonuç 10 dakika süreyle işlem içinde önbelleğe alınır; okuma 1,5 sn ile sınırlıdır ve hatada arama eski haliyle çalışır. Şema değişikliği yoktur.
+- Test: `npm run test:header-search` (saf kurallar), `npm run test:search-rank-parity` (veritabanlı).
+
 ## Ürün değerlendirmeleri
 
 Doğrulanmış alıcı değerlendirmesi (#1716, dilim 1). Bu dilimde hiçbir değerlendirme mağazada **yayınlanmaz**; yalnızca toplanır ve `/yonetim/degerlendirmeler` kuyruğunda moderasyona girer.

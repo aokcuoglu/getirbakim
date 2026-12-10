@@ -182,3 +182,25 @@ test("the vehicle picker reads a roman numeral whole, but as a model prefix when
   assert.equal((await names("bmw x")).length, 1);
   assert.match((await names("bmw x"))[0], /X5/);
 });
+
+test("a search naming only a vehicle leads to the model, a search with a part word does not (#1873)", async () => {
+  const { vehicleOnlySearch } = await import("../src/modules/store/vehicle-only-search.server");
+  const read = (q: string) => inRequest(() => vehicleOnlySearch(q, "all"));
+  // Clio VI is the one listed Clio unit (the admin-added headlamp fit); Clio V has no listed product, so it has no page.
+  for (const q of ["renault clio 6", "clio vi", "Renault Clio VI", "reno clio vi"]) {
+    const match = await read(q);
+    assert.equal(match?.kind, "model", q);
+    assert.equal(match?.kind === "model" && match.unit.path, "/yedek-parca/renault/clio-6", q);
+    assert.equal(match?.kind === "model" && match.redirect, true, q);
+  }
+  const single = await read("clio");
+  assert.equal(single?.kind === "model" && single.redirect, false, "one word does not redirect");
+  for (const q of ["far lambasi renault clio 6", "fren balatasi", "buji", "renault", "clio 6 fren balatasi"]) assert.equal(await read(q), null, q);
+  assert.equal(await inRequest(() => vehicleOnlySearch("renault clio 6", "code")), null);
+  // An engine word names some types of the model, not the model: "renault clio 1.2" is no vehicle-only search.
+  await schema.pool.query(`INSERT INTO vehicle_types(id,model_id,name,cc,fuel_type,fuel_name,hp,kwt,year_of_constr_from,search_text)
+    VALUES(9299,9101,'1.5 dCi',1500,'diesel','Dizel',90,66,'2019-01-01','renault renault clio vi 1.5 dci')`);
+  try { assert.equal(await read("renault clio 1.2"), null); } finally { await schema.pool.query("DELETE FROM vehicle_types WHERE id=9299"); }
+  // The product search itself is unchanged: the same hits as without the vehicle reading.
+  assert.equal((await browse({ q: "renault clio 6" })).items.length > 0, true);
+});
