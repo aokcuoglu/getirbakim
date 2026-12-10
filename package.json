@@ -241,6 +241,7 @@
     "test:enrichment-worker": "node --env-file=.env.local --import tsx --test scripts/test-enrichment-worker.ts",
     "test:enrichment-pending": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-enrichment-pending-queue.ts",
     "test:header-search": "node --import tsx --test scripts/test-header-search.ts",
+    "test:kit-search": "node --import tsx --test scripts/test-kit-search.ts",
     "test:manual": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-manual-template.ts scripts/test-manual-import.ts scripts/test-manual-bulk-csv.ts scripts/test-manual-bulk-db.ts",
     "test:stored-object": "node --conditions=react-server --import tsx --test scripts/test-stored-object.ts"
   },

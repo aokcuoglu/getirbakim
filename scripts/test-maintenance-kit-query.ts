@@ -84,3 +84,11 @@ test("a kit product's brand class falls back to its brand's curated tier and maj
   const levels = await kitBrandLevelClasses();
   assert.equal(levels.get(await brandId("CCC"))?.majority, "Budget");
 });
+
+// The vehicle words of a kit search (#1862) run against the real vehicle tables.
+test("a kit search's vehicle words name no model on an empty catalog", async () => {
+  const { kitSearchModels } = await import("../src/modules/store/kit-search.server");
+  assert.deepEqual(await kitSearchModels("zzz"), []);
+  assert.deepEqual(await kitSearchModels("renault clio 6"), []);
+  assert.deepEqual(await kitSearchModels(""), []);
+});
