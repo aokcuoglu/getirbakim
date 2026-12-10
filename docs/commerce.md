@@ -212,6 +212,18 @@ Bireysel kayıt (`registerCustomer`, `src/modules/auth/customer-signup.ts`) hesa
   - *Yeniden gönderim rahatsızlığı:* doğrulama bekleyen bir adres için herkes yeni bağlantı isteyebilir (adres başına saatte 3). Her istek sahibin gelen kutusundaki bağlantının ve kaynak nonce'unun yerini alır; sahibin kayıt yaptığı tarayıcı artık otomatik giriş yapmaz, doğrulamadan sonra yeni şifre belirler. Hesap ele geçirilemez; kabul edildi.
 - Test: `npm run test:email-verification` (kayıt: `npm run test:customer-signup`).
 
+## Fiyat geçmişi (#1871)
+
+Her fiyatlı katalog satırının (`commerce_catalog.id`: tedarikçi satırı ya da mağaza ürünü) **günlük en düşük satış fiyatı** `commerce_price_history` tablosunda tutulur (`db/price-history.sql`; okuyucu #1872 için). Fiyat, katalogun o anki satış fiyatıdır (kampanya dahil); stokta olup olmamasına bakılmaz.
+
+- **Anlam:** `day` İstanbul takvim günüdür. Bir satır "bu günden sonraki satıra kadar günün en düşük fiyatı `min_price_kurus`" demektir; aynı gün alınan örneklerin en düşüğü saklanır. `min_price_kurus` NULL ise "bu günden itibaren fiyatlı değil" demektir. Değişmeyen günler için satır yazılmaz (gün başına satır ~39 M olurdu, değişim noktalarıyla ~6-8 M). Hangi günlerin örneklendiğini `commerce_price_history_runs` koşu günlüğü kanıtlar.
+- **Kayıt:** `npm run commerce:price-history -- record [--dry-run]` saatlik çalışır (`src/modules/store/price-history.ts`; `react-server` koşulu gerekmez, AWS operasyon görevinde `node --import tsx scripts/record-price-history.ts record`). Oturum kilidi (`20261001`, `schema_lock_key(13)`) aynı anda ikinci koşuyu engeller (çıkış kodu 3). Tek işlemde: fiyatlı satırları örnekler, değişim noktalarını yazar, fiyatı kalkan satırlara NULL işareti koyar. Saklama 45 gündür; budama İstanbul gününde bir kez koşar, her satırın kesim anındaki geçerli satırı (çapa) korunur. Tek JSON satırı yazar: `{job:"price-history",status,seconds,priced,written,closed,pruned}`. Sunucuyu yönetici fiyat/kampanya/gizleme kaydı anında da (COMMIT sonrası, en iyi çaba) ürünün satırları için çağırır; saatlik koşu geri kalanı yakalar.
+- **Zamanlama:** AWS tarafı ayrı infra PR'ındadır (`<ENV>_PRICE_HISTORY_ENABLED` açma değişkeni); bu depoda yalnız komut vardır.
+- **İnceleme:** `npm run commerce:price-history -- report <ürün-id|katalog-satır-id> [--days=30]` ürünün tekliflerinin günlük en düşük serisini ve `coveredSince` (kaydın ilk koşu günü) değerini yazar.
+- **#1872 okuma kuralı:** indirim S gününde başlıyorsa referans fiyat `[S-30, S-1]` aralığındaki günlük en düşüktür (`loadPriceHistory`); yalnız `coveredSince <= S-30` ve aralıkta fiyatsız (NULL) gün yoksa geçerlidir. Aksi halde üstü çizili fiyat gösterilmez. #1887 bu doğrulanana kadar üstü çizili fiyatları gizler.
+
+Test: `npm run test:price-history` (izole şema: gün içi en düşük, değişim noktaları, İstanbul gün sınırı, NULL işareti, budama, seri okuyucu, yönetici kaydı, kilit).
+
 ## Bakım seti aramaları (#1862)
 
 "Clio 6 bakım seti", "3'lü filtre seti", "periyodik bakım" gibi aramalar `/katalog?q=` sonuçlarının üstünde Bakım Robotu bloğu gösterir; ürün listesi altında aynen kalır. Niyet cümleleri `src/modules/store/kit-search.ts` içindedir: bakım + set/paket/kit/robot, periyodik bakım, filtre + set/paket/kit. Yalnız "bakım", "filtre" ya da başka set ("debriyaj seti") niyet sayılmaz; kod aramasında ve ilk sayfa dışında blok çıkmaz. Başlık aracın sözcüklerini ve "3'lü/4'lü/5'li" boyutunu ayıklar.
