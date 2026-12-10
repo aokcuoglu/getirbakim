@@ -87,6 +87,8 @@ try {
    await apply("product-matching");
    // Admin edits of the store card (#575): reads products/product_sources, writes the copy commerce views read.
    await apply("product-overrides");
+   // Daily lowest price history (#1871): reads nothing at setup, written from commerce_catalog by the hourly job.
+   await apply("price-history");
    // Admin-uploaded product images (#581): reads products, product_media_objects and product_override_changes.
    await apply("product-override-images");
    // Admin-entered OEM / cross-reference / barcode numbers (#582): reads products, accounts, product_override_changes
