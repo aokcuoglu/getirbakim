@@ -22,10 +22,11 @@ export class PriceHistoryGuardError extends Error {}
  * - a row whose latest row is today keeps the lowest price seen today and the last one;
  * - a row that is no longer priced gets today's row closed (last price NULL).
  * Rows whose latest day is after `at`'s day are left alone. A full run refuses (PriceHistoryGuardError) when nothing is
- * priced, and skips closing a supplier whose rows would drop by over 20% (reported in `skipped`), unless `force`.
+ * priced, and skips closing a supplier whose rows would drop by over 20% and by more than `guardFloor` rows (default 50;
+ * reported in `skipped`). `force: true` lifts both guards, `force: [suppliers]` closes just those suppliers.
  * `dryRun` returns the same counts and rolls back.
  */
-export async function recordPriceHistory(client: PoolClient, options: { at?: Date; itemIds?: string[]; dryRun?: boolean; force?: boolean } = {}): Promise<RecordResult> {
+export async function recordPriceHistory(client: PoolClient, options: { at?: Date; itemIds?: string[]; dryRun?: boolean; force?: boolean | string[]; guardFloor?: number } = {}): Promise<RecordResult> {
   const day = istanbulDay(options.at ?? new Date());
   const ids = options.itemIds ?? null;
   await client.query("BEGIN");
@@ -41,12 +42,13 @@ export async function recordPriceHistory(client: PoolClient, options: { at?: Dat
       FROM ph_latest l LEFT JOIN supplier_items si ON si.id=l.item_id LEFT JOIN store_products sp ON sp.id=l.item_id
       WHERE l.day<=$1::date AND l.last_price_kurus IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ph_sample s WHERE s.item_id=l.item_id)`, [day]);
     let skipped: string[] = [];
-    if (!ids && !options.force) {
+    const forced = Array.isArray(options.force) ? options.force : [];
+    if (!ids && options.force !== true) {
       if (!sample.rowCount) throw new PriceHistoryGuardError("The catalog has no priced rows; refusing to close every item (use --force)");
       // Rows deleted from their supplier table (supplier '') are not an outage symptom and always close.
       skipped = (await client.query<{ supplier: string }>(`WITH c AS (SELECT supplier,count(*)::int AS n FROM ph_close WHERE supplier<>'' GROUP BY 1),
         s AS (SELECT supplier,count(*)::int AS n FROM ph_sample GROUP BY 1)
-        SELECT c.supplier FROM c LEFT JOIN s USING (supplier) WHERE c.n*5>c.n+COALESCE(s.n,0) ORDER BY 1`)).rows.map(row => row.supplier);
+        SELECT c.supplier FROM c LEFT JOIN s USING (supplier) WHERE c.n*5>c.n+COALESCE(s.n,0) AND c.n>$1 AND NOT c.supplier=ANY($2) ORDER BY 1`, [options.guardFloor ?? 50, forced])).rows.map(row => row.supplier);
       if (skipped.length) await client.query("DELETE FROM ph_close WHERE supplier=ANY($1)", [skipped]);
     }
     const written = await client.query(`INSERT INTO commerce_price_history AS h(item_id,day,min_price_kurus,last_price_kurus,product_id)

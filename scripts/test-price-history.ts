@@ -23,7 +23,7 @@ async function product(code: string, price = 100) {
     VALUES('demo',$1,$1,'TEST',$2,5) RETURNING id::text`, [code, price])).rows[0].id;
 }
 const setPrice = (id: string, price: number) => schema.pool.query("UPDATE store_products SET price_kurus=$2 WHERE id=$1", [id, price]);
-const record = (iso: string, itemIds?: string[]) => recordPriceHistory(client, { at: at(iso), itemIds });
+const record = (iso: string, itemIds?: string[]) => recordPriceHistory(client, { at: at(iso), itemIds, guardFloor: 0 });
 /** [day, lowest price of the day, last price seen] of the item's rows. */
 const rows = async (id: string) => (await schema.pool.query<{ day: string; min: number; last: number | null }>(
   "SELECT to_char(day,'YYYY-MM-DD') AS day,min_price_kurus AS min,last_price_kurus AS last FROM commerce_price_history WHERE item_id=$1 ORDER BY day", [id])).rows
@@ -203,7 +203,12 @@ test("full runs: change points without itemIds, the empty-catalog and collapsed-
   assert.deepEqual(await record("2026-12-03T08:00:00Z"), { priced: 7, written: 0, closed: 1, skipped: ["dinamik"] });
   assert.equal((await rows(dinamik[0])).length, 1);
   // A dry run reports the guard too and writes nothing.
-  assert.equal((await recordPriceHistory(client, { at: at("2026-12-03T09:00:00Z"), dryRun: true })).skipped[0], "dinamik");
+  assert.equal((await recordPriceHistory(client, { at: at("2026-12-03T09:00:00Z"), dryRun: true, guardFloor: 0 })).skipped[0], "dinamik");
+  // The default floor of 50 rows keeps a small list from being stuck: the four rows close.
+  assert.deepEqual(await recordPriceHistory(client, { at: at("2026-12-03T09:00:00Z"), dryRun: true }), { priced: 7, written: 0, closed: 4, skipped: [] });
+  // --force=<supplier> closes just that supplier; another name leaves it skipped.
+  assert.equal((await recordPriceHistory(client, { at: at("2026-12-03T09:00:00Z"), dryRun: true, guardFloor: 0, force: ["basbug"] })).skipped[0], "dinamik");
+  assert.deepEqual(await recordPriceHistory(client, { at: at("2026-12-03T09:00:00Z"), dryRun: true, guardFloor: 0, force: ["dinamik"] }), { priced: 7, written: 0, closed: 4, skipped: [] });
   // Nothing priced at all: refused, nothing written, unless forced.
   await schema.pool.query("DELETE FROM store_products");
   await schema.pool.query("UPDATE supplier_items SET price_data=NULL");
@@ -241,5 +246,29 @@ test("the recorder exits busy while another run holds the lock", async () => {
     assert.match(result.out, /"status":"busy"/);
   } finally { await holder.query("SELECT pg_advisory_unlock_all()"); holder.release(); }
   const { stdout } = await promisify(execFile)(process.execPath, ["--import", "tsx", "scripts/record-price-history.ts", "record", "--dry-run"], { env: process.env });
-  assert.match(stdout, /"status":"ok"/);
+  assert.match(stdout, /"status":"(ok|partial)"/);
+});
+
+test("the recorder reports status partial with exit code 2 when a supplier is skipped", async () => {
+  await schema.pool.query("DELETE FROM commerce_price_history");
+  await schema.pool.query("DELETE FROM store_products");
+  await schema.pool.query("DELETE FROM supplier_items");
+  // 60 priced dinamik rows, then 55 lose their price: above 20% and above the floor of 50.
+  const marker = (await schema.pool.query<{ id: string }>("SELECT gen_random_uuid()::text AS id")).rows[0].id;
+  await schema.pool.query(`INSERT INTO supplier_items(supplier,company,list_group,warehouse,code,product_data,price_data,stock_data,
+    product_count,price_count,stock_count,conflicting,presence,first_seen_at,last_seen_at,changed_at)
+    SELECT 'dinamik',$1,'G','ALL','BULK '||n||' '||$2,'{"marka":"TEST","uk":"TEST","stokAdi":"BULK ITEM","ac":"BULK ITEM","ac2":"","dc":"TL"}','{"nf":100}','{"stok":2}',1,1,1,false,'present',now(),now(),now()
+    FROM generate_series(1,60) n`, [dinamikCompany, marker]);
+  const run = (...args: string[]) => promisify(execFile)(process.execPath, ["--import", "tsx", "scripts/record-price-history.ts", "record", ...args], { env: process.env })
+    .then(({ stdout }) => ({ code: 0, out: stdout }), (error: { code: number; stdout: string }) => ({ code: error.code, out: error.stdout }));
+  assert.equal((await run()).code, 0);
+  await schema.pool.query("UPDATE supplier_items SET price_data=NULL WHERE code LIKE 'BULK %'");
+  await schema.pool.query(`UPDATE supplier_items SET price_data='{"nf":100}' WHERE code ~ '^BULK [1-5] '`);
+  const partial = await run();
+  assert.equal(partial.code, 2);
+  assert.match(partial.out, /"status":"partial"/);
+  assert.match(partial.out, /"skipped":\["dinamik"\]/);
+  const forced = await run("--force=dinamik");
+  assert.equal(forced.code, 0);
+  assert.match(forced.out, /"closed":55/);
 });
