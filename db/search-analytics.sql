@@ -1,7 +1,8 @@
 -- Search analytics and admin-managed synonyms (#822).
 -- search_query_stats: one row per day, search mode and normalized query (src/modules/search/query.ts
 -- normalizeSearchText). No account, session or IP is kept: the table only counts what shoppers searched.
--- Rows older than 180 days are deleted by recordSearch (src/modules/search/analytics.ts).
+-- Rows older than 180 days are deleted by recordSearch (src/modules/search/analytics.ts). clicked_searches (#1866) counts
+-- the searches of the row after which a product was opened, at most one per search; no shopper identifier is kept.
 CREATE TABLE IF NOT EXISTS search_query_stats (
  day date NOT NULL,
  mode text NOT NULL CHECK (mode IN ('all','code')),
@@ -20,6 +21,14 @@ CREATE TABLE IF NOT EXISTS search_query_stats (
 DO $$ BEGIN
  IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='search_query_stats'::regclass AND attname='last_type_name_first_page' AND NOT attisdropped) THEN
   ALTER TABLE search_query_stats ADD COLUMN last_type_name_first_page smallint;
+ END IF;
+END $$;
+-- Searches of the row after which at least one product was opened (#1866), at most one per search and never more than
+-- the searches that found something. NULL for rows recorded before the column: those were not tracked, so they are not
+-- shown as never clicked. Nullable without a default, so adding it only changes the catalog.
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='search_query_stats'::regclass AND attname='clicked_searches' AND NOT attisdropped) THEN
+  ALTER TABLE search_query_stats ADD COLUMN clicked_searches integer;
  END IF;
 END $$;
 DO $$ BEGIN

@@ -48,6 +48,7 @@ import {productPath} from "@/modules/seo/product-path";
 import {catalogCardTitle} from "@/modules/store/product-override-display";
 import {siteUrl} from "@/lib/site";
 import {TrackItemList} from "@/components/privacy/track-events";
+import {SearchClickBeacon} from "@/components/search-click-beacon";
 import {catalogItem} from "@/modules/analytics/events";
 import {legacyCategoryIds} from "@/modules/store/category-tree";
 import {bulbCategory,bulbTypeFromSpecifications} from "@/modules/store/bulb-type";
@@ -134,12 +135,14 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
  }
  const cardProducts=[...products,...preview];
  // Search analytics (#822): a plain search's first page, counted after the response; crawlers and prefetches are not shoppers.
+ // searchId (#1866) stays in the browser: it arms one product-click count per counted search.
+ let searchId:string|undefined;
  if(isPlainSearch(params)&&result.page===1){
   const shopper=await shopperSearchRequest();
   const mode=params.searchBy==="code"?"code":"all";
   // #989: how many first-page cards the type-name expansion translated, measured after the response too; a corrected
   // search ran the corrected query.
-  if(shopper)after(()=>recordSearch({query:params.q!,mode,total:result.total,correctedQuery:result.correctedQuery,typeNameFirstPage:typeNameFirstPage(result.correctedQuery??params.q!,mode,result.items)}));
+  if(shopper){searchId=crypto.randomUUID();after(()=>recordSearch({query:params.q!,mode,total:result.total,correctedQuery:result.correctedQuery,typeNameFirstPage:typeNameFirstPage(result.correctedQuery??params.q!,mode,result.items)}));}
  }
  const categories=await getStoreCategories();
  const category=categories.find(c=>c.slug===params.category);
@@ -232,6 +235,7 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
     </div>
    </section>
    <JsonLd data={breadcrumbJsonLd(trail,siteUrl)}/><JsonLd data={collection}/><TrackItemList listId={category?.slug??params.make??(manufacturerSlug&&`marka-${manufacturerSlug}`)??"katalog"} listName={title} searchTerm={params.q} items={products.flatMap((product,index)=>product.price_kurus===null||product.unavailable?[]:[catalogItem({id:product.id,name:catalogCardTitle(product,details.get(product.id)?.partNumber),brand:product.display_brand,category:category?.name},servicePrice(product.price_kurus,account?.approved&&account.role==="service"?account.discount_percent:0),{index})])}/>
+   {params.q?.trim()&&<SearchClickBeacon query={params.q} mode={params.searchBy==="code"?"code":"all"} searchId={searchId}/>}
    <CatalogStickyFinder>{finder(true)}</CatalogStickyFinder>
    {/* Phones (≤768px) put the products before the introduction and the popular makes, the DOM order staying (#878). */}
    <section className="mx-auto w-[calc(100%-30px)] max-w-[1320px] pb-[50px] max-[768px]:flex max-[768px]:flex-col">
