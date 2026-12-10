@@ -26,14 +26,13 @@ const row: FeedSource = {
   price_kurus: 124950, available: true, stock_label: "Tedarikçide mevcut", pricing_snapshot: { source: "supplier" },
   image: { src: "/api/product-media/9db4f695-185e-4d35-b8e4-190bfb549e91", width: 800, height: 600 }, gtin: null, productType: ["Fren Sistemi", "Fren Diski"],
 };
-const item = (changes: Partial<FeedSource>) => feedItem({ ...row, ...changes }, base, now);
+const item = (changes: Partial<FeedSource>) => feedItem({ ...row, ...changes }, base);
 
 describe("feed items", () => {
   test("an in-stock row: price in TRY with two decimals, canonical link, absolute image, identity fields", () => {
     const entry = item({})!;
     assert.equal(entry.id, row.id);
     assert.equal(entry.price, "1249.50 TRY");
-    assert.equal(entry.salePrice, undefined);
     assert.equal(entry.availability, "in_stock");
     assert.equal(entry.condition, "new");
     assert.equal(entry.link, `${base}${productPath(row)}`);
@@ -54,16 +53,12 @@ describe("feed items", () => {
     assert.equal(entry.link, `${base}/urun/bosch-fren-diski-${productShortId(row.id)}`);
   });
 
-  test("a running campaign: price is the regular price, sale_price the campaign's, with its window", () => {
+  test("a running campaign: price is the selling price and no sale_price reference is sent (#1887)", () => {
     const entry = item({ price_kurus: 99900, pricing_snapshot: { source: "override", price_kind: "sale", list_price_kurus: 124950, sale_until: "2026-11-20T21:00:00Z" } })!;
-    assert.equal(entry.price, "1249.50 TRY");
-    assert.equal(entry.salePrice, "999.00 TRY");
-    assert.equal(entry.salePriceEffectiveDate, "2026-11-17T10:00:00Z/2026-11-20T21:00:00Z");
-    const open = item({ price_kurus: 99900, pricing_snapshot: { price_kind: "sale", list_price_kurus: 124950 } })!;
-    assert.equal(open.salePrice, "999.00 TRY");
-    assert.equal(open.salePriceEffectiveDate, undefined);
-    // A fixed admin price is no campaign.
-    assert.equal(item({ pricing_snapshot: { price_kind: "fixed", fixed_price_kurus: 124950 } })!.salePrice, undefined);
+    assert.equal(entry.price, "999.00 TRY");
+    assert.ok(!("salePrice" in entry) && !("salePriceEffectiveDate" in entry));
+    assert.doesNotMatch(renderFeedItem(entry), /sale_price|1249\.50/);
+    assert.equal(item({ price_kurus: 99900, pricing_snapshot: { price_kind: "sale", list_price_kurus: 124950 } })!.price, "999.00 TRY");
   });
 
   test("no brand: no brand field, identifier_exists=no without a GTIN; a GTIN is written when known", () => {
@@ -346,7 +341,7 @@ describe("feed queries and run", () => {
     for (const key of ["full", "barcode", "groupPrimary"]) {
       const [shown] = await catalog.withBestOffers([(await catalog.getProduct(ids[key]))!]);
       assert.equal(byId.get(ids[key])!.price_kurus, shown.price_kurus, key);
-      assert.equal(feedItem(byId.get(ids[key])!, base, now)!.price, `${(shown.price_kurus! / 100).toFixed(2)} TRY`, key);
+      assert.equal(feedItem(byId.get(ids[key])!, base)!.price, `${(shown.price_kurus! / 100).toFixed(2)} TRY`, key);
     }
     const secondary = await catalog.getProduct(ids.groupSecondary);
     assert.equal(byId.get(ids.groupPrimary)!.price_kurus, secondary!.price_kurus);
