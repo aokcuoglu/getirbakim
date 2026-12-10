@@ -2,6 +2,29 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.62.0 — 2026-12-10
+
+Release of `dev` since v0.61.0 (4 pull requests). This release:
+- shows shoppers a plain part name and never the manufacturer's part number, so the number cannot be copied and looked up in other shops ([#1844](https://github.com/aokcuoglu/getirbakim/issues/1844));
+- gives every product a shorter address without the part number, and changes **every product address once**.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`.
+
+### Added
+- **In-store equivalents** ([#1849](https://github.com/aokcuoglu/getirbakim/pull/1849), [#1848](https://github.com/aokcuoglu/getirbakim/issues/1848)): equivalents we sell ourselves show again on the product page as "Mağazada gör" links, without their part number; unlinked equivalent numbers stay hidden.
+
+### Changed
+- **Shopper product names, part number hidden** ([#1846](https://github.com/aokcuoglu/getirbakim/pull/1846), [#1844](https://github.com/aokcuoglu/getirbakim/issues/1844)): cards, the product page, cart, checkout, search suggestions and the kit builder show the part name ("Ön Fren Balatası"), led by the garage vehicle when the part fits it ("Renault Clio V (2019–2023) TRW Ön Fren Balatası"). The manufacturer's part number is no longer shown to shoppers, nor in the address or tab title; OEM numbers stay, other brands' equivalent numbers are hidden. The Merchant feed and structured data keep the MPN; order e-mails, order pages and the admin keep the code. Order lines record the name the cart showed. Supplier data is unchanged.
+- **Short product addresses** ([#1851](https://github.com/aokcuoglu/getirbakim/pull/1851), [#1850](https://github.com/aokcuoglu/getirbakim/issues/1850)): `/urun/<brand>-<part name>-<11-character id>` replaces `/urun/<brand>-<name>-<part number>-<uuid>`. Old addresses (UUID or old slug) 308 to the new one.
+
+### Fixed
+- **Merchant feed images** ([#1845](https://github.com/aokcuoglu/getirbakim/pull/1845), [#1843](https://github.com/aokcuoglu/getirbakim/issues/1843)): 5,053 images Merchant Center flagged for promotional overlays or invalid encoding are left out of the feed.
+
+### Deploy and operations
+- No `db:setup` change; no vehicle or oil data change.
+- **Every product address changes** (owner accepted 2026-12-10): old addresses 308 to the new ones and the next IndexNow run reports old and new (paced by the daily budget, see `docs/indexnow.md`). Expect a few weeks of Search Console movement; the sitemap and Merchant feed carry the new addresses.
+- After `release-aws`: open a product by an old address and check the 308; on a product page check that no part number shows and that an in-store equivalent link opens; refresh the Merchant feed and watch the image diagnostics.
+
 ## v0.61.0 — 2026-12-09
 
 Release of `dev` since v0.60.0 (8 pull requests). This release:
