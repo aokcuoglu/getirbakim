@@ -10,8 +10,23 @@ export const assistantModel = () => process.env.AI_SEARCH_MODEL || "claude-haiku
 
 export const questionSchema = z.string().trim().min(5, "Sorunu biraz daha ayrıntılı yaz.").max(300, "Sorun en fazla 300 karakter olabilir.");
 
-/** A question with an address, link or long digit run (phone, national id) is never sent to the model. */
-export const sendableQuestion = (text: string) => !text.includes("@") && !/\d{10}/.test(text.replace(/[\s.\-()]/g, "")) && !/http/i.test(text);
+const tckn = (digits: string) => {
+  if (!/^[1-9]\d{10}$/.test(digits)) return false;
+  const d = [...digits].map(Number);
+  const tenth = ((d[0] + d[2] + d[4] + d[6] + d[8]) * 7 - (d[1] + d[3] + d[5] + d[7])) % 10;
+  return tenth === d[9] && d.slice(0, 10).reduce((sum, digit) => sum + digit, 0) % 10 === d[10];
+};
+
+/**
+ * A question with an address, link, Turkish mobile number or national id (11 digits with a valid checksum) is never sent to
+ * the model. Part and OEM numbers, however long, are fine.
+ */
+export function sendableQuestion(text: string) {
+  if (text.includes("@") || /http|www\./i.test(text)) return false;
+  const stripped = text.replace(/[\s.\-()/]/g, "");
+  if (/(?<!\d)(?:\+?90)?0?5\d{9}(?!\d)/.test(stripped)) return false;
+  return !(stripped.match(/\d+/g) ?? []).some(run => run.length === 11 && tckn(run));
+}
 
 export const planSchema = z.strictObject({
   intent: z.enum(["search", "clarify_part", "clarify_vehicle", "off_topic"]),
@@ -22,6 +37,7 @@ export type AssistantPlan = z.infer<typeof planSchema>;
 export type AssistantSearch = AssistantPlan["searches"][number];
 
 const maxSearches = 3;
+const searchKey = (search: AssistantSearch) => normalizeSearchText([search.part, search.vehicle, search.code].join("|"));
 const maxField = 60;
 
 /**
@@ -37,7 +53,8 @@ export function groundedPlan(plan: AssistantPlan, question: string): AssistantPl
   const grounded = (value: string) => value.trim().slice(0, maxField).split(/\s+/).filter(token => !/\d/.test(token) || typed(token)).join(" ").trim();
   const searches = plan.searches.slice(0, maxSearches)
     .map(search => ({ part: grounded(search.part), vehicle: grounded(search.vehicle), code: grounded(search.code) }))
-    .filter(search => search.part || search.code);
+    .filter(search => search.part || search.code)
+    .filter((search, index, all) => all.findIndex(other => searchKey(other) === searchKey(search)) === index);
   if (plan.intent !== "search") return { ...plan, searches: [] };
   return searches.length ? { ...plan, searches } : { intent: "clarify_part", searches: [], use_garage_vehicle: plan.use_garage_vehicle };
 }
@@ -50,3 +67,15 @@ Fields:
 - Never invent, complete, correct or guess a number or a part code. Copy only what the question contains.
 - use_garage_vehicle: true when the shopper says "aracım", "arabam" or similar without naming a vehicle, else false.
 Examples: "2015 Passat 1.6 TDI ön fren balatası" -> search, part "ön fren balatası", vehicle "2015 Passat 1.6 TDI". "arabam titriyor" -> clarify_part. "bugün hava nasıl" -> off_topic.`;
+
+/**
+ * A section's heading, built only from words the shopper typed (the model's words never reach the page): the words of the
+ * search's part and vehicle that occur in the question, else a numbered label.
+ */
+export function sectionTitle(search: AssistantSearch, question: string, index: number, fitted: boolean) {
+  const typed = new Set(normalizeSearchText(question).split(" "));
+  const words = (value: string) => value.split(/\s+/).filter(word => word && typed.has(normalizeSearchText(word)));
+  const part = words(search.part).join(" ");
+  if (fitted) return part ? `Aracına uyan: ${part}` : "Aracına uyan ürünler";
+  return [part, words(search.vehicle).join(" "), words(search.code).join(" ")].filter(Boolean).join(" ") || `Arama ${index + 1}`;
+}

@@ -9,7 +9,7 @@ import { rankedFittingSearchIds, rankedSearchIds, storefrontRowsByIds, withBestO
 import { homeCardModel } from "@/modules/store/listing-card";
 import type { GarageVehicle } from "@/modules/store/garage";
 import type { Account } from "@/modules/auth/session";
-import { assistantModel, assistantSystemPrompt, groundedPlan, planSchema } from "./assistant";
+import { assistantModel, assistantSystemPrompt, groundedPlan, planSchema, sectionTitle } from "./assistant";
 import type { AssistantAnswer, AssistantSection } from "./assistant-state";
 
 // The grounded part assistant (#1868), server side: budgets, one structured-output call and the catalog retrieval.
@@ -22,20 +22,26 @@ const cardsPerSearch = 6;
 
 export type AssistantUsage = { input_tokens: number; output_tokens: number };
 
+const today = "(now() AT TIME ZONE 'Europe/Istanbul')::date";
 const bump = (key: string, limit: number) => db.query<{ requests: number }>(
-  `INSERT INTO ai_search_usage AS u (day,key,requests) VALUES (current_date,$1,1)
+  `INSERT INTO ai_search_usage AS u (day,key,requests) VALUES (${today},$1,1)
    ON CONFLICT (day,key) DO UPDATE SET requests=u.requests+1 RETURNING requests`, [key]).then(({ rows }) => rows[0].requests <= limit);
 
-/** Spends the shopper's hourly budget, then the daily counts (account, then everyone); false means the question is not asked. */
+/**
+ * Spends the shopper's hourly budget, then the day's counts: the account's own first, so one account over its limit never
+ * uses the shared count; a full shared count gives the account's question back. False means the question is not asked.
+ */
 export async function reserveAssistantUse(accountId: string) {
   const key = attemptKey("ai-search", "account", accountId);
-  if (!await withinBudgets([[key, hourlyLimit]])) return false;
-  return await bump(key, accountDailyLimit) && await bump("global", globalDailyLimit());
+  if (!await withinBudgets([[key, hourlyLimit]]) || !await bump(key, accountDailyLimit)) return false;
+  if (await bump("global", globalDailyLimit())) return true;
+  await db.query(`UPDATE ai_search_usage SET requests=requests-1 WHERE day=${today} AND key=$1 AND requests>0`, [key]);
+  return false;
 }
 
 /** The plan for a question: one call, schema-constrained output. Null when the model refused, was cut off or failed. */
 export async function askPlan(question: string) {
-  const client = new Anthropic({ timeout: 15_000, maxRetries: 1 });
+  const client = new Anthropic({ timeout: 15_000, maxRetries: 0 });
   const response = await client.messages.parse({
     model: assistantModel(),
     max_tokens: 300,
@@ -49,7 +55,7 @@ export async function askPlan(question: string) {
 }
 
 export async function recordAssistantTokens(usage: AssistantUsage) {
-  await db.query(`INSERT INTO ai_search_usage AS u (day,key,input_tokens,output_tokens) VALUES (current_date,'global',$1,$2)
+  await db.query(`INSERT INTO ai_search_usage AS u (day,key,input_tokens,output_tokens) VALUES ((now() AT TIME ZONE 'Europe/Istanbul')::date,'global',$1,$2)
     ON CONFLICT (day,key) DO UPDATE SET input_tokens=u.input_tokens+$1, output_tokens=u.output_tokens+$2`, [usage.input_tokens, usage.output_tokens]);
 }
 
@@ -61,12 +67,13 @@ async function cardsFor(ids: string[], discountPercent: number) {
 
 export async function answerQuestion({ question, account, vehicle }: { question: string; account: Account; vehicle: GarageVehicle | null }): Promise<AssistantAnswer> {
   const { plan, usage } = await askPlan(question);
-  await recordAssistantTokens(usage);
+  await recordAssistantTokens(usage).catch(error => console.error(`assistant usage not recorded: ${error instanceof Error ? error.constructor.name : "unknown"}`));
   if (!plan) return { kind: "message", key: "busy" };
   if (plan.intent !== "search") return { kind: "message", key: plan.intent };
+  if (plan.use_garage_vehicle && !vehicle) return { kind: "message", key: "clarify_vehicle" };
   const discountPercent = account.role === "service" ? account.discount_percent : 0;
   const sections: AssistantSection[] = [];
-  for (const search of plan.searches) {
+  for (const [index, search] of plan.searches.entries()) {
     const raw = [search.part, search.vehicle].filter(Boolean).join(" ");
     const typeId = Number(vehicle?.vehicleId);
     const fitted = !search.code && plan.use_garage_vehicle && !search.vehicle && Number.isInteger(typeId) && typeId > 0;
@@ -75,7 +82,8 @@ export async function answerQuestion({ question, account, vehicle }: { question:
       : await rankedSearchIds(raw, "all");
     if (!ids.length) continue;
     const cards = await cardsFor(ids, discountPercent);
-    if (cards.length) sections.push({ title: search.code || raw, fitted, cards, allHref: searchPath(search.code ? { q: search.code, searchBy: "code" } : { q: raw }) });
+    // The listing applies the garage vehicle itself, so the plain part search is the fitted section's "all results" too.
+    if (cards.length) sections.push({ title: sectionTitle(search, question, index, fitted), fitted, cards, allHref: searchPath(search.code ? { q: search.code, searchBy: "code" } : { q: raw }) });
   }
   console.info(`assistant: intent=${plan.intent} searches=${plan.searches.length} sections=${sections.length}`);
   return sections.length ? { kind: "results", sections } : { kind: "message", key: "none" };

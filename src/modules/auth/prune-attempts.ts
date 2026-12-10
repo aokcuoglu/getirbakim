@@ -13,7 +13,7 @@ export async function pruneAttemptRows(pool: Pick<Pool, "query">) {
     pool.query("DELETE FROM account_tokens WHERE expires_at < now() - interval '1 day'"),
     pool.query(`DELETE FROM accounts a WHERE a.role='customer' AND a.email_verified_at IS NULL AND a.applied_at < now() - make_interval(days=>$1::int)
       AND NOT EXISTS (SELECT 1 FROM commerce_orders o WHERE o.owner_kind='account' AND o.owner_id=a.id::text)`, [UNVERIFIED_KEEP_DAYS]),
-    pool.query("DELETE FROM ai_search_usage WHERE day < current_date - 35"),
+    pool.query("DELETE FROM ai_search_usage WHERE day < (now() AT TIME ZONE 'Europe/Istanbul')::date - 35"),
   ]);
   return { serviceApplicationAttempts: service.rowCount ?? 0, loginAttempts: login.rowCount ?? 0, accountTokens: tokens.rowCount ?? 0,
     unverifiedAccounts: unverified.rowCount ?? 0, assistantUsage: assistant.rowCount ?? 0 };
