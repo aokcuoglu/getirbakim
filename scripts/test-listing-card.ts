@@ -112,6 +112,17 @@ test("a home card shows a consumer's price under its category", () => {
   assert.deepEqual(homeCardModel({product:product()}).categoryName,"Yedek parçalar");
 });
 
+test("a home card names the part under a brand row; the title stays branded (#1865)",()=>{
+  const logo={src:"/media/brands/bosch.svg",width:80,height:24};
+  const model=homeCardModel({product:product(),logo});
+  assert.equal(model.brand,"BOSCH");
+  assert.deepEqual(model.logo,logo);
+  assert.ok(model.title.includes("BOSCH")&&!model.name.includes("BOSCH"));
+  const unknown=homeCardModel({product:product({display_brand:"Belirtilmemiş"}),logo});
+  assert.equal(unknown.brand,undefined);
+  assert.equal(unknown.logo,undefined);
+});
+
 test("a home card discounts a service account's price and the campaign's regular price", () => {
   const model=homeCardModel({product:product({pricing_snapshot:{price_kind:"sale",list_price_kurus:150_000}}),discountPercent:10});
   assert.equal(model.amount,money(90_000));
