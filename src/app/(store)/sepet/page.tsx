@@ -1,4 +1,4 @@
-import { shownProductName } from "@/modules/store/product-name";
+import { brandedPartName, shopperPartName } from "@/modules/store/shopper-name";
 import type { Metadata } from "next";
 import { privatePageRobots } from "@/modules/seo/crawlers";
 import { normalizeSearchParams, type SearchParams } from "@/lib/search-params";
@@ -48,14 +48,14 @@ export default async function Cart({searchParams}:{searchParams:Promise<SearchPa
       <Card className="gap-0 rounded-[10px] py-0 ring-0 border border-border">
         <div className="grid grid-cols-[1fr_64px_90px] gap-6 border-b border-border px-5 py-[18px] text-sm max-[1000px]:grid-cols-[1fr_56px_80px] max-[1000px]:gap-3 max-[1000px]:px-4 max-[760px]:hidden" aria-hidden><span>Ürün</span><span>Adet</span><span className="text-right">Fiyat</span></div>
         {items.map(p=>{
-          const image=images.get(p.id),href=productPath(p),unit=servicePrice(p.price_kurus??0,discount);
+          const image=images.get(p.id),href=productPath(p),unit=servicePrice(p.price_kurus??0,discount),name=brandedPartName(shopperPartName(p),p.display_brand);
           return <article className="grid grid-cols-[80px_minmax(0,1fr)_64px_90px] items-start gap-6 border-b border-border px-5 py-6 text-sm leading-5 last:border-b-0 max-[1000px]:grid-cols-[60px_minmax(0,1fr)_56px_80px] max-[1000px]:gap-3 max-[1000px]:px-4 max-[1000px]:py-5 max-[760px]:grid-cols-[60px_minmax(0,1fr)_80px]" key={p.id}>
-            <Link className="mt-2 grid h-[100px] place-items-center max-[760px]:row-span-2" href={href}>{image ? <Image className="max-h-[100px] w-20 object-contain max-[1000px]:w-[60px]" src={image.src} width={100} height={100} alt={`${shownProductName(p)} ${p.display_brand}`}/> : <PartArt className="size-20" kind={categories.find(c=>c.slug===p.category)?.art}/>}</Link>
-            <div className="max-[760px]:col-span-2"><Link href={href} className="hover:text-primary"><h2 className="mt-0.5 mb-2 text-base leading-[22px] font-medium wrap-anywhere">{shownProductName(p)} {p.display_brand}</h2></Link><p className="mb-3.5 text-[13px] text-muted-foreground">Kod: {p.display_code}</p><p className="mb-1 flex items-start gap-2"><StoreIcon name="calendar-check" className="mt-0.5 size-[18px] shrink-0"/>{p.stock_label}</p>
+            <Link className="mt-2 grid h-[100px] place-items-center max-[760px]:row-span-2" href={href}>{image ? <Image className="max-h-[100px] w-20 object-contain max-[1000px]:w-[60px]" src={image.src} width={100} height={100} alt={name}/> : <PartArt className="size-20" kind={categories.find(c=>c.slug===p.category)?.art}/>}</Link>
+            <div className="max-[760px]:col-span-2"><Link href={href} className="hover:text-primary"><h2 className="mt-0.5 mb-2 text-base leading-[22px] font-medium wrap-anywhere">{name}</h2></Link><p className="mb-1 flex items-start gap-2"><StoreIcon name="calendar-check" className="mt-0.5 size-[18px] shrink-0"/>{p.stock_label}</p>
               {(!p.available || !p.price_kurus || p.quantity>p.max_quantity) && <p className="my-2 max-w-[420px] text-[13px] leading-5 text-destructive-strong">Sipariş için uygun değil; adedi güncelle veya ürünü kaldır.</p>}
               <form action={updateCart} data-cart-remove><input type="hidden" name="productId" value={p.id}/><input type="hidden" name="quantity" value="0"/><Button type="submit" variant="link" className={cn(storeButton({ intent: "link", size: "md" }), "-ml-2 px-2")}>Kaldır</Button></form>
             </div>
-            <CartQuantity refreshPage className="max-[1000px]:min-[768px]:[&_select]:w-14 max-[760px]:col-start-2" key={`${p.id}-${p.quantity}`} productId={p.id} name={p.display_code} quantity={p.quantity} maxQuantity={p.max_quantity} analyticsItem={analytics.find(line=>line.productId===p.id)?.item}/>
+            <CartQuantity refreshPage className="max-[1000px]:min-[768px]:[&_select]:w-14 max-[760px]:col-start-2" key={`${p.id}-${p.quantity}`} productId={p.id} name={name} quantity={p.quantity} maxQuantity={p.max_quantity} analyticsItem={analytics.find(line=>line.productId===p.id)?.item}/>
             <div className="pt-2 text-right wrap-anywhere max-[760px]:col-start-3 max-[760px]:row-start-2"><strong className="block text-base font-medium">{p.price_kurus ? money(unit*p.quantity) : "Fiyat bekleniyor"}</strong>{p.price_kurus && <small className="mt-1 block text-[13px] text-muted-foreground">{money(unit)} / adet</small>}</div>
           </article>;
         })}

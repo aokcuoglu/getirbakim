@@ -184,7 +184,8 @@ describe("IndexNow runs", () => {
   const [basbug] = storefrontCompanies();
 
   // Ids in chosen sitemap chunks (the chunk is the first byte / 4), so the budget test crosses chunks deterministically.
-  const idInChunk = (chunk: number, n: number) => `${(chunk * 4).toString(16).padStart(2, "0")}000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  // n goes into the id's first bits too: an address carries only the first 56 bits (#1850), so ids of one chunk must differ there.
+  const idInChunk = (chunk: number, n: number) => `${(chunk * 4).toString(16).padStart(2, "0")}${n.toString(16).padStart(6, "0")}-0000-4000-8000-${String(n).padStart(12, "0")}`;
   async function item(name: string, id: string, { oe = "1K0 129 620" }: { oe?: string } = {}) {
     await schema.pool.query(`INSERT INTO supplier_items(id,supplier,company,list_group,warehouse,code,product_data,price_data,stock_data,
       product_count,price_count,stock_count,conflicting,presence,first_seen_at,last_seen_at,changed_at)
@@ -318,9 +319,10 @@ describe("IndexNow runs", () => {
       assert.equal(result.status, "completed", name);
       assert.equal(result.changed, 1, name);
       assert.equal(result.removed, 0, name);
-      // A new brand or part number moves the address (old one reported too); the rest changes the content only.
+      // A new brand moves the address (old one reported too); the rest, the part number included (#1844: no longer in
+      // the address), changes the content only.
       assert.deepEqual(sent(network.calls), both(oldPath, await pathNow(name)), name);
-      assert.equal(oldPath !== await pathNow(name), name === "omega" || name === "kappa", name);
+      assert.equal(oldPath !== await pathNow(name), name === "omega", name);
     }
     await schema.pool.query("UPDATE product_enrichment_shared_links SET imported_at=now() WHERE supplier_item_id=$1", [ids.staleLink]);
     const network = fakeFetch([200]);

@@ -6,7 +6,7 @@ import { StoreIcon } from "@/components/site/store-icon";
 import { normalizeSearchParams, type SearchParams } from "@/lib/search-params";
 import { currentAccount } from "@/modules/auth/session";
 import { cartFor, currentCartOwner } from "@/modules/store/cart";
-import { shownProductName } from "@/modules/store/product-name";
+import { brandedPartName, shopperPartName } from "@/modules/store/shopper-name";
 import { cartQuote, lastCheckoutDetails, orderTotals, shippingRule } from "@/modules/store/orders";
 import { ADDRESS_LIMIT, listAddresses } from "@/modules/store/account-addresses";
 import { checkoutPrefill } from "@/modules/store/checkout-prefill";
@@ -58,7 +58,7 @@ export default async function Checkout({searchParams}:{searchParams:Promise<Sear
   const analytics=await cartAnalyticsItems(items,discount);
   const enabled=paymentsEnabled();
   // Error alerts name the lines as the cart and the order do (#952).
-  const lineNames:Record<string,string>=Object.fromEntries(items.map(p=>[p.id,shownProductName(p)]));
+  const lineNames:Record<string,string>=Object.fromEntries(items.map(p=>[p.id,brandedPartName(shopperPartName(p),p.display_brand)]));
   // Only ids of this cart's lines are named, by the cart's own names; the parameter's text is never shown (#788).
   const pageError:CheckoutError|null=params.error ? {code:params.error,names:cartLineNames((params.urun??"").split(","),lineNames),field:params.alan} : null;
   const valid=enabled && items.length>0 && cartOrderable(items);

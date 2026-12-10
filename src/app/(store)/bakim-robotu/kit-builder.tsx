@@ -84,7 +84,7 @@ export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscositie
     if (first) choose(slot.key, { brand, productId: first.id, quantity: first.suggestedQuantity });
   };
   const submit = () => startTransition(async () => {
-    const added = await addKitToCart(pieces.map(piece => ({ productId: piece.candidate.offerId, quantity: piece.quantity, name: piece.candidate.code })));
+    const added = await addKitToCart(pieces.map(piece => ({ productId: piece.candidate.offerId, quantity: piece.quantity, name: piece.candidate.name })));
     if (added.cartCount !== undefined) cartCount.set(added.cartCount);
     setResult(added);
   });
@@ -150,14 +150,14 @@ export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscositie
                     <span className="text-sm font-normal text-muted-foreground">{money(cheapest.priceKurus * cheapest.suggestedQuantity)}{inBrand.length > 1 && active ? "+" : ""}</span></Button>; })}
               </div></>}
               {selected && <div className="mt-4 grid grid-cols-[72px_minmax(0,1fr)] items-center gap-4 max-[600px]:grid-cols-[56px_minmax(0,1fr)]">
-                <Link href={selected.href} className="grid size-[72px] place-items-center rounded-lg border border-border bg-white max-[600px]:size-14" aria-label={`${selected.brand} ${selected.code} ürün sayfası`}>
+                <Link href={selected.href} className="grid size-[72px] place-items-center rounded-lg border border-border bg-white max-[600px]:size-14" aria-label={`${selected.brand} ${selected.name} ürün sayfası`}>
                   {selected.image ? <Image src={selected.image.src} width={64} height={64} alt="" className="size-16 object-contain max-[600px]:size-12"/> : <PartArtImage kind={meta.art} className="size-12"/>}</Link>
                 <div className="min-w-0">
                   {inBrand.length > 1 ? <label className="block"><span className="mb-1 block text-xs leading-4 text-muted-foreground">{selected.brand} ürünü</span>
                       <select value={selected.id} onChange={event => { const next = inBrand.find(candidate => candidate.id === event.target.value); if (next) choose(key, { productId: next.id, quantity: next.suggestedQuantity }); }}
                         className="h-11 w-full max-w-[520px] rounded-lg border border-input bg-white px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50">
-                        {inBrand.map(candidate => <option key={candidate.id} value={candidate.id}>{candidate.code} · {candidate.name} · {money(candidate.priceKurus)}</option>)}</select></label>
-                    : <p className="m-0 truncate text-sm leading-5 font-medium" title={selected.name}>{selected.code} · {selected.name}</p>}
+                        {inBrand.map(candidate => <option key={candidate.id} value={candidate.id}>{candidate.name} · {money(candidate.priceKurus)}</option>)}</select></label>
+                    : <p className="m-0 truncate text-sm leading-5 font-medium" title={selected.name}>{selected.name}</p>}
                   <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] leading-5 text-muted-foreground"><strong className="font-semibold text-foreground">{money(selected.priceKurus)}</strong><span>{selected.stockLabel}</span>
                     {key === "engineOil" && <label className="inline-flex items-center gap-1.5">Adet <select value={choice!.quantity} onChange={event => choose(key, { quantity: Number(event.target.value) })} aria-label="Motor yağı adedi"
                       className="h-8 min-w-[72px] rounded-md border border-input bg-white px-2 text-sm text-foreground">{Array.from({ length: Math.max(1, Math.min(selected.maxQuantity, 10)) }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}</select>
@@ -173,7 +173,7 @@ export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscositie
       <h2 className="mt-4 text-lg leading-7 font-semibold wrap-anywhere">{title}</h2>
       {kitKeys.length > 0 && <p className="mt-0.5 text-xs leading-[18px] tracking-[.6px] text-muted-foreground uppercase">{kitContentLine(kitKeys)}</p>}
       <ul className="mt-4 divide-y divide-border border-y border-border">
-        {pieces.map(piece => <li key={piece.key} className="flex items-center justify-between gap-3 py-2.5 text-[13px] leading-5"><span className="min-w-0"><span className="block font-medium">{kitSlot(piece.key).name}</span><span className="block truncate text-muted-foreground">{piece.candidate.code}{piece.quantity > 1 ? ` × ${piece.quantity}` : ""}</span></span><span className="shrink-0 font-semibold tabular-nums">{money(piece.candidate.priceKurus * piece.quantity)}</span></li>)}
+        {pieces.map(piece => <li key={piece.key} className="flex items-center justify-between gap-3 py-2.5 text-[13px] leading-5"><span className="min-w-0"><span className="block font-medium">{kitSlot(piece.key).name}</span><span className="block truncate text-muted-foreground">{piece.candidate.name}{piece.quantity > 1 ? ` × ${piece.quantity}` : ""}</span></span><span className="shrink-0 font-semibold tabular-nums">{money(piece.candidate.priceKurus * piece.quantity)}</span></li>)}
         {missing.map(key => <li key={key} className="flex items-center justify-between gap-3 py-2.5 text-[13px] leading-5 text-muted-foreground"><span>{kitSlot(key).name}</span><span>Ürün yok</span></li>)}
       </ul>
       <p className="mt-4 flex items-baseline justify-between gap-3"><span className="text-sm leading-5 text-muted-foreground">Set toplamı · KDV dahil</span><strong className="text-[22px] leading-7 font-semibold tabular-nums">{money(total)}</strong></p>

@@ -1,8 +1,8 @@
 import "server-only";
-import { shownProductName } from "./product-name";
 import { getProduct, listingIds, servicePrice, type CatalogProduct } from "./catalog";
 import { getCatalogProductDetails, getCatalogProductImages } from "./product-enrichment";
 import { catalogCardTitle } from "./product-override-display";
+import { brandedPartName, shopperPartName } from "./shopper-name";
 import { productPath } from "@/modules/seo/product-path";
 import type { PurchasePreview } from "./purchase-types";
 import { relatedSuggestions, type RelatedContext } from "./related-suggestions";
@@ -40,7 +40,7 @@ async function previews(products: { product: CatalogProduct; quantity: number; o
     // The store brand and part number (#602); the image lookup above keeps the supplier's code and brand.
     id: offer ? p.offer_id ?? p.id : p.id,
     // The listing id the storefront events use (#752); a suggestion's offer id is its own listing's best offer.
-    itemId: offer ? p.id : listing.get(p.id) ?? p.id, href: productPath(p), name: `${shownProductName(p)} ${p.display_brand}`, itemName: catalogCardTitle(p, details.get(p.id)?.partNumber), code: p.display_code, brand: p.display_brand,
+    itemId: offer ? p.id : listing.get(p.id) ?? p.id, href: productPath(p), name: brandedPartName(shopperPartName(p, { curatedName: details.get(p.id)?.curatedName }), p.display_brand), itemName: catalogCardTitle(p, details.get(p.id)?.partNumber), code: p.display_code, brand: p.display_brand,
     price: servicePrice(p.price_kurus!, discount), quantity, maxQuantity: p.max_quantity,
     image: images.get(p.id)?.src ?? null, stockLabel: p.stock_label,
   }));

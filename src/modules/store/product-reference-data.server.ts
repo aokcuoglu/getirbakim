@@ -7,6 +7,7 @@ import { applyReferenceOverrides } from "./product-reference-display";
 import type { ReferenceRow } from "./product-reference-view";
 import { getItemReferences } from "./product-references";
 import { getReferenceLinks } from "./reference-links";
+import { shopperReferenceRows } from "./shopper-references";
 
 type ReferenceGroups = { oemNumbers: Record<string, string[]>; crossReferences: Record<string, string[]> };
 
@@ -60,6 +61,7 @@ export async function getProductReferenceRows(product: { id: string; code: strin
   const [enrichment, overrides] = await Promise.all([getProductEnrichment(product), getItemReferences(product.id)]);
   const refs = applyReferenceOverrides({ oemNumbers: enrichment?.oemNumbers ?? {}, crossReferences: enrichment?.crossReferences ?? {} }, overrides);
   // The page builds its view from the same rows (productReferenceRows), so its `?v=` names this answer.
-  const { rows } = await productReferenceRows(product, refs);
+  // Shoppers get the OEM rows only (#1844), as the page prints them.
+  const { rows } = shopperReferenceRows(await productReferenceRows(product, refs));
   return { v: fitmentVersion(rows), rows };
 }

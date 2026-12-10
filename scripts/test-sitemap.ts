@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { productShortId } from "../src/modules/seo/product-id";
 import { after, before, describe, test } from "node:test";
 import { isolatedSchema } from "./isolated-schema";
 import { contentSignals, hasAdminContent, hasMinimumContent, minimumContentSql, pricedSql, productContent, productIndexable, productIndexPolicy, type ProductContent }
@@ -135,7 +136,7 @@ describe("sitemap helpers", () => {
   });
 
   test("page paths match the pages' canonicals; legal pages carry their date", () => {
-    assert.equal(productPath({ id: "abc", name: "Fren", name_overridden: false, display_brand: "BOSCH", display_code: "1" }), "/urun/bosch-fren-1-abc");
+    assert.equal(productPath({ id: "0000df72-b78a-4fca-92ec-700be2e7baf2", name: "Fren", name_overridden: false, display_brand: "BOSCH", display_code: "1" }), `/urun/bosch-fren-${productShortId("0000df72-b78a-4fca-92ec-700be2e7baf2")}`);
     assert.equal(categoryPath("fren-252"), "/kategori/fren-252");
     assert.equal(makePath("alfa-romeo"), "/yedek-parca/alfa-romeo");
     assert.equal(absoluteUrl(siteUrl, "/katalog"), `${siteUrl}/katalog`);
@@ -331,13 +332,21 @@ describe("sitemap queries", () => {
       assert.ok(product, row.id);
       assert.equal(row.path, productPath(product), row.id);
     }
-    assert.equal(rows.find(row => row.id === ids.listed)?.path, `/urun/ozel-marka-yag-filtresi-genel-oz-1-${ids.listed}`);
+    assert.equal(rows.find(row => row.id === ids.listed)?.path, `/urun/ozel-marka-yag-filtresi-genel-${productShortId(ids.listed)}`);
     // An all-caps admin name is shown as written, so the sitemap, the card and the page agree; supplier rows keep the readable name.
     const listed = await catalog.getStorefrontProduct(ids.listed);
     assert.equal(listed?.name_overridden, true);
     assert.equal(shownProductName(listed!), "YAG FILTRESI GENEL");
     assert.equal((await catalog.getStorefrontProduct(ids.dinamik))?.name_overridden, false);
-    assert.equal(rows.find(row => row.id === ids.store)?.path, `/urun/bosch-magaza-parca-store-1-${ids.store}`);
+    assert.equal(rows.find(row => row.id === ids.store)?.path, `/urun/bosch-magaza-parca-${productShortId(ids.store)}`);
+  });
+
+  test("each listed address's short id leads back to its product; a full uuid is read as it is (#1850)", async () => {
+    const { productIdForSegment } = await import("../src/modules/store/product-key.server");
+    for (const row of await allChunks()) assert.equal(await productIdForSegment(row.path.slice("/urun/".length)), row.id, row.path);
+    assert.equal(await productIdForSegment(`eski-adres-${ids.listed}`), ids.listed);
+    assert.equal(await productIdForSegment("fren-balatasi-00000000000"), null);
+    assert.equal(await productIdForSegment("fren-balatasi"), null);
   });
 
   test("a product is in the sitemap exactly when its page is indexable", async () => {
@@ -419,7 +428,7 @@ describe("sitemap queries", () => {
   test("the address follows the label's master brand name (#811); an unmapped label keeps its address", async () => {
     const pathOf = async () => (await allChunks()).find(row => row.id === ids.dinamik)?.path;
     const before = await pathOf();
-    assert.equal(before, `/urun/sachs-dinamik-parca-1000-${ids.dinamik}`);
+    assert.equal(before, `/urun/sachs-dinamik-parca-${productShortId(ids.dinamik)}`);
     // A master brand whose name is the label itself leaves the address as it was.
     const brand = (await schema.pool.query<{ id: string }>("INSERT INTO brands(key,name) VALUES('SACHSTEST','SACHS') RETURNING id::text")).rows[0].id;
     await schema.pool.query(`INSERT INTO supplier_brands(supplier,label,brand_id) VALUES('dinamik','SACHS',$1)

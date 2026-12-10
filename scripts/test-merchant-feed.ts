@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { productShortId } from "../src/modules/seo/product-id";
 import { readFile } from "node:fs/promises";
 import { gunzipSync } from "node:zlib";
 import { after, before, describe, test } from "node:test";
@@ -50,7 +51,7 @@ describe("feed items", () => {
   test("a known English supplier name: Turkish title and link (#915)", () => {
     const entry = item({ name: "BRAKE DISC" })!;
     assert.match(entry.title, /^BOSCH Fren Diski 0986479C20$/);
-    assert.equal(entry.link, `${base}/urun/bosch-fren-diski-0986479c20-${row.id}`);
+    assert.equal(entry.link, `${base}/urun/bosch-fren-diski-${productShortId(row.id)}`);
   });
 
   test("a running campaign: price is the regular price, sale_price the campaign's, with its window", () => {
@@ -476,7 +477,7 @@ describe("feed queries and run", () => {
     assert.equal(run.checkoutMode, "live");
     const xml = gunzipSync(objects.get("feeds/google.xml.gz")!).toString("utf8");
     assert.equal(xml.match(/<item>/g)?.length, 4);
-    assert.match(xml, new RegExp(`<g:link>https://shop\\.test/urun/[a-z0-9-]+-${ids.full}</g:link>`));
+    assert.match(xml, new RegExp(`<g:link>https://shop\\.test/urun/[a-z0-9-]+-${productShortId(ids.full)}</g:link>`));
     assert.match(xml, /<g:gtin>4006381333931<\/g:gtin>/);
     assert.match(xml, /<g:product_type>Fren Sistemi &gt; Balata<\/g:product_type>/);
     const manifest = parseManifest(objects.get(feedManifestKey)!.toString("utf8"))!;
