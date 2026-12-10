@@ -16,7 +16,7 @@ test("pruneAttemptRows deletes rows older than a day and keeps recent ones", asy
     ('signup:global', 3, now() - interval '2 days'), ('signup:ip:recent', 1, now() - interval '23 hours'), ('signup:email:now', 1, now())`);
   await schema.pool.query(`INSERT INTO login_attempts (email, attempts, window_start) VALUES
     ('old@example.invalid', 5, now() - interval '3 days'), ('new@example.invalid', 1, now() - interval '10 minutes')`);
-  await schema.pool.query("INSERT INTO ai_search_usage (day,key,requests) VALUES (current_date-40,'global',3),(current_date-1,'global',2)");
+  await schema.pool.query("INSERT INTO ai_search_usage (day,key,requests) VALUES ((now() AT TIME ZONE 'Europe/Istanbul')::date-40,'global',3),((now() AT TIME ZONE 'Europe/Istanbul')::date-1,'global',2)");
   assert.deepEqual(await pruneAttemptRows(schema.pool), { serviceApplicationAttempts: 1, loginAttempts: 1, accountTokens: 1, unverifiedAccounts: 0, assistantUsage: 1 });
   const service = await schema.pool.query<{ key: string }>("SELECT key FROM service_application_attempts ORDER BY key");
   const login = await schema.pool.query<{ email: string }>("SELECT email FROM login_attempts");
