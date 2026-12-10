@@ -373,11 +373,9 @@ export default async function Detail({ params, searchParams }: { params: Promise
           {product.supplier === "demo" && <p className="mt-2 text-xs text-muted-foreground">Sentetik örnek ürün</p>}
         </div>
         <div className="min-w-0">
-          <p className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] leading-5 text-muted-foreground">
-            {brand && <span className="font-semibold tracking-[.3px] text-foreground uppercase">{brand}</span>}
-          </p>
+          {brand && <p className="mb-2 text-[13px] leading-5 text-muted-foreground"><span className="font-semibold tracking-[.3px] text-foreground uppercase">{brand}</span></p>}
           <h1 className="mb-2 text-[30px] leading-[38px] font-bold tracking-[-.02em] wrap-anywhere max-[1000px]:text-[26px] max-[1000px]:leading-[34px] max-[750px]:text-2xl max-[750px]:leading-8 max-[750px]:tracking-[-.5px]">{heading}</h1>
-          {fitLine && <p className="mb-2 flex items-center gap-1.5 text-[15px] leading-6 font-semibold text-success"><StoreIcon name="circle-check" size={17}/>{fitLine}</p>}
+          {fitLine && <p className="mb-2 text-[15px] leading-6 font-semibold text-success">{hasFitment ? <a className="flex items-center gap-1.5 hover:underline" href="#uyumlu-araclar"><StoreIcon name="circle-check" size={17} className="shrink-0"/>{fitLine}</a> : <span className="flex items-center gap-1.5"><StoreIcon name="circle-check" size={17} className="shrink-0"/>{fitLine}</span>}</p>}
           {reviews && <a className="mb-2 inline-flex min-h-11 items-center gap-2 text-[13px] text-primary hover:underline" href={`#${reviewsAnchor}`}><RatingStars value={reviews.average} small/>{ratingText(reviews.average)} · {reviews.total} değerlendirme</a>}
           {intro && <p className="mb-3 text-[15px] leading-6 wrap-anywhere text-muted-foreground">{intro}</p>}
           <div className={cn("mt-2 flex min-h-[52px] items-center gap-3 rounded-xl border px-4 py-2.5", vehicle ? "border-selected bg-accent" : "border-transparent bg-warning-subtle")}>{vehicle ? <StoreIcon name="car-front" size={20} className="shrink-0 text-primary"/> : <StoreIcon name="circle-alert" size={20} className="shrink-0 text-chart-3"/>}<GarageButton vehicle={shown} variant="product"/></div>

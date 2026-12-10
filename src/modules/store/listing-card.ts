@@ -74,7 +74,7 @@ type CardDetails={specifications:[string,string][];card:CardSpecification[];vehi
 export function listingCardModel({product:p,details,image,logo,discountPercent,art,fitsVehicle=false,vehicleChecked=false,seriesNote,bulbType,categoryName,titleVehicle}:{
  product:CatalogProduct;details?:CardDetails;image?:CatalogProductImage;logo?:ManufacturerLogo;discountPercent?:number;art?:string;
  fitsVehicle?:boolean;vehicleChecked?:boolean;seriesNote?:string;bulbType?:string;
- /** The product's category name (its enrichment's leaf) and the garage vehicle as titles name it (#1844). */
+ /** The product's category name (its enrichment's leaf) and the garage vehicle its fit line names (#1864). */
  categoryName?:string;titleVehicle?:string|null;
 }):ListingCardModel{
  const partName=shopperPartName(p,{curatedName:details?.curatedName,categoryName});

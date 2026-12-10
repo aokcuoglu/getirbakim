@@ -156,7 +156,7 @@ export async function CatalogView({params,make,model,plainTotal,manufacturer,man
  const shown=shownVehicle(vehicle),vehicleName=shown&&vehicleText(shown);
  // The listing is the vehicle's fits (#1761): say so, the vehicle being a cookie the URL does not show.
  const fitFilter=narrowed&&<p className="mb-4 flex items-start gap-2.5 rounded-xl border border-transparent bg-success-subtle px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground" role="status"><StoreIcon name="circle-check" size={18} className="mt-px shrink-0 text-success"/><span>Garajındaki <strong>{vehicleName}</strong> aracına bağlı {result.total.toLocaleString("tr-TR")} ürün listeleniyor.</span></p>;
- // The shopper's part name falls back to the enrichment's category (#1844); fitting cards lead with the garage vehicle.
+ // The shopper's part name falls back to the enrichment's category (#1844); a fitting card names the garage vehicle on its fit line (#1864).
  const titleVehicle=vehicleTypeId?await garageTitleVehicle(vehicle):null;
  const leafName=(id?:number)=>id?categoryPath(categories,id).at(-1)?.name:undefined;
  const card=(product:(typeof products)[number])=><CatalogProduct key={product.id} product={product} details={details.get(product.id)} image={images.get(product.id)} logo={logos.get(product.display_brand)} account={account} fitsVehicle={fitting.has(product.id)} vehicleChecked={Boolean(vehicleTypeId)} seriesNote={seriesNotes.get(product.id)} bulbType={bulbPage?bulbTypeFromSpecifications(details.get(product.id)?.specifications??[])??undefined:undefined} categoryName={leafName(details.get(product.id)?.categoryId)} titleVehicle={titleVehicle}/>;
