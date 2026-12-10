@@ -25,8 +25,8 @@ const cached = staleCache<VehicleOnlyMatch | null>(10 * 60 * 1000, 500, { name: 
 export const vehicleOnlySearch = cache(async (raw: string, mode: "all" | "code"): Promise<VehicleOnlyMatch | null> => {
   const read = vehicleOnlyWords(raw, mode);
   if (!read) return null;
+  const key = read.words.join(" ");
   try {
-    const key = read.words.join(" ");
     if (slowKeys.failure(key)) return null;
     const load = cached(key, async () => {
       const values: unknown[] = [];
@@ -45,8 +45,12 @@ export const vehicleOnlySearch = cache(async (raw: string, mode: "all" | "code")
         listedSlugs: new Set(listed.map(group => group.slug)), make: { name: make } });
     });
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const answer = await Promise.race([load, new Promise<typeof timedOut>(resolve => { timer = setTimeout(() => resolve(timedOut), deadlineMs); })]);
-    clearTimeout(timer);
+    let answer: Awaited<typeof load> | typeof timedOut;
+    try {
+      answer = await Promise.race([load, new Promise<typeof timedOut>(resolve => { timer = setTimeout(() => resolve(timedOut), deadlineMs); })]);
+    } finally {
+      clearTimeout(timer);
+    }
     if (answer === timedOut) {
       // The load goes on and fills the cache; a failure of it must not surface as an unhandled rejection.
       load.catch(() => {});
@@ -56,6 +60,7 @@ export const vehicleOnlySearch = cache(async (raw: string, mode: "all" | "code")
     return answer;
   } catch (error) {
     // An extra above the results: a slow or failing read leaves the search as it was.
+    slowKeys.hold(key, error);
     console.warn("vehicleOnlySearch failed", error);
     return null;
   }
