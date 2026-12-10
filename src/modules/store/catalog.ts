@@ -1238,7 +1238,8 @@ const persistable=(query:CatalogQuery)=>!(query.q?.trim()||query.model||query.ye
  * (a Volkswagen-size make) still read the whole set, so the rule stays until those are scoped too or measured otherwise.
  */
 const stockFiltered=(query:CatalogQuery)=>query.availability==="in_stock"||query.availability==="out_of_stock";
-const filteredOrder=(query:CatalogQuery,total:number)=>!query.q?.trim()&&!persistable(query)&&filteredPriceOrderEnabled()&&(stockFiltered(query)||total>=filteredPriceOrderMinIds());
+// An unverified-fit listing (#1867) is the rest of the catalog (~900k ids per vehicle type): its price order is read live, never stored.
+const filteredOrder=(query:CatalogQuery,total:number)=>!query.q?.trim()&&query.fits!=='unverified'&&!persistable(query)&&filteredPriceOrderEnabled()&&(stockFiltered(query)||total>=filteredPriceOrderMinIds());
 const persistablePage=(query:CatalogQuery,page:number)=>persistable(query)&&page<=(query.make?1:cachedPages);
 /**
  * A listing that reads vehicle fits (#1368): a make's or model's, or one with a garage vehicle's filter (fits, oil; their
@@ -1612,13 +1613,14 @@ export function primeListing(query:CatalogQuery,context:CatalogContext={}){
  for(const promise of started)promise.catch(()=>{});
 }
 /**
- * The products of a listing the garage vehicle has no fit for (fits=unverified, #1867): the listing's count without the
- * vehicle filter minus its `fits=vehicle` count, both cached entries the plain and fitting listings already read.
+ * How many products of the listing the garage vehicle has no fit for (fits=unverified, #1867): the listing's count without
+ * the vehicle filter minus its `fits=vehicle` count, both entries the plain and fitting listings already read (a search's
+ * from its cached plain total and the fitting order vehicleFitCount reads, never a complement order of its own).
  */
-async function unverifiedTotal(query:CatalogQuery,context:CatalogContext){
+export async function unverifiedCount(query:CatalogQuery,vehicleTypeId:string):Promise<number>{
  const base:CatalogQuery={...query,fits:undefined,page:undefined,sort:undefined};
- const [all,fitting]=await Promise.all([listingTotal(base,context),listingTotal({...base,fits:'vehicle'},context)]);
- return Math.max(0,all-fitting);
+ const all:number=base.q?.trim()?(await browseProducts(base,{},{limit:1})).total:await listingTotal(base,{});
+ return Math.max(0,all-await vehicleFitCount(base,vehicleTypeId));
 }
 /**
  * One page of an unverified listing in the default order, read from the plain listing's cached pages minus the vehicle's
@@ -1627,11 +1629,17 @@ async function unverifiedTotal(query:CatalogQuery,context:CatalogContext){
  */
 async function unverifiedPageIds(query:CatalogQuery,context:CatalogContext,page:number){
  const base:CatalogQuery={...query,fits:undefined,page:undefined,sort:undefined};
- const linked=new Set(await typeFittedIds(Number(context.vehicleTypeId))),kept:string[]=[],need=page*catalogPageSize;
+ const need=page*catalogPageSize;
+ // The cached pages hold at most this many ids (a make's only its first page): a deeper page reads the exclusion live.
+ if(need>(base.make?1:cachedPages)*catalogPageSize)return null;
+ const linked=new Set(await typeFittedIds(Number(context.vehicleTypeId))),kept:string[]=[];
  for(let at=1;persistablePage(base,at);at++){
   const ids=await listingPageIds(base,context,lazyFilter(base,context),at);
   for(const id of ids)if(!linked.has(id))kept.push(id);
-  if(kept.length>=need||ids.length<catalogPageSize)return kept.slice((page-1)*catalogPageSize,need);
+  if(kept.length>=need||ids.length<catalogPageSize){
+   const slice=kept.slice((page-1)*catalogPageSize,need);
+   return slice.length||page===1?slice:null;
+  }
  }
  return null;
 }
@@ -1674,7 +1682,7 @@ export async function browseProducts(query:CatalogQuery,context:CatalogContext={
  // A price-sorted search over two or more id sets prices its page by the ids it counts (listedIds, #1345).
  const pricedSearch=search&&pricedSort&&(await filter()).idSets>=2?await listedIds(await filter(),pricedKey):undefined;
  const count=(at:number)=>loadCount(query,filter,filterKey(query,context),at);
- const total = pricedSearch ? pricedSearch.total : search ? await count(0) : unverified ? await unverifiedTotal(query,context) : await countCache(query)(filterKey(query,context),count,readOptions(query,persistable(query)));
+ const total = pricedSearch ? pricedSearch.total : search ? await count(0) : unverified ? await unverifiedCount(query,context.vehicleTypeId!) : await countCache(query)(filterKey(query,context),count,readOptions(query,persistable(query)));
  const pageSize = catalogPageSize, pages = Math.max(1,Math.ceil(total/pageSize)), take = Math.min(pageSize,Math.max(1,Number.isFinite(limit)?Math.trunc(limit):pageSize));
  const requested = Number(query.page);
  const page = Number.isSafeInteger(requested) ? Math.min(pages,Math.max(1,requested)) : 1;

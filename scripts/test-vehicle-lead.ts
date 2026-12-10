@@ -325,6 +325,13 @@ test("fits=unverified keeps the search, the price order and the brand filter (#1
   assert.deepEqual(idsOf(inStock.items), [ids.ate2, ids.ate1, ids.mann2]);
 });
 
+test("the unverified count is the plain total minus the fitting one, for a search too, and a price sort of it is not stored (#1867)", async () => {
+  assert.equal(await catalog.unverifiedCount({}, String(GOLF)), 3);
+  assert.equal(await catalog.unverifiedCount({ q: "fren balatası", sort: "price-asc", page: "2" }, String(GOLF)), 1);
+  assert.equal(await catalog.unverifiedCount({}, String(CLIO)), 10);
+  assert.equal(await catalog.unverifiedCount({ brand: "ATE" }, String(GOLF)), 2);
+});
+
 test("fits=unverified without a vehicle is the plain listing and shares its facets (#1867)", async () => {
   const plain = await catalog.browseProducts({}, {});
   const withoutVehicle = await catalog.browseProducts({ fits: "unverified" }, {});

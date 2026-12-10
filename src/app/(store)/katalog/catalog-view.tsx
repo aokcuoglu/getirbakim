@@ -12,7 +12,7 @@ import { markListingWarm } from "@/lib/listing-warm-render";
 import { isCrawlerUserAgent } from "@/lib/crawler-user-agent";
 import { recordSearch } from "@/modules/search/analytics";
 import { typeNameFirstPage } from "@/modules/search/type-names";
-import { browseProducts,isPlainSearch,catalogFacets,productsFittingVehicle,servicePrice,yearEngineNotes } from "@/modules/store/catalog";
+import { browseProducts,isPlainSearch,catalogFacets,productsFittingVehicle,servicePrice,unverifiedCount,yearEngineNotes } from "@/modules/store/catalog";
 import { fitmentVehicle } from "@/modules/store/fitment-level.server";
 import { currentAccount } from "@/modules/auth/session";
 import { currentVehicle } from "@/modules/store/garage";
@@ -114,12 +114,22 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
  // The listing data loaded without throwing: the proxy may admit this URL while the gate is saturated (#1485).
  await markListingWarm();
  const products=result.items;
- // The labelled secondary section (#1867): below the vehicle's fits, the products it has no fit for. The last page shows up to four of them,
- // every page offers the link to the whole list; one card is enough to count on the others.
+ // The labelled secondary section (#1867): below the vehicle's fits, the products it has no fit for. The status line links to them on
+ // every page of a narrowed listing, the last page shows up to four cards. A stock, brand or property filter leaves both out: their
+ // counts would be one more read per filter combination. The read never fails the page: without it there is no link and no section.
  const fitsView=narrowed||(params.fits==="vehicle"&&Boolean(vehicleTypeId));
  const unverifiedPage=fitsView&&result.page===result.pages;
- const unverifiedRead=fitsView?await browseProducts({...params,fits:"unverified",page:undefined,sort:undefined},{vehicleTypeId},{limit:unverifiedPage?4:1}):undefined;
- const unverifiedTotal=unverifiedRead?.total??0,preview=unverifiedPage&&unverifiedRead?unverifiedRead.items:[];
+ const unfiltered=!params.availability&&!params.brand&&!params.brands&&!params.attributes;
+ let unverifiedTotal=0,preview:typeof products=[];
+ if(vehicleTypeId&&unfiltered&&(narrowed||unverifiedPage)){
+  try{
+   unverifiedTotal=await unverifiedCount(params,vehicleTypeId);
+   if(unverifiedPage&&unverifiedTotal>0)preview=(await browseProducts({...params,fits:"unverified",page:undefined,sort:undefined},{vehicleTypeId},{limit:4})).items;
+  }catch(error){
+   console.error("Unverified-fit section skipped",error instanceof Error?error.message:error);
+   unverifiedTotal=0;preview=[];
+  }
+ }
  const cardProducts=[...products,...preview];
  // Search analytics (#822): a plain search's first page, counted after the response; crawlers and prefetches are not shoppers.
  if(isPlainSearch(params)&&result.page===1){
@@ -170,9 +180,9 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
  const listingHref=(updates:Partial<CatalogQuery>)=>listingUrl(params,updates);
  const shown=shownVehicle(vehicle),vehicleName=shown&&vehicleText(shown);
  // The listing is the vehicle's fits (#1761): say so, the vehicle being a cookie the URL does not show.
- const fitFilter=narrowed&&<p className="mb-4 flex items-start gap-2.5 rounded-xl border border-transparent bg-success-subtle px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground" role="status"><StoreIcon name="circle-check" size={18} className="mt-px shrink-0 text-success"/><span>Garajındaki <strong>{vehicleName}</strong> aracına bağlı {result.total.toLocaleString("tr-TR")} ürün listeleniyor.{unverifiedTotal>0&&<> <Link className="font-semibold text-primary hover:underline" href={listingHref({fits:"unverified"})}>Uyumluluğu doğrulanmamış ürünler</Link></>}</span></p>;
+ const fitFilter=narrowed&&<p className="mb-4 flex items-start gap-2.5 rounded-xl border border-transparent bg-success-subtle px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground" role="status"><StoreIcon name="circle-check" size={18} className="mt-px shrink-0 text-success"/><span>Garajındaki <strong>{vehicleName}</strong> aracına bağlı {result.total.toLocaleString("tr-TR")} ürün listeleniyor.{unverifiedTotal>0&&<> <Link className="font-semibold text-primary hover:underline" href={listingHref({fits:"unverified",sort:undefined})}>Uyumluluğu doğrulanmamış {unverifiedTotal.toLocaleString("tr-TR")} ürünü de gör</Link></>}</span></p>;
  const fitNoteClass="mb-4 flex items-start gap-2.5 rounded-xl border border-border bg-tint px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground";
- const unverifiedNote=params.fits==="unverified"&&<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span><strong>{vehicleName}</strong> için uyumluluğu doğrulanmamış {result.total.toLocaleString("tr-TR")} ürün listeleniyor. Bu ürünlerin aracına uyduğu doğrulanmadı; OEM numarasıyla kontrol et. <Link className="font-semibold text-primary hover:underline" href={listingHref({fits:undefined})}>Aracıma uyanlara dön</Link></span></p>;
+ const unverifiedNote=params.fits==="unverified"&&<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span><strong>{vehicleName}</strong> için uyumluluğu doğrulanmamış {result.total.toLocaleString("tr-TR")} ürün listeleniyor. Aracına uyup uymadığı doğrulanmadı; OEM numarasıyla kontrol et. <Link className="font-semibold text-primary hover:underline" href={listingHref({fits:undefined})}>Aracıma uyanlara dön</Link></span></p>;
  // The shopper's part name falls back to the enrichment's category (#1844); a fitting card names the garage vehicle on its fit line (#1864).
  const titleVehicle=vehicleTypeId?await garageTitleVehicle(vehicle):null;
  const leafName=(id?:number)=>id?categoryPath(categories,id).at(-1)?.name:undefined;
@@ -247,13 +257,13 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
       filters={<CatalogFilterSheet brands={facetData.brands} facets={facetData.attributes} chipFacets={chipFacets} params={params} count={result.total} vehicleName={vehicleName||undefined}/>}
       active={<CatalogActiveFilters items={chips} clearHref={listingHref(clearAllFilters)}/>}
       footer={unverifiedPage&&unverifiedTotal>0&&<section aria-labelledby="dogrulanmamis" className="mt-10 border-t border-border pt-8">
-       <h2 id="dogrulanmamis" className="mb-2 font-display text-xl leading-7 font-extrabold tracking-[-.02em] italic">Uyumluluğu doğrulanmamış ürünler</h2>
-       <p className="mb-5 text-[13px] leading-[18px] text-muted-foreground">Bu {unverifiedTotal.toLocaleString("tr-TR")} ürün için {vehicleName} aracına ait uyum bilgisi elimizde yok. Uymadıkları anlamına gelmez; sipariş vermeden önce OEM numarasını ve ürün sayfasındaki araç listesini kontrol et.</p>
+       <h2 id="dogrulanmamis" className="mb-3 text-lg font-semibold">Uyumluluğu doğrulanmamış ürünler</h2>
+       <p className={fitNoteClass}><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span>Bu {unverifiedTotal.toLocaleString("tr-TR")} ürünün {vehicleName} aracına uyduğuna dair bir bilgimiz yok. Uymadıkları anlamına gelmez; sipariş vermeden önce OEM numarasını ve ürün sayfasındaki araç listesini kontrol et.</span></p>
        <div className="group/listing" data-view="grid"><div className="grid grid-cols-2 items-stretch gap-x-4 gap-y-6 min-[1280px]:grid-cols-4 max-[600px]:gap-x-2 max-[600px]:gap-y-4">{preview.map(card)}</div></div>
-       <Button className={cn(storeButton({intent:"outline",size:"lg"}),"mt-6")} variant="outline" nativeButton={false} render={<Link href={listingHref({fits:"unverified"})}/>}>Doğrulanmamış {unverifiedTotal.toLocaleString("tr-TR")} ürünün tümünü göster</Button>
+       <Button className={cn(storeButton({intent:"outline",size:"lg"}),"mt-6")} variant="outline" nativeButton={false} render={<Link href={listingHref({fits:"unverified",sort:undefined})}/>}>Tümünü göster ({unverifiedTotal.toLocaleString("tr-TR")})</Button>
       </section>}>
       {products.length ? products.map(card) :
-       <div className="col-span-full min-h-[300px] rounded-md border border-border px-6 py-16 text-center"><StoreIcon name="search" size={38} className="mx-auto mb-5 text-muted-foreground"/><h2 className="mb-3 text-[22px] leading-[30px] font-semibold">{params.fits==="unverified" ? "Bu listede uyumluluğu doğrulanmamış ürün yok." : params.fits ? "Bu listede aracına bağlı ürün bulunamadı." : params.oil ? "Aracının yağ önerisine uyan ürün bulunamadı." : filtered ? "Aramana uygun ürün bulunamadı." : "Bu kategoride şu an ürün bulunmuyor."}</h2><p className="mb-6 text-sm leading-[22px] text-muted-foreground">{params.fits==="unverified" ? "Aracına uyan ürünlere dönebilir veya filtreleri temizleyebilirsin." : params.fits ? "Tüm ürünlerde OEM numarasıyla arayabilir veya araç filtresini kaldırabilirsin." : params.oil ? "Yağ filtrelerinden birini kaldırarak benzer özellikteki yağları görebilirsin." : filtered ? "Farklı bir ürün kodu deneyebilir veya filtreleri temizleyebilirsin." : "Diğer kategorileri inceleyebilir veya aradığın parça için bize ulaşabilirsin."}</p><Button className={storeButton({intent:"primary",size:"lg"})} nativeButton={false} render={<Link href={allProducts}/>}>Tüm ürünlere göz at</Button></div>}
+       <div className="col-span-full min-h-[300px] rounded-md border border-border px-6 py-16 text-center"><StoreIcon name="search" size={38} className="mx-auto mb-5 text-muted-foreground"/><h2 className="mb-3 text-[22px] leading-[30px] font-semibold">{params.fits==="unverified" ? "Bu listede uyumluluğu doğrulanmamış ürün yok." : params.fits ? "Bu listede aracına bağlı ürün bulunamadı." : params.oil ? "Aracının yağ önerisine uyan ürün bulunamadı." : filtered ? "Aramana uygun ürün bulunamadı." : "Bu kategoride şu an ürün bulunmuyor."}</h2><p className="mb-6 text-sm leading-[22px] text-muted-foreground">{params.fits==="unverified" ? "Aracına uyan ürünlere dönebilir veya filtreleri temizleyebilirsin." : params.fits ? "Tüm ürünlerde OEM numarasıyla arayabilir veya araç filtresini kaldırabilirsin." : params.oil ? "Yağ filtrelerinden birini kaldırarak benzer özellikteki yağları görebilirsin." : filtered ? "Farklı bir ürün kodu deneyebilir veya filtreleri temizleyebilirsin." : "Diğer kategorileri inceleyebilir veya aradığın parça için bize ulaşabilirsin."}</p><Button className={storeButton({intent:"primary",size:"lg"})} nativeButton={false} render={<Link href={params.fits==="unverified"?listingHref({fits:undefined}):allProducts}/>}>{params.fits==="unverified"?"Aracıma uyanlara dön":"Tüm ürünlere göz at"}</Button></div>}
      </CatalogResults>
      </div>
     </div>
