@@ -31,7 +31,7 @@ import { ManufacturerBadge } from "@/components/manufacturer-badge";
 import { manufacturerPathForLabel } from "@/modules/store/manufacturers.server";
 import { shopperPartName, shopperTitle, brandedPartName } from "@/modules/store/shopper-name";
 import { garageTitleVehicle } from "@/modules/store/shopper-vehicle.server";
-import { shopperDescription, shopperReferenceRows } from "@/modules/store/shopper-references";
+import { hasStoreEquivalents, shopperDescription, shopperReferenceRows } from "@/modules/store/shopper-references";
 import { ProductGallery } from "@/components/product-gallery";
 import { getItemImages } from "@/modules/store/product-images";
 import { galleryImages, socialImage } from "@/modules/store/product-image-display";
@@ -321,7 +321,8 @@ export default async function Detail({ params, searchParams }: { params: Promise
   const fitmentList = productPageFitment({ vehicles, makeNames, modelFits, modelPaths }, fitmentGarage, product.id);
   // The OEM and equivalent numbers (#1211): a long list prints its first rows, the linked and vehicle-maker ones first;
   // the rest loads from /api/product-references/[id] under the whole list's version.
-  // Shoppers see the vehicle makers' OEM numbers only (#1844): other brands' equivalent numbers lead to other shops.
+  // Shoppers see the vehicle makers' OEM numbers (#1844) and the equivalents we sell, as links without their number (#1848):
+  // other brands' numbers would lead to other shops.
   const { rows, oemBrands } = shopperReferenceRows(await productReferenceRows(product, refs));
   const referenceView = initialReferenceView(rows, oemBrands, `/api/product-references/${product.id}?v=${fitmentVersion(rows)}`);
   // The editorial blocks (#1757): the part type's article (deepest category with a note, else the top-level category's
@@ -472,7 +473,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
           return href ? <Link key={row.modelId} prefetch={false} href={href} className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-[18px] py-3 text-primary transition-colors hover:border-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><span>{label}</span><StoreIcon name="chevron-right" size={15} className="shrink-0"/></Link>
             : <span key={row.modelId} className="rounded-lg border border-border bg-white px-[18px] py-3">{label}</span>;
         })}</div><p className="mt-3 text-muted-foreground">Bu liste tedarikçinin ürün açıklamasından çıkarıldı; motor tipi doğrulanmadı. Siparişten önce OEM numarasıyla kontrol et.</p></section>}
-        {rows.length > 0 && <ProductReferences view={referenceView} title={`${title} OEM numaraları`}/>}
+        {rows.length > 0 && <ProductReferences view={referenceView} title={hasStoreEquivalents({ rows, oemBrands }) ? `${title} OEM numaraları ve mağazadaki muadiller` : `${title} OEM numaraları`}/>}
         {reviews && <ProductReviewsSection reviews={reviews} path={productPath(product)} rulesHref={legalSectionHref("uyelik-ve-kullanim-kosullari", "Ürün Değerlendirmeleri")} titleClassName={sectionTitle}/>}
         <section className={cn(card, "mt-12 flex scroll-mt-16 gap-4 bg-tint p-5 max-[750px]:mt-10 max-[750px]:p-4")} id="urun-yardim"><StoreIcon name="headphones" size={28} className="shrink-0 text-primary"/><div><h2 className="mb-1 text-lg leading-6 font-semibold">Bu ürün hakkında soruların mı var?</h2><p className="text-muted-foreground">{heading} için ürün, uyumluluk ve sipariş bilgileri konusunda yardım al.</p><Link className="inline-flex min-h-11 items-center gap-1.5 font-medium text-primary hover:underline" href="/bilgi/yardim">Yardım merkezine git <StoreIcon name="chevron-right" size={15}/></Link></div></section>
       </div>
