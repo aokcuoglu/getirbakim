@@ -53,7 +53,7 @@ Uygulanan (enforced) CSP 1. aşamadır ve `next.config.ts` `headers()` içindedi
 
 `/asistan` ve başlıktaki "Parça Asistanı" bağlantısı, sonuçsuz aramadaki "Asistana sor" bağlantısı yalnızca `AI_SEARCH=1` ve `ANTHROPIC_API_KEY` birlikte tanımlıysa görünür; varsayılan kapalıdır.
 
-- **Ne gönderilir:** yalnızca giriş yapmış müşterinin yazdığı soru metni (en çok 300 karakter) Anthropic API'sine (yurt dışı) gider. E-posta, bağlantı ve 10 haneli üzeri sayı içeren sorular hiç gönderilmez. Soru metni kaydedilmez ve günlüğe yazılmaz.
-- **Model ne yapar:** soruyu yalnızca arama planına çevirir (`search`, `clarify_part`, `clarify_vehicle`, `off_topic`). Müşterinin gördüğü metinleri, ürünleri ve bağlantıları sunucu katalogdan üretir; sorudaki olmayan sayılar plandan atılır.
+- **Ne gönderilir:** yalnızca giriş yapmış müşterinin yazdığı soru metni (en çok 300 karakter) Anthropic API'sine (yurt dışı) gider. E-posta, bağlantı ve cep telefonu numarası ya da geçerli T.C. kimlik numarası biçiminde sayı içeren sorular hiç gönderilmez (parça numaraları gönderilir). Soru metni kaydedilmez ve günlüğe yazılmaz.
+- **Model ne yapar:** soruyu yalnızca arama planına çevirir (`search`, `clarify_part`, `clarify_vehicle`, `off_topic`). Müşterinin gördüğü metinleri, ürünleri ve bağlantıları sunucu katalogdan üretir; sorudaki olmayan sayılar plandan atılır ve bölüm başlıkları yalnızca müşterinin yazdığı kelimelerden kurulur (yoksa "Arama N").
 - **Sınırlar:** hesap başına saatte 20 ve günde 60 soru, tüm site için günde `AI_SEARCH_DAILY_LIMIT` (varsayılan 500). Sayaçlar `ai_search_usage` tablosundadır (anahtar özetlenmiş hesap kimliği ya da `global`; token toplamları `global` satırında), 35 günden eski satırlar gece budanır.
 - **Açma:** `AI_SEARCH=1`, `ANTHROPIC_API_KEY` ve gerekirse `AI_SEARCH_MODEL` (varsayılan `claude-haiku-5-5`). Üretimde açmadan önce gizlilik metni yurt dışı aktarımı belirtmeli (#1877). Araç şasi numarası (VIN) desteği #1876'da.
