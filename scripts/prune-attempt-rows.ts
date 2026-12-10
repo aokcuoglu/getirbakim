@@ -9,7 +9,7 @@ import { pruneAllUnpublishedReviews } from "../src/modules/store/review-retentio
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 try {
   const deleted = await pruneAttemptRows(pool);
-  console.log(`Pruned attempt rows: service_application_attempts ${deleted.serviceApplicationAttempts}, login_attempts ${deleted.loginAttempts}, account_tokens ${deleted.accountTokens}, unverified accounts ${deleted.unverifiedAccounts}`);
+  console.log(`Pruned attempt rows: service_application_attempts ${deleted.serviceApplicationAttempts}, login_attempts ${deleted.loginAttempts}, account_tokens ${deleted.accountTokens}, unverified accounts ${deleted.unverifiedAccounts}, ai_search_usage ${deleted.assistantUsage}`);
   console.log(`Pruned unpublished reviews: ${await pruneAllUnpublishedReviews(pool)}`);
   console.log(`Pruned expired guest cart lines: ${await pruneExpiredGuestCartLines(pool)}`);
 } finally { await pool.end(); }
