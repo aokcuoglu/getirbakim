@@ -34,6 +34,8 @@ import {VehicleModelSummary} from "@/components/vehicle-model-summary";
 import {VehicleModelList} from "@/components/vehicle-model-list";
 import {VehicleModelListView} from "@/components/vehicle-model-list-view";
 import {getStoreCategories} from "@/modules/store/categories";
+import {getCategoryFitSettings} from "@/modules/store/category-fit-settings.server";
+import {categoryFitRule,listingFitMode} from "@/modules/store/category-fit-settings";
 import {categoryNameInText,categoryPath,sidebarCategoryBranch} from "@/modules/store/category-tree";
 import {CatalogStickyFinder} from "@/components/catalog-sticky-finder";
 import {CategoryCards} from "@/components/category-cards";
@@ -99,15 +101,21 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
  const vehicle=await currentVehicle();
  const resolvedVehicle=await fitmentVehicle(vehicle);
  // Another model's garage vehicle does not narrow a model page's listing (#1903): it reads as no vehicle (see listingGarageScope).
- const {otherModel,typeId:vehicleTypeId,params}=listingGarageScope(model,resolvedVehicle,requested);
+ const {otherModel,typeId:vehicleTypeId,params:scopedParams}=listingGarageScope(model,resolvedVehicle,requested);
+ // The store category and its fit switches (#1875): a vehicle-independent category is never narrowed by the garage vehicle and
+ // a category hiding the unverified section drops fits=unverified.
+ const [categories,fitSettings]=await Promise.all([getStoreCategories(),getCategoryFitSettings().catch(error=>{console.error("Category fit settings skipped",error instanceof Error?error.message:error);return [];})]);
+ const category=categories.find(c=>c.slug===requested.category);
+ const modelYear=model&&requested.year?Number(requested.year):0;
+ const fitMode=listingFitMode({hasVehicle:Boolean(vehicleTypeId),fits:scopedParams.fits,modelYear,rule:categoryFitRule(category?.path??[],fitSettings)});
+ const params:CatalogQuery=fitMode.fits===scopedParams.fits?scopedParams:{...scopedParams,fits:fitMode.fits};
  // A garage vehicle narrows the listing to its fits (#1761): the listing, its count, facets and pages are the fits=vehicle
  // listing whenever it holds a product, read next to the plain listing's other data. When nothing in the listing fits, the
  // plain listing is read instead and the fit note says so. The URL stays the plain listing's (its links, chips, canonical).
  const askedFirstPage=!(Number(params.page)>1);
  // "Motorumu bilmiyorum" (#1756): a model page's model year lists the year's engine fits, each card naming its engines;
  // the garage vehicle, possibly another car, does not narrow it.
- const modelYear=model&&params.year?Number(params.year):0;
- const autoFits=Boolean(vehicleTypeId&&!params.fits&&!modelYear);
+ const autoFits=fitMode.autoFits;
  // A maintenance-kit search ("clio 6 bakım seti") shows the Bakım Robotu block above its first page (#1862); other searches read nothing extra.
  const kitIntent=isPlainSearch(params)&&askedFirstPage?kitSearchIntent(params.q!,params.searchBy==="code"?"code":"all"):null;
  const listing=async(query:CatalogQuery)=>Promise.all([browseProducts(query,{vehicleTypeId}),catalogFacets(query,{vehicleTypeId})]);
@@ -124,7 +132,7 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
  const unverifiedPage=fitsView&&result.page===result.pages;
  const unfiltered=!params.availability&&!params.brand&&!params.brands&&!params.attributes;
  let unverifiedTotal=0,preview:typeof products=[];
- if(vehicleTypeId&&unfiltered&&(narrowed||unverifiedPage)){
+ if(vehicleTypeId&&fitMode.unverifiedSection&&unfiltered&&(narrowed||unverifiedPage)){
   try{
    unverifiedTotal=await unverifiedCount(params,vehicleTypeId);
    // A search's cards would need an order of the whole complement; its section keeps the count and the link only.
@@ -145,8 +153,6 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
   // search ran the corrected query.
   if(shopper){if(result.total>0)searchId=crypto.randomUUID();after(()=>recordSearch({query:params.q!,mode,total:result.total,correctedQuery:result.correctedQuery,typeNameFirstPage:typeNameFirstPage(result.correctedQuery??params.q!,mode,result.items)}));}
  }
- const categories=await getStoreCategories();
- const category=categories.find(c=>c.slug===params.category);
  // The generation-pick categories' (wiper blades, cabin filters, bulbs) vehicle sheet lists generation units (#1702); a unit's page marks the cards fitting only some of its series.
  const unitCategory=category&&generationPickCategory(category)?category.slug:undefined;
  // The sheet skips questions the category cannot tell apart (#1741); the root category lists everything, so it never does.
@@ -201,7 +207,7 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
  // The garage vehicle belongs to another model than this model page (#1903): say the list is the model's and offer the two ways on.
  const modelNote=otherModel&&modelName&&<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span>Garajındaki araç: <strong>{vehicleName}</strong>. Bu sayfa <strong>{modelName}</strong> için; liste garaj aracına göre daraltılmadı.
   <span className="flex flex-wrap items-center gap-x-4"><GarageButton vehicle={shown} variant="product" label={unitCategory?"Bu modelin aracını seç":"Bu modelin motorunu seç"} initialQuery={garageModelQuery(makeName!,modelLabels!.model)} searchFirst unitCategory={unitCategory} unitNotes={unitNotes} categorySlug={fitCategory}/>{garagePage&&<Link className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline" href={garagePage}>Garaj aracına göre göster</Link>}</span></span></p>;
- const fitNote=!otherModel&&!modelYear&&vehicle&&!result.searchTooShort&&(vehicleTypeId
+ const fitNote=!otherModel&&!modelYear&&fitMode.noFitNote&&vehicle&&!result.searchTooShort&&(vehicleTypeId
   ?!(params.fits||narrowed)&&products.length>0&&!result.vehicleScope&&<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span>Bu listede garajındaki <strong>{vehicleName}</strong> aracına bağlı ürün bulunamadı. Ürünlerin uyumunu ürün sayfasında veya OEM numarasıyla kontrol et.</span></p>
   :<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span>Garajındaki <strong>{vehicleName}</strong> için uyum kontrolü yapılamıyor; aracını marka ve modelden seçersen uyan ürünleri gösterebiliriz.</span></p>);
  const oilBanner=oilSpec&&oilListing&&vehicleName&&<VehicleOilBanner spec={oilSpec} vehicleName={vehicleName} active={oilFilters} total={result.total}

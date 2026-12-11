@@ -56,3 +56,18 @@ CREATE TABLE IF NOT EXISTS parts2world_article_types (
  fetched_at timestamptz NOT NULL DEFAULT now(),
  PRIMARY KEY(article_id,link_id)
 );
+-- Per-category vehicle-fit switches (#1875), set in /yonetim/uyumluluk-kapsami. A flag applies to the category and its
+-- descendants: vehicle_independent = no garage narrowing and no "fit not verified" notices (oils, tools, accessories);
+-- hide_unverified = no "Uyumluluğu doğrulanmamış" section. No FK to source_categories: the category tree is re-imported.
+CREATE TABLE IF NOT EXISTS storefront_category_fit_settings (
+ category_id integer PRIMARY KEY,
+ vehicle_independent boolean NOT NULL DEFAULT false,
+ hide_unverified boolean NOT NULL DEFAULT false,
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ updated_by uuid REFERENCES accounts(id)
+);
+-- Owner decision 2026-12-11: oils and fluids (956), hand tools (1023), bicycle parts (11058) and the vehicle-independent
+-- children of Accessories (967) start vehicle-independent. DO NOTHING keeps a later "off" from the panel.
+INSERT INTO storefront_category_fit_settings(category_id, vehicle_independent)
+SELECT id, true FROM unnest(ARRAY[956,1023,11058,975,976,978,979,982,984,987,989,1014,1015,1019,1103,1105,1112,1143,11064,11242,11257,11259,11260,11261,11262,11263,11264,11265,11266,11267,11268]) AS id
+ON CONFLICT (category_id) DO NOTHING;
