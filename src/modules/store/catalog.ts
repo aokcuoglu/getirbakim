@@ -20,7 +20,7 @@ export type { CatalogQuery } from "./catalog-query";
 import {engineNote,engineRows,fitsModelYear,groupBySignature,type PickerType} from './vehicle-picker';
 import type {VehicleModelGroup} from './vehicle-model-groups';
 import type { CatalogQuery } from "./catalog-query";
-import {getStoreCategories} from './categories';
+import {getStoreCategories,loadStoreCategories} from './categories';
 import {legacyCategoryIds,type StoreCategory} from './category-tree';
 import {getVehicleBrandBySlug} from './vehicle-catalog.server';
 import {getVehicleModelGroup,getVehicleModelGroups} from './vehicle-model-groups.server';
@@ -32,6 +32,8 @@ import {facetOptions} from './specification-translations';
 import {facetSpecificationKeys,selectedBrands,selectedAttributes,specificationLabel,type CatalogFacet} from './catalog-filters';
 import {engineOilCategoryId,parseOilFilters} from './vehicle-oil';
 import {engineOilIds,vehicleOilProductIds} from './vehicle-oil.server';
+import {getCategoryFitSettings} from './category-fit-settings.server';
+import {independentCategoryIds} from './category-fit-settings';
 import {bestOffer} from './best-offer';
 import {manufacturerLabels} from './manufacturers.server';
 import {displayBrandSql,masterBrandJoinSql} from './display-brand-sql';
@@ -993,6 +995,30 @@ async function stockScope(source:StockScopeSource,max:number):Promise<{read:Stat
  return {read,scope};
 }
 const facetKeys:ReadonlySet<string>=new Set(facetSpecificationKeys);
+/**
+ * The listed products a garage-narrowed listing keeps whatever the vehicle (#1905): the products of the vehicle-independent
+ * flagged category subtrees (the same members as the category page, categoryProductIds plus the name-recognised engine oils
+ * of the engine-oil category). `selected` limits it to the part inside the selected category (independentCategoryIds). No
+ * flagged category, or LISTING_INDEPENDENT_FITS=0, gives the shared empty scope: the listing's queries are then exactly the
+ * fit-only ones. Cached per flagged set and category, reloaded with the listing epoch (an admin's flag or category edit).
+ */
+type IndependentScope={ids:string[];set:ReadonlySet<string>};
+const noIndependent:IndependentScope={ids:[],set:new Set()};
+const cachedIndependent=staleCache<IndependentScope>(10*60*1000,20,{name:"independent-fit-ids",...listings,weigh:scope=>3*weighIds(scope.ids)});
+async function independentFitScope(selected?:number):Promise<IndependentScope>{
+ if(process.env.LISTING_INDEPENDENT_FITS==="0")return noIndependent;
+ const settings=await getCategoryFitSettings().catch(error=>{console.error("Independent products skipped",error instanceof Error?error.message:error);return [];});
+ const flagged=settings.filter(setting=>setting.vehicleIndependent).map(setting=>setting.categoryId).sort((a,b)=>a-b);
+ if(!flagged.length)return noIndependent;
+ return cachedIndependent(`${flagged.join(",")}|${selected??""}`,async()=>{
+  const categoryIds=independentCategoryIds(settings,await loadStoreCategories(),selected);
+  if(!categoryIds.length)return noIndependent;
+  const legacy=Object.entries(legacyCategoryIds).filter(([,id])=>categoryIds.includes(id)).map(([slug])=>slug);
+  const ids=await categoryProductIds(legacy,categoryIds);
+  const all=categoryIds.includes(engineOilCategoryId)?[...new Set([...ids,...await engineOilIds()])]:ids;
+  return {ids:all,set:new Set(all)};
+ });
+}
 async function catalogFilter(query:CatalogQuery,context:CatalogContext={}) {
  const values: unknown[] = [company()]; const clauses: string[] = [listedOnly];
  // The clauses narrowing the listing to an id set (search, category, model, make, vehicle fits, oil, each property, a
@@ -1009,20 +1035,25 @@ async function catalogFilter(query:CatalogQuery,context:CatalogContext={}) {
  const scopeSources:StockScopeSource[]=[];
  let search:CatalogSearch|undefined;
  const fitted=query.fits&&context.vehicleTypeId?await typeFittedIds(Number(context.vehicleTypeId)):undefined;
+ const categories=query.category?await getStoreCategories():undefined;
+ const selectedCategory=categories?.find(c=>c.slug===query.category);
+ // Vehicle-independent products count as verified in a garage-narrowed listing (#1905); empty (no change) without a flagged category.
+ const independent=fitted&&(!query.category||selectedCategory)?await independentFitScope(selectedCategory?.id):noIndependent;
+ // The ids fits=vehicle lists and fits=unverified excludes: the vehicle's links plus the independent products.
+ const verified=independent.ids.length?[...independent.ids,...fitted!.filter(id=>!independent.set.has(id))]:fitted;
  if(query.q?.trim()) {
   search=await catalogSearch(query.q,query.searchBy==="code"?"code":"all");
   // A search for the vehicle's fits passes their intersection as one small array (#884): the two id arrays (a broad
   // search's 20k+ and a type's ~2k) took ~0.1 s per query, twice per page with the "Aracına uyanlar" lead.
   const linked=fitted&&new Set(fitted);
   // fits=unverified (#1867) keeps the hits the vehicle has no link to: the complement of the same fits.
-  const kept=linked?search.ids.filter(id=>linked.has(id)===(query.fits==='vehicle')):search.ids;
+  const kept=linked?search.ids.filter(id=>(linked.has(id)||independent.set.has(id))===(query.fits==='vehicle')):search.ids;
   idSet(`catalog.id=ANY(${bound(kept)})`);
  }
  if(query.category) {
-  const selected=(await getStoreCategories()).find(c=>c.slug===query.category);
-  if(!selected)clauses.push('false');
+  if(!selectedCategory)clauses.push('false');
   else {
-   idSet(`catalog.id=ANY(${bound(await categoryListingIds(selected,await getStoreCategories()))})`);
+   idSet(`catalog.id=ANY(${bound(await categoryListingIds(selectedCategory,categories!))})`);
   }
  }
  // A model page lists its own fits, not their intersection with the make's: the make's list is the union of its
@@ -1050,12 +1081,12 @@ async function catalogFilter(query:CatalogQuery,context:CatalogContext={}) {
  }
  if(query.fits==='vehicle') {
   if(!fitted)clauses.push('false');
-  else if(!search)idSet(`catalog.id=ANY(${bound(fitted)})`);
+  else if(!search)idSet(`catalog.id=ANY(${bound(verified!)})`);
  }
  // The products the vehicle has no fit for (#1867): a plain exclusion, neither an id set nor a stock scope, so it does not
  // change how a price order or a stock filter reads the listing. Without a vehicle the filter is a no-op.
  else if(query.fits==='unverified'&&fitted&&!search){
-  values.push(fitted);clauses.push(`catalog.id NOT IN (SELECT unnest($${values.length}::uuid[]))`);
+  values.push(verified);clauses.push(`catalog.id NOT IN (SELECT unnest($${values.length}::uuid[]))`);
  }
  const oil=parseOilFilters(query.oil);
  if(oil.size) {
@@ -1653,7 +1684,9 @@ async function unverifiedPageIds(query:CatalogQuery,context:CatalogContext,page:
  const need=page*catalogPageSize;
  // The cached pages hold at most this many ids (a make's only its first page): a deeper page reads the exclusion live.
  if(need>(base.make?1:cachedPages)*catalogPageSize)return null;
+ const categories=query.category?await getStoreCategories():undefined,selected=categories?.find(c=>c.slug===query.category);
  const linked=new Set(await typeFittedIds(Number(context.vehicleTypeId))),kept:string[]=[];
+ if(!query.category||selected)for(const id of(await independentFitScope(selected?.id)).ids)linked.add(id);
  for(let at=1;persistablePage(base,at);at++){
   const ids=await listingPageIds(base,context,lazyFilter(base,context),at);
   for(const id of ids)if(!linked.has(id))kept.push(id);

@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { staleCache } from "@/lib/stale-cache";
+import { listingEpoch } from "./listing-epoch";
 import type { CategoryFitField, CategoryFitSetting } from "./category-fit-settings";
 
 /** The plain read (admin page, tests): no cache. */
@@ -9,8 +10,8 @@ export async function readCategoryFitSettings(): Promise<CategoryFitSetting[]> {
     hide_unverified AS "hideUnverified" FROM storefront_category_fit_settings ORDER BY category_id`)).rows;
 }
 
-const cached = staleCache<CategoryFitSetting[]>(60_000, 1, { name: "category-fit-settings", weigh: rows => 64 * rows.length });
-/** The storefront's read: shared for a minute, last good value when the database fails. */
+const cached = staleCache<CategoryFitSetting[]>(60_000, 1, { name: "category-fit-settings", epoch: listingEpoch, weigh: rows => 64 * rows.length });
+/** The storefront's read: shared for a minute and reloaded at once by a listing epoch bump (#1905); last good value when the database fails. */
 export const getCategoryFitSettings = () => cached("all", readCategoryFitSettings);
 
 const columns: Record<CategoryFitField, string> = { vehicleIndependent: "vehicle_independent", hideUnverified: "hide_unverified" };

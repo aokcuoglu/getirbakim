@@ -50,3 +50,23 @@ export function listingFitMode({ hasVehicle, fits, modelYear, rule }: {
     noFitNote: !rule.vehicleIndependent,
   };
 }
+
+/**
+ * The categories a mixed listing (#1905) shows whatever the garage vehicle: every category of the tree with a
+ * vehicle-independent flag on itself or an ancestor (flagged subtrees, expanded to descendants). With `selectedId` only
+ * the part inside the selected category counts: its whole subtree when it or an ancestor is flagged, else its flagged
+ * descendants' subtrees. Sorted ids; empty when nothing is flagged (the listing is then exactly the fit-only one).
+ */
+export function independentCategoryIds(settings: readonly CategoryFitSetting[], categories: readonly { id: number; path: readonly number[] }[], selectedId?: number): number[] {
+  const flagged = new Set(settings.filter(setting => setting.vehicleIndependent).map(setting => setting.categoryId));
+  if (!flagged.size) return [];
+  return categories
+    .filter(category => (selectedId === undefined || category.path.includes(selectedId)) && category.path.some(id => flagged.has(id)))
+    .map(category => category.id)
+    .sort((a, b) => a - b);
+}
+
+/** Whether a listing of the category (or the whole tree without `selectedId`) mixes in vehicle-independent products. */
+export function listsIndependent(settings: readonly CategoryFitSetting[], categories: readonly { id: number; path: readonly number[] }[], selectedId?: number): boolean {
+  return independentCategoryIds(settings, categories, selectedId).length > 0;
+}
