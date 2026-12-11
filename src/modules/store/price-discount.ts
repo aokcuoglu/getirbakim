@@ -9,6 +9,7 @@ import { storefrontCompanies } from "@/modules/suppliers/storefront-sources";
 
 export type DiscountResult = { opened: number; closed: number; open: number };
 
+type Campaign = { id: string; sale_from: Date | null; sale_until: Date | null; started: string | null };
 type Row = { id: string; price_kurus: number | null; available: boolean; pricing_snapshot: Record<string, unknown> | null };
 type Listing = { id: string; productId: string | null; itemIds: string[]; price: number | null; onSale: boolean; listed: boolean };
 
@@ -33,11 +34,18 @@ export async function evaluateDiscounts(client: PoolClient, options: { at?: Date
   await client.query("BEGIN");
   try {
     await client.query("SET LOCAL statement_timeout='30s'");
-    const open = (await client.query<{ id: string; listing_id: string; reference_kurus: number }>(
-      "SELECT id::text,listing_id::text,reference_kurus FROM commerce_price_discounts WHERE closed_at IS NULL AND ($1::uuid[] IS NULL OR product_id=ANY($1))", [products])).rows;
-    const campaigns = (await client.query<{ id: string }>(`SELECT DISTINCT COALESCE(po.primary_id,ov.supplier_item_id)::text AS id
-      FROM commerce_item_overrides ov LEFT JOIN product_offers po ON po.item_id=ov.supplier_item_id
-      WHERE commerce_campaign_price(ov.sale_price_kurus,ov.sale_from,ov.sale_until,$2) IS NOT NULL AND ($1::uuid[] IS NULL OR ov.product_id=ANY($1))`, [products, at])).rows;
+    const open = (await client.query<{ id: string; listing_id: string; reference_kurus: number; campaign_from: Date | null; campaign_until: Date | null }>(
+      "SELECT id::text,listing_id::text,reference_kurus,campaign_from,campaign_until FROM commerce_price_discounts WHERE closed_at IS NULL AND ($1::uuid[] IS NULL OR product_id=ANY($1))", [products])).rows;
+    // The running campaigns with their terms and real start: sale_from, else the last time the admin set a campaign field
+    // (a campaign without a start date began when it was saved); NULL when unknown, which allows no lookback.
+    const campaigns = (await client.query<Campaign>(`SELECT DISTINCT ON (listing) listing AS id,sale_from,sale_until,started FROM (
+        SELECT COALESCE(po.primary_id,ov.supplier_item_id)::text AS listing,ov.supplier_item_id,ov.sale_from,ov.sale_until,
+          to_char(COALESCE(ov.sale_from,(SELECT max(c.changed_at) FROM product_override_changes c WHERE c.product_id=ov.product_id
+            AND c.field IN ('sale_price_kurus','sale_from','sale_until'))) AT TIME ZONE 'Europe/Istanbul','YYYY-MM-DD') AS started
+        FROM commerce_item_overrides ov LEFT JOIN product_offers po ON po.item_id=ov.supplier_item_id
+        WHERE commerce_campaign_price(ov.sale_price_kurus,ov.sale_from,ov.sale_until,$2) IS NOT NULL AND ($1::uuid[] IS NULL OR ov.product_id=ANY($1))) c
+      ORDER BY listing,supplier_item_id`, [products, at])).rows;
+    const running = new Map(campaigns.map(campaign => [campaign.id, campaign]));
     const listingIds = [...new Set([...open.map(row => row.listing_id), ...campaigns.map(row => row.id)])];
     const links = listingIds.length ? (await client.query<{ primary_id: string; item_id: string }>(
       "SELECT primary_id::text,item_id::text FROM product_offers WHERE primary_id=ANY($1::uuid[])", [listingIds])).rows : [];
@@ -54,24 +62,33 @@ export async function evaluateDiscounts(client: PoolClient, options: { at?: Date
     };
 
     let closed = 0, opened = 0;
-    const hadOpen = new Set(open.map(row => row.listing_id));
+    // A listing with a row that is still open keeps it; one closed because its campaign was replaced is evaluated afresh.
+    const keeps = new Set(open.map(row => row.listing_id));
+    const same = (a: Date | null, b: Date | null) => (a?.getTime() ?? null) === (b?.getTime() ?? null);
     for (const discount of open) {
       const state = listing(discount.listing_id);
-      const reason = shouldClose({ price: state.price, onSale: state.onSale, listed: state.listed, referenceKurus: discount.reference_kurus });
+      const now = running.get(discount.listing_id);
+      const ended = discount.campaign_until !== null && discount.campaign_until <= at;
+      const replaced = now !== undefined && !(same(now.sale_from, discount.campaign_from) && same(now.sale_until, discount.campaign_until));
+      const reason = shouldClose({ price: state.price, onSale: state.onSale, listed: state.listed, referenceKurus: discount.reference_kurus, ended, replaced });
       if (!reason) continue;
-      closed += (await client.query("UPDATE commerce_price_discounts SET closed_at=$2,close_reason=$3,closing_price_kurus=$4 WHERE id=$1 AND closed_at IS NULL",
+      const done = (await client.query("UPDATE commerce_price_discounts SET closed_at=$2,close_reason=$3,closing_price_kurus=$4 WHERE id=$1 AND closed_at IS NULL",
         [discount.id, at, reason, state.price])).rowCount ?? 0;
+      closed += done;
+      if (replaced && reason === "campaign" && state.listed) keeps.delete(discount.listing_id);
     }
-    for (const { id } of campaigns) {
-      if (hadOpen.has(id)) continue;
+    for (const campaign of campaigns) {
+      const id = campaign.id;
+      if (keeps.has(id)) continue;
       const state = listing(id);
-      if (!state.onSale || state.price === null) continue;
-      const decision = await decide(client, state, state.price, at);
+      if (!state.listed || !state.onSale || state.price === null) continue;
+      const decision = await decide(client, state, state.price, at, campaign.started);
       if (!decision.ok) continue;
-      opened += (await client.query(`INSERT INTO commerce_price_discounts(listing_id,product_id,since,opened_at,reference_kurus,opening_price_kurus,window_days,evidence)
-        VALUES($1,$2,$3::date,$4,$5,$6,$7,$8) ON CONFLICT (listing_id) WHERE closed_at IS NULL DO NOTHING`,
+      opened += (await client.query(`INSERT INTO commerce_price_discounts(listing_id,product_id,since,opened_at,reference_kurus,opening_price_kurus,window_days,evidence,campaign_from,campaign_until)
+        VALUES($1,$2,$3::date,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (listing_id) WHERE closed_at IS NULL DO NOTHING`,
       [id, state.productId, decision.since, at, decision.referenceKurus, state.price, REFERENCE_WINDOW_DAYS, JSON.stringify({
-        window: decision.window, coveredSince: decision.coveredSince, itemIds: state.itemIds, minPercent: MIN_DISCOUNT_PERCENT, rule: "TRHTUY m.14(3), FEY m.11(1)" })])).rowCount ?? 0;
+        window: decision.window, coveredSince: decision.coveredSince, itemIds: state.itemIds, minPercent: MIN_DISCOUNT_PERCENT, campaignFrom: campaign.sale_from, campaignUntil: campaign.sale_until,
+        campaignStart: campaign.started, rule: "TRHTUY m.14(3), FEY m.11(1)" }), campaign.sale_from, campaign.sale_until])).rowCount ?? 0;
     }
     const openCount = Number((await client.query<{ n: string }>("SELECT count(*) AS n FROM commerce_price_discounts WHERE closed_at IS NULL")).rows[0].n);
     await client.query(options.dryRun ? "ROLLBACK" : "COMMIT");
@@ -83,9 +100,9 @@ export async function evaluateDiscounts(client: PoolClient, options: { at?: Date
 }
 
 /** The rule's decision for a listing now, with the history read it needs; `coveredSince` is returned for the evidence. */
-export async function decide(client: Pick<PoolClient, "query">, listing: Pick<Listing, "productId" | "itemIds">, price: number, at: Date):
+export async function decide(client: Pick<PoolClient, "query">, listing: Pick<Listing, "productId" | "itemIds">, price: number, at: Date, campaignStart: string | null):
   Promise<(Extract<DiscountDecision, { ok: true }> & { coveredSince: string | null }) | Extract<DiscountDecision, { ok: false }>> {
   const history = await loadPriceHistory(client, { productId: listing.productId ?? undefined, itemIds: listing.itemIds }, { at, days: REFERENCE_WINDOW_DAYS + OPEN_LOOKBACK_DAYS + 1 });
-  const decision = discountDecision({ ...history, price, today: istanbulDay(at) });
+  const decision = discountDecision({ ...history, price, today: istanbulDay(at), campaignStart });
   return decision.ok ? { ...decision, coveredSince: history.coveredSince } : decision;
 }

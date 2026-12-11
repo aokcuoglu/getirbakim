@@ -41,6 +41,8 @@ CREATE TABLE IF NOT EXISTS commerce_price_discounts (
  reference_kurus integer NOT NULL CHECK (reference_kurus > 0),
  opening_price_kurus integer NOT NULL CHECK (opening_price_kurus > 0 AND opening_price_kurus < reference_kurus),
  window_days smallint NOT NULL, evidence jsonb NOT NULL,
+ -- The campaign's terms when the row opened (sale_from may be NULL): a row ends with that campaign, never carried to another.
+ campaign_from timestamptz, campaign_until timestamptz,
  closed_at timestamptz, close_reason text CHECK (close_reason IN ('price','campaign','unlisted')), closing_price_kurus integer,
  CHECK ((closed_at IS NULL) = (close_reason IS NULL))
 );

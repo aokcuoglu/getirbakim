@@ -78,7 +78,7 @@ async function report(pool: Pool) {
   const open = discounts.some(row => row.closed_at === null);
   // Why no discount is open: the rule's verdict at the current price, when the listing is priced.
   const price = open ? undefined : (await pool.query<{ price_kurus: number }>("SELECT min(price_kurus) AS price_kurus FROM commerce_catalog WHERE id=ANY($1::uuid[]) AND price_kurus IS NOT NULL", [itemIds])).rows[0]?.price_kurus;
-  const verdict = open || price == null ? undefined : await decide(pool, { productId: productId ?? null, itemIds }, price, at);
+  const verdict = open || price == null ? undefined : await decide(pool, { productId: productId ?? null, itemIds }, price, at, null);
   console.log(JSON.stringify({ productId, itemIds, ...history, discounts, ...verdict && { discountVerdict: verdict.ok ? "would open" : verdict.reason } }, null, 1));
 }
 
