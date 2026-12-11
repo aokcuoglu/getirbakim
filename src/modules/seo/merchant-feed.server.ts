@@ -190,6 +190,8 @@ export type MerchantFeedRunResult = {
   chunks: number;
   checked: number;
   items: number;
+  /** Items sent with a sale_price: a running campaign whose card strikes the lawful reference (#1908). */
+  sale: number;
   skipped: FeedSkipCounters;
   /** Indexable ids the saleable catalog does not hold (counted in skipped.noPrice as well). */
   missing: number;
@@ -210,7 +212,7 @@ const lockKey = [20261117, 1];
 export async function runMerchantFeed(options: MerchantFeedRunOptions = {}): Promise<MerchantFeedRunResult> {
   const started = Date.now();
   const { dryRun = false, force = false, env = process.env, now = new Date() } = options;
-  const result: MerchantFeedRunResult = { status: "completed", dryRun, chunks: 0, checked: 0, items: 0,
+  const result: MerchantFeedRunResult = { status: "completed", dryRun, chunks: 0, checked: 0, items: 0, sale: 0,
     skipped: { demo: 0, noPrice: 0, notAvailable: 0, noImage: 0 }, missing: 0, imageRule: { replaced: 0, dropped: 0 }, bytes: 0, ms: 0 };
   const finish = () => ({ ...result, ms: Date.now() - started });
   const disabled = dryRun ? null : feedDisabledReason(env);
@@ -247,10 +249,11 @@ export async function runMerchantFeed(options: MerchantFeedRunOptions = {}): Pro
           for (const source of loaded.sources) {
             const reason = feedSkipReason(source);
             if (reason) { result.skipped[reason]++; continue; }
-            const item = feedItem(source, base);
+            const item = feedItem(source, base, now);
             if (!item) continue;
             await write(renderFeedItem(item));
             result.items++;
+            if (item.salePrice) result.sale++;
           }
         }
         await write(renderFeedFooter());
@@ -271,7 +274,7 @@ export async function runMerchantFeed(options: MerchantFeedRunOptions = {}): Pro
       if (!decision.publish) return { ...finish(), status: "failed", reason: decision.reason };
       if (decision.note) result.note = decision.note;
       await store.write(feedFiles["google.xml.gz"].key, { path: file, bytes: result.bytes }, "application/gzip");
-      const manifest: MerchantFeedManifest = { generatedAt: now.toISOString(), items: result.items, checked: result.checked, skipped: result.skipped,
+      const manifest: MerchantFeedManifest = { generatedAt: now.toISOString(), items: result.items, sale: result.sale, checked: result.checked, skipped: result.skipped,
         imageRule: result.imageRule, checkoutMode: result.checkoutMode, bytes: result.bytes, ms: Date.now() - started, ...result.note ? { note: result.note } : {} };
       await store.write(feedManifestKey, { text: `${JSON.stringify(manifest)}\n` }, "application/json");
       return finish();
