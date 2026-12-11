@@ -25,7 +25,9 @@ import { getModelPagePaths } from "@/modules/store/vehicle-model-groups.server";
 import { applyFitmentOverrides, modelFallbacks } from "@/modules/store/product-fitment-display";
 import { productDescription, productMeta, productSeoText, shownPartNumber, withoutBrandPrefix } from "@/modules/store/product-override-display";
 import {getStoreCategories} from "@/modules/store/categories";
-import {categoryPath} from "@/modules/store/category-tree";
+import {categoryPath, legacyCategoryIds} from "@/modules/store/category-tree";
+import {getCategoryFitSettings} from "@/modules/store/category-fit-settings.server";
+import {categoryFitRule} from "@/modules/store/category-fit-settings";
 import { getManufacturerLogos } from "@/modules/store/manufacturer-logos";
 import { ManufacturerBadge } from "@/components/manufacturer-badge";
 import { manufacturerPathForLabel } from "@/modules/store/manufacturers.server";
@@ -254,11 +256,13 @@ export default async function Detail({ params, searchParams }: { params: Promise
   // Payment options (#886) for this item's own price; only shown when installments are on and it can be bought.
   const paymentOptions = product.price_kurus === null || product.unavailable ? []
     : installmentOptions(installments, servicePrice(product.price_kurus, isB2B ? account!.discount_percent : 0));
-  const storeCategories=await getStoreCategories();
+  const [storeCategories,fitSettings]=await Promise.all([getStoreCategories(),getCategoryFitSettings().catch(error=>{console.error("Category fit settings skipped",error instanceof Error?error.message:error);return [];})]);
   // An admin's category (#575) replaces the enrichment's.
   const leafId=override?.category_id ?? enrichment?.categories[0]?.id;
   const productCategoryPath=leafId?categoryPath(storeCategories,leafId):[];
   const category = categories.find(c => c.slug === product.category);
+  // A vehicle-independent category (oils, tools, accessories; #1875) shows no negative fit notice.
+  const fitIndependent = categoryFitRule(productCategoryPath.at(-1)?.path ?? storeCategories.find(node => node.id === (category && legacyCategoryIds[category.slug]))?.path ?? [], fitSettings).vehicleIndependent;
   const price = product.price_kurus === null ? null : money(servicePrice(product.price_kurus!, isB2B ? account!.discount_percent : 0));
   // A running campaign (#580) shows its price and end date; the struck-through regular price stays hidden until the
   // 30-day lowest price reference exists (#1887, #1872).
@@ -384,9 +388,9 @@ export default async function Detail({ params, searchParams }: { params: Promise
             {fitment === "likely" && (descriptionModels.length
               ? <p className={cn(garageNote, "text-warning")}><StoreIcon name="info" size={17}/>Garajındaki {shown!.makeLabel} {shown!.modelLabel} modeli ürün açıklamasında geçiyor; motor tipi doğrulanmadı, siparişten önce OEM kodunu kontrol et.</p>
               : <p className={cn(garageNote, "text-warning")}><StoreIcon name="info" size={17}/>Garajındaki {shown!.makeLabel} {shown!.modelLabel} modeli listede; motor tipini <a className="underline" href="#uyumlu-araclar">uyumlu araçlar</a> tablosundan doğrula.</p>)}
-            {vehicle && fitment === "unknown" && !notListed && <p className={cn(garageNote, "text-warning")}><StoreIcon name="info" size={17}/>Bu ürünün aracınla uyumu doğrulanamadı; siparişten önce {product.oem || rows.length > 0 ? "OEM kodunu" : "ürün özelliklerini"} kontrol et.</p>}
-            {notListed && <p className={cn(garageNote, "font-semibold text-destructive-strong")} role="alert"><StoreIcon name="circle-alert" size={17}/><span>Seçili aracınla uyumlu görünmüyor: garajındaki {shown!.makeLabel} {shown!.modelLabel}, bu ürünün <a className="underline" href="#uyumlu-araclar">uyumlu araçlar</a> listesinde görünmüyor. Siparişten önce {product.oem || rows.length > 0 ? "OEM kodunu" : "ürün özelliklerini"} kontrol et.</span></p>}
-            {fitment === "mismatch" && <p className={cn(garageNote, "font-semibold text-destructive-strong")} role="alert"><StoreIcon name="circle-alert" size={17}/>Garajındaki {shown!.makeLabel} {shown!.modelLabel}{vehicle!.engine ? ` ${vehicle!.engine}` : ""} bu ürünün uyumluluk listesinde yok. Siparişten önce OEM kodunu kontrol et.</p>}
+            {!fitIndependent && vehicle && fitment === "unknown" && !notListed && <p className={cn(garageNote, "text-warning")}><StoreIcon name="info" size={17}/>Bu ürünün aracınla uyumu doğrulanamadı; siparişten önce {product.oem || rows.length > 0 ? "OEM kodunu" : "ürün özelliklerini"} kontrol et.</p>}
+            {!fitIndependent && notListed && <p className={cn(garageNote, "font-semibold text-destructive-strong")} role="alert"><StoreIcon name="circle-alert" size={17}/><span>Seçili aracınla uyumlu görünmüyor: garajındaki {shown!.makeLabel} {shown!.modelLabel}, bu ürünün <a className="underline" href="#uyumlu-araclar">uyumlu araçlar</a> listesinde görünmüyor. Siparişten önce {product.oem || rows.length > 0 ? "OEM kodunu" : "ürün özelliklerini"} kontrol et.</span></p>}
+            {!fitIndependent && fitment === "mismatch" && <p className={cn(garageNote, "font-semibold text-destructive-strong")} role="alert"><StoreIcon name="circle-alert" size={17}/>Garajındaki {shown!.makeLabel} {shown!.modelLabel}{vehicle!.engine ? ` ${vehicle!.engine}` : ""} bu ürünün uyumluluk listesinde yok. Siparişten önce OEM kodunu kontrol et.</p>}
           </div>
           {keyFacts.length > 0 && <dl className="mt-4 grid grid-cols-2 gap-2 max-[400px]:grid-cols-1">{keyFacts.map(([label, value]) => <div key={label} className="min-w-0 rounded-lg bg-muted px-3 py-2.5"><dt className="text-xs leading-4 text-muted-foreground">{label}</dt><dd className="mt-1 font-medium wrap-anywhere">{value}</dd></div>)}</dl>}
           {(hasFitment || rows.length > 0) && <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-2">

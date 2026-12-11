@@ -20,7 +20,7 @@ export const coverageTone = (share: number, products: number): StatusTone =>
 export const coverageLabel = (tone: StatusTone) =>
   tone === "success" ? "Yüksek" : tone === "warning" ? "Orta" : tone === "error" ? "Düşük" : "Ürün yok";
 
-export type CoverageTableRow = CoverageRow & { name: string; slug: string | null; parent: string | null; depth: number };
+export type CoverageTableRow = CoverageRow & { name: string; slug: string | null; parent: string | null; depth: number; path: number[] };
 
 /**
  * The table's rows: "Kategorisiz" first, then the store's categories in tree order (siblings by position), each with its
@@ -38,13 +38,13 @@ export function coverageTableRows(rows: readonly CoverageRow[], categories: read
   const walk = (parent: number | null, depth: number) => {
     for (const category of [...children.get(parent) ?? []].sort((a, b) => a.position - b.position || a.id - b.id)) {
       const row = byId.get(category.id);
-      if (row) ordered.push({ ...row, name: category.name, slug: category.slug, parent: parent === null ? null : names.get(parent) ?? null, depth });
+      if (row) ordered.push({ ...row, name: category.name, slug: category.slug, parent: parent === null ? null : names.get(parent) ?? null, depth, path: category.path });
       walk(category.id, depth + 1);
     }
   };
   walk(null, 0);
   const none = byId.get(uncategorisedId);
-  return none ? [{ ...none, name: "Kategorisiz", slug: null, parent: null, depth: 0 }, ...ordered] : ordered;
+  return none ? [{ ...none, name: "Kategorisiz", slug: null, parent: null, depth: 0, path: [] }, ...ordered] : ordered;
 }
 
 export function coverageSummary(rows: readonly CoverageRow[]) {
