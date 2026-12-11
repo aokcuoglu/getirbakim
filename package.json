@@ -143,6 +143,8 @@
     "test:client-imports": "node --import tsx --test scripts/test-store-client-imports.ts",
     "test:stylesheet-scope": "node --import tsx --test scripts/test-stylesheet-scope.ts",
     "test:lazy-module": "node --import tsx --test scripts/test-lazy-module.ts",
+    "check:dev-refresh-tables": "node --import tsx scripts/check-dev-refresh-classification.ts",
+    "test:dev-refresh-tables": "node --import tsx --test scripts/test-dev-refresh-tables.ts",
     "test:listing-bump": "node --import tsx --test scripts/test-listing-bump.ts",
     "test:vehicle-model-listing": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-vehicle-model-listing.ts",
     "test:category-fit-settings": "node --import tsx --test scripts/test-category-fit-settings.ts",

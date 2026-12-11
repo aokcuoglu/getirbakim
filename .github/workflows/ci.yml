@@ -94,6 +94,11 @@ jobs:
       - run: npm run test:header-search
       - run: npm run test:kit-search
       - run: npm run test:listing-bump
+      - run: npm run test:dev-refresh-tables
+      - name: Check new db tables against the dev refresh list
+        run: npm run check:dev-refresh-tables
+        env:
+          GH_TOKEN: ${{ github.token }}
       - run: npm run test:stale-cache
       - run: npm run test:warmup-abort
       - run: npm run test:db-check-interval
