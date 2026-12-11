@@ -267,7 +267,9 @@ test("a model page without a listed product is a 404", async () => {
 });
 
 test("a garage vehicle of another model does not narrow a model page (#1903)", async () => {
-  const { listingGarageScope } = await import("../src/modules/store/garage-model-scope");
+  const { garageModelQuery, listingGarageScope } = await import("../src/modules/store/garage-model-scope");
+  assert.equal(garageModelQuery("Renault", "Clio 6"), "Renault Clio 6");
+  assert.equal(garageModelQuery("Peugeot", "2008"), undefined);
   const [golf] = (await groups.getVehicleModelGroups("1")).filter(group => group.slug === "golf-7");
   const requested = { make: "vw", model: "golf-7", fits: "vehicle" as const, q: "fren" };
   // A series merged into the unit keeps the vehicle's type and fits.

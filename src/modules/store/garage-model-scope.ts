@@ -1,3 +1,4 @@
+import { parseSearchQuery } from "@/modules/search/query";
 import type { CatalogQuery } from "./catalog-query";
 import type { FitmentVehicle } from "./fitment-level";
 import type { VehicleModelGroup } from "./vehicle-model-groups";
@@ -14,4 +15,10 @@ export function listingGarageScope(model: Pick<VehicleModelGroup, "models"> | un
   const dropFits = requested.fits && (otherModel || (requested.fits === "unverified" && !typeId));
   const params: CatalogQuery = dropFits ? { ...requested, fits: undefined } : requested;
   return { otherModel, typeId, params };
+}
+
+/** The vehicle sheet's search for a model page's model; a model name holding a build-year-like number ("2008") would be read as a year filter, so it opens an empty search (#1903). */
+export function garageModelQuery(make: string, model: string) {
+  const query = `${make} ${model}`;
+  return parseSearchQuery(query, { years: true }).years.length ? undefined : query;
 }
