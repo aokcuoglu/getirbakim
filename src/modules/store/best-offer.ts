@@ -18,6 +18,11 @@ export function compareOffers(primaryId: string) {
     || Number(b.id === primaryId) - Number(a.id === primaryId) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
+/** The offer of a listing's group that sells now: the cheapest available priced one (compareOffers), undefined when none can be sold. */
+export function bestOffer<T extends Offer & { available: boolean }>(primaryId: string, group: T[]): T | undefined {
+  return group.filter(offer => offer.available && offer.price_kurus !== null).sort(compareOffers(primaryId))[0];
+}
+
 /** The regular price a running campaign sells below (shown struck through); null without a campaign. */
 export function listPrice(product: { pricing_snapshot?: Record<string, unknown> | null }): number | null {
   const snapshot = product.pricing_snapshot;

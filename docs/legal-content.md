@@ -70,3 +70,13 @@ Sahip onaylı metin (5 Aralık 2026). `src/content/legal-pages.json` içinde de�
 **Saklama:** onaylananlar en az 1 yıl ve ürün sitede olduğu sürece; bekleyen ve reddedilenler son güncellemeden 6 ay sonra silinir. Metindeki "6 ay" ile `src/modules/store/review-retention.ts` içindeki `REVIEW_UNPUBLISHED_KEEP_MONTHS` birlikte değişir.
 
 **Sürüm:** Üyelik ve Kullanım Koşulları sürümü değişse de yeniden kabul istenmez; `legalPageVersion` yalnızca kayıt anında saklanır. Sipariş sözleşmesi metinleri (mesafeli satış, ön bilgilendirme) değişmedi.
+
+## Kampanya indirimi ve önceki fiyat (#1872)
+
+Sahip kararı (11 Aralık 2026): üstü çizili "önceki fiyat" yalnız yönetici kampanyalarında, indirimin başladığı günden önceki **10 günün** en düşük fiyatına göre gösterilir; en az %5 indirim şartı vardır; yüzde rozeti yoktur; bitiş tarihi olmayan kampanyada üstü çizili fiyat gösterilmez. Kaynak: mevzuat.gov.tr birleştirilmiş metinleri (Mevzuat No 20435 ve 19819, Tür 7, Tertip 5), 11 Aralık 2026'da okundu.
+
+- Ticari Reklam ve Haksız Ticari Uygulamalar Yönetmeliği m.14(3) (RG 1/7/2026-33297 ile değişik, 1/8/2026'da yürürlükte): "İndirimden önceki fiyat tespit edilirken mal satışına ilişkin reklamlarda, indirimin başlangıç tarihinden önceki on gün içinde uygulanan en düşük fiyat … esas alınır."
+- m.14(1): indirimin başlangıç ve bitiş tarihleri belirtilmelidir. m.14(5): referans fiyat indirimin yapıldığı kanaldan alınır. m.9(1): ispat yükü reklam verendedir.
+- Fiyat Etiketi Yönetmeliği m.11(1) (RG 11/10/2025-33044 ile değişik): "…indirimin uygulandığı tarihten önceki on gün içinde uygulanan en düşük fiyatı esas alınır … ispat külfeti satıcı veya sağlayıcıya aittir."
+
+Uygulama: pencere `REFERENCE_WINDOW_DAYS` (`src/modules/store/discount-rule.ts`); kanıt `commerce_price_discounts` satırlarında (budanmaz) ve `evidence` alanındadır; ayrıntı docs/commerce.md. Ürün sayfasında "Üstü çizili fiyat, indirimden önceki 10 günün en düşük fiyatıdır." notu bulunur. Yasal sayfaların metni değişmedi.

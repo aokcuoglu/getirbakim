@@ -22,7 +22,7 @@ export type FeedSource = Pick<CatalogProduct, "id" | "supplier" | "source" | "co
 export type FeedItem = {
   id: string; title: string; description: string; link: string; imageLink: string;
   availability: "in_stock"; condition: "new";
-  /** "1234.50 TRY", the price actually charged. No sale_price: the regular price is no lawful reference until #1872 (#1887). */
+  /** "1234.50 TRY", the price actually charged. No sale_price: Merchant Center sale prices follow the lawful reference separately (#1908). */
   price: string;
   brand?: string; mpn?: string; gtin?: string; identifierExists?: "no";
   googleProductCategory: number; productType?: string;

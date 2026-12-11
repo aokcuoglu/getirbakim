@@ -5,6 +5,7 @@ import {bulbCategory,bulbTypeFromSpecifications} from "../src/modules/store/bulb
 import {unconfirmedStockLabel} from "../src/modules/seo/structured-data";
 import {money} from "../src/modules/store/money";
 import {campaignEndText} from "../src/modules/store/best-offer";
+import {campaignWindowText} from "../src/modules/store/discount-rule";
 import type {CatalogProduct} from "../src/modules/store/catalog";
 
 test("a stock label splits into its status and note at the first separator", () => {
@@ -50,13 +51,28 @@ test("a consumer sees the price, a service account its discounted price", () => 
   assert.equal(listingCardModel({product:product(),discountPercent:0}).discounted,true);
 });
 
-test("a running campaign names its end and carries no regular price (#1887)", () => {
+test("a running campaign names its end and strikes nothing without a lawful reference (#1887)", () => {
   const sale=product({pricing_snapshot:{price_kind:"sale",list_price_kurus:150_000,sale_until:"2026-12-31T20:59:00Z"}});
   const model=listingCardModel({product:sale,discountPercent:10});
-  assert.ok(!("regular" in model));
+  assert.ok(!("regular" in model)&&!("campaignWindow" in model));
   assert.equal(model.price,money(90_000));
   assert.equal(model.campaignEnd,campaignEndText(new Date("2026-12-31T20:59:00Z")));
   assert.ok(!("campaignEnd" in listingCardModel({product:product()})));
+  assert.ok(!("regular" in listingCardModel({product:sale})));
+});
+
+test("a campaign with an open discount shows the reference and its window, not a service price (#1872)", () => {
+  const until=new Date(Date.now()+5*86_400_000);
+  const sale=product({price_kurus:90_000,pricing_snapshot:{price_kind:"sale",list_price_kurus:150_000,sale_until:until.toISOString()},discount:{referenceKurus:120_000,since:"2026-12-10"}});
+  const model=listingCardModel({product:sale});
+  assert.equal(model.regular,money(120_000));
+  assert.equal(model.campaignWindow,campaignWindowText("2026-12-10",until));
+  assert.ok(!("campaignEnd" in model));
+  const service=listingCardModel({product:sale,discountPercent:10});
+  assert.ok(!("regular" in service)&&!("campaignWindow" in service));
+  assert.equal(service.campaignEnd,campaignEndText(until));
+  const open=product({price_kurus:90_000,pricing_snapshot:{price_kind:"sale",list_price_kurus:150_000},discount:{referenceKurus:120_000,since:"2026-12-10"}});
+  assert.ok(!("regular" in listingCardModel({product:open})));
 });
 
 test("an unavailable product shows its label, no price and no campaign", () => {
@@ -123,11 +139,16 @@ test("a home card names the part under a brand row; the title stays branded (#18
   assert.equal(unknown.logo,undefined);
 });
 
-test("a home card discounts a service account's price and carries no campaign regular price (#1887)", () => {
-  const model=homeCardModel({product:product({pricing_snapshot:{price_kind:"sale",list_price_kurus:150_000}}),discountPercent:10});
-  assert.equal(model.amount,money(90_000));
-  assert.ok(!("regular" in model));
-  assert.deepEqual(structuredClone(model),model);
+test("a home card discounts a service account's price and strikes the lawful reference for everyone else (#1872)", () => {
+  const until=new Date(Date.now()+5*86_400_000);
+  const sale=product({price_kurus:90_000,pricing_snapshot:{price_kind:"sale",list_price_kurus:150_000,sale_until:until.toISOString()},discount:{referenceKurus:120_000,since:"2026-12-10"}});
+  const service=homeCardModel({product:sale,discountPercent:10});
+  assert.equal(service.amount,money(81_000));
+  assert.ok(!("regular" in service)&&!("campaignWindow" in service));
+  const shopper=homeCardModel({product:sale});
+  assert.deepEqual([shopper.amount,shopper.regular,shopper.campaignWindow],[money(90_000),money(120_000),campaignWindowText("2026-12-10",until)]);
+  assert.ok(!("regular" in homeCardModel({product:product({pricing_snapshot:{price_kind:"sale",list_price_kurus:150_000}})})));
+  assert.deepEqual(structuredClone(shopper),shopper);
 });
 
 test("an unavailable home card links to the notify form instead of a price", () => {
