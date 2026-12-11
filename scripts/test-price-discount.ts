@@ -286,3 +286,11 @@ test("clearing and recreating the campaign the same day opens a new row against 
   await campaign(productId, 15_000);
   assert.deepEqual((await discounts(itemId)).map(row => [row.close_reason, row.reference]), [["campaign", 20_000], [null, 20_000]]);
 });
+
+test("a campaign saved today with a backdated start gains no lookback", async () => {
+  // Yesterday's lower price was no campaign: the admin backdates sale_from to yesterday, which proves nothing.
+  const prices = Array<number>(12).fill(20_000); prices[0] = 17_000;
+  const { itemId, productId } = await seeded(prices);
+  assert.equal((await store.persistProductOverride(schema.pool, productId, { price_kurus: 20_000, sale_price_kurus: 18_000, sale_from: `${shift(now, -1)}T00:00`, sale_until: until }, admin)).ok, true);
+  assert.deepEqual(await discounts(itemId), []);
+});
