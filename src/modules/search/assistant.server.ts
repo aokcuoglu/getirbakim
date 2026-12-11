@@ -9,15 +9,14 @@ import { rankedFittingSearchIds, rankedSearchIds, storefrontRowsByIds, withBestO
 import { homeCardModel } from "@/modules/store/listing-card";
 import type { GarageVehicle } from "@/modules/store/garage";
 import type { Account } from "@/modules/auth/session";
-import { assistantModel, assistantSystemPrompt, groundedPlan, planSchema, sectionTitle } from "./assistant";
-import type { AssistantAnswer, AssistantSection } from "./assistant-state";
+import { assistantDailyLimit, assistantModel, assistantSystemPrompt, groundedPlan, planSchema, sectionTitle } from "./assistant";
+import type { AssistantAnswer, AssistantOutcome, AssistantSection } from "./assistant-state";
 
 // The grounded part assistant (#1868), server side: budgets, one structured-output call and the catalog retrieval.
 // Question text is never logged or stored; only counts and the outcome.
 
 const hourlyLimit = 20;
 const accountDailyLimit = 60;
-const globalDailyLimit = () => Number(process.env.AI_SEARCH_DAILY_LIMIT) || 500;
 const cardsPerSearch = 6;
 
 export type AssistantUsage = { input_tokens: number; output_tokens: number };
@@ -29,13 +28,14 @@ const bump = (key: string, limit: number) => db.query<{ requests: number }>(
 
 /**
  * Spends the shopper's hourly budget, then the day's counts: the account's own first, so one account over its limit never
- * uses the shared count; a full shared count gives the account's question back. False means the question is not asked.
+ * uses the shared count; a full shared count gives the question back to both, so the counts show questions asked
+ * (#1904). False means the question is not asked.
  */
 export async function reserveAssistantUse(accountId: string) {
   const key = attemptKey("ai-search", "account", accountId);
   if (!await withinBudgets([[key, hourlyLimit]]) || !await bump(key, accountDailyLimit)) return false;
-  if (await bump("global", globalDailyLimit())) return true;
-  await db.query(`UPDATE ai_search_usage SET requests=requests-1 WHERE day=${today} AND key=$1 AND requests>0`, [key]);
+  if (await bump("global", assistantDailyLimit())) return true;
+  await db.query(`UPDATE ai_search_usage SET requests=requests-1 WHERE day=${today} AND key = ANY($1) AND requests>0`, [[key, "global"]]);
   return false;
 }
 
@@ -57,6 +57,18 @@ export async function askPlan(question: string) {
 export async function recordAssistantTokens(usage: AssistantUsage) {
   await db.query(`INSERT INTO ai_search_usage AS u (day,key,input_tokens,output_tokens) VALUES ((now() AT TIME ZONE 'Europe/Istanbul')::date,'global',$1,$2)
     ON CONFLICT (day,key) DO UPDATE SET input_tokens=u.input_tokens+$1, output_tokens=u.output_tokens+$2`, [usage.input_tokens, usage.output_tokens]);
+}
+
+// Column names come from this fixed map, never from input.
+const outcomeColumns: Record<AssistantOutcome, string> = {
+  answered: "answered", clarified: "clarified", off_topic: "off_topic", no_match: "no_match", limited: "limited", failed: "failed",
+};
+
+/** Counts how a question ended (#1904) on the day's global row. */
+export async function recordAssistantOutcome(outcome: AssistantOutcome) {
+  const column = outcomeColumns[outcome];
+  await db.query(`INSERT INTO ai_search_usage AS u (day,key,${column}) VALUES (${today},'global',1)
+    ON CONFLICT (day,key) DO UPDATE SET ${column}=u.${column}+1`);
 }
 
 async function cardsFor(ids: string[], discountPercent: number) {
