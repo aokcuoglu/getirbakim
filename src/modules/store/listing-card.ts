@@ -92,7 +92,7 @@ export function listingCardModel({product:p,details,image,logo,discountPercent,a
  const price=p.unavailable?p.stock_label:p.price_kurus===null?"Fiyat bilgisi güncelleniyor":money(servicePrice(p.price_kurus,discount));
  // A running campaign (#580) shows its end date. The struck-through price is only the lowest price of the 10 days before
  // the campaign began, from an open discount (Yönetmelik m.14(3), #1887, #1872); a service account's own price has none.
- const reference=priceMuted||discounted?null:shownReference(p);
+ const reference=priceMuted?null:shownReference(p,{discountPercent:discount});
  const campaignEnd=priceMuted||reference||listPrice(p)===null?null:saleUntil(p);
  return {
   id:p.id,purchaseId:p.offer_id??p.id,name:partName,href:productPath(p),
@@ -135,7 +135,7 @@ export function homeCardModel({product,image,category,discountPercent=0,logo}:{
  // The brand and the shopper's part name, no part number (#1844): the card shows the name under a brand row (#1865).
  const name=shopperPartName(product),title=brandedPartName(name,product.display_brand);
  const href=productPath(product);
- const reference=product.unavailable?null:shownReference(product,{service:discountPercent>0});
+ const reference=product.unavailable?null:shownReference(product,{discountPercent});
  return {
   href,name,title,...(image&&{image:image.src}),
   ...(product.display_brand!=="Belirtilmemiş"&&{brand:product.display_brand,...(logo&&{logo})}),
