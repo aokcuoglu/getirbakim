@@ -198,3 +198,14 @@ test("saving a switch says whether the value changed", async () => {
   });
   assert.equal(settings.keepsIndependent([{ categoryId: 956, vehicleIndependent: true, hideUnverified: true }], [{ id: 956, path: [956] }]), true);
 });
+
+test("an oil titled only \"MOTOR YAGI\" (grade in the supplier's description) counts as independent", async () => {
+  await item("oil3", "CASTROL", "MOTOR YAGI", "", 450);
+  await schema.pool.query("UPDATE supplier_items SET product_data=product_data||jsonb_build_object('ac2','5W-40 1LT TAM SENTETIK') WHERE id=$1", [ids.oil3]);
+  await schema.pool.query("SELECT refresh_product_matches()");
+  await epoch.invalidateListings();
+  const fresh = await otherProcess();
+  assert.ok((await list({ q: "MOTOR YAGI", fits: "vehicle" }, fresh)).items.some(card => card.id === ids.oil3));
+  assert.ok(!(await list({ q: "MOTOR YAGI", fits: "unverified" }, fresh)).items.some(card => card.id === ids.oil3));
+  assert.ok((await list({ fits: "vehicle" }, fresh)).items.some(card => card.id === ids.oil3));
+});
