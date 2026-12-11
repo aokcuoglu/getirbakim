@@ -16,7 +16,7 @@ const shift = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:0
 const history = (prices: (number | null)[]) => prices.map((minPriceKurus, index) => ({ day: shift(today, index - (prices.length - 1)), minPriceKurus }));
 const flat = (price: number, extra: (number | null)[] = []) => history([...Array<number>(12 - extra.length).fill(price), ...extra]);
 const decide = (series: ReturnType<typeof history>, price: number, extra: Partial<Parameters<typeof discountDecision>[0]> = {}) =>
-  discountDecision({ series, coveredSince: "2026-11-01", unsampledDays: [], price, today, ...extra });
+  discountDecision({ series, coveredSince: "2026-11-01", unsampledDays: [], price, today, campaignStart: "2026-12-01", ...extra });
 
 test("a campaign below the lowest price of the 10 days before it opens a discount from today", () => {
   const result = decide(flat(100_000), 90_000);
@@ -43,6 +43,21 @@ test("an unsampled or unpriced day in the window refuses; an unsampled today doe
   const gap = [...Array<number | null>(12).fill(100_000)]; gap[4] = null;
   assert.deepEqual(decide(history(gap), 90_000), { ok: false, reason: "unpriced-day" });
   assert.ok(decide(flat(100_000), 90_000, { unsampledDays: [today] }).ok);
+});
+
+test("a lower price on a day the campaign did not run is not skipped over (lookback is bounded by the real start)", () => {
+  // 10 days at 10000, yesterday 8000, campaign starting today at 9000: the reference is 8000, so no discount.
+  const prices = [...Array<number>(12).fill(10_000)]; prices[10] = 8_000;
+  assert.deepEqual(decide(history(prices), 9_000, { campaignStart: today }), { ok: false, reason: "no-discount" });
+  assert.deepEqual(decide(history(prices), 9_000, { campaignStart: null }), { ok: false, reason: "no-discount" });
+  // The same history with a campaign that did run yesterday (at 8000) is yesterday's discount against 10000.
+  const ran = [...Array<number>(12).fill(10_000)]; ran[10] = 8_000; ran[11] = 8_000;
+  const result = decide(history(ran), 8_000, { campaignStart: shift(today, -1) });
+  assert.ok(result.ok && result.since === shift(today, -1) && result.referenceKurus === 10_000);
+  // A start older than the lookback is still clipped to it.
+  assert.ok((decide(history(ran), 8_000, { campaignStart: "2026-12-01" }) as { since: string }).since === shift(today, -1));
+  // Without a known start there is no lookback at all.
+  assert.deepEqual(decide(flat(100_000, [90_000, 90_000]), 90_000, { campaignStart: null }), { ok: false, reason: "no-discount" });
 });
 
 test("the percentage is rounded down: 4.99 is no discount, 5.00 is", () => {
@@ -80,13 +95,15 @@ test("closing: unlisted, campaign ended, price at the reference; an unpriced lis
   assert.equal(shouldClose({ ...base, price: 100_000 }), "price");
   assert.equal(shouldClose({ ...base, price: 120_000 }), "price");
   assert.equal(shouldClose({ ...base, price: null }), null);
+  assert.equal(shouldClose({ ...base, ended: true }), "campaign");
+  assert.equal(shouldClose({ ...base, replaced: true }), "campaign");
 });
 
 test("shownReference: a running dated campaign with an open discount, never a service price", () => {
   const now = new Date("2026-12-11T09:00:00Z");
   const sale = { available: true, price_kurus: 90_000, pricing_snapshot: { price_kind: "sale", list_price_kurus: 120_000, sale_until: "2026-12-20T20:59:00Z" }, discount: { referenceKurus: 100_000, since: "2026-12-10" } };
   assert.deepEqual(shownReference(sale, { now }), { referenceKurus: 100_000, since: "2026-12-10", until: new Date("2026-12-20T20:59:00Z") });
-  assert.equal(shownReference(sale, { now, service: true }), null);
+  assert.equal(shownReference(sale, { now, discountPercent: 10 }), null);
   assert.equal(shownReference({ ...sale, discount: undefined }, { now }), null);
   assert.equal(shownReference({ ...sale, pricing_snapshot: { price_kind: "sale", list_price_kurus: 120_000 } }, { now }), null);
   assert.equal(shownReference(sale, { now: new Date("2026-12-21T00:00:00Z") }), null);
@@ -95,8 +112,13 @@ test("shownReference: a running dated campaign with an open discount, never a se
   assert.equal(shownReference({ ...sale, pricing_snapshot: { price_kind: "fixed" } }, { now }), null);
 });
 
-test("campaignWindowText names both days in Istanbul time", () => {
-  assert.equal(campaignWindowText("2026-12-10", new Date("2026-12-20T20:59:00Z")), "10 Aralık 2026 – 20 Aralık 2026 23:59");
+test("campaignWindowText is date only, in Istanbul time, as short as it can be", () => {
+  assert.equal(campaignWindowText("2026-12-10", new Date("2026-12-31T20:59:00Z")), "10–31 Aralık");
+  assert.equal(campaignWindowText("2026-11-28", new Date("2026-12-05T10:00:00Z")), "28 Kasım – 5 Aralık");
+  assert.equal(campaignWindowText("2026-12-28", new Date("2027-01-05T10:00:00Z")), "28 Aralık 2026 – 5 Ocak 2027");
+  assert.equal(campaignWindowText("2026-12-10", new Date("2026-12-10T15:00:00Z")), "10 Aralık");
+  // Ending at Istanbul midnight, the last day is the one before; 21:00Z is Istanbul midnight.
+  assert.equal(campaignWindowText("2026-12-10", new Date("2026-12-20T21:00:00Z")), "10–20 Aralık");
 });
 
 let schema: Awaited<ReturnType<typeof isolatedSchema>>;
@@ -144,8 +166,8 @@ const flatPrices = (price: number, days = 12) => Array<number>(days).fill(price)
 const until = `${shift(now, 5)}T12:00`;
 const campaign = (productId: string, sale: number, regular = 20_000) => store.persistProductOverride(schema.pool, productId,
   { price_kurus: regular, sale_price_kurus: sale, sale_until: until }, admin);
-const discounts = async (itemId: string) => (await schema.pool.query<{ id: string; since: string; reference: number; opening: number; window_days: number; evidence: { window: { day: string; minPriceKurus: number }[]; coveredSince: string; itemIds: string[]; minPercent: number }; close_reason: string | null; closing: number | null }>(
-  `SELECT id::text,to_char(since,'YYYY-MM-DD') AS since,reference_kurus AS reference,opening_price_kurus AS opening,window_days,evidence,close_reason,closing_price_kurus AS closing
+const discounts = async (itemId: string) => (await schema.pool.query<{ id: string; since: string; reference: number; opening: number; window_days: number; campaign_from: Date | null; campaign_until: Date | null; evidence: { campaignFrom: string | null; campaignUntil: string | null; campaignStart: string; window: { day: string; minPriceKurus: number }[]; coveredSince: string; itemIds: string[]; minPercent: number }; close_reason: string | null; closing: number | null }>(
+  `SELECT id::text,to_char(since,'YYYY-MM-DD') AS since,reference_kurus AS reference,opening_price_kurus AS opening,window_days,campaign_from,campaign_until,evidence,close_reason,closing_price_kurus AS closing
   FROM commerce_price_discounts WHERE listing_id=$1 ORDER BY id`, [itemId])).rows;
 
 test("an admin campaign over 11 days of history opens one discount with its evidence; a rerun changes nothing", async () => {
@@ -157,6 +179,8 @@ test("an admin campaign over 11 days of history opens one discount with its evid
   assert.equal(row.evidence.window.length, 10);
   assert.ok(row.evidence.window.every(entry => entry.minPriceKurus === 20_000));
   assert.deepEqual([row.evidence.itemIds, row.evidence.minPercent], [[itemId], 5]);
+  assert.ok(row.evidence.campaignFrom === null && row.evidence.campaignUntil !== null && row.evidence.campaignStart === now);
+  assert.ok(row.campaign_until !== null && row.campaign_from === null);
   assert.deepEqual(await evaluateDiscounts(client), { opened: 0, closed: 0, open: 1 });
   assert.equal((await discounts(itemId)).length, 1);
 });
@@ -227,4 +251,38 @@ test("a dry run writes nothing", async () => {
   await schema.pool.query("DELETE FROM commerce_price_discounts WHERE listing_id=$1", [itemId]);
   assert.deepEqual((await evaluateDiscounts(client, { productIds: [productId], dryRun: true })).opened, 1);
   assert.deepEqual(await discounts(itemId), []);
+});
+
+test("a campaign that ran yesterday and is saved again today gains no discount", async () => {
+  // Yesterday's price was the earlier campaign's 15000; today's new campaign is 15000 again against that window.
+  const { itemId, productId } = await seeded([20_000, 15_000, 20_000, 20_000, 20_000, 20_000, 20_000, 20_000, 20_000, 20_000, 20_000, 20_000]);
+  assert.equal((await campaign(productId, 15_000)).ok, true);
+  assert.deepEqual(await discounts(itemId), []);
+});
+
+test("an expired campaign's row closes when a new campaign is saved without an hourly run in between", async () => {
+  const { itemId, productId } = await seeded(flatPrices(20_000, 11));
+  await campaign(productId, 15_000);
+  await schema.pool.query("UPDATE commerce_price_discounts SET campaign_until=now()-interval '1 hour' WHERE listing_id=$1", [itemId]);
+  assert.equal((await campaign(productId, 14_000)).ok, true);
+  const rows = await discounts(itemId);
+  assert.deepEqual(rows.map(row => [row.close_reason, row.opening]), [["campaign", 15_000], [null, 14_000]]);
+});
+
+test("a campaign whose terms change closes the old row and is judged afresh", async () => {
+  const { itemId, productId } = await seeded(flatPrices(20_000, 11));
+  await campaign(productId, 15_000);
+  assert.equal((await store.persistProductOverride(schema.pool, productId, { sale_until: `${shift(now, 8)}T12:00` }, admin)).ok, true);
+  const rows = await discounts(itemId);
+  assert.equal(rows[0].close_reason, "campaign");
+  // The window ends the day before today, so a same-day replacement is judged against the same 10 earlier days.
+  assert.deepEqual(rows.slice(1).map(row => [row.close_reason, row.reference]), [[null, 20_000]]);
+});
+
+test("clearing and recreating the campaign the same day opens a new row against the same earlier window", async () => {
+  const { itemId, productId } = await seeded(flatPrices(20_000, 11));
+  await campaign(productId, 15_000);
+  await store.persistProductOverride(schema.pool, productId, { sale_price_kurus: null, sale_until: null }, admin);
+  await campaign(productId, 15_000);
+  assert.deepEqual((await discounts(itemId)).map(row => [row.close_reason, row.reference]), [["campaign", 20_000], [null, 20_000]]);
 });

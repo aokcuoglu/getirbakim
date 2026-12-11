@@ -152,12 +152,12 @@ test("the home tab classes exist in storefront.css", () => {
 
 test("HomeProductCardView keeps the home card markup", () => {
   const priced = renderToStaticMarkup(<HomeProductCardView model={{ href: "/urun/a-1", name: "Yağ Filtresi 123", title: "Yağ Filtresi BOSCH 123", brand: "BOSCH", categoryHref: "/kategori/filtre",
-    categoryName: "Filtreler", amount: "900,00 ₺", regular: "1.350,00 ₺", campaignWindow: "10 Aralık 2026 – 20 Aralık 2026 23:59" }} />);
+    categoryName: "Filtreler", amount: "900,00 ₺", regular: "1.350,00 ₺", campaignWindow: "10–20 Aralık" }} />);
   assert.ok(priced.startsWith('<article class="home-card">'));
   for (const name of ["home-card-image", "home-card-text", "home-card-category", "home-card-title", "home-card-price", "home-card-amount", "home-card-regular", "home-card-note"]) {
     assert.ok(classesOf(priced).has(name), name);
   }
-  for (const text of ['href="/kategori/filtre">Filtreler</a>', '<span class="product-card-brand">BOSCH</span>', 'title="Yağ Filtresi BOSCH 123" href="/urun/a-1">Yağ Filtresi 123</a>', "900,00 ₺", "Önceki fiyat: </span>1.350,00 ₺", "Kampanya 10 Aralık 2026 – 20 Aralık 2026 23:59"]) {
+  for (const text of ['href="/kategori/filtre">Filtreler</a>', '<span class="product-card-brand">BOSCH</span>', 'title="Yağ Filtresi BOSCH 123" href="/urun/a-1">Yağ Filtresi 123</a>', "900,00 ₺", "Önceki fiyat: </span>1.350,00 ₺", "Kampanya 10–20 Aralık"]) {
     assert.ok(priced.includes(text), text);
   }
   const plain = renderToStaticMarkup(<HomeProductCardView model={{ href: "/urun/a-1", name: "T", title: "T", categoryHref: "/katalog", categoryName: "Yedek parçalar", amount: "900,00 ₺" }} />);
