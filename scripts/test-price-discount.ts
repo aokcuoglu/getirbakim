@@ -4,7 +4,8 @@ import { after, before, test } from "node:test";
 import type { PoolClient } from "pg";
 import { isolatedSchema } from "./isolated-schema";
 import { campaignWindowText, discountDecision, shouldClose, shownReference } from "../src/modules/store/discount-rule";
-import { evaluateDiscounts } from "../src/modules/store/price-discount";
+import { discountDisplay } from "../src/modules/admin/product-discount-state";
+import { evaluateDiscounts, loadDiscountStatus } from "../src/modules/store/price-discount";
 import { istanbulDay } from "../src/modules/store/price-history";
 import { storefrontCompanies } from "../src/modules/suppliers/storefront-sources";
 
@@ -293,4 +294,66 @@ test("a campaign saved today with a backdated start gains no lookback", async ()
   const { itemId, productId } = await seeded(prices);
   assert.equal((await store.persistProductOverride(schema.pool, productId, { price_kurus: 20_000, sale_price_kurus: 18_000, sale_from: `${shift(now, -1)}T00:00`, sale_until: until }, admin)).ok, true);
   assert.deepEqual(await discounts(itemId), []);
+});
+
+const status = (productId: string) => loadDiscountStatus(schema.pool, productId, new Date());
+const rowCount = async () => Number((await schema.pool.query<{ n: string }>("SELECT count(*) AS n FROM commerce_price_discounts")).rows[0].n);
+
+test("loadDiscountStatus returns the open discount with its 10 days of evidence", async () => {
+  const { itemId, productId } = await seeded(flatPrices(20_000, 11));
+  await campaign(productId, 15_000);
+  const result = await status(productId);
+  assert.equal(result.listings.length, 1);
+  const [listing] = result.listings;
+  assert.deepEqual([listing.listingId, listing.price, listing.onSale, listing.verdict], [itemId, 15_000, true, null]);
+  assert.ok(listing.open);
+  assert.deepEqual([listing.open.referenceKurus, listing.open.openingPriceKurus, listing.open.since, listing.open.window.length, listing.open.closedAt], [20_000, 15_000, now, 10, null]);
+  assert.deepEqual([result.closed, result.closedTotal], [[], 0]);
+  const display = discountDisplay({ campaign: { sale_price_kurus: 15_000, sale_from: null, sale_until: until }, now: `${now}T12:00`, listing, at: new Date() });
+  assert.equal(display.state, "shown");
+});
+
+test("loadDiscountStatus explains a campaign the history cannot prove yet (short history, with the day the recording began)", async () => {
+  const { productId } = await seeded(flatPrices(20_000, 4));
+  const removed = (await schema.pool.query<{ day: string }>("DELETE FROM commerce_price_history_runs WHERE day<$1::date RETURNING to_char(day,'YYYY-MM-DD') AS day", [shift(now, -4)])).rows.map(row => row.day);
+  try {
+    await campaign(productId, 15_000);
+    const [listing] = (await status(productId)).listings;
+    assert.equal(listing.open, null);
+    assert.deepEqual(listing.verdict, { ok: false, reason: "short-history", coveredSince: shift(now, -4) });
+  } finally {
+    for (const day of removed) await schema.pool.query("INSERT INTO commerce_price_history_runs(day,started_at,finished_at,priced,written,closed) VALUES($1::date,now(),now(),1,0,0)", [day]);
+  }
+});
+
+test("loadDiscountStatus tells a discount under 5 % from no discount", async () => {
+  const small = await seeded(flatPrices(20_000, 11));
+  await campaign(small.productId, 19_500);
+  assert.deepEqual((await status(small.productId)).listings[0].verdict, { ok: false, reason: "under-min-percent", referenceKurus: 20_000, coveredSince: shift(now, -12) });
+  const level = await seeded(flatPrices(15_000, 11));
+  await campaign(level.productId, 15_000, 20_000);
+  assert.deepEqual((await status(level.productId)).listings[0].verdict, { ok: false, reason: "no-discount", coveredSince: shift(now, -12) });
+});
+
+test("a campaign without an end date opens a discount the store never shows", async () => {
+  const { itemId, productId } = await seeded(flatPrices(20_000, 11));
+  assert.equal((await store.persistProductOverride(schema.pool, productId, { price_kurus: 20_000, sale_price_kurus: 15_000 }, admin)).ok, true);
+  const [row] = await discounts(itemId);
+  assert.ok(row && row.campaign_until === null);
+  const [listing] = (await status(productId)).listings;
+  assert.ok(listing.open);
+  const display = discountDisplay({ campaign: { sale_price_kurus: 15_000, sale_from: null, sale_until: null }, now: `${now}T12:00`, listing, at: new Date() });
+  assert.deepEqual(display.state === "hidden" && display.reasons, ["no-end-date"]);
+});
+
+test("a cleared campaign shows as a closed discount, and the loader writes nothing", async () => {
+  const { productId } = await seeded(flatPrices(20_000, 11));
+  await campaign(productId, 15_000);
+  await store.persistProductOverride(schema.pool, productId, { sale_price_kurus: null, sale_until: null }, admin);
+  const before = await rowCount();
+  const result = await status(productId);
+  await status(productId);
+  assert.equal(await rowCount(), before);
+  assert.deepEqual([result.listings, result.closedTotal, result.closed.map(row => row.closeReason)], [[], 1, ["campaign"]]);
+  assert.equal(result.closed[0].referenceKurus, 20_000);
 });
