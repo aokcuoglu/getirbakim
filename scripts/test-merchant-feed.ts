@@ -534,9 +534,10 @@ describe("feed queries and run", () => {
     await schema.pool.query(`INSERT INTO commerce_price_discounts(listing_id,product_id,since,reference_kurus,opening_price_kurus,window_days,evidence)
       VALUES($1,$2,(now() AT TIME ZONE 'Europe/Istanbul')::date,20000,15000,10,'{}')`, [ids.full, products.full]);
     try {
+      const today = (await schema.pool.query<{ day: string }>("SELECT to_char(since,'YYYY-MM-DD') AS day FROM commerce_price_discounts WHERE listing_id=$1", [ids.full])).rows[0].day;
       const { byId } = await allSources();
       const source = byId.get(ids.full)!;
-      assert.deepEqual(source.discount, { referenceKurus: 20000, since: new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10) });
+      assert.deepEqual(source.discount, { referenceKurus: 20000, since: today });
       assert.equal(source.price_kurus, 15000);
       const { objects, store } = memoryStore();
       const run = await feed.runMerchantFeed({ env, store, now: new Date() });

@@ -69,7 +69,9 @@ Manifest (`feeds/google.json`) ayrıca `imageRule: { replaced, dropped }` taşı
 
 ### Kampanya fiyatı (#1908)
 
-Sahip kararı (2026-12-11): besleme, vitrinle aynı kapıyı (`shownReference`, `src/modules/store/discount-rule.ts`, perakende varsayılanları) kullanır. Kart üstü çizili yasal referansı gösteriyorsa `g:price` = referans, `g:sale_price` = kampanya fiyatı, `g:sale_price_effective_date` = indirimin ilk günü / kampanya bitişi; göstermiyorsa satır eskisi gibi yalnız satış fiyatıyla yazılır. Böylece Merchant Center'daki fiyat, vitrinde çizili gösterilen fiyatla tutarlıdır. Kabul edilen gecikme: indirim satırı saatlik kayıtla erken kapanırsa (fiyat referansa ulaştı, kampanya kaldırıldı) besleme sonraki koşuya (günlük) kadar eski `sale_price` ile kalabilir.
+Sahip kararı (2026-12-11): besleme, vitrinle aynı kapıyı (`shownReference`, `src/modules/store/discount-rule.ts`, perakende varsayılanları) kullanır. Kart üstü çizili yasal referansı gösteriyorsa `g:price` = referans, `g:sale_price` = kampanya fiyatı, `g:sale_price_effective_date` = indirimin ilk günü / kampanya bitişi; göstermiyorsa satır eskisi gibi yalnız satış fiyatıyla yazılır. Böylece Merchant Center'daki fiyat, vitrinde çizili gösterilen fiyatla tutarlıdır. Kabul edilen gecikme: indirim satırı saatlik kayıtla erken kapanırsa (fiyat referansa ulaştı, kampanya kaldırıldı) besleme sonraki koşuya (günlük) kadar eski `sale_price` ile kalabilir. Kampanya normal sona erdiğinde de Google `sale_price`'ı bırakıp `g:price` (10 günlük referans) göstermeye başlar; bu, sonraki günlük getirmeye kadar sürer ve mağaza bu sırada çoktan normal fiyatı tahsil ediyor olabilir.
+
+Meta aynı dosyayı okur: ilk kampanyalı öğe yayına girdikten sonra Commerce Manager tanılarında `sale_price_effective_date` biçiminin (`+0300` farkı) kabul edildiği kontrol edilmelidir.
 
 ## Filigranlı görseller (#1670)
 
