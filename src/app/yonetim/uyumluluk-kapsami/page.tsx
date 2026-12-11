@@ -6,12 +6,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PageHelp } from "@/components/admin/page-help";
+import { Badge } from "@/components/ui/badge";
+import { CategoryFitSwitch } from "@/components/admin/category-fit-switch";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { requireAdmin } from "@/modules/auth/session";
 import { loadFitmentCoverage } from "@/modules/admin/fitment-coverage";
-import { coverageLabel, coverageShare, coverageSummary, coverageTableRows, coverageTone } from "@/modules/admin/fitment-coverage-view";
+import { coverageLabel, coverageShare, coverageSummary, coverageTableRows, coverageTone, uncategorisedId } from "@/modules/admin/fitment-coverage-view";
 import { formatDateTime, formatDecimal, formatNumber } from "@/modules/admin/format";
 import { getStoreCategories } from "@/modules/store/categories";
+import { readCategoryFitSettings } from "@/modules/store/category-fit-settings.server";
+import { categoryFitRule } from "@/modules/store/category-fit-settings";
 import { categoryPath } from "@/modules/seo/paths";
 
 export const metadata: Metadata = { title: "Uyumluluk kapsamı" };
@@ -21,7 +25,7 @@ const percent = (part: number, whole: number) => whole ? `%${formatDecimal(part 
 
 export default async function FitmentCoverage() {
   await requireAdmin();
-  const [coverage, categories] = await Promise.all([loadFitmentCoverage(), getStoreCategories()]);
+  const [coverage, categories, fitSettings] = await Promise.all([loadFitmentCoverage(), getStoreCategories(), readCategoryFitSettings()]);
   const summary = coverageSummary(coverage.rows);
   const rows = coverageTableRows(coverage.rows, categories);
 
@@ -32,6 +36,9 @@ export default async function FitmentCoverage() {
         <p>Kapsam = (motor düzeyi + yalnız açıklama) / listelenen ürün. Bir kategori alt kategorilerini de sayar.</p>
         <p>Kategori bilgisi de zenginleştirmeden geldiği için kategorili ürünlerde kapsam yüksek görünür; asıl açık Kategorisiz satırındadır.</p>
         <p>Sayfa açıldığında veri 30 dakikadan eskiyse arka planda yeniden hesaplanır; güncel sonuç için sayfayı yenileyin.</p>
+        <p>Araçtan bağımsız: kategori ve alt kategorileri garajdaki araca göre daraltılmaz, ürünlerinde “uyumu doğrulanamadı” uyarısı gösterilmez.</p>
+        <p>Doğrulanmamış bölümünü gizle: kapsamı yeterli gördüğünüz kategoride “Uyumluluğu doğrulanmamış” bölümü ve bağlantısı kaldırılır. Kategorisiz ürünler ve aramalar etkilenmez.</p>
+        <p>Değişiklik vitrine yaklaşık bir dakika içinde yansır.</p>
         <p>Eşikler: %80 ve üzeri yüksek, %50–80 orta, %50 altı düşük.</p>
       </PageHelp></div>
       <p className="text-muted-foreground tabular-nums">Hesaplandı: {formatDateTime(coverage.computedAt)}</p>
@@ -48,10 +55,13 @@ export default async function FitmentCoverage() {
           <Table>
             <TableHeader><TableRow>
               <TableHead>Kategori</TableHead><TableHead>Üst kategori</TableHead><TableHead className="text-right">Listelenen</TableHead><TableHead className="text-right">Motor düzeyi</TableHead>
-              <TableHead className="text-right">Yalnız açıklama</TableHead><TableHead className="text-right">Uyumsuz</TableHead><TableHead>Kapsam</TableHead>
+              <TableHead className="text-right">Yalnız açıklama</TableHead><TableHead className="text-right">Uyumsuz</TableHead><TableHead>Kapsam</TableHead><TableHead>Araçtan bağımsız</TableHead><TableHead>Doğrulanmamış bölümünü gizle</TableHead><TableHead>Araçtan bağımsız</TableHead><TableHead>Doğrulanmamış bölümünü gizle</TableHead>
             </TableRow></TableHeader>
             <TableBody>{rows.map(row => {
               const share = coverageShare(row), tone = coverageTone(share, row.products);
+              const rule = categoryFitRule(row.path, fitSettings);
+              const ownIndependent = rule.independentFrom === row.categoryId, ownHide = rule.hideFrom === row.categoryId;
+              const inherited = (from: number | null, own: boolean) => from !== null && !own;
               return <TableRow key={row.categoryId}>
                 <TableCell value={row.name} className={indent[Math.min(row.depth, indent.length - 1)]}>{row.slug
                   ? <Button variant="link" size="sm" nativeButton={false} render={<Link href={categoryPath(row.slug)} target="_blank"/>}>{row.name}</Button>
@@ -62,6 +72,16 @@ export default async function FitmentCoverage() {
                 <TableCell className="text-right tabular-nums" value={row.descriptionOnly}>{formatNumber(row.descriptionOnly)}</TableCell>
                 <TableCell className="text-right tabular-nums" value={row.products - row.engine - row.descriptionOnly}>{formatNumber(row.products - row.engine - row.descriptionOnly)}</TableCell>
                 <TableCell value={share.toFixed(1)}><StatusBadge tone={tone}>%{formatDecimal(share, 1)} · {coverageLabel(tone)}</StatusBadge></TableCell>
+                {row.categoryId !== uncategorisedId ? <>
+                  <TableCell value={rule.vehicleIndependent ? "Açık" : "Kapalı"}><div className="flex items-center gap-2">
+                    <CategoryFitSwitch categoryId={row.categoryId} categoryName={row.name} field="vehicleIndependent" checked={rule.vehicleIndependent} disabled={inherited(rule.independentFrom, ownIndependent)}/>
+                    {inherited(rule.independentFrom, ownIndependent) && <Badge variant="outline">Üst kategoriden</Badge>}
+                  </div></TableCell>
+                  <TableCell value={rule.hideUnverified ? "Açık" : "Kapalı"}><div className="flex items-center gap-2">
+                    <CategoryFitSwitch categoryId={row.categoryId} categoryName={row.name} field="hideUnverified" checked={rule.hideUnverified} disabled={rule.vehicleIndependent || inherited(rule.hideFrom, ownHide)}/>
+                    {!rule.vehicleIndependent && inherited(rule.hideFrom, ownHide) && <Badge variant="outline">Üst kategoriden</Badge>}
+                  </div></TableCell>
+                </> : <><TableCell className="text-muted-foreground">—</TableCell><TableCell className="text-muted-foreground">—</TableCell></>}
               </TableRow>;
             })}</TableBody>
           </Table>
