@@ -115,8 +115,8 @@ export type PriceHistory = {
 export async function loadPriceHistory(database: Pick<Pool, "query">, ref: { productId?: string; itemIds: string[] }, options: { days?: number; at?: Date } = {}): Promise<PriceHistory> {
   const end = istanbulDay(options.at ?? new Date());
   const days = options.days ?? 30;
-  const [series, covered, unsampled] = await Promise.all([
-    database.query<{ day: string; min_price_kurus: number | null }>(`WITH items AS (
+  // One after the other: `database` may be a transaction's client, which runs a single query at a time.
+  const series = await database.query<{ day: string; min_price_kurus: number | null }>(`WITH items AS (
         SELECT item_id FROM commerce_price_history WHERE product_id=$4::uuid UNION SELECT unnest($1::uuid[]))
       SELECT to_char(d.day,'YYYY-MM-DD') AS day,
         (SELECT min(CASE WHEN r.day=d.day THEN r.min_price_kurus ELSE r.last_price_kurus END) FROM items i CROSS JOIN LATERAL (
@@ -124,12 +124,11 @@ export async function loadPriceHistory(database: Pick<Pool, "query">, ref: { pro
           WHERE h.item_id=i.item_id AND h.day<=d.day ORDER BY h.day DESC LIMIT 1) r
           WHERE r.product_id=$4::uuid OR (r.product_id IS NULL AND i.item_id=ANY($1::uuid[])) OR ($4::uuid IS NULL AND i.item_id=ANY($1::uuid[]))) AS min_price_kurus
       FROM (SELECT generate_series($2::date-($3::int-1),$2::date,interval '1 day')::date AS day) d ORDER BY d.day`,
-    [ref.itemIds, end, days, ref.productId ?? null]),
-    database.query<{ day: string | null }>("SELECT to_char(min(day),'YYYY-MM-DD') AS day FROM commerce_price_history_runs"),
-    database.query<{ day: string }>(`SELECT to_char(d.day,'YYYY-MM-DD') AS day
+    [ref.itemIds, end, days, ref.productId ?? null]);
+  const covered = await database.query<{ day: string | null }>("SELECT to_char(min(day),'YYYY-MM-DD') AS day FROM commerce_price_history_runs");
+  const unsampled = await database.query<{ day: string }>(`SELECT to_char(d.day,'YYYY-MM-DD') AS day
       FROM (SELECT generate_series($1::date-($2::int-1),$1::date,interval '1 day')::date AS day) d
-      WHERE NOT EXISTS (SELECT 1 FROM commerce_price_history_runs r WHERE r.day=d.day) ORDER BY d.day`, [end, days]),
-  ]);
+      WHERE NOT EXISTS (SELECT 1 FROM commerce_price_history_runs r WHERE r.day=d.day) ORDER BY d.day`, [end, days]);
   return { series: series.rows.map(row => ({ day: row.day, minPriceKurus: row.min_price_kurus })), coveredSince: covered.rows[0]?.day ?? null,
     unsampledDays: unsampled.rows.map(row => row.day) };
 }
