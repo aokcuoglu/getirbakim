@@ -26,7 +26,7 @@ const row: FeedSource = {
   price_kurus: 124950, available: true, stock_label: "Tedarikçide mevcut", pricing_snapshot: { source: "supplier" },
   image: { src: "/api/product-media/9db4f695-185e-4d35-b8e4-190bfb549e91", width: 800, height: 600 }, gtin: null, productType: ["Fren Sistemi", "Fren Diski"],
 };
-const item = (changes: Partial<FeedSource>) => feedItem({ ...row, ...changes }, base);
+const item = (changes: Partial<FeedSource>) => feedItem({ ...row, ...changes }, base, now);
 
 describe("feed items", () => {
   test("an in-stock row: price in TRY with two decimals, canonical link, absolute image, identity fields", () => {
@@ -53,12 +53,47 @@ describe("feed items", () => {
     assert.equal(entry.link, `${base}/urun/bosch-fren-diski-${productShortId(row.id)}`);
   });
 
-  test("a running campaign: price is the selling price and no sale_price reference is sent (#1887)", () => {
-    const entry = item({ price_kurus: 99900, pricing_snapshot: { source: "override", price_kind: "sale", list_price_kurus: 124950, sale_until: "2026-11-20T21:00:00Z" } })!;
-    assert.equal(entry.price, "999.00 TRY");
-    assert.ok(!("salePrice" in entry) && !("salePriceEffectiveDate" in entry));
-    assert.doesNotMatch(renderFeedItem(entry), /sale_price|1249\.50/);
-    assert.equal(item({ price_kurus: 99900, pricing_snapshot: { price_kind: "sale", list_price_kurus: 124950 } })!.price, "999.00 TRY");
+  describe("campaign price (#1908)", () => {
+    const campaign = { source: "override", price_kind: "sale", list_price_kurus: 124950, sale_until: "2026-11-20T21:00:00Z" };
+    const shown = { price_kurus: 99900, pricing_snapshot: campaign, discount: { referenceKurus: 120000, since: "2026-11-15" } };
+
+    test("the strike is shown: price is the lawful reference, sale_price the campaign price, with the Istanbul interval", () => {
+      const entry = item(shown)!;
+      assert.equal(entry.price, "1200.00 TRY");
+      assert.equal(entry.salePrice, "999.00 TRY");
+      assert.equal(entry.salePriceEffectiveDate, "2026-11-15T00:00+0300/2026-11-21T00:00+0300");
+      const xml = renderFeedItem(entry);
+      assert.match(xml, /<g:price>1200\.00 TRY<\/g:price><g:sale_price>999\.00 TRY<\/g:sale_price><g:sale_price_effective_date>2026-11-15T00:00\+0300\/2026-11-21T00:00\+0300<\/g:sale_price_effective_date><g:brand>/);
+      assert.doesNotMatch(xml, /1249\.50/);
+    });
+
+    test("the end is rounded down to the minute", () => {
+      const entry = item({ ...shown, pricing_snapshot: { ...campaign, sale_until: "2026-11-20T20:59:59.900Z" } })!;
+      assert.equal(entry.salePriceEffectiveDate, "2026-11-15T00:00+0300/2026-11-20T23:59+0300");
+    });
+
+    test("no strike, no sale_price: the selling price alone", () => {
+      const plain = (changes: Partial<FeedSource>) => {
+        const entry = item({ ...shown, ...changes })!;
+        assert.equal(entry.price, "999.00 TRY");
+        assert.ok(!("salePrice" in entry) && !("salePriceEffectiveDate" in entry));
+        assert.doesNotMatch(renderFeedItem(entry), /sale_price/);
+      };
+      plain({ discount: undefined });
+      plain({ pricing_snapshot: { price_kind: "sale", list_price_kurus: 124950 } });
+      plain({ pricing_snapshot: { ...campaign, sale_until: "2026-11-17T09:00:00Z" } });
+      plain({ pricing_snapshot: { ...campaign, sale_until: now.toISOString() } });
+      plain({ discount: { referenceKurus: 99900, since: "2026-11-15" } });
+      plain({ discount: { referenceKurus: 90000, since: "2026-11-15" } });
+      plain({ pricing_snapshot: { source: "override", price_kind: "fixed" } });
+      assert.ok(!renderFeedItem(item({})!).includes("sale_price"));
+    });
+
+    test("a discount that starts at or after the campaign's end sends no sale fields", () => {
+      const entry = item({ ...shown, discount: { referenceKurus: 120000, since: "2026-11-21" } })!;
+      assert.equal(entry.price, "999.00 TRY");
+      assert.equal(entry.salePrice, undefined);
+    });
   });
 
   test("no brand: no brand field, identifier_exists=no without a GTIN; a GTIN is written when known", () => {
@@ -492,6 +527,29 @@ describe("feed queries and run", () => {
     assert.equal(forced.status, "completed");
     assert.equal(forced.note, "drop guard overridden with --force");
     assert.equal(parseManifest(objects.get(feedManifestKey)!.toString("utf8"))!.items, 4);
+  });
+
+  test("a running dated campaign with an open discount is sent with its sale_price (#1908)", async () => {
+    await schema.pool.query("INSERT INTO commerce_item_overrides(supplier_item_id,product_id,price_kurus,sale_price_kurus,sale_until) VALUES($1,$2,20000,15000,now()+interval '5 days')", [ids.full, products.full]);
+    await schema.pool.query(`INSERT INTO commerce_price_discounts(listing_id,product_id,since,reference_kurus,opening_price_kurus,window_days,evidence)
+      VALUES($1,$2,(now() AT TIME ZONE 'Europe/Istanbul')::date,20000,15000,10,'{}')`, [ids.full, products.full]);
+    try {
+      const { byId } = await allSources();
+      const source = byId.get(ids.full)!;
+      assert.deepEqual(source.discount, { referenceKurus: 20000, since: new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10) });
+      assert.equal(source.price_kurus, 15000);
+      const { objects, store } = memoryStore();
+      const run = await feed.runMerchantFeed({ env, store, now: new Date() });
+      assert.equal(run.status, "completed", run.error ?? run.reason);
+      assert.equal(run.sale, 1);
+      const xml = gunzipSync(objects.get("feeds/google.xml.gz")!).toString("utf8");
+      assert.equal(xml.match(/<g:sale_price>/g)?.length, 1);
+      assert.match(xml, /<g:price>200\.00 TRY<\/g:price><g:sale_price>150\.00 TRY<\/g:sale_price><g:sale_price_effective_date>\d{4}-\d\d-\d\dT00:00\+0300\/\d{4}-\d\d-\d\dT\d\d:\d\d\+0300</);
+      assert.equal(parseManifest(objects.get(feedManifestKey)!.toString("utf8"))!.sale, 1);
+    } finally {
+      await schema.pool.query("DELETE FROM commerce_price_discounts WHERE listing_id=$1", [ids.full]);
+      await schema.pool.query("DELETE FROM commerce_item_overrides WHERE supplier_item_id=$1", [ids.full]);
+    }
   });
 
   test("snapshot checkout: the empty feed is published past the drop guard, the manifest says why", async () => {
