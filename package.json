@@ -143,6 +143,7 @@
     "test:lazy-module": "node --import tsx --test scripts/test-lazy-module.ts",
     "test:listing-bump": "node --import tsx --test scripts/test-listing-bump.ts",
     "test:vehicle-model-listing": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-vehicle-model-listing.ts",
+    "test:category-fit-settings": "node --import tsx --test scripts/test-category-fit-settings.ts",
     "test:fitment-coverage": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-fitment-coverage.ts",
     "test:vehicle-model-groups": "node --import tsx --test scripts/test-vehicle-model-groups.ts scripts/test-parts2world-vehicle-sync.ts scripts/test-vehicle-catalog-delta.ts",
     "test:garage": "node --env-file-if-exists=.env.local --conditions=react-server --experimental-test-module-mocks --import tsx --test scripts/test-garage.ts",

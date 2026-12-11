@@ -107,3 +107,30 @@ test("a description model an admin hid drops out of the coverage after the mirro
   const none = (await read()).get(-1)!;
   assert.deepEqual({ products: none.products, engine: none.engine, descriptionOnly: none.descriptionOnly }, { products: 2, engine: 0, descriptionOnly: 0 });
 });
+
+test("the coverage table rows carry each category's path for the fit switches (#1875)", async () => {
+  const view = await import("../src/modules/admin/fitment-coverage-view");
+  const { loadStoreCategories } = await import("../src/modules/store/categories");
+  const table = view.coverageTableRows((await coverage.readFitmentCoverage()).rows, await loadStoreCategories());
+  assert.deepEqual(table.find(row => row.categoryId === 269)?.path, [3, 252, 269]);
+  assert.deepEqual(table.find(row => row.name === "Kategorisiz")?.path, []);
+});
+
+test("category fit settings: seed rows, round trip, one switch keeps the other, re-applying the SQL keeps an owner's off (#1875)", async () => {
+  const settings = await import("../src/modules/store/category-fit-settings.server");
+  const { readFile } = await import("node:fs/promises");
+  const seeded = new Map((await settings.readCategoryFitSettings()).map(row => [row.categoryId, row]));
+  for (const id of [956, 1023, 11058, 975, 11268]) assert.equal(seeded.get(id)?.vehicleIndependent, true, `seed ${id}`);
+  for (const id of [967, 968, 983, 1054, 1079, 1142, 601]) assert.equal(seeded.has(id), false, `no seed ${id}`);
+
+  const { rows: [admin] } = await schema.pool.query<{ id: string }>("INSERT INTO accounts(email,name,role,approved,password_hash) VALUES('fit-admin@example.test','Fit','admin',true,'x') RETURNING id");
+  await settings.saveCategoryFitSetting({ categoryId: 252, field: "hideUnverified", value: true }, admin.id);
+  await settings.saveCategoryFitSetting({ categoryId: 252, field: "vehicleIndependent", value: true }, admin.id);
+  await settings.saveCategoryFitSetting({ categoryId: 252, field: "hideUnverified", value: false }, admin.id);
+  const row = (await settings.readCategoryFitSettings()).find(item => item.categoryId === 252);
+  assert.deepEqual(row, { categoryId: 252, vehicleIndependent: true, hideUnverified: false });
+
+  await settings.saveCategoryFitSetting({ categoryId: 956, field: "vehicleIndependent", value: false }, admin.id);
+  await schema.pool.query(await readFile("db/source-categories.sql", "utf8"));
+  assert.equal((await settings.readCategoryFitSettings()).find(item => item.categoryId === 956)?.vehicleIndependent, false);
+});
