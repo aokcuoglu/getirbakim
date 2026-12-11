@@ -119,10 +119,10 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
  // A maintenance-kit search ("clio 6 bakım seti") shows the Bakım Robotu block above its first page (#1862); other searches read nothing extra.
  const kitIntent=isPlainSearch(params)&&askedFirstPage?kitSearchIntent(params.q!,params.searchBy==="code"?"code":"all"):null;
  const listing=async(query:CatalogQuery)=>Promise.all([browseProducts(query,{vehicleTypeId}),catalogFacets(query,{vehicleTypeId})]);
- const [[fitsResult,fitsFacets],account,vehicleBrands,oilSpec,kitTarget,garagePage]=await Promise.all([listing(autoFits?{...params,fits:"vehicle"}:params),currentAccount(),getVehicleBrands(),getVehicleOilSpec(vehicleTypeId),kitIntent?kitSearchTarget(kitIntent,vehicle,resolvedVehicle):null,otherModel?garageModelPage(resolvedVehicle!.modelId!).catch(error=>{console.error("garage model page link failed",error);return null;}):null]);
- // With vehicle-independent products in the listing (#1905) the total says nothing about the vehicle: it narrows only when the vehicle itself has a fit here.
  const keepsMixed=keepsIndependent(fitSettings,categories,category?.id);
- const narrowed=autoFits&&fitsResult.total>0&&(!keepsMixed||(vehicleTypeId?await vehicleOwnFitCount(params,vehicleTypeId):0)>0);
+ const [[fitsResult,fitsFacets],account,vehicleBrands,oilSpec,kitTarget,garagePage,ownFits]=await Promise.all([listing(autoFits?{...params,fits:"vehicle"}:params),currentAccount(),getVehicleBrands(),getVehicleOilSpec(vehicleTypeId),kitIntent?kitSearchTarget(kitIntent,vehicle,resolvedVehicle):null,otherModel?garageModelPage(resolvedVehicle!.modelId!).catch(error=>{console.error("garage model page link failed",error);return null;}):null,autoFits&&keepsMixed&&vehicleTypeId?vehicleOwnFitCount(params,vehicleTypeId):0]);
+ // With vehicle-independent products in the listing (#1905) the total says nothing about the vehicle: it narrows only when the vehicle itself has a fit here.
+ const narrowed=autoFits&&fitsResult.total>0&&(!keepsMixed||ownFits>0);
  const [result,facetData]=autoFits&&!narrowed?await listing(params):[fitsResult,fitsFacets];
  // The listing data loaded without throwing: the proxy may admit this URL while the gate is saturated (#1485).
  await markListingWarm();
