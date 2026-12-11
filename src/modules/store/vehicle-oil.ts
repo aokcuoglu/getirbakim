@@ -19,9 +19,9 @@ const viscosityPattern = () => new RegExp(`(?<![0-9A-Z.])${viscosityGrades}(?![0
 // between the grades, motorcycle, gear and hydraulic oils are not engine oils for cars.
 export const engineOilNameSql = `(^|[^0-9A-Z.])${viscosityGrades.replaceAll("(?:", "(")}([^0-9]|$)`;
 export const plainEngineOilNameSql = "MOTOR\\s*YA[GĞ](LAR)?[Iıİ]";
-export const notEngineOilNameSql = "MOTOS[Iıİ]KLET|SCOOTER|[SŞ]ANZ[Iıİ]MAN|D[Iıİ][SŞ]L[Iıİ]|H[Iıİ]DROL[Iıİ]K|AMPUL|LAMBA|SENS[OÖ]R|F[Iıİ]LTRE|\\m[24]T\\M|DEXRON|\\mATF\\M|KARTER|\\mCONTA|TERMOSTAT|[CÇ]UBU[GĞ]U|ET[Iıİ]KET|SIZINTI|UYARI";
+export const notEngineOilNameSql = "MOTOS[Iıİ]KLET|SCOOTER|[SŞ]ANZ[Iıİ]MAN|D[Iıİ][SŞ]L[Iıİ]|H[Iıİ]DROL[Iıİ]K|AMPUL|LAMBA|SENS[OÖ]R|F[Iıİ]LTRE|\\m[24]T\\M|DEXRON|\\mATF\\M|KARTER|\\mCONTA|TERMOSTAT|[CÇ]UBU[GĞ]U|S[Iıİ]Z[Iıİ]NT[Iıİ]";
 // The same exclusions on the ASCII-folded name (see `upper`).
-const notEngineOilName = /MOTOSIKLET|SCOOTER|SANZIMAN|DISLI|HIDROLIK|AMPUL|LAMBA|SENSOR|FILTRE|\b[24]T\b|DEXRON|\bATF\b|KARTER|\bCONTA|TERMOSTAT|CUBUGU|ETIKET|SIZINTI|UYARI/;
+const notEngineOilName = /MOTOSIKLET|SCOOTER|SANZIMAN|DISLI|HIDROLIK|AMPUL|LAMBA|SENSOR|FILTRE|\b[24]T\b|DEXRON|\bATF\b|KARTER|\bCONTA|TERMOSTAT|CUBUGU|SIZINTI/;
 // Enrichment keys whose values describe the oil itself; the rest (EAN, volume…) would add noise to the text. The
 // manual xlsx supplier writes its own Turkish keys (manualSpecifications in suppliers/manual-import.ts, #841).
 export const oilSpecificationKeys = ["SAE viscosity class", "Viscosity", "Oil Viscosity Classification SAE", "ACEA specification",
@@ -76,10 +76,15 @@ export function plainEngineOilTitle(name: string) {
  * Oils with the grade in their name keep the description out, so its text never widens what they match.
  */
 export function engineOilListing(name: string, specifications = "", description = ""): { spec: ProductOilSpec | null; described: boolean } | null {
-  if (notEngineOilName.test(upper(name))) return null;
+  const folded = upper(name);
+  if (notEngineOilName.test(folded)) return null;
+  // Original-part rows ("O:MOTOR YAGI"): no description to verify, poor titles.
+  if (/^O\s*:/.test(folded) || folded.replace(/[^A-Z]/g, "").startsWith("OMOTORYAG")) return null;
   const named = productOilSpec(name, specifications);
   if (named) return { spec: named, described: false };
-  if (/MOTOR\s*YAG(LAR)?I/.test(upper(name))) {
+  // The description's grade counts only for the bare title (optionally with a short maker suffix: "MOTOR YAGI GM"), never for
+  // "MOTOR YAGI POMPASI" and the like.
+  if (/^MOTOR\s*YAG(LAR)?I(\s+[A-Z]{2,3})?$/.test(folded.trim())) {
     const described = productOilSpec(name, `${specifications} ${description}`);
     if (described) return { spec: described, described: true };
   }

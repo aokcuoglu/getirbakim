@@ -129,7 +129,7 @@ test("engine oil listing: grade in the name, in the description, or a bare title
   assert.equal(listed("MOTOR YAGI", "20W50 1 LITRE")?.described, true);
   assert.deepEqual(listed("MOTOR YAGI", "PREMIUM A5/B5 5W-30 208L")?.spec?.acea, ["A5/B5"]);
   assert.deepEqual(listed("MOTOR YAGI", "SAE-50 7 LITRE")?.spec?.viscosities, ["50"]);
-  // The grade in the name: the description is not read.
+  // The grade in the name: the grade is not read from the description (the pack size may be, see oilPackLitresOf).
   const named = listed("MOTOR YAGI : FMY 1 5W/30 (PLS, 7L)", "10W-40");
   assert.deepEqual(named?.spec?.viscosities, ["5W-30"]);
   assert.equal(named?.described, false);
@@ -140,6 +140,11 @@ test("engine oil listing: grade in the name, in the description, or a bare title
   // Not oils: original-part rows (no description), parts of the engine, other fluids.
   assert.equal(listed("O:MOTOR YAGI"), null);
   assert.equal(listed("OMOTORYAGI"), null);
+  assert.equal(listed("O:MOTOR YAGI", "5W-30 4L"), null);
+  assert.equal(listed("OMOTORYAGI", "5W30"), null);
+  assert.equal(listed("MOTOR YAGI POMPASI", "FOCUS 1.6 5W-30"), null);
+  assert.deepEqual(listed("MOTOR YAGI GM", "5W30 5 LT- DEXOS 1")?.spec?.viscosities, ["5W-30"]);
+  assert.ok(listed("CASTROL EDGE 5W-30 YENI ETIKET"));
   for (const name of ["MOTOR YAGI ARA KARTERI", "KARTER KOMPLE", "SEVIYE SENSORU", "SICAKLIK SENSORU", "SOGUTUCUSU CONTA",
     "SIZINTI ONLEYICI", "TOTAL Şanzıman Yağı 75W-90 Motor Yağı", "DEXRON Iii ATF Motor Yağı", "HIDROLIK YAGI 10W", "AMPUL 12V 5W 21", "10 NUMARA YAG KRAFTVOLL SAE 10W 16 LT"])
     assert.equal(listed(name, "5W-30"), null, name);

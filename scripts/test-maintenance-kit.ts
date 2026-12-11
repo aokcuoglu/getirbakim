@@ -176,6 +176,9 @@ test("a plain \"motor yağı\" title reads its pack size from the description", 
   assert.equal(oilPackLitresOf({ name: "MOTOR YAGI", description: "20W50 4 LITRE" }), 4);
   assert.equal(oilPackLitresOf({ name: "Motor Yağı", description: "5W-30 1LT" }), 1);
   assert.equal(oilPackLitresOf({ name: "MOTOR YAGI", description: "5W-30 BULK" }), null);
+  // A multi-pack in a description is the box configuration, not a pack size.
+  assert.equal(oilPackLitresOf({ name: "MOTOR YAGI", description: "5W-30 12X1L TU" }), null);
+  assert.equal(oilPackLitresOf({ name: "MOTOR YAGI", description: "10W-40 4X5L TU" }), null);
   // A descriptive name never reads the description.
   assert.equal(oilPackLitresOf({ name: "CASTROL EDGE 5W-30 4L", description: "1 LITRE" }), 4);
   assert.equal(oilPackLitresOf({ name: "CASTROL EDGE 5W-30", description: "1 LITRE" }), null);

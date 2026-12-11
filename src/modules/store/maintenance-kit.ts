@@ -78,7 +78,9 @@ export function oilPackLitres(name: string): number | null {
 export function oilPackLitresOf(oil: { name: string; description?: string | null }): number | null {
   const own = oilPackLitres(oil.name);
   if (own !== null || !oil.description) return own;
-  return /MOTOR\s*YA[GĞ](LAR)?[Iıİ]/i.test(oil.name.toLocaleUpperCase("tr").replace(/İ/g, "I")) ? oilPackLitres(oil.description) : null;
+  if (!/MOTOR\s*YA[GĞ](LAR)?[Iıİ]/i.test(oil.name.toLocaleUpperCase("tr").replace(/İ/g, "I"))) return null;
+  // "12X1L TU" in a description is the supplier's box configuration (priced per unit), not a pack size.
+  return /\d\s*[X×]\s*\d/i.test(oil.description) ? null : oilPackLitres(oil.description);
 }
 /** Packs needed to reach the vehicle's oil capacity (one when the pack size is unknown). */
 export function oilPackQuantity(capacityLitres: number, packLitres: number | null) {
