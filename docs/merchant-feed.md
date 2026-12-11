@@ -52,9 +52,9 @@ Snapshot modunda (`commerce_settings.basbug_checkout_mode='snapshot'`) her tedar
 | `g:image_link` | Seçilen görselin mutlak adresi (`/api/product-media/<id>`). |
 | `g:availability` | `in_stock` |
 | `g:condition` | `new` |
-| `g:price` | KDV dahil TRY, `1234.50 TRY` biçiminde. Kampanyada kampanyanın yerini aldığı liste fiyatı yazılır. |
-| `g:sale_price` | Yalnız kampanyada: kampanya fiyatı. |
-| `g:sale_price_effective_date` | Kampanyanın bitişi varsa: `<üretim anı>/<bitiş>` (ISO 8601, UTC, saniye hassasiyetinde: `2026-11-17T10:00:00Z/2026-11-20T21:00:00Z`). |
+| `g:price` | KDV dahil TRY, `1234.50 TRY` biçiminde. Vitrin kartı üstü çizili referansı gösteriyorsa (kampanya, #1908) yasal referans fiyat; aksi halde satış fiyatı. |
+| `g:sale_price` | Yalnız kartın üstü çizili referansı gösterdiği kampanyada: kampanya (satış) fiyatı, `999.00 TRY`. |
+| `g:sale_price_effective_date` | `g:sale_price` ile birlikte: `<indirimin ilk günü 00:00>/<kampanya bitişi>`, dakika hassasiyetinde ISO 8601, sabit `+0300` (İstanbul): `2026-11-15T00:00+0300/2026-11-21T00:00+0300`. Bitiş dakikaya aşağı yuvarlanır; aralık boşsa ikisi de yazılmaz. |
 | `g:brand` | Mağazada görünen marka. "Belirtilmemiş" ise yazılmaz. |
 | `g:mpn` | Görünen parça no, marka öneki olmadan (`numberWithoutBrand`), en çok 70 karakter; boşsa yazılmaz. |
 | `g:gtin` | Yöneticinin girdiği ilk geçerli barkod (GTIN-8/12/13/14, kontrol basamağıyla, `gtin_valid`). Yoksa Dinamik `barkod1..3` içinde geçerli **tek** GTIN. Birden çok farklı geçerli barkod varsa yazılmaz. Dinamik'in yanlış barkodu gizlenemez; doğrusu yönetici barkodu olarak eklenince o kullanılır. |
@@ -63,9 +63,13 @@ Snapshot modunda (`commerce_settings.basbug_checkout_mode='snapshot'`) her tedar
 | `g:product_type` | Mağaza kategori yolu, `Fren Sistemi > Balata` biçiminde. Yöneticinin kategorisi, yoksa güvenilir zenginleştirmenin Trodo kategorisi kullanılır. |
 | `g:shipping` | **Yazılmaz.** Kargo ve iade Merchant Center hesabında tanımlanır (aşağıda). |
 
-B2B (servis) indirimi beslemeye hiçbir yoldan girmez: koşu hesap, oturum ya da indirim okumaz.
+B2B (servis) indirimi beslemeye hiçbir yoldan girmez: koşu hesap ya da oturum okumaz; kampanya fiyatı da herkese açık (anonim) perakende fiyatıdır.
 
-Manifest (`feeds/google.json`) ayrıca `imageRule: { replaced, dropped }` taşır: görsel kuralı yüzünden sıradaki görsele geçen ve görselsiz kalıp `noImage` sayılan satır sayısı. Eski manifestlerde alan yoktur.
+Manifest (`feeds/google.json`) ayrıca `imageRule: { replaced, dropped }` taşır: görsel kuralı yüzünden sıradaki görsele geçen ve görselsiz kalıp `noImage` sayılan satır sayısı. Eski manifestlerde alan yoktur. `sale`: `g:sale_price` yazılan öğe sayısı (eski manifestlerde yoktur).
+
+### Kampanya fiyatı (#1908)
+
+Sahip kararı (2026-12-11): besleme, vitrinle aynı kapıyı (`shownReference`, `src/modules/store/discount-rule.ts`, perakende varsayılanları) kullanır. Kart üstü çizili yasal referansı gösteriyorsa `g:price` = referans, `g:sale_price` = kampanya fiyatı, `g:sale_price_effective_date` = indirimin ilk günü / kampanya bitişi; göstermiyorsa satır eskisi gibi yalnız satış fiyatıyla yazılır. Böylece Merchant Center'daki fiyat, vitrinde çizili gösterilen fiyatla tutarlıdır. Kabul edilen gecikme: indirim satırı saatlik kayıtla erken kapanırsa (fiyat referansa ulaştı, kampanya kaldırıldı) besleme sonraki koşuya (günlük) kadar eski `sale_price` ile kalabilir.
 
 ## Filigranlı görseller (#1670)
 
@@ -104,7 +108,7 @@ npm run test:merchant-feed      # birim + izole şema testleri (ortak veritaban�
 Çıktı tek satır JSON'dur. Alanlar:
 
 - `feed`: `completed`, `failed`, `skipped` ya da `disabled`.
-- `items`, `checked`
+- `items`, `checked`, `sale` (`g:sale_price` yazılan öğe sayısı)
 - `skipped`: elenme nedenlerine göre sayılar (`demo`, `noPrice`, `notAvailable`, `noImage`).
 - `missing`: dizine açık olup satılabilir katalogda bulunmayanlar. Bunlar `noPrice` içinde de sayılır. Dinamik'in yalnız fiyat listesindeki kodlarının kartları (#1068; #1742'den beri dizine de kapalıdır) beslemenin sorgusuna hiç girmez, burada sayılmaz.
 - `checkoutMode`, `bytes`, `ms`, varsa `previousItems`, `note`, `reason`, `error`.
