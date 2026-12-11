@@ -998,8 +998,7 @@ async function stockScope(source:StockScopeSource,max:number):Promise<{read:Stat
 const facetKeys:ReadonlySet<string>=new Set(facetSpecificationKeys);
 /**
  * The listed products a garage-narrowed listing keeps whatever the vehicle (#1905): the products of the vehicle-independent
- * flagged category subtrees, read per top-most flagged root with categoryListingIds (the members of its category page, so
- * the category-ids entries a category page loads are reused). `selected` limits it to the part inside the selected category
+ * flagged category subtrees, with the members of a category page (categoryProductIds plus the engine oils recognised by name). `selected` limits it to the part inside the selected category
  * (independentCategoryIds), `tree` is the caller's category tree. No flagged category in the listing, or
  * LISTING_INDEPENDENT_FITS=0, gives the shared empty scope: the listing's queries are then exactly the fit-only ones. A set
  * over independentScopeMaxIds is not used (logged): it would slow every vehicle listing. Cached per category set, reloaded
@@ -1017,8 +1016,11 @@ async function independentFitScope(selected?:number,tree?:StoreCategory[]):Promi
  if(!categoryIds.length)return noIndependent;
  return cachedIndependent(categoryIds.join(","),async()=>{
   const members=new Set(categoryIds);
-  const roots=all.filter(c=>members.has(c.id)&&!c.path.some(id=>id!==c.id&&members.has(id)));
-  const ids=[...new Set((await Promise.all(roots.map(root=>categoryListingIds(root,all)))).flat())];
+  // One read for the whole set (and the name-recognised oils beside it): the 30 flagged roots of the dev tree, read as 30 category
+  // pages each, were shed by the foreground gate (limit 6) and sequentially would take longer than this one statement.
+  const legacy=Object.entries(legacyCategoryIds).filter(([,id])=>members.has(id)).map(([slug])=>slug);
+  const [linked,oils]=await Promise.all([categoryProductIds(legacy,categoryIds),members.has(engineOilCategoryId)?engineOilIds():[]]);
+  const ids=[...new Set([...linked,...oils])];
   if(ids.length>independentScopeMaxIds){
    console.warn(`Independent products not kept in vehicle listings: ${ids.length} ids over ${independentScopeMaxIds} (categories ${categoryIds.slice(0,5).join(",")})`);
    return noIndependent;
