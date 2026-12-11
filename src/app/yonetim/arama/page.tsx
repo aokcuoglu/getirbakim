@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Bot, Check, CircleAlert, CircleCheck, ExternalLink, MousePointerClick, Plus, Search, SearchX, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
+import { Bot, Check, CircleAlert, CircleCheck, ExternalLink, Gauge, MousePointerClick, Plus, Search, SearchX, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
 import { normalizeSearchParams, type SearchParams } from "@/lib/search-params";
 import { requireAdmin } from "@/modules/auth/session";
 import { loadCustomSynonyms, loadNoClickSearches, loadSearchStats, loadSearchTotals, searchStatsLimit, searchStatsPeriods, type SearchStatsPeriod, type SearchStatsTab } from "@/modules/search/analytics";
@@ -44,7 +44,7 @@ function DailyCapBadge({ requests, limit }: { requests: number; limit: number })
   const share = (requests / limit) * 100;
   if (share >= 100) return <StatusBadge tone="error" icon={CircleAlert}>Sınır doldu</StatusBadge>;
   if (share >= 80) return <StatusBadge tone="warning" icon={TriangleAlert}>%{percent(share)} · sınıra yakın</StatusBadge>;
-  return <StatusBadge tone="neutral">%{percent(share)}</StatusBadge>;
+  return <StatusBadge tone="neutral" icon={Gauge}>%{percent(share)}</StatusBadge>;
 }
 
 function QueryCell({ query, mode }: { query: string; mode: SearchMode }) {
@@ -99,7 +99,7 @@ export default async function SearchAnalytics({ searchParams }: { searchParams: 
   return <div className="flex flex-col gap-6">
     <div className="flex flex-wrap items-center justify-between gap-4">
       <div className="flex min-w-0 flex-col gap-1">
-        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Arama</h1><PageHelp><p>Mağazada yapılan aramalar (yalnız sorgu metni ve sayılar tutulur; kişisel veri yok, 180 gün saklanır). Sonuçsuz kalan sorgular için eş anlamlı ekleyerek aynı parçanın farklı yazılışlarını birbirine bağla.</p><p>Sonuçsuz aramalar: yalnız son aramasında hâlâ sonuç bulunamayan sorgular; eş anlamlı eklenip sorgu yeniden aranınca listeden düşer.</p><p>Tıklanmayan aramalar: sonuç bulan ama hiçbir ürünün açılmadığı aramalar. Bir aramada en çok bir tıklama sayılır; yalnız sayı tutulur, kişi ya da cihaz bilgisi tutulmaz. Sayım özelliğin yayına alındığı günden başlar. Tıklamayı tarayıcı bildirir ve doğrulanmaz; oran yaklaşık bir göstergedir.</p><p>“İlk sayfada çeviri adlı”: tür adı içeren sorgularda ilk sayfada (24 kart) İngilizce tedarikçi adı Türkçeye çevrilerek gösterilen ürün sayısı. Yaklaşık bir ölçüdür; tür adı içermeyen sorgularda ve kod aramalarında “—” görünür.</p><p>Asistan: Parça Asistanı&apos;na sorulan sorular gün gün. Soru metni ve kimin sorduğu tutulmaz; günlük sayılar, sonuçlar ve token toplamları {formatNumber(assistantGlobalRetentionDays)} gün, kullanıcı sayımı için özetlenmiş hesap anahtarları {formatNumber(assistantAccountRetentionDays)} gün saklanır. Günlük sınır yüzdesi bugünkü sınıra (günde {formatNumber(dailyLimit)} soru) göre hesaplanır. Sonuç sayımları (ürün bulundu, netleştirme, konu dışı, sonuç yok, sınıra takılan, hata) özelliğin yayına alındığı günden başlar. Tahmini maliyet token sayısı × liste fiyatıdır (USD); fatura değildir.</p></PageHelp></div>
+        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Arama</h1><PageHelp><p>Mağazada yapılan aramalar (yalnız sorgu metni ve sayılar tutulur; kişisel veri yok, 180 gün saklanır). Sonuçsuz kalan sorgular için eş anlamlı ekleyerek aynı parçanın farklı yazılışlarını birbirine bağla.</p><p>Sonuçsuz aramalar: yalnız son aramasında hâlâ sonuç bulunamayan sorgular; eş anlamlı eklenip sorgu yeniden aranınca listeden düşer.</p><p>Tıklanmayan aramalar: sonuç bulan ama hiçbir ürünün açılmadığı aramalar. Bir aramada en çok bir tıklama sayılır; yalnız sayı tutulur, kişi ya da cihaz bilgisi tutulmaz. Sayım özelliğin yayına alındığı günden başlar. Tıklamayı tarayıcı bildirir ve doğrulanmaz; oran yaklaşık bir göstergedir.</p><p>“İlk sayfada çeviri adlı”: tür adı içeren sorgularda ilk sayfada (24 kart) İngilizce tedarikçi adı Türkçeye çevrilerek gösterilen ürün sayısı. Yaklaşık bir ölçüdür; tür adı içermeyen sorgularda ve kod aramalarında “—” görünür.</p><p>Asistan: Parça Asistanı&apos;na sorulan sorular gün gün. Soru metni ve kimin sorduğu tutulmaz; günlük sayılar, sonuçlar ve token toplamları {formatNumber(assistantGlobalRetentionDays)} gün, kullanıcı sayımı için özetlenmiş hesap anahtarları {formatNumber(assistantAccountRetentionDays)} gün saklanır; daha eski günlerde kullanıcı sayısı “—” görünür. Günlük sınır yüzdesi bugünkü sınıra (günde {formatNumber(dailyLimit)} soru) göre hesaplanır. Sonuç sayımları (ürün bulundu, netleştirme, konu dışı, sonuç yok, sınıra takılan, hata) özelliğin yayına alındığı günden başlar. Tahmini maliyet token sayısı × liste fiyatıdır (USD); fatura değildir.</p></PageHelp></div>
       </div>
       <PeriodSwitch periods={searchStatsPeriods} value={days} hrefFor={period => href(tab, period)}/>
     </div>
@@ -171,12 +171,13 @@ export default async function SearchAnalytics({ searchParams }: { searchParams: 
             <TableBody>{assistant.rows.map(row => {
               const cost = estimatedCostUsd(model, row.input_tokens, row.output_tokens);
               return <TableRow key={row.day}>
-                <TableCell className="tabular-nums" value={row.day}>{formatDay(row.day)}</TableCell>
+                <TableCell className="tabular-nums">{formatDay(row.day)}</TableCell>
                 <TableCell className="text-right tabular-nums" value={String(row.requests)}>{formatNumber(row.requests)}</TableCell>
-                <TableCell value={String(row.requests / dailyLimit)}><DailyCapBadge requests={row.requests} limit={dailyLimit}/></TableCell>
-                {([row.users, row.answered, row.clarified, row.off_topic, row.no_match, row.limited, row.failed, row.input_tokens, row.output_tokens] as const).map((value, index) =>
+                <TableCell value={String(row.requests)}><DailyCapBadge requests={row.requests} limit={dailyLimit}/></TableCell>
+                <TableCell className="text-right tabular-nums" value={row.users === null ? "" : String(row.users)}>{row.users === null ? "—" : formatNumber(row.users)}</TableCell>
+                {([row.answered, row.clarified, row.off_topic, row.no_match, row.limited, row.failed, row.input_tokens, row.output_tokens] as const).map((value, index) =>
                   <TableCell key={index} className="text-right tabular-nums" value={String(value)}>{formatNumber(value)}</TableCell>)}
-                <TableCell className="text-right tabular-nums" value={String(cost ?? -1)}>{usd(cost)}</TableCell>
+                <TableCell className="text-right tabular-nums" value={cost === null ? "" : String(Math.round(cost * 1e6))}>{usd(cost)}</TableCell>
               </TableRow>;
             })}</TableBody>
           </Table> : <Empty>

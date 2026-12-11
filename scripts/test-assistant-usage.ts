@@ -43,3 +43,11 @@ test("daily rows come from the global row; users are distinct hashed keys with a
   assert.equal(month.rows[2].users, 1);
   assert.equal(month.users, 4);
 });
+
+test("a day whose account rows are pruned shows no user count", withDb, async () => {
+  const pool = schema!.pool;
+  await pool.query("TRUNCATE ai_search_usage");
+  await pool.query(`INSERT INTO ai_search_usage (day,key,requests) VALUES (${day(35)},'global',2),(${day(35)},'acct-a',2),(${day(36)},'global',4)`);
+  const { rows } = await loadAssistantUsage(90);
+  assert.deepEqual(rows.map(row => [row.day, row.users]), [[await isoDay(35), 1], [await isoDay(36), null]]);
+});
