@@ -266,6 +266,31 @@ test("a model page without a listed product is a 404", async () => {
   assert.equal(await load.findListing({ make: "vw", model: "no-such-model", search: {} }), null);
 });
 
+test("a garage vehicle of another model does not narrow a model page (#1903)", async () => {
+  const { listingGarageScope } = await import("../src/modules/store/garage-model-scope");
+  const [golf] = (await groups.getVehicleModelGroups("1")).filter(group => group.slug === "golf-7");
+  const requested = { make: "vw", model: "golf-7", fits: "vehicle" as const, q: "fren" };
+  // A series merged into the unit keeps the vehicle's type and fits.
+  assert.deepEqual(listingGarageScope(golf, { typeId: "111", modelId: "11" }, requested), { otherModel: false, typeId: "111", params: requested });
+  // Another model's vehicle reads as no vehicle; other params stay.
+  for (const fits of ["vehicle", "unverified"] as const) {
+    const scoped = listingGarageScope(golf, { typeId: "200", modelId: "20" }, { ...requested, fits });
+    assert.deepEqual(scoped, { otherModel: true, typeId: null, params: { ...requested, fits: undefined } });
+  }
+  // No model page, or a free-text vehicle: never "another model"; an unverified filter without a type is dropped as before.
+  assert.equal(listingGarageScope(undefined, { typeId: "200", modelId: "20" }, requested).otherModel, false);
+  assert.deepEqual(listingGarageScope(golf, { typeId: null, modelId: null }, { ...requested, fits: "unverified" }), { otherModel: false, typeId: null, params: { ...requested, fits: undefined } });
+});
+
+test("a model's listed page is the link for a garage vehicle of that model (#1903)", async () => {
+  const { garageModelPage } = await import("../src/modules/store/garage-model-page.server");
+  assert.equal(await garageModelPage("20"), "/yedek-parca/vw/polo-6");
+  assert.equal(await garageModelPage("11"), "/yedek-parca/vw/golf-7");
+  assert.equal(await garageModelPage("30"), null);
+  assert.equal(await garageModelPage("999"), null);
+  assert.equal(await garageModelPage("x"), null);
+});
+
 test("a model page with fewer than 10 products is noindex, with 10 or more it is indexable", async () => {
   const polo = (await load.findListing({ make: "vw", model: "polo-6", search: {} }))!;
   assert.equal(polo.plainTotal, 2);
