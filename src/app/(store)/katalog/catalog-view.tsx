@@ -15,6 +15,8 @@ import { browseProducts,isPlainSearch,catalogFacets,productsFittingVehicle,servi
 import { fitmentVehicle } from "@/modules/store/fitment-level.server";
 import { currentAccount } from "@/modules/auth/session";
 import { currentVehicle } from "@/modules/store/garage";
+import { listingGarageScope } from "@/modules/store/garage-model-scope";
+import { garageModelPage } from "@/modules/store/garage-model-page.server";
 import { garageTitleVehicle } from "@/modules/store/shopper-vehicle.server";
 import { GarageButton } from "@/components/garage/garage-button";
 import { CatalogSidebar,CatalogResults,CatalogFilterSheet } from "@/components/catalog-controls";
@@ -96,9 +98,8 @@ function CatalogFinder({compact,home,query,vehicle,unitCategory,unitNotes,catego
 export async function CatalogView({params:requested,make,model,plainTotal,manufacturer,manufacturerTotal,vehicleMatch}:{params:CatalogQuery;make?:VehicleBrand;model?:VehicleModelGroup;plainTotal?:number;manufacturer?:{name:string;slug:string};manufacturerTotal?:number;vehicleMatch?:VehicleOnlyMatch|null}) {
  const vehicle=await currentVehicle();
  const resolvedVehicle=await fitmentVehicle(vehicle);
- const vehicleTypeId=resolvedVehicle?.typeId ?? null;
- // fits=unverified (#1867) means "not linked to the garage vehicle": without a vehicle it reads as the plain listing.
- const params:CatalogQuery=requested.fits==="unverified"&&!vehicleTypeId?{...requested,fits:undefined}:requested;
+ // Another model's garage vehicle does not narrow a model page's listing (#1903): it reads as no vehicle (see listingGarageScope).
+ const {otherModel,typeId:vehicleTypeId,params}=listingGarageScope(model,resolvedVehicle,requested);
  // A garage vehicle narrows the listing to its fits (#1761): the listing, its count, facets and pages are the fits=vehicle
  // listing whenever it holds a product, read next to the plain listing's other data. When nothing in the listing fits, the
  // plain listing is read instead and the fit note says so. The URL stays the plain listing's (its links, chips, canonical).
@@ -110,7 +111,7 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
  // A maintenance-kit search ("clio 6 bakım seti") shows the Bakım Robotu block above its first page (#1862); other searches read nothing extra.
  const kitIntent=isPlainSearch(params)&&askedFirstPage?kitSearchIntent(params.q!,params.searchBy==="code"?"code":"all"):null;
  const listing=async(query:CatalogQuery)=>Promise.all([browseProducts(query,{vehicleTypeId}),catalogFacets(query,{vehicleTypeId})]);
- const [[fitsResult,fitsFacets],account,vehicleBrands,oilSpec,kitTarget]=await Promise.all([listing(autoFits?{...params,fits:"vehicle"}:params),currentAccount(),getVehicleBrands(),getVehicleOilSpec(vehicleTypeId),kitIntent?kitSearchTarget(kitIntent,vehicle,resolvedVehicle):null]);
+ const [[fitsResult,fitsFacets],account,vehicleBrands,oilSpec,kitTarget,garagePage]=await Promise.all([listing(autoFits?{...params,fits:"vehicle"}:params),currentAccount(),getVehicleBrands(),getVehicleOilSpec(vehicleTypeId),kitIntent?kitSearchTarget(kitIntent,vehicle,resolvedVehicle):null,otherModel?garageModelPage(resolvedVehicle!.modelId!):null]);
  const narrowed=autoFits&&fitsResult.total>0;
  const [result,facetData]=autoFits&&!narrowed?await listing(params):[fitsResult,fitsFacets];
  // The listing data loaded without throwing: the proxy may admit this URL while the gate is saturated (#1485).
@@ -197,7 +198,9 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
  // Engine-oil listings: the oil categories, an oil filter, or a search for engine oil or a grade ("5w30").
  const oilListing=oilFilters.size>0||Boolean(category&&(category.path.includes(engineOilCategoryId)||category.id===legacyCategoryIds.yag))||/motor\s*ya[gğ]|\b\d{1,2}w-?\d{2}\b/i.test(params.q??"");
  const yearNote=modelYear>0&&modelName&&<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span><strong>{modelYear} model yılı {makeName} {modelLabels!.model}</strong> motorlarına bağlı {result.total.toLocaleString("tr-TR")} ürün listeleniyor. Kartta motor yazıyorsa ruhsatındaki silindir hacmi ve motor gücüyle (kW) karşılaştır; yazmıyorsa o yılın tüm motorlarına uyar. <Link className="font-semibold text-primary hover:underline" href={listingHref({year:undefined})}>Tüm model yılları</Link></span></p>;
- const fitNote=!modelYear&&vehicle&&!result.searchTooShort&&(vehicleTypeId
+ // The garage vehicle belongs to another model than this model page (#1903): say the list is the model's and offer the two ways on.
+ const modelNote=otherModel&&modelName&&<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span>Garajındaki araç: <strong>{vehicleName}</strong>. Bu sayfa <strong>{modelName}</strong> için; liste garaj aracına göre daraltılmadı. <GarageButton vehicle={null} variant="product" label="Bu modelin motorunu seç" initialQuery={`${makeName} ${modelLabels!.model}`} className="inline w-auto font-semibold"/>{garagePage&&<> · <Link className="font-semibold text-primary hover:underline" href={garagePage}>Garaj aracına göre göster</Link></>}</span></p>;
+ const fitNote=!otherModel&&!modelYear&&vehicle&&!result.searchTooShort&&(vehicleTypeId
   ?!(params.fits||narrowed)&&products.length>0&&!result.vehicleScope&&<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span>Bu listede garajındaki <strong>{vehicleName}</strong> aracına bağlı ürün bulunamadı. Ürünlerin uyumunu ürün sayfasında veya OEM numarasıyla kontrol et.</span></p>
   :<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span>Garajındaki <strong>{vehicleName}</strong> için uyum kontrolü yapılamıyor; aracını marka ve modelden seçersen uyan ürünleri gösterebiliriz.</span></p>);
  const oilBanner=oilSpec&&oilListing&&vehicleName&&<VehicleOilBanner spec={oilSpec} vehicleName={vehicleName} active={oilFilters} total={result.total}
@@ -256,7 +259,7 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
      <div className="min-w-0">
      {kitIntent&&kitTarget&&<KitSearchBlock target={kitTarget} size={kitIntent.size} href={size=>kitSearchHref({vehicleText:kitTarget.state==="engine"?kitIntent.vehicleText:"",size})} vehicle={shownVehicle(vehicle)}/>}
      {vehicleMatch&&<VehicleSearchBlock match={vehicleMatch} query={params.q!}/>}
-     {tooShort}{correction}{vehicleNotice}{oilBanner}{fitFilter}{unverifiedNote}{yearNote}{fitNote}
+     {tooShort}{correction}{vehicleNotice}{oilBanner}{fitFilter}{modelNote}{unverifiedNote}{yearNote}{fitNote}
     {!filtered&&!manufacturer&&<><CatalogCategoryChips categories={subcategories} makeSlug={params.make} modelSlug={modelSlug}/><CategoryCards className="mt-0 mb-8 max-[768px]:hidden" categories={subcategories} makeSlug={params.make} modelSlug={modelSlug}/></>}
      <CatalogResults count={result.total} page={result.page} pages={result.pages} pageSize={result.pageSize} params={params} defaultView={defaultListingView(account)}
       filters={<CatalogFilterSheet brands={facetData.brands} facets={facetData.attributes} chipFacets={chipFacets} params={params} count={result.total} vehicleName={vehicleName||undefined}/>}
