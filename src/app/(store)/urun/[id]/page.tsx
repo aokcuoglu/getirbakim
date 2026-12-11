@@ -256,13 +256,13 @@ export default async function Detail({ params, searchParams }: { params: Promise
   // Payment options (#886) for this item's own price; only shown when installments are on and it can be bought.
   const paymentOptions = product.price_kurus === null || product.unavailable ? []
     : installmentOptions(installments, servicePrice(product.price_kurus, isB2B ? account!.discount_percent : 0));
-  const storeCategories=await getStoreCategories();
+  const [storeCategories,fitSettings]=await Promise.all([getStoreCategories(),getCategoryFitSettings().catch(error=>{console.error("Category fit settings skipped",error instanceof Error?error.message:error);return [];})]);
   // An admin's category (#575) replaces the enrichment's.
   const leafId=override?.category_id ?? enrichment?.categories[0]?.id;
   const productCategoryPath=leafId?categoryPath(storeCategories,leafId):[];
   const category = categories.find(c => c.slug === product.category);
   // A vehicle-independent category (oils, tools, accessories; #1875) shows no negative fit notice.
-  const fitIndependent = categoryFitRule(productCategoryPath.at(-1)?.path ?? storeCategories.find(node => node.id === (category && legacyCategoryIds[category.slug]))?.path ?? [], await getCategoryFitSettings()).vehicleIndependent;
+  const fitIndependent = categoryFitRule(productCategoryPath.at(-1)?.path ?? storeCategories.find(node => node.id === (category && legacyCategoryIds[category.slug]))?.path ?? [], fitSettings).vehicleIndependent;
   const price = product.price_kurus === null ? null : money(servicePrice(product.price_kurus!, isB2B ? account!.discount_percent : 0));
   // A running campaign (#580) shows its price and end date; the struck-through regular price stays hidden until the
   // 30-day lowest price reference exists (#1887, #1872).

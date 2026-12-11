@@ -55,7 +55,7 @@ export default async function FitmentCoverage() {
           <Table>
             <TableHeader><TableRow>
               <TableHead>Kategori</TableHead><TableHead>Üst kategori</TableHead><TableHead className="text-right">Listelenen</TableHead><TableHead className="text-right">Motor düzeyi</TableHead>
-              <TableHead className="text-right">Yalnız açıklama</TableHead><TableHead className="text-right">Uyumsuz</TableHead><TableHead>Kapsam</TableHead><TableHead>Araçtan bağımsız</TableHead><TableHead>Doğrulanmamış bölümünü gizle</TableHead><TableHead>Araçtan bağımsız</TableHead><TableHead>Doğrulanmamış bölümünü gizle</TableHead>
+              <TableHead className="text-right">Yalnız açıklama</TableHead><TableHead className="text-right">Uyumsuz</TableHead><TableHead>Kapsam</TableHead><TableHead>Araçtan bağımsız</TableHead><TableHead>Doğrulanmamış bölümünü gizle</TableHead>
             </TableRow></TableHeader>
             <TableBody>{rows.map(row => {
               const share = coverageShare(row), tone = coverageTone(share, row.products);
@@ -73,15 +73,15 @@ export default async function FitmentCoverage() {
                 <TableCell className="text-right tabular-nums" value={row.products - row.engine - row.descriptionOnly}>{formatNumber(row.products - row.engine - row.descriptionOnly)}</TableCell>
                 <TableCell value={share.toFixed(1)}><StatusBadge tone={tone}>%{formatDecimal(share, 1)} · {coverageLabel(tone)}</StatusBadge></TableCell>
                 {row.categoryId !== uncategorisedId ? <>
-                  <TableCell value={rule.vehicleIndependent ? "Açık" : "Kapalı"}><div className="flex items-center gap-2">
-                    <CategoryFitSwitch categoryId={row.categoryId} categoryName={row.name} field="vehicleIndependent" checked={rule.vehicleIndependent} disabled={inherited(rule.independentFrom, ownIndependent)}/>
+                  <TableCell value={!rule.vehicleIndependent ? "Kapalı" : inherited(rule.independentFrom, ownIndependent) ? "Açık (üst kategoriden)" : "Açık"}><div className="flex items-center gap-2">
+                    <CategoryFitSwitch categoryId={row.categoryId} categoryName={row.name} field="vehicleIndependent" checked={rule.vehicleIndependent} inherited={inherited(rule.independentFrom, ownIndependent)}/>
                     {inherited(rule.independentFrom, ownIndependent) && <Badge variant="outline">Üst kategoriden</Badge>}
                   </div></TableCell>
-                  <TableCell value={rule.hideUnverified ? "Açık" : "Kapalı"}><div className="flex items-center gap-2">
-                    <CategoryFitSwitch categoryId={row.categoryId} categoryName={row.name} field="hideUnverified" checked={rule.hideUnverified} disabled={rule.vehicleIndependent || inherited(rule.hideFrom, ownHide)}/>
+                  <TableCell value={!rule.hideUnverified ? "Kapalı" : inherited(rule.hideFrom, ownHide) ? "Açık (üst kategoriden)" : "Açık"}><div className="flex items-center gap-2">
+                    <CategoryFitSwitch categoryId={row.categoryId} categoryName={row.name} field="hideUnverified" checked={rule.hideUnverified} disabled={rule.vehicleIndependent} inherited={inherited(rule.hideFrom, ownHide)}/>
                     {!rule.vehicleIndependent && inherited(rule.hideFrom, ownHide) && <Badge variant="outline">Üst kategoriden</Badge>}
                   </div></TableCell>
-                </> : <><TableCell className="text-muted-foreground">—</TableCell><TableCell className="text-muted-foreground">—</TableCell></>}
+                </> : <><TableCell value="" className="text-muted-foreground">—</TableCell><TableCell value="" className="text-muted-foreground">—</TableCell></>}
               </TableRow>;
             })}</TableBody>
           </Table>
