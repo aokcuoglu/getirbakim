@@ -59,6 +59,7 @@ import { TrackViewItem } from "@/components/privacy/track-events";
 import { catalogItem } from "@/modules/analytics/events";
 import { breadcrumbJsonLd, productJsonLd, productTrail } from "@/modules/seo/structured-data";
 import { campaignEndText, listPrice, saleUntil } from "@/modules/store/best-offer";
+import { campaignWindowText, shownReference } from "@/modules/store/discount-rule";
 import { hasAdminContent, hasMinimumContent, productContent, productIndexable } from "@/modules/seo/indexing";
 import { productPriced } from "@/modules/seo/sitemap.server";
 import { productPath } from "@/modules/seo/product-path";
@@ -260,9 +261,10 @@ export default async function Detail({ params, searchParams }: { params: Promise
   const productCategoryPath=leafId?categoryPath(storeCategories,leafId):[];
   const category = categories.find(c => c.slug === product.category);
   const price = product.price_kurus === null ? null : money(servicePrice(product.price_kurus!, isB2B ? account!.discount_percent : 0));
-  // A running campaign (#580) shows its price and end date; the struck-through regular price stays hidden until the
-  // 30-day lowest price reference exists (#1887, #1872).
-  const campaignEnd = listPrice(product) === null ? null : saleUntil(product);
+  // A running campaign (#580) shows its price and dates. The struck-through price is the lowest price of the 10 days before
+  // the campaign began (an open discount, Yönetmelik m.14(3), #1872); a service account's own price has no reference.
+  const reference = product.price_kurus === null || isB2B ? null : shownReference(product);
+  const campaignEnd = reference || listPrice(product) === null ? null : saleUntil(product);
 
   const ownPartNumber = product.code.startsWith(`${product.brand} `) ? product.code.slice(product.brand.length + 1) : product.code;
   // Dinamik codes carry the brand ("BOSCH 0986424285"); the brand is printed next to the number already.
@@ -411,6 +413,9 @@ export default async function Detail({ params, searchParams }: { params: Promise
           </> : product.price_kurus === null ? <div><h2 className="text-xl leading-7 font-semibold">Fiyat bilgisi güncelleniyor</h2><p className="mt-1 text-muted-foreground">Güncel fiyat alındığında siparişe açılacak.</p></div> : <>
             {isB2B && <span className="text-xs text-muted-foreground">Servisine özel B2B fiyatı</span>}
             <p className="text-[32px] leading-10 font-extrabold tracking-[-.02em] tabular-nums">{price}</p>
+            {reference && <><p className="text-[15px] text-muted-foreground"><span className="sr-only">Önceki fiyat: </span><s>{money(reference.referenceKurus)}</s></p>
+              <p className="text-[13px] text-muted-foreground">Kampanya {campaignWindowText(reference.since, reference.until)}</p>
+              <p className="text-[13px] text-muted-foreground">Üstü çizili fiyat, indirimden önceki 10 günün en düşük fiyatıdır.</p></>}
             {campaignEnd && <p className="text-[13px] text-muted-foreground">Kampanya {campaignEndText(campaignEnd)} tarihine kadar</p>}
             <p className="mt-1 mb-4 text-[13px] text-muted-foreground">KDV dahil · <Link className="hover:text-primary hover:underline" href="/bilgi/teslimat">kargo ücreti hariç</Link></p>
             <PurchaseForm productId={product.offer_id ?? product.id} name={partName} available={product.available} maxQuantity={product.max_quantity} variant="product" price={price!} className="buy-form-card"/>

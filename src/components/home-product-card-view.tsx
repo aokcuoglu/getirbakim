@@ -16,6 +16,6 @@ export function HomeProductCardView({model: m}: {model: HomeProductCardModel}) {
       <Link className="home-card-category" href={m.categoryHref}>{m.categoryName}</Link>
       <Link className="home-card-title" href={m.href} title={m.title}>{m.name}</Link>
     </div>
-    <div className="home-card-price">{m.note?m.note.href?<Link className="home-card-note home-card-note-link" href={m.note.href}>{m.note.text}</Link>:<span className="home-card-note">{m.note.text}</span>:<><strong className="home-card-amount">{m.amount}</strong></>}</div>
+    <div className="home-card-price">{m.note?m.note.href?<Link className="home-card-note home-card-note-link" href={m.note.href}>{m.note.text}</Link>:<span className="home-card-note">{m.note.text}</span>:<><strong className="home-card-amount">{m.amount}</strong>{m.regular!==undefined&&<s className="home-card-regular"><span className="sr-only">Önceki fiyat: </span>{m.regular}</s>}{m.campaignWindow&&<span className="home-card-note block">Kampanya {m.campaignWindow}</span>}</>}</div>
   </article>;
 }

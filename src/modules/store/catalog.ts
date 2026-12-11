@@ -32,7 +32,7 @@ import {facetOptions} from './specification-translations';
 import {facetSpecificationKeys,selectedBrands,selectedAttributes,specificationLabel,type CatalogFacet} from './catalog-filters';
 import {engineOilCategoryId,parseOilFilters} from './vehicle-oil';
 import {engineOilIds,vehicleOilProductIds} from './vehicle-oil.server';
-import {compareOffers} from './best-offer';
+import {bestOffer} from './best-offer';
 import {manufacturerLabels} from './manufacturers.server';
 import {displayBrandSql,masterBrandJoinSql} from './display-brand-sql';
 import {prefetchedStockScopeMaxIds,stockClause,stockScopeMaxIds,type StockScope} from './stock-filter';
@@ -58,6 +58,8 @@ export type CatalogProduct = Omit<Product, "price_kurus" | "stock" | "category">
   * stock data, so never orderable; unlike other unavailable cards its page is indexed (productIndexable).
   */
  price_only?: boolean;
+ /** The open campaign discount of this listing (withBestOffers, #1872): the 10-day lowest price before the campaign and its first day. */
+ discount?: { referenceKurus: number; since: string };
 };
 // Prices and availability are calculated by the shared commerce view.
 export const catalogSql = "SELECT * FROM commerce_catalog WHERE source='store' OR company=ANY($1::text[])";
@@ -82,6 +84,23 @@ export async function getProduct(id: string): Promise<CatalogProduct | undefined
  * sellable offer the row is kept.
  */
 export async function withBestOffers<T extends CatalogProduct>(items: T[]): Promise<T[]> {
+ return withDiscounts(await withOffers(items));
+}
+/**
+ * A listing on a campaign carries its open lawful discount (#1872, commerce_price_discounts): the lowest price of the 10
+ * days before the campaign began, which a card may strike through (shownReference). One indexed read, and only when some
+ * listing is sale-priced.
+ */
+async function withDiscounts<T extends CatalogProduct>(items: T[]): Promise<T[]> {
+ const ids = items.filter(item => item.pricing_snapshot?.price_kind === "sale").map(item => item.id);
+ if (!ids.length) return items;
+ const rows = (await db.query<{ listing_id: string; reference_kurus: number; since: string }>(
+  "SELECT listing_id::text,reference_kurus,to_char(since,'YYYY-MM-DD') AS since FROM commerce_price_discounts WHERE closed_at IS NULL AND listing_id=ANY($1::uuid[])", [ids])).rows;
+ if (!rows.length) return items;
+ const byListing = new Map(rows.map(row => [row.listing_id, { referenceKurus: row.reference_kurus, since: row.since }]));
+ return items.map(item => byListing.has(item.id) ? { ...item, discount: byListing.get(item.id) } : item);
+}
+async function withOffers<T extends CatalogProduct>(items: T[]): Promise<T[]> {
  const ids = items.filter(item => item.source === "supplier" && !item.unavailable).map(item => item.id);
  if (!ids.length) return items;
  // Two reads, never a join against the view (#1135): the offer ids first, then their priced rows by id array. The
@@ -99,7 +118,7 @@ export async function withBestOffers<T extends CatalogProduct>(items: T[]): Prom
 /** `item` priced and stocked by the best of its grouped offers (`group`, priced rows of product_offers), as withBestOffers does. */
 export function withBestOffer<T extends CatalogProduct>(item: T, group: CatalogProduct[]): T {
  if (group.length < 2) return item;
- const best = group.filter(offer => offer.available && offer.price_kurus !== null).sort(compareOffers(item.id))[0];
+ const best = bestOffer(item.id, group);
  if (!best) return { ...item, offers: group.length };
  return { ...item, price_kurus: best.price_kurus, available: best.available, max_quantity: best.max_quantity, stock_label: best.stock_label,
   pricing_snapshot: best.pricing_snapshot, offer_id: best.id, offers: group.length };
