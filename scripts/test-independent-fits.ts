@@ -15,7 +15,7 @@ let epoch: typeof import("../src/modules/store/listing-epoch");
 let closeDb: () => Promise<void>;
 const ids: Record<string, string> = {};
 const [basbug] = storefrontCompanies();
-const GOLF = 340;
+const GOLF = 340, CLIO = 900;
 const context = { vehicleTypeId: String(GOLF) };
 
 let workStorage: typeof import("next/dist/server/app-render/work-async-storage.external").workAsyncStorage;
@@ -40,7 +40,7 @@ before(async () => {
   await schema.pool.query(`INSERT INTO vehicle_brands(id,name,display_name) VALUES(1,'VW','VW');
     INSERT INTO vehicle_models(id,brand_id,name,date_from,date_to) VALUES(10,1,'GOLF VII (5G1)','2012-08-01','2017-03-01');
     INSERT INTO vehicle_types(id,model_id,name,cc,fuel_type,fuel_name,hp,kwt,year_of_constr_from,search_text)
-     VALUES(${GOLF},10,'1.6 TDI',1598,'Diesel','Dizel',110,81,'2012-08-01','golf');
+     VALUES(${GOLF},10,'1.6 TDI',1598,'Diesel','Dizel',110,81,'2012-08-01','golf'),(${CLIO},10,'1.5 dCi',1461,'Diesel','Dizel',90,66,'2012-11-01','clio');
     INSERT INTO source_categories(source,category_id,parent_id,name,slug,path_ids,source_url,raw) VALUES
      ('trodo',3,NULL,'Yedek parçalar','yedek-parca','{3}','','{}'),('trodo',241,3,'Filtre','filtre','{3,241}','','{}'),
      ('trodo',252,3,'Fren','fren','{3,252}','','{}'),('trodo',956,NULL,'Yağ ve sıvılar','yag','{956}','','{}'),
@@ -172,4 +172,29 @@ test("a listing with no flagged category in it binds only the vehicle's fits", a
     await schema.pool.query("UPDATE storefront_category_fit_settings SET vehicle_independent=true WHERE category_id=956");
     await epoch.invalidateListings();
   }
+});
+
+test("a vehicle's own fit count leaves the independent products out, so a vehicle without fits is not narrowed", async () => {
+  // The fits=vehicle listing of a vehicle with no fit still holds the independent products...
+  assert.equal((await catalog.browseProducts({ fits: "vehicle" }, { vehicleTypeId: String(CLIO) })).total, 2);
+  // ...but its own count is zero on /katalog and on a search, so the page keeps the plain listing and the no-fit note.
+  assert.equal(await inRequest(() => catalog.vehicleOwnFitCount({}, String(CLIO))), 0);
+  assert.equal(await inRequest(() => catalog.vehicleOwnFitCount({ q: "FREN" }, String(CLIO))), 0);
+  assert.equal(await inRequest(() => catalog.vehicleOwnFitCount({}, String(GOLF))), 1);
+  assert.equal(await inRequest(() => catalog.vehicleOwnFitCount({ q: "FREN" }, String(GOLF))), 1);
+  assert.equal(await inRequest(() => catalog.vehicleOwnFitCount({ q: "CASTROL" }, String(GOLF))), 0);
+  assert.equal(await inRequest(() => catalog.vehicleOwnFitCount({ category: "yag" }, String(GOLF))), 0);
+});
+
+test("saving a switch says whether the value changed", async () => {
+  const settings = await import("../src/modules/store/category-fit-settings.server");
+  const admin = "00000000-0000-0000-0000-000000000001";
+  assert.equal(await settings.saveCategoryFitSetting({ categoryId: 4242, field: "vehicleIndependent", value: false }, admin), false);
+  assert.equal(await settings.saveCategoryFitSetting({ categoryId: 4242, field: "vehicleIndependent", value: true }, admin), true);
+  assert.equal(await settings.saveCategoryFitSetting({ categoryId: 4242, field: "vehicleIndependent", value: true }, admin), false);
+  assert.equal(await settings.saveCategoryFitSetting({ categoryId: 4242, field: "hideUnverified", value: true }, admin), true);
+  await withEnv("LISTING_INDEPENDENT_FITS", "0", async () => {
+    assert.equal(settings.keepsIndependent([{ categoryId: 956, vehicleIndependent: true, hideUnverified: true }], [{ id: 956, path: [956] }]), false);
+  });
+  assert.equal(settings.keepsIndependent([{ categoryId: 956, vehicleIndependent: true, hideUnverified: true }], [{ id: 956, path: [956] }]), true);
 });

@@ -20,7 +20,7 @@ export type { CatalogQuery } from "./catalog-query";
 import {engineNote,engineRows,fitsModelYear,groupBySignature,type PickerType} from './vehicle-picker';
 import type {VehicleModelGroup} from './vehicle-model-groups';
 import type { CatalogQuery } from "./catalog-query";
-import {getStoreCategories,loadStoreCategories} from './categories';
+import {getStoreCategories,readStoreCategories} from './categories';
 import {legacyCategoryIds,type StoreCategory} from './category-tree';
 import {getVehicleBrandBySlug} from './vehicle-catalog.server';
 import {getVehicleModelGroup,getVehicleModelGroups} from './vehicle-model-groups.server';
@@ -32,7 +32,7 @@ import {facetOptions} from './specification-translations';
 import {facetSpecificationKeys,selectedBrands,selectedAttributes,specificationLabel,type CatalogFacet} from './catalog-filters';
 import {engineOilCategoryId,parseOilFilters} from './vehicle-oil';
 import {engineOilIds,vehicleOilProductIds} from './vehicle-oil.server';
-import {getCategoryFitSettings} from './category-fit-settings.server';
+import {getCategoryFitSettings,independentFitsEnabled} from './category-fit-settings.server';
 import {independentCategoryIds} from './category-fit-settings';
 import {bestOffer} from './best-offer';
 import {manufacturerLabels} from './manufacturers.server';
@@ -931,7 +931,8 @@ export const listedCatalogIdsSql=(companies:string)=>`SELECT catalog.id FROM sup
  */
 export const listedAmongIdsSql=(companies:string,idsSql:string)=>`SELECT catalog.id FROM (${listedCatalogIdsSql(companies)}) catalog WHERE catalog.id=ANY(${idsSql})`;
 /** `vehicleTypeId` is the garage vehicle's catalog type; without it a `fits` or `oil` filter matches nothing. */
-export type CatalogContext={vehicleTypeId?:string|null};
+/** `fitOnly`: read the fits=vehicle listing without the independent products (vehicleOwnFitCount). */
+export type CatalogContext={vehicleTypeId?:string|null;fitOnly?:boolean};
 // Rows whose shown brand (display_brand) is one of `names`. display_brand cannot use an index, so every brand page
 // scanned all supplier items (#771); the rows are reached through brand_label (the supplier's own label,
 // supplier_items_brand_label_idx): the labels of the named master brands plus the names themselves (raw labels and
@@ -997,27 +998,47 @@ async function stockScope(source:StockScopeSource,max:number):Promise<{read:Stat
 const facetKeys:ReadonlySet<string>=new Set(facetSpecificationKeys);
 /**
  * The listed products a garage-narrowed listing keeps whatever the vehicle (#1905): the products of the vehicle-independent
- * flagged category subtrees (the same members as the category page, categoryProductIds plus the name-recognised engine oils
- * of the engine-oil category). `selected` limits it to the part inside the selected category (independentCategoryIds). No
- * flagged category, or LISTING_INDEPENDENT_FITS=0, gives the shared empty scope: the listing's queries are then exactly the
- * fit-only ones. Cached per flagged set and category, reloaded with the listing epoch (an admin's flag or category edit).
+ * flagged category subtrees, read per top-most flagged root with categoryListingIds (the members of its category page, so
+ * the category-ids entries a category page loads are reused). `selected` limits it to the part inside the selected category
+ * (independentCategoryIds), `tree` is the caller's category tree. No flagged category in the listing, or
+ * LISTING_INDEPENDENT_FITS=0, gives the shared empty scope: the listing's queries are then exactly the fit-only ones. A set
+ * over independentScopeMaxIds is not used (logged): it would slow every vehicle listing. Cached per category set, reloaded
+ * with the listing epoch (an admin's flag or category edit).
  */
 type IndependentScope={ids:string[];set:ReadonlySet<string>};
 const noIndependent:IndependentScope={ids:[],set:new Set()};
+const independentScopeMaxIds=50_000;
 const cachedIndependent=staleCache<IndependentScope>(10*60*1000,20,{name:"independent-fit-ids",...listings,weigh:scope=>3*weighIds(scope.ids)});
-async function independentFitScope(selected?:number):Promise<IndependentScope>{
- if(process.env.LISTING_INDEPENDENT_FITS==="0")return noIndependent;
+async function independentFitScope(selected?:number,tree?:StoreCategory[]):Promise<IndependentScope>{
+ if(!independentFitsEnabled())return noIndependent;
  const settings=await getCategoryFitSettings().catch(error=>{console.error("Independent products skipped",error instanceof Error?error.message:error);return [];});
- const flagged=settings.filter(setting=>setting.vehicleIndependent).map(setting=>setting.categoryId).sort((a,b)=>a-b);
- if(!flagged.length)return noIndependent;
- return cachedIndependent(`${flagged.join(",")}|${selected??""}`,async()=>{
-  const categoryIds=independentCategoryIds(settings,await loadStoreCategories(),selected);
-  if(!categoryIds.length)return noIndependent;
-  const legacy=Object.entries(legacyCategoryIds).filter(([,id])=>categoryIds.includes(id)).map(([slug])=>slug);
-  const ids=await categoryProductIds(legacy,categoryIds);
-  const all=categoryIds.includes(engineOilCategoryId)?[...new Set([...ids,...await engineOilIds()])]:ids;
-  return {ids:all,set:new Set(all)};
+ if(!settings.some(setting=>setting.vehicleIndependent))return noIndependent;
+ const all=tree??await readStoreCategories(),categoryIds=independentCategoryIds(settings,all,selected);
+ if(!categoryIds.length)return noIndependent;
+ return cachedIndependent(categoryIds.join(","),async()=>{
+  const members=new Set(categoryIds);
+  const roots=all.filter(c=>members.has(c.id)&&!c.path.some(id=>id!==c.id&&members.has(id)));
+  const ids=[...new Set((await Promise.all(roots.map(root=>categoryListingIds(root,all)))).flat())];
+  if(ids.length>independentScopeMaxIds){
+   console.warn(`Independent products not kept in vehicle listings: ${ids.length} ids over ${independentScopeMaxIds} (categories ${categoryIds.slice(0,5).join(",")})`);
+   return noIndependent;
+  }
+  return {ids,set:new Set(ids)};
  });
+}
+/** Loads the whole tree's independent ids into their cache (the container warm-up), so the first garage listing does not wait for it. */
+export async function warmIndependentFitScope(){
+ const scope=await independentFitScope();
+ return scope.ids.length;
+}
+/**
+ * How many products of the listing the garage vehicle itself is linked to (the fits=vehicle count without the independent
+ * products): a garage listing narrows to the vehicle only when this is above zero (#1905), as before.
+ */
+export async function vehicleOwnFitCount(query:CatalogQuery,vehicleTypeId:string){
+ const scope:CatalogQuery={...query,fits:'vehicle',page:undefined,sort:undefined},context:CatalogContext={vehicleTypeId,fitOnly:true};
+ const filter=lazyFilter(scope,context),key=JSON.stringify([filterKey(scope,context),scope.q?.trim()??'',scope.searchBy??'']);
+ return cachedVehicleCounts(key,async()=>countListing(await filter(),key),readOptions(scope,false));
 }
 async function catalogFilter(query:CatalogQuery,context:CatalogContext={}) {
  const values: unknown[] = [company()]; const clauses: string[] = [listedOnly];
@@ -1034,11 +1055,12 @@ async function catalogFilter(query:CatalogQuery,context:CatalogContext={}) {
  // their listing clauses stay as they are; the stock scope is read only for a stock filter (see below).
  const scopeSources:StockScopeSource[]=[];
  let search:CatalogSearch|undefined;
- const fitted=query.fits&&context.vehicleTypeId?await typeFittedIds(Number(context.vehicleTypeId)):undefined;
  const categories=query.category?await getStoreCategories():undefined;
  const selectedCategory=categories?.find(c=>c.slug===query.category);
  // Vehicle-independent products count as verified in a garage-narrowed listing (#1905); empty (no change) without a flagged category.
- const independent=fitted&&(!query.category||selectedCategory)?await independentFitScope(selectedCategory?.id):noIndependent;
+ const [fitted,independent]=await Promise.all([
+  query.fits&&context.vehicleTypeId?typeFittedIds(Number(context.vehicleTypeId)):undefined,
+  query.fits&&context.vehicleTypeId&&!context.fitOnly&&(!query.category||selectedCategory)?independentFitScope(selectedCategory?.id,categories):noIndependent]);
  // The ids fits=vehicle lists and fits=unverified excludes: the vehicle's links plus the independent products.
  const verified=independent.ids.length?[...independent.ids,...fitted!.filter(id=>!independent.set.has(id))]:fitted;
  if(query.q?.trim()) {
@@ -1308,7 +1330,7 @@ function lazyFilter(query:CatalogQuery,context:CatalogContext){
 }
 /** Cache key of everything that narrows the listing except the search, which the callers add (a plain search's and a search order's caches key it). */
 function filterKey(query:CatalogQuery,context:CatalogContext){
- return JSON.stringify([query.category,query.make,query.model,query.manufacturer,query.brand,query.brands,query.attributes,query.availability,query.fits,query.oil,query.fits||query.oil?context.vehicleTypeId:null,...(query.model&&query.year?[query.year]:[])]);
+ return JSON.stringify([query.category,query.make,query.model,query.manufacturer,query.brand,query.brands,query.attributes,query.availability,query.fits,query.oil,query.fits||query.oil?context.vehicleTypeId:null,...(query.model&&query.year?[query.year]:[]),...(context.fitOnly?['fitOnly']:[])]);
 }
 /**
  * Whether listingSummary covers the listing (#1367): no search, no vehicle filter (fits, oil) and no narrowing filter
@@ -1686,7 +1708,7 @@ async function unverifiedPageIds(query:CatalogQuery,context:CatalogContext,page:
  if(need>(base.make?1:cachedPages)*catalogPageSize)return null;
  const categories=query.category?await getStoreCategories():undefined,selected=categories?.find(c=>c.slug===query.category);
  const linked=new Set(await typeFittedIds(Number(context.vehicleTypeId))),kept:string[]=[];
- if(!query.category||selected)for(const id of(await independentFitScope(selected?.id)).ids)linked.add(id);
+ if(!query.category||selected)for(const id of(await independentFitScope(selected?.id,categories)).ids)linked.add(id);
  for(let at=1;persistablePage(base,at);at++){
   const ids=await listingPageIds(base,context,lazyFilter(base,context),at);
   for(const id of ids)if(!linked.has(id))kept.push(id);
