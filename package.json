@@ -44,6 +44,7 @@
     "test:generation-pick": "node --import tsx --test scripts/test-generation-pick.ts",
     "commerce:price-history": "node --env-file=.env.local --import tsx scripts/record-price-history.ts",
     "test:price-history": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-price-history.ts",
+    "test:product-discount-state": "node --import tsx --test scripts/test-product-discount-state.ts",
     "test:price-discount": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-price-discount.ts",
     "test:product-overrides": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-product-overrides.ts scripts/test-listing-cache.ts",
     "test:remote-image": "node --conditions=react-server --experimental-test-module-mocks --import tsx --test scripts/test-remote-image.ts",

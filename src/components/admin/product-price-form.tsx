@@ -4,6 +4,7 @@ import { startTransition, useActionState, useId, useReducer, useState } from "re
 import { Calculator, CircleAlert, CircleCheck, Info, Pencil, RotateCcw, Save, TriangleAlert } from "lucide-react";
 import { saveProductPrice } from "@/app/yonetim/urunler/actions";
 import { belowCost, campaignTimeText, costWithVat, priceText, productOverrideLabels, type ProductPriceResult, type ProductPriceValues } from "@/modules/admin/product-override-fields";
+import { missingCampaignEnd } from "@/modules/admin/product-discount-state";
 import { productPriceValuesSchema } from "@/modules/admin/product-override-schema";
 import { initialPriceForm, priceFormReducer, type PriceFormValues } from "@/modules/admin/product-price-form-state";
 import { UnsavedInputGuard } from "@/components/admin/unsaved-input-guard";
@@ -130,7 +131,7 @@ export function ProductPriceForm({ productId, values, version, sources, now }: {
               {state(campaign, "sale_price_kurus", productOverrideLabels.sale_price_kurus)}
             </div>
             {money("sale_price", "Kampanya yok")}
-            <FieldDescription id={`${id("sale_price")}-hint`}>KDV dahil; normal fiyattan düşükse üstü çizili gösterilir.</FieldDescription>
+            <FieldDescription id={`${id("sale_price")}-hint`}>KDV dahil; normal fiyattan düşükse uygulanır. Üstü çizili fiyat için bitiş tarihi ve 10 günlük fiyat geçmişi gerekir.</FieldDescription>
             {error("sale_price")}
           </Field>
           <Field data-invalid={Boolean(errors.sale_from)}>
@@ -142,11 +143,13 @@ export function ProductPriceForm({ productId, values, version, sources, now }: {
           <Field data-invalid={Boolean(errors.sale_until)}>
             <FieldLabel htmlFor={id("sale_until")}>{productOverrideLabels.sale_until}</FieldLabel>
             {time("sale_until")}
-            <FieldDescription id={`${id("sale_until")}-hint`}>İstanbul saati. Boş bırakılırsa kampanya kaldırılana kadar sürer.</FieldDescription>
+            <FieldDescription id={`${id("sale_until")}-hint`}>İstanbul saati. Boş bırakılırsa kampanya kaldırılana kadar sürer; üstü çizili fiyat gösterilmez.</FieldDescription>
             {error("sale_until")}
           </Field>
         </FieldGroup>
       </fieldset>
+      {shown && missingCampaignEnd(shown) && <Alert variant="warning" role="status"><TriangleAlert aria-hidden="true"/><AlertTitle>Bitiş tarihi yok</AlertTitle>
+        <AlertDescription>Kampanya fiyatı uygulanır, ancak bitiş tarihi girilmeden üstü çizili eski fiyat mağazada gösterilmez. Kayıt engellenmez.</AlertDescription></Alert>}
       {ended && <Alert variant="info"><Info aria-hidden="true"/><AlertTitle>Kampanya sona erdi</AlertTitle>
         <AlertDescription>{campaignTimeText(ended)} (İstanbul) itibarıyla uygulanmıyor. Kaldırabilir ya da yeni bir bitiş girebilirsiniz.</AlertDescription></Alert>}
       <Item variant="muted">
