@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { categoryFitRule, listingFitMode, type CategoryFitSetting } from "../src/modules/store/category-fit-settings";
+import { categoryFitRule, independentCategoryIds, listingFitMode, listsIndependent, type CategoryFitSetting } from "../src/modules/store/category-fit-settings";
 
 const setting = (categoryId: number, vehicleIndependent: boolean, hideUnverified = false): CategoryFitSetting => ({ categoryId, vehicleIndependent, hideUnverified });
 const off = categoryFitRule([], []);
@@ -56,4 +56,30 @@ test("a vehicle-independent category is never narrowed and drops the notes and t
 test("hide-unverified alone keeps the narrowing and the notes but drops the section and fits=unverified", () => {
   const rule = categoryFitRule([5], [setting(5, false, true)]);
   assert.deepEqual(mode({ rule, fits: "unverified" }), { fits: undefined, autoFits: true, unverifiedSection: false, noFitNote: true });
+});
+
+const tree = [{ id: 3, path: [3] }, { id: 241, path: [3, 241] }, { id: 956, path: [956] }, { id: 957, path: [956, 957] }, { id: 958, path: [956, 957, 958] },
+  { id: 967, path: [3, 967] }, { id: 975, path: [3, 967, 975] }];
+
+test("independent categories: flagged subtrees expanded to descendants, sorted", () => {
+  assert.deepEqual(independentCategoryIds([setting(956, true), setting(975, true)], tree), [956, 957, 958, 975]);
+  assert.deepEqual(independentCategoryIds([setting(957, true), setting(956, true)], tree), [956, 957, 958]);
+});
+
+test("independent categories: none flagged, hide-only, or not in the tree give nothing", () => {
+  assert.deepEqual(independentCategoryIds([], tree), []);
+  assert.deepEqual(independentCategoryIds([setting(241, false, true)], tree), []);
+  assert.deepEqual(independentCategoryIds([setting(5000, true)], tree), []);
+  assert.equal(listsIndependent([setting(241, false, true)], tree), false);
+});
+
+test("independent categories of a selected category: its own subtree when it or an ancestor is flagged, else the flagged descendants", () => {
+  const flagged = [setting(956, true), setting(975, true)];
+  assert.deepEqual(independentCategoryIds(flagged, tree, 957), [957, 958]);
+  assert.deepEqual(independentCategoryIds(flagged, tree, 967), [975]);
+  assert.deepEqual(independentCategoryIds(flagged, tree, 3), [975]);
+  assert.deepEqual(independentCategoryIds(flagged, tree, 241), []);
+  assert.equal(listsIndependent(flagged, tree, 241), false);
+  assert.equal(listsIndependent(flagged, tree, 3), true);
+  assert.equal(listsIndependent(flagged, tree), true);
 });
