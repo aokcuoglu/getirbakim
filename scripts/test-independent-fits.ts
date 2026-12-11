@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { after, before, test } from "node:test";
+import { after, before, mock, test } from "node:test";
 import { isolatedSchema } from "./isolated-schema";
 import { storefrontCompanies } from "../src/modules/suppliers/storefront-sources";
 import type { CatalogQuery } from "../src/modules/store/catalog-query";
@@ -71,6 +71,17 @@ after(async () => { await closeDb?.(); await schema?.drop(); });
 
 let processes = 0;
 /** Another app process: a second copy of the catalog module, with its own process caches, on the same database. */
+/** The engine-oil list is a 10-minute process cache: move the clock past it and wait until the refresh lists `id`. */
+async function oilsListing(id: string) {
+  const oils = await import("../src/modules/store/vehicle-oil.server");
+  mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  try {
+    mock.timers.tick(11 * 60 * 1000);
+    for (let attempt = 0; attempt < 50 && !(await oils.engineOilIds()).includes(id); attempt++) await new Promise(resolve => setTimeout(resolve, 100));
+    assert.ok((await oils.engineOilIds()).includes(id));
+  } finally { mock.timers.reset(); }
+}
+
 const otherProcess = async () => await import(`../src/modules/store/catalog.ts?independent-${++processes}`) as Catalog;
 async function withEnv<T>(name: string, value: string, run: () => Promise<T>) {
   const saved = process.env[name];
@@ -202,10 +213,24 @@ test("saving a switch says whether the value changed", async () => {
 test("an oil titled only \"MOTOR YAGI\" (grade in the supplier's description) counts as independent", async () => {
   await item("oil3", "CASTROL", "MOTOR YAGI", "", 450);
   await schema.pool.query("UPDATE supplier_items SET product_data=product_data||jsonb_build_object('ac2','5W-40 1LT TAM SENTETIK') WHERE id=$1", [ids.oil3]);
+  // An engine part named with the oil's title, with a grade in its description (#1917): never an oil.
+  await item("karter", "CASTROL", "MOTOR YAGI ARA KARTERI", "", 350);
+  await schema.pool.query("UPDATE supplier_items SET product_data=product_data||jsonb_build_object('ac2','5W-30 4 LITRE') WHERE id=$1", [ids.karter]);
   await schema.pool.query("SELECT refresh_product_matches()");
   await epoch.invalidateListings();
+  await oilsListing(ids.oil3);
   const fresh = await otherProcess();
   assert.ok((await list({ q: "MOTOR YAGI", fits: "vehicle" }, fresh)).items.some(card => card.id === ids.oil3));
   assert.ok(!(await list({ q: "MOTOR YAGI", fits: "unverified" }, fresh)).items.some(card => card.id === ids.oil3));
   assert.ok((await list({ fits: "vehicle" }, fresh)).items.some(card => card.id === ids.oil3));
+});
+
+test("the engine-oil category lists the bare \"MOTOR YAGI\" oil but not engine parts named with it (#1917)", async () => {
+  const fresh = await otherProcess();
+  const category = keysOf((await list({ category: "motor-yagi", fits: "vehicle" }, fresh)).items);
+  assert.ok(category.includes("oil3"));
+  assert.ok(!category.includes("karter"));
+  assert.ok(!keysOf((await list({ fits: "vehicle" }, fresh)).items).includes("karter"));
+  // Not independent, not fitted: it is among the unverified ones.
+  assert.ok(keysOf((await list({ fits: "unverified" }, fresh)).items).includes("karter"));
 });

@@ -2,7 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { categoryProductIds, typeFittedIds, type CatalogProduct } from "./catalog";
 import type { GarageVehicle } from "./garage";
-import { oilPackLitres } from "./maintenance-kit";
+import { oilPackLitresOf } from "./maintenance-kit";
 import { sellableProducts } from "./maintenance-kit.server";
 import { maxOilLitres, productOilTargets, sellableFluidIds, suggestableOils } from "./related-fluids.server";
 import { complementsFor, fillerSection, pickRelated, rankOils, sameTypeName, targetCapacity, unrelatedFluids, universalCategories } from "./related-rules";
@@ -106,7 +106,7 @@ async function vehicleFit(group: string[], vehicle: GarageVehicle | null | undef
 
 const packTooBig = (categoryId: number, product: CatalogProduct) => {
   if (categoryId !== engineOilCategoryId) return false;
-  const litres = oilPackLitres(product.name);
+  const litres = oilPackLitresOf(product);
   return litres === null || litres > maxOilLitres;
 };
 

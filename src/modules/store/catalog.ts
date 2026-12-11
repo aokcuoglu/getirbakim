@@ -31,7 +31,7 @@ import {binder,catalogRank,correctSearch,storedRank,overrideItemMatch,priceOnlyI
 import {facetOptions} from './specification-translations';
 import {facetSpecificationKeys,selectedBrands,selectedAttributes,specificationLabel,type CatalogFacet} from './catalog-filters';
 import {engineOilCategoryId,parseOilFilters} from './vehicle-oil';
-import {engineOilIds,namedEngineOilIds,vehicleOilProductIds} from './vehicle-oil.server';
+import {engineOilIds,vehicleOilProductIds} from './vehicle-oil.server';
 import {getCategoryFitSettings,independentFitsEnabled} from './category-fit-settings.server';
 import {independentCategoryIds} from './category-fit-settings';
 import {bestOffer} from './best-offer';
@@ -1016,10 +1016,10 @@ async function independentFitScope(selected?:number,tree?:StoreCategory[]):Promi
  if(!categoryIds.length)return noIndependent;
  return cachedIndependent(categoryIds.join(","),async()=>{
   const members=new Set(categoryIds);
-  // One read for the whole set (and the oils titled as such beside it): the 30 flagged roots of the dev tree, read as 30 category
+  // One read for the whole set (and the engine oils the category lists by name or description: engineOilIds): the 30 flagged roots of the dev tree, read as 30 category
   // pages each, were shed by the foreground gate (limit 6) and sequentially would take longer than this one statement.
   const legacy=Object.entries(legacyCategoryIds).filter(([,id])=>members.has(id)).map(([slug])=>slug);
-  const [linked,oils]=await Promise.all([categoryProductIds(legacy,categoryIds),members.has(engineOilCategoryId)?namedEngineOilIds():[]]);
+  const [linked,oils]=await Promise.all([categoryProductIds(legacy,categoryIds),members.has(engineOilCategoryId)?engineOilIds():[]]);
   const ids=[...new Set([...linked,...oils])];
   if(ids.length>independentScopeMaxIds){
    console.warn(`Independent products not kept in vehicle listings: ${ids.length} ids over ${independentScopeMaxIds} (categories ${categoryIds.slice(0,5).join(",")})`);
