@@ -51,3 +51,9 @@ DO $$ BEGIN
   CREATE UNIQUE INDEX commerce_price_discounts_open_idx ON commerce_price_discounts(listing_id) WHERE closed_at IS NULL;
  END IF;
 END $$;
+-- The admin product page (#1907) reads one product's discounts, newest first.
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='commerce_price_discounts'::regclass AND c.relname='commerce_price_discounts_product_idx') THEN
+  CREATE INDEX commerce_price_discounts_product_idx ON commerce_price_discounts(product_id, id DESC) WHERE product_id IS NOT NULL;
+ END IF;
+END $$;

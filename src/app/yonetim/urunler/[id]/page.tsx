@@ -17,6 +17,8 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { findEquivalentTargets, findMergeTargets, getMasterProduct, getProductHistory, supplierNames } from "@/modules/admin/products";
 import { recentApprovedReviewCount } from "@/modules/admin/reviews";
+import { getProductDiscountStatus } from "@/modules/admin/product-discount";
+import { ProductDiscountCard } from "@/components/admin/product-discount-card";
 import { campaignTimeText, overrideValueText, priceText, productOverrideFields, productOverrideLabels, type ProductOverrideField } from "@/modules/admin/product-override-fields";
 import { productTab, productTabHref, visibleProductTabs } from "@/modules/admin/product-tabs";
 import { ProductTabAnchor } from "@/components/admin/product-tab-anchor";
@@ -61,12 +63,14 @@ export default async function MasterProduct({ params, searchParams }: { params: 
   const backPage = batch && /^[1-9]\d{0,5}$/.test(query.geri ?? "") ? query.geri : undefined;
   // Approved reviews younger than a year (#1728): hiding the product keeps its store page open for them (the hidden
   // warning says so; a visible product gets an info alert).
-  const [merge, equivalentSearch, storeCategories, history, recentReviews] = await Promise.all([
+  const at = new Date();
+  const [merge, equivalentSearch, storeCategories, history, recentReviews, discount] = await Promise.all([
     tab === "eslestirme" ? findMergeTargets(id, query.merge_q) : null,
     tab === "eslestirme" ? findEquivalentTargets(id, query.eq_q) : null,
     tab === "bilgiler" || tab === "gecmis" ? getStoreCategories() : [],
     tab === "gecmis" ? getProductHistory(id, { page: Number(query.page) || 1, batch }) : null,
     merged ? 0 : recentApprovedReviewCount(id),
+    tab === "fiyat" && !merged ? getProductDiscountStatus(id, at) : null,
   ]);
   // Fitment history stores the vehicle type id: the names of the ones on the page (a bulk line's first types), in one query.
   // Only fitment lines hold type ids (a price line's sample is its price).
@@ -86,7 +90,7 @@ export default async function MasterProduct({ params, searchParams }: { params: 
     : productOverrideFields.includes(field as ProductOverrideField) ? overrideValueText(value, field as ProductOverrideField) : value);
   // The price form's preview compares campaign times (Istanbul wall clock) with the time of this render.
   const now = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
-    .format(new Date()).replace(" ", "T");
+    .format(at).replace(" ", "T");
   const fixed = edit?.price_kurus ?? null;
   // The store card as the customer sees it; "Elle" marks a value the admin set (#1814).
   const storeSummary: [string, string, boolean][] = [
@@ -222,6 +226,9 @@ export default async function MasterProduct({ params, searchParams }: { params: 
         </TableRow>)}</TableBody></Table>
         : <Empty><EmptyHeader><EmptyTitle>Bağlı kaynak yok.</EmptyTitle><EmptyDescription>Bu ürünün tedarikçi kaydı kalmadı.</EmptyDescription></EmptyHeader></Empty>}</CardContent>
     </Card>
+    {discount && (discount.listings.length ? discount.listings : [null]).map((listing, index) =>
+      <ProductDiscountCard key={listing?.listingId ?? "none"} campaign={edit} now={now} at={at} listing={listing} closed={index === 0 ? discount.closed : []} closedTotal={index === 0 ? discount.closedTotal : 0}
+        label={listing && discount.listings.length > 1 ? sources.find(source => source.id === listing.listingId)?.code : undefined}/>)}
 
     {merged && identity}
     </>}
