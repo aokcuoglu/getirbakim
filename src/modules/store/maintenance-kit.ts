@@ -71,6 +71,15 @@ export function oilPackLitres(name: string): number | null {
   const litres = Number(single[1].replace(",", "."));
   return litres > 0 && litres <= 1000 ? litres : null;
 }
+/**
+ * The pack size of a listed oil: from its name, or for a plain "motor yağı" title (the supplier's wording: grade and
+ * pack below it) from its description. Oils with a descriptive name never read the description.
+ */
+export function oilPackLitresOf(oil: { name: string; description?: string | null }): number | null {
+  const own = oilPackLitres(oil.name);
+  if (own !== null || !oil.description) return own;
+  return /MOTOR\s*YA[GĞ](LAR)?[Iıİ]/i.test(oil.name.toLocaleUpperCase("tr").replace(/İ/g, "I")) ? oilPackLitres(oil.description) : null;
+}
 /** Packs needed to reach the vehicle's oil capacity (one when the pack size is unknown). */
 export function oilPackQuantity(capacityLitres: number, packLitres: number | null) {
   if (!packLitres || !(capacityLitres > 0)) return 1;

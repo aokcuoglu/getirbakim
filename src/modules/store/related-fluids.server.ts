@@ -14,7 +14,7 @@ export const maxOilLitres = 5;
 const cachedCandidates = staleCache<OilCandidate[]>(5 * 60 * 1000, 1,{name:"fluid-candidates",weigh:weighJson});
 /** Engine oils of at most `maxOilLitres` per pack that were sellable when the list was built (#715). */
 export const suggestableOils = () => cachedCandidates("all", async () => {
-  const small = (await engineOils()).flatMap(oil => oil.litres !== null && oil.litres <= maxOilLitres ? [{ ...oil, litres: oil.litres }] : []);
+  const small = (await engineOils()).flatMap(oil => oil.spec && oil.litres !== null && oil.litres <= maxOilLitres ? [{ ...oil, spec: oil.spec, litres: oil.litres }] : []);
   const sellable = new Set((await sellableProducts(small.map(oil => oil.id))).map(product => product.id));
   return small.filter(oil => sellable.has(oil.id));
 });

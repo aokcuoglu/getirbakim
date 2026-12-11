@@ -11,15 +11,17 @@ export const oilFilters: readonly OilFilter[] = ["viscosity", "approval"];
 // Trodo's engine-oil category; name-detected oils are listed in it too (catalog.ts).
 export const engineOilCategoryId = 957;
 
-const viscosityGrades = "(0|5|10|15|20|25)W(?:\\s?-\\s?)?(8|12|16|20|30|40|50|60)";
+const viscosityGrades = "(0|5|10|15|20|25)W(?:\\s?[-/]\\s?)?(8|12|16|20|30|40|50|60)";
 // Single grades ("SAE 30") only with the SAE prefix: a bare "30" or "40" in a product name is anything.
-const monogradePattern = () => /(?<![0-9A-Z])SAE\s?(20|30|40|50|60)(?![0-9W])/g;
+const monogradePattern = () => /(?<![0-9A-Z])SAE[\s-]?(20|30|40|50|60)(?![0-9W])/g;
 const viscosityPattern = () => new RegExp(`(?<![0-9A-Z.])${viscosityGrades}(?![0-9])`, "g");
 // SQL prefilter for the same grades (POSIX regex: no lookbehind). Bulbs ("12V 5W 67") never put a dash or nothing
 // between the grades, motorcycle, gear and hydraulic oils are not engine oils for cars.
 export const engineOilNameSql = `(^|[^0-9A-Z.])${viscosityGrades.replaceAll("(?:", "(")}([^0-9]|$)`;
-export const plainEngineOilNameSql = "MOTOR\\s*YA[GĞ]I";
-export const notEngineOilNameSql = "MOTOS[Iİ]KLET|SCOOTER|[SŞ]ANZIMAN|D[Iİ][SŞ]L[Iİ]|H[Iİ]DROL[Iİ]K|AMPUL|LAMBA|SENS[OÖ]R|F[Iİ]LTRE|\\m[24]T\\M";
+export const plainEngineOilNameSql = "MOTOR\\s*YA[GĞ](LAR)?[Iıİ]";
+export const notEngineOilNameSql = "MOTOS[Iıİ]KLET|SCOOTER|[SŞ]ANZ[Iıİ]MAN|D[Iıİ][SŞ]L[Iıİ]|H[Iıİ]DROL[Iıİ]K|AMPUL|LAMBA|SENS[OÖ]R|F[Iıİ]LTRE|\\m[24]T\\M|DEXRON|\\mATF\\M|KARTER|\\mCONTA|TERMOSTAT|[CÇ]UBU[GĞ]U|ET[Iıİ]KET|SIZINTI|UYARI";
+// The same exclusions on the ASCII-folded name (see `upper`).
+const notEngineOilName = /MOTOSIKLET|SCOOTER|SANZIMAN|DISLI|HIDROLIK|AMPUL|LAMBA|SENSOR|FILTRE|\b[24]T\b|DEXRON|\bATF\b|KARTER|\bCONTA|TERMOSTAT|CUBUGU|ETIKET|SIZINTI|UYARI/;
 // Enrichment keys whose values describe the oil itself; the rest (EAN, volume…) would add noise to the text. The
 // manual xlsx supplier writes its own Turkish keys (manualSpecifications in suppliers/manual-import.ts, #841).
 export const oilSpecificationKeys = ["SAE viscosity class", "Viscosity", "Oil Viscosity Classification SAE", "ACEA specification",
@@ -61,6 +63,27 @@ export function productOilSpec(name: string, specifications = ""): ProductOilSpe
   const viscosities = unique([...[...text.matchAll(viscosityPattern())].map(match => `${match[1]}W-${match[2]}`),
     ...[...text.matchAll(monogradePattern())].map(match => match[1])]);
   return viscosities.length ? { viscosities, acea: unique(aceaClasses(text)), text: compact(text) } : null;
+}
+
+/** A title that only says "motor yağı"; the original-part rows ("O:MOTOR YAGI") are no such title. */
+export function plainEngineOilTitle(name: string) {
+  return ["MOTORYAGI", "MOTORYAGLARI"].includes(upper(name).replace(/[^A-Z]/g, ""));
+}
+
+/**
+ * How the catalog lists an engine oil: `spec` is what it states (null: an oil titled only "motor yağı" with no readable
+ * grade), `described` that the grade comes from the supplier's description or that there is none. Null: not an engine oil.
+ * Oils with the grade in their name keep the description out, so its text never widens what they match.
+ */
+export function engineOilListing(name: string, specifications = "", description = ""): { spec: ProductOilSpec | null; described: boolean } | null {
+  if (notEngineOilName.test(upper(name))) return null;
+  const named = productOilSpec(name, specifications);
+  if (named) return { spec: named, described: false };
+  if (/MOTOR\s*YAG(LAR)?I/.test(upper(name))) {
+    const described = productOilSpec(name, `${specifications} ${description}`);
+    if (described) return { spec: described, described: true };
+  }
+  return plainEngineOilTitle(name) ? { spec: null, described: true } : null;
 }
 
 /** The filters the vehicle's data can answer: no grades, no viscosity filter; no ACEA class or approval, no approval filter. */

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { kitBrandClassNote, kitContentLine, kitCountLabel, kitDefaultCandidateId, kitImageHref, kitImageLayout, kitImageSize, kitKindLabel, kitName, kitPackages, kitSlots, kitTierPicks, matchingPackage, resolveKitBrandClass,
-  maxKitImageItems, oilPackLitres, oilPackQuantity, orderSlotKeys, type KitSlotKey } from "../src/modules/store/maintenance-kit";
+  maxKitImageItems, oilPackLitres, oilPackLitresOf, oilPackQuantity, orderSlotKeys, type KitSlotKey } from "../src/modules/store/maintenance-kit";
 import type { SpecOverride } from "../src/modules/store/product-spec-display";
 
 test("count labels follow vowel harmony and upper-case for the headline", () => {
@@ -170,4 +170,13 @@ test("the brand class resolves override, own, curated tier, brand majority in th
   assert.equal(resolve("Premium", hide, null, null), null);
   assert.equal(resolve("Unknown", [], "Budget", "Premium"), "Budget", "an own value no tier knows places nothing");
   assert.equal(resolve("Premium", [{ action: "set", key: "Brand class", value: "Fancy" }], null, "Budget"), "Budget", "so does an admin value no tier knows");
+});
+
+test("a plain \"motor yağı\" title reads its pack size from the description", () => {
+  assert.equal(oilPackLitresOf({ name: "MOTOR YAGI", description: "20W50 4 LITRE" }), 4);
+  assert.equal(oilPackLitresOf({ name: "Motor Yağı", description: "5W-30 1LT" }), 1);
+  assert.equal(oilPackLitresOf({ name: "MOTOR YAGI", description: "5W-30 BULK" }), null);
+  // A descriptive name never reads the description.
+  assert.equal(oilPackLitresOf({ name: "CASTROL EDGE 5W-30 4L", description: "1 LITRE" }), 4);
+  assert.equal(oilPackLitresOf({ name: "CASTROL EDGE 5W-30", description: "1 LITRE" }), null);
 });

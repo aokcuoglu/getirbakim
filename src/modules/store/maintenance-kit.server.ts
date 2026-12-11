@@ -6,9 +6,9 @@ import { catalogSql, categoryProductIds, notSecondaryOffer, typeFittedIds, withB
 import { productPath } from "@/modules/seo/product-path";
 import { getCatalogProductImages, type CatalogProductImage } from "./product-enrichment";
 import { getManufacturerLogos, type ManufacturerLogo } from "./manufacturer-logos";
-import { getVehicleOilSpec, vehicleOilProductIds } from "./vehicle-oil.server";
+import { getVehicleOilSpec, kitOilProductIds } from "./vehicle-oil.server";
 import { engineOilNameSql, notEngineOilNameSql, oilCapacity, plainEngineOilNameSql, vehicleOilFilters, type VehicleOilSpec } from "./vehicle-oil";
-import { kitSlots, kitTiers, kitTierPicks, resolveKitBrandClass, oilPackLitres, oilPackQuantity, type KitSlotKey, type KitTier } from "./maintenance-kit";
+import { kitSlots, kitTiers, kitTierPicks, resolveKitBrandClass, oilPackLitresOf, oilPackQuantity, type KitSlotKey, type KitTier } from "./maintenance-kit";
 import { getOverrideSpecs } from "./product-specs";
 import { staleCache } from "@/lib/stale-cache";
 
@@ -76,8 +76,8 @@ export async function maintenanceKitOptions(vehicleTypeId: string): Promise<Main
       // Without a grade or an approval to match, any oil would be a guess.
       const filters = oilSpec ? vehicleOilFilters(oilSpec) : [];
       if (!filters.length) return { key: slot.key, candidates: [], oilMatch: "none", tiers: [] };
-      let ids = await vehicleOilProductIds(vehicleTypeId, new Set(filters)), oilMatch: KitSlotOptions["oilMatch"] = filters.includes("approval") ? "full" : "viscosity";
-      if (!ids.length && filters.length > 1) { ids = await vehicleOilProductIds(vehicleTypeId, new Set(["viscosity"])); oilMatch = "viscosity"; }
+      let ids = await kitOilProductIds(vehicleTypeId, new Set(filters)), oilMatch: KitSlotOptions["oilMatch"] = filters.includes("approval") ? "full" : "viscosity";
+      if (!ids.length && filters.length > 1) { ids = await kitOilProductIds(vehicleTypeId, new Set(["viscosity"])); oilMatch = "viscosity"; }
       const products = limitPerBrand(await sellableProducts(ids));
       return { key: slot.key, oilMatch: products.length ? oilMatch : "none", candidates: candidates(products, oilSpec), tiers: [] };
     }
@@ -169,7 +169,7 @@ export async function kitBrandClasses(ids: string[], brandLevel: Promise<BrandLe
 }
 
 function toCandidate(product: CatalogProduct, oilSpec: VehicleOilSpec | null): KitCandidate {
-  const packLitres = oilSpec ? oilPackLitres(product.name) : null;
+  const packLitres = oilSpec ? oilPackLitresOf(product) : null;
   const packsNeeded = oilSpec?.capacityMax ? oilPackQuantity(oilSpec.capacityMax, packLitres) : 1;
   return {
     id: product.id, offerId: product.offer_id ?? product.id, href: productPath(product), name: shownProductName(product), brand: product.display_brand, code: product.display_code,
