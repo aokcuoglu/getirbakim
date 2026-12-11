@@ -7,6 +7,28 @@ import { compactSearchCode, normalizeSearchText } from "./min-length";
 
 export const assistantEnabled = () => process.env.AI_SEARCH === "1" && Boolean(process.env.ANTHROPIC_API_KEY);
 export const assistantModel = () => process.env.AI_SEARCH_MODEL || "claude-haiku-5-5";
+/** Questions the whole site may ask in a day (AI_SEARCH_DAILY_LIMIT, default 500). */
+export const assistantDailyLimit = () => Number(process.env.AI_SEARCH_DAILY_LIMIT) || 500;
+
+/**
+ * Days the nightly prune (src/modules/auth/prune-attempts.ts) keeps ai_search_usage rows (#1904): account rows (distinct
+ * users) and the global row (counts, outcomes, tokens). Pure so the prune script can import it outside Next.js.
+ */
+export const assistantAccountRetentionDays = 35;
+export const assistantGlobalRetentionDays = 100;
+
+/**
+ * List prices in USD per million tokens, for prompts up to 100K tokens (ours are about 900). Anthropic pricing, claude-api
+ * skill table cached 2026-11-03; verify at https://platform.claude.com/docs/en/about-claude/pricing
+ */
+export const assistantPricesUsdPerMTok: Record<string, { input: number; output: number }> = {
+  "claude-haiku-5-5": { input: 0.10, output: 0.50 },
+};
+/** Tokens × list price in USD; null for a model without a known price. An estimate, not the bill. */
+export function estimatedCostUsd(model: string, inputTokens: number, outputTokens: number) {
+  const price = Object.hasOwn(assistantPricesUsdPerMTok, model) ? assistantPricesUsdPerMTok[model] : undefined;
+  return price ? (inputTokens * price.input + outputTokens * price.output) / 1_000_000 : null;
+}
 
 export const questionSchema = z.string().trim().min(5, "Sorunu biraz daha ayrıntılı yaz.").max(300, "Sorun en fazla 300 karakter olabilir.");
 

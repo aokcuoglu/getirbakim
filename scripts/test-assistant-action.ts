@@ -17,6 +17,8 @@ const env = { ...process.env };
 const form = (question: string, consent = true) => { const data = new FormData(); data.set("question", question); if (consent) data.set("consent", "on"); return data; };
 const accountId = "6f1c2d3e-0000-4000-8000-000000000007";
 const idle = { status: "idle" } as const;
+const globalRow = async () => (await schema!.pool.query<{ requests: number; limited: number; failed: number }>(
+  "SELECT requests,limited,failed FROM ai_search_usage WHERE key='global'")).rows[0];
 const signedIn = () => { account = { id: accountId, name: "Test", email: "a@example.invalid", role: "customer", approved: true, discount_percent: 0 }; };
 
 before(async () => {
@@ -74,6 +76,7 @@ test("a full hourly budget answers with the limit message without a request", { 
   await schema!.pool.query("INSERT INTO service_application_attempts (key,attempts) VALUES ($1,20)", [attemptKey("ai-search", "account", accountId)]);
   assert.deepEqual(await askAssistant(idle, form("ön fren balatası")), { status: "answer", answer: { kind: "message", key: "limit" } });
   assert.equal(requests.length, 0);
+  assert.deepEqual(await globalRow(), { requests: 0, limited: 1, failed: 0 }, "the refusal is counted as limited (#1904)");
 });
 
 test("an upstream failure answers busy and keeps the page working", { skip: !process.env.DATABASE_URL && "DATABASE_URL is not set" }, async () => {
@@ -84,4 +87,22 @@ test("an upstream failure answers busy and keeps the page working", { skip: !pro
   assert.deepEqual(await askAssistant(idle, form("ön fren balatası")), { status: "answer", answer: { kind: "message", key: "busy" } });
   assert.equal(requests.length, 1, "maxRetries 0: one request");
   assert.ok(logged.mock.calls.every(call => !String(call.arguments[0]).includes("fren")), "the question is never logged");
+  assert.deepEqual(await globalRow(), { requests: 1, limited: 0, failed: 1 }, "the failure is counted (#1904)");
+});
+
+test("a full site-wide day answers limit, gives the question back to both counts and counts it as limited (#1904)", { skip: !process.env.DATABASE_URL && "DATABASE_URL is not set" }, async () => {
+  signedIn();
+  await schema!.pool.query("TRUNCATE ai_search_usage, service_application_attempts");
+  mock.method(console, "error", () => undefined);
+  mock.method(console, "info", () => undefined);
+  process.env.AI_SEARCH_DAILY_LIMIT = "1";
+  const sent = requests.length;
+  assert.deepEqual(await askAssistant(idle, form("ön fren balatası")), { status: "answer", answer: { kind: "message", key: "busy" } });
+  assert.deepEqual(await askAssistant(idle, form("arka fren balatası")), { status: "answer", answer: { kind: "message", key: "limit" } });
+  delete process.env.AI_SEARCH_DAILY_LIMIT;
+  assert.equal(requests.length, sent + 1, "the refused question never reaches the model");
+  assert.deepEqual(await globalRow(), { requests: 1, limited: 1, failed: 1 });
+  const { attemptKey } = await import("../src/modules/auth/attempt-budget");
+  const own = await schema!.pool.query<{ requests: number }>("SELECT requests FROM ai_search_usage WHERE key=$1", [attemptKey("ai-search", "account", accountId)]);
+  assert.equal(own.rows[0].requests, 1, "the account's refused question is given back");
 });
