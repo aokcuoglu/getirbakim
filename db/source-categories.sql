@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS storefront_category_fit_settings (
  vehicle_independent boolean NOT NULL DEFAULT false,
  hide_unverified boolean NOT NULL DEFAULT false,
  updated_at timestamptz NOT NULL DEFAULT now(),
- updated_by uuid REFERENCES accounts(id)
+ updated_by uuid -- the admin account that last changed it; no FK, this file must not depend on the accounts schema
 );
 -- Owner decision 2026-12-11: oils and fluids (956), hand tools (1023), bicycle parts (11058) and the vehicle-independent
 -- children of Accessories (967) start vehicle-independent. DO NOTHING keeps a later "off" from the panel.
