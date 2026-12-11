@@ -329,7 +329,9 @@ test("loadDiscountStatus explains a campaign the history cannot prove yet (short
 test("loadDiscountStatus tells a discount under 5 % from no discount", async () => {
   const small = await seeded(flatPrices(20_000, 11));
   await campaign(small.productId, 19_500);
+  const rowsBefore = await rowCount();
   assert.deepEqual((await status(small.productId)).listings[0].verdict, { ok: false, reason: "under-min-percent", referenceKurus: 20_000, coveredSince: shift(now, -12) });
+  assert.equal(await rowCount(), rowsBefore);
   const level = await seeded(flatPrices(15_000, 11));
   await campaign(level.productId, 15_000, 20_000);
   assert.deepEqual((await status(level.productId)).listings[0].verdict, { ok: false, reason: "no-discount", coveredSince: shift(now, -12) });

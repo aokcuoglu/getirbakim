@@ -25,7 +25,7 @@ export function hiddenText(reason: DiscountHidden, { reference, coveredSince }: 
     case "no-end-date": return "Kampanyanın bitiş tarihi yok. Üstü çizili fiyat yasa gereği başlangıç ve bitiş tarihiyle birlikte gösterilir; bitiş tarihi girin.";
     case "not-started": return "Kampanya henüz başlamadı; indirim başladığı gün değerlendirilir.";
     case "ended": return "Kampanya sona erdi.";
-    case "unlisted": return "Ürün şu anda fiyatlı olarak satışta değil (gizli ya da tedarikçi verisi eksik).";
+    case "unlisted": return "Ürün şu anda fiyatıyla satışta değil (gizli ya da tedarikçi verisi eksik).";
     case "not-below-regular": return "Kampanya fiyatı normal fiyatın altında değil; kampanya uygulanmıyor.";
     case "out-of-stock": return "Ürün stokta yok; stok gelince gösterilir.";
     case "price-at-reference": return "Kampanya fiyatı, önceki 10 günün en düşük fiyatından düşük değil.";

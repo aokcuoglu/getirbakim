@@ -1,12 +1,11 @@
-import { CircleAlert, Info, TriangleAlert } from "lucide-react";
+import { Target, TriangleAlert } from "lucide-react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { formatDateTime, formatNumber } from "@/modules/admin/format";
-import { closeReasonLabels, discountDisplay, hiddenText, hiddenTone } from "@/modules/admin/product-discount-state";
+import { closeReasonLabels, discountDisplay, hiddenText, type DiscountHidden } from "@/modules/admin/product-discount-state";
 import { priceText, type ProductPriceValues } from "@/modules/admin/product-override-fields";
 import { campaignWindowText } from "@/modules/store/discount-rule";
 import type { DiscountRow, ListingDiscount } from "@/modules/store/price-discount";
@@ -14,6 +13,8 @@ import type { DiscountRow, ListingDiscount } from "@/modules/store/price-discoun
 const dayText = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("tr-TR", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
 const istanbulDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit" });
 /** The campaign's days as it ran: from its stored start (or the discount's own start when it had none) to its end. */
+/** Reasons the admin can fix on the product itself: they get the one Alert; the others are notes. */
+const actionableReasons: DiscountHidden[] = ["no-end-date", "unlisted", "not-below-regular", "price-at-reference", "under-min-percent"];
 const period = (row: DiscountRow) => row.campaignUntil ? campaignWindowText(row.campaignFrom ? istanbulDay.format(row.campaignFrom) : row.since, row.campaignUntil) : "Bitiş tarihi yok";
 
 /**
@@ -29,7 +30,10 @@ export function ProductDiscountCard({ campaign, now, at, listing, closed, closed
   if (display.state === "none" && !closedTotal && !listing?.open) return null;
   const open = listing?.open ?? null;
   const hidden = display.state === "hidden" ? display : null;
-  const tone = hidden && hidden.reasons.every(reason => hiddenTone[reason] !== "warning") ? "info" : "warning";
+  const actionable = hidden?.reasons.filter(reason => actionableReasons.includes(reason)) ?? [];
+  const noteReasons = hidden?.reasons.filter(reason => !actionable.includes(reason)) ?? [];
+  const tone = actionable.length ? "warning" : "info";
+  const text = (reason: DiscountHidden) => hiddenText(reason, { reference: hidden?.referenceKurus ? priceText(hidden.referenceKurus) : undefined, coveredSince: hidden?.coveredSince });
   const kept = closed.slice(0, 20);
   return <>
     <Card>
@@ -43,17 +47,15 @@ export function ProductDiscountCard({ campaign, now, at, listing, closed, closed
             <div className="flex flex-col gap-1"><dt className="text-muted-foreground">Kampanya fiyatı</dt><dd className="tabular-nums">{listing?.price != null ? priceText(listing.price) : "—"}</dd></div>
             <div className="flex flex-col gap-1"><dt className="text-muted-foreground">İndirim başlangıcı</dt><dd className="tabular-nums">{dayText(display.since)}</dd></div>
             <div className="flex flex-col gap-1"><dt className="text-muted-foreground">Kampanya dönemi</dt><dd>{display.windowText}</dd></div>
-            <div className="flex flex-col gap-1"><dt className="text-muted-foreground">Kayıt</dt><dd className="tabular-nums">{open ? formatDateTime(open.openedAt, { year: true }) : "—"}</dd></div>
+            <div className="flex flex-col gap-1"><dt className="text-muted-foreground">İndirim açılışı</dt><dd className="tabular-nums">{open ? formatDateTime(open.openedAt, { year: true }) : "—"}</dd></div>
           </dl>
           <p className="text-muted-foreground">Servis hesapları kendi fiyatını görür; onlara üstü çizili fiyat gösterilmez.</p>
         </>}
         {hidden && <>
           <div><StatusBadge tone={tone}>Üstü çizili fiyat gösterilmiyor</StatusBadge></div>
-          {hidden.reasons.map(reason => {
-            const tint = hiddenTone[reason];
-            return <Alert key={reason} variant={tint === "warning" ? "warning" : "info"}>{tint === "warning" ? <TriangleAlert aria-hidden="true"/> : <Info aria-hidden="true"/>}
-              <AlertDescription>{hiddenText(reason, { reference: hidden.referenceKurus ? priceText(hidden.referenceKurus) : undefined, coveredSince: hidden.coveredSince })}</AlertDescription></Alert>;
-          })}
+          {actionable.length > 0 && <Alert variant="warning"><TriangleAlert aria-hidden="true"/>
+            <AlertDescription>{actionable.length === 1 ? text(actionable[0]) : <ul className="flex list-disc flex-col gap-1 pl-4">{actionable.map(reason => <li key={reason}>{text(reason)}</li>)}</ul>}</AlertDescription></Alert>}
+          {noteReasons.length > 0 && <ul className="flex list-disc flex-col gap-1 pl-4 text-muted-foreground">{noteReasons.map(reason => <li key={reason}>{text(reason)}</li>)}</ul>}
         </>}
         {display.state === "none" && <p className="text-muted-foreground">Şu anda kampanya yok.</p>}
       </CardContent>
@@ -67,7 +69,7 @@ export function ProductDiscountCard({ campaign, now, at, listing, closed, closed
             <TableBody>{open.window.map(entry => <TableRow key={entry.day}>
               <TableCell className="tabular-nums">{dayText(entry.day)}</TableCell>
               <TableCell className="text-right tabular-nums">{priceText(entry.minPriceKurus)}</TableCell>
-              <TableCell>{entry.minPriceKurus === open.referenceKurus && <Badge variant="outline">Referans</Badge>}</TableCell>
+              <TableCell>{entry.minPriceKurus === open.referenceKurus && <StatusBadge tone="neutral" icon={Target}>Referans</StatusBadge>}</TableCell>
             </TableRow>)}</TableBody></Table>
           {open.coveredSince && <p className="text-muted-foreground">Fiyat kaydı başlangıcı: {dayText(open.coveredSince)}</p>}
         </AccordionContent>
@@ -84,7 +86,7 @@ export function ProductDiscountCard({ campaign, now, at, listing, closed, closed
               <TableCell className="text-right tabular-nums">{priceText(row.openingPriceKurus)}</TableCell>
               <TableCell>{period(row)}</TableCell>
               <TableCell className="tabular-nums">{row.closedAt ? formatDateTime(row.closedAt, { year: true }) : "—"}</TableCell>
-              <TableCell>{row.closeReason && <Badge variant="outline"><CircleAlert data-icon="inline-start" aria-hidden="true"/>{closeReasonLabels[row.closeReason]}</Badge>}</TableCell>
+              <TableCell>{row.closeReason && <StatusBadge tone={row.closeReason === "campaign" ? "info" : "neutral"}>{closeReasonLabels[row.closeReason]}</StatusBadge>}</TableCell>
               <TableCell className="text-right tabular-nums">{row.closingPriceKurus !== null ? priceText(row.closingPriceKurus) : "—"}</TableCell>
             </TableRow>)}</TableBody></Table>
           {closedTotal > kept.length && <p className="text-muted-foreground">Son {formatNumber(kept.length)} kayıt gösteriliyor.</p>}
