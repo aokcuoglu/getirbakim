@@ -35,7 +35,7 @@ import {VehicleModelList} from "@/components/vehicle-model-list";
 import {VehicleModelListView} from "@/components/vehicle-model-list-view";
 import {getStoreCategories} from "@/modules/store/categories";
 import {getCategoryFitSettings} from "@/modules/store/category-fit-settings.server";
-import {categoryFitRule,listingFitMode} from "@/modules/store/category-fit-settings";
+import {categoryFitRule,listingFitMode,listsIndependent} from "@/modules/store/category-fit-settings";
 import {categoryNameInText,categoryPath,sidebarCategoryBranch} from "@/modules/store/category-tree";
 import {CatalogStickyFinder} from "@/components/catalog-sticky-finder";
 import {CategoryCards} from "@/components/category-cards";
@@ -190,7 +190,8 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
  const listingHref=(updates:Partial<CatalogQuery>)=>listingUrl(params,updates);
  const shown=shownVehicle(vehicle),vehicleName=shown&&vehicleText(shown);
  // The listing is the vehicle's fits (#1761): say so, the vehicle being a cookie the URL does not show.
- const fitFilter=narrowed&&<p className="mb-4 flex items-start gap-2.5 rounded-xl border border-transparent bg-success-subtle px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground" role="status"><StoreIcon name="circle-check" size={18} className="mt-px shrink-0 text-success"/><span>Garajındaki <strong>{vehicleName}</strong> aracına bağlı {result.total.toLocaleString("tr-TR")} ürün listeleniyor.{unverifiedTotal>0&&<> <Link className="font-semibold text-primary hover:underline" href={listingHref({fits:"unverified",sort:undefined})}>Uyumluluğu doğrulanmamış {unverifiedTotal.toLocaleString("tr-TR")} ürünü de gör</Link></>}</span></p>;
+ const mixed=listsIndependent(fitSettings,categories,category?.id);
+ const fitFilter=narrowed&&<p className="mb-4 flex items-start gap-2.5 rounded-xl border border-transparent bg-success-subtle px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground" role="status"><StoreIcon name="circle-check" size={18} className="mt-px shrink-0 text-success"/><span>{mixed?<>Garajındaki <strong>{vehicleName}</strong> aracına uyan ve araçtan bağımsız (yağ, alet, aksesuar gibi) {result.total.toLocaleString("tr-TR")} ürün listeleniyor.</>:<>Garajındaki <strong>{vehicleName}</strong> aracına bağlı {result.total.toLocaleString("tr-TR")} ürün listeleniyor.</>}{unverifiedTotal>0&&<> <Link className="font-semibold text-primary hover:underline" href={listingHref({fits:"unverified",sort:undefined})}>Uyumluluğu doğrulanmamış {unverifiedTotal.toLocaleString("tr-TR")} ürünü de gör</Link></>}</span></p>;
  const fitNoteClass="mb-4 flex items-start gap-2.5 rounded-xl border border-border bg-tint px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground";
  const unverifiedNote=params.fits==="unverified"&&<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span><strong>{vehicleName}</strong> için uyumluluğu doğrulanmamış {result.total.toLocaleString("tr-TR")} ürün listeleniyor. Aracına uyup uymadığı doğrulanmadı; OEM numarasıyla kontrol et. <Link className="font-semibold text-primary hover:underline" href={listingHref({fits:undefined})}>Aracıma uyanlara dön</Link></span></p>;
  // The shopper's part name falls back to the enrichment's category (#1844); a fitting card names the garage vehicle on its fit line (#1864).
