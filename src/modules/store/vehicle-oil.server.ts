@@ -1,7 +1,8 @@
 import "server-only";
 import { cache } from "react";
 import { db } from "@/lib/db";
-import { staleCache, weighJson } from "@/lib/stale-cache";
+import { staleCache, weighIds, weighJson } from "@/lib/stale-cache";
+import { listingEpoch } from "./listing-epoch";
 import { oilPackLitres } from "./maintenance-kit";
 import { applySpecOverrides } from "./product-spec-display";
 import { getOverrideSpecs } from "./product-specs";
@@ -60,6 +61,15 @@ export async function namedEngineOil(ids: readonly string[]): Promise<boolean> {
   [storefrontCompanies(), engineOilNameSql, plainEngineOilNameSql, notEngineOilNameSql, ids])).rows;
   return rows.some(row => productOilSpec(row.name) !== null);
 }
+
+const cachedNamedOilIds = staleCache<string[]>(10 * 60 * 1000, 1, { name: "named-engine-oil-ids", epoch: listingEpoch, weigh: weighIds });
+/**
+ * Every listed product titled as an engine oil (a grade or "motor yağı" in the name, no other fluid's name), also those
+ * whose grade is only in the supplier's description ("MOTOR YAGI" with "5W-40 1LT" below it): engineOilIds needs a grade
+ * for the oil filters, this is for the vehicle-independent listing scope (#1905).
+ */
+export const namedEngineOilIds = () => cachedNamedOilIds("all", async () => (await db.query<{ id: string }>(`SELECT catalog.id::text AS id FROM storefront_catalog_entries catalog
+   WHERE ${oilCandidateWhere}`, [storefrontCompanies(), engineOilNameSql, plainEngineOilNameSql, notEngineOilNameSql])).rows.map(row => row.id));
 
 export async function engineOilIds() { return (await engineOils()).map(oil => oil.id); }
 

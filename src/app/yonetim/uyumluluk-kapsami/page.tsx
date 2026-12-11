@@ -38,7 +38,8 @@ export default async function FitmentCoverage() {
         <p>Sayfa açıldığında veri 30 dakikadan eskiyse arka planda yeniden hesaplanır; güncel sonuç için sayfayı yenileyin.</p>
         <p>Araçtan bağımsız: kategori ve alt kategorileri garajdaki araca göre daraltılmaz, ürünlerinde “uyumu doğrulanamadı” uyarısı gösterilmez.</p>
         <p>Doğrulanmamış bölümünü gizle: kapsamı yeterli gördüğünüz kategoride “Uyumluluğu doğrulanmamış” bölümü ve bağlantısı kaldırılır. Kategorisiz ürünler ve aramalar etkilenmez.</p>
-        <p>Değişiklik vitrine yaklaşık bir dakika içinde yansır.</p>
+        <p>Araçtan bağımsız ürünler, garajda araç varken katalog, arama ve marka listelerinde de gösterilir.</p>
+        <p>Araçtan bağımsız değişikliği birkaç saniye, doğrulanmamış bölümü ayarı yaklaşık bir dakika içinde yansır.</p>
         <p>Eşikler: %80 ve üzeri yüksek, %50–80 orta, %50 altı düşük.</p>
       </PageHelp></div>
       <p className="text-muted-foreground tabular-nums">Hesaplandı: {formatDateTime(coverage.computedAt)}</p>

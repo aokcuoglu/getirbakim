@@ -11,7 +11,7 @@ import { after } from "next/server";
 import { markListingWarm } from "@/lib/listing-warm-render";
 import { recordSearch,shopperSearchRequest } from "@/modules/search/analytics";
 import { typeNameFirstPage } from "@/modules/search/type-names";
-import { browseProducts,isPlainSearch,catalogFacets,productsFittingVehicle,servicePrice,unverifiedCount,yearEngineNotes } from "@/modules/store/catalog";
+import { browseProducts,isPlainSearch,catalogFacets,productsFittingVehicle,servicePrice,unverifiedCount,vehicleOwnFitCount,yearEngineNotes } from "@/modules/store/catalog";
 import { fitmentVehicle } from "@/modules/store/fitment-level.server";
 import { currentAccount } from "@/modules/auth/session";
 import { currentVehicle } from "@/modules/store/garage";
@@ -34,7 +34,7 @@ import {VehicleModelSummary} from "@/components/vehicle-model-summary";
 import {VehicleModelList} from "@/components/vehicle-model-list";
 import {VehicleModelListView} from "@/components/vehicle-model-list-view";
 import {getStoreCategories} from "@/modules/store/categories";
-import {getCategoryFitSettings} from "@/modules/store/category-fit-settings.server";
+import {getCategoryFitSettings,keepsIndependent} from "@/modules/store/category-fit-settings.server";
 import {categoryFitRule,listingFitMode} from "@/modules/store/category-fit-settings";
 import {categoryNameInText,categoryPath,sidebarCategoryBranch} from "@/modules/store/category-tree";
 import {CatalogStickyFinder} from "@/components/catalog-sticky-finder";
@@ -119,8 +119,10 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
  // A maintenance-kit search ("clio 6 bakım seti") shows the Bakım Robotu block above its first page (#1862); other searches read nothing extra.
  const kitIntent=isPlainSearch(params)&&askedFirstPage?kitSearchIntent(params.q!,params.searchBy==="code"?"code":"all"):null;
  const listing=async(query:CatalogQuery)=>Promise.all([browseProducts(query,{vehicleTypeId}),catalogFacets(query,{vehicleTypeId})]);
- const [[fitsResult,fitsFacets],account,vehicleBrands,oilSpec,kitTarget,garagePage]=await Promise.all([listing(autoFits?{...params,fits:"vehicle"}:params),currentAccount(),getVehicleBrands(),getVehicleOilSpec(vehicleTypeId),kitIntent?kitSearchTarget(kitIntent,vehicle,resolvedVehicle):null,otherModel?garageModelPage(resolvedVehicle!.modelId!).catch(error=>{console.error("garage model page link failed",error);return null;}):null]);
- const narrowed=autoFits&&fitsResult.total>0;
+ const keepsMixed=keepsIndependent(fitSettings,categories,category?.id);
+ const [[fitsResult,fitsFacets],account,vehicleBrands,oilSpec,kitTarget,garagePage,ownFits]=await Promise.all([listing(autoFits?{...params,fits:"vehicle"}:params),currentAccount(),getVehicleBrands(),getVehicleOilSpec(vehicleTypeId),kitIntent?kitSearchTarget(kitIntent,vehicle,resolvedVehicle):null,otherModel?garageModelPage(resolvedVehicle!.modelId!).catch(error=>{console.error("garage model page link failed",error);return null;}):null,autoFits&&keepsMixed&&vehicleTypeId?vehicleOwnFitCount(params,vehicleTypeId):0]);
+ // With vehicle-independent products in the listing (#1905) the total says nothing about the vehicle: it narrows only when the vehicle itself has a fit here.
+ const narrowed=autoFits&&fitsResult.total>0&&(!keepsMixed||ownFits>0);
  const [result,facetData]=autoFits&&!narrowed?await listing(params):[fitsResult,fitsFacets];
  // The listing data loaded without throwing: the proxy may admit this URL while the gate is saturated (#1485).
  await markListingWarm();
@@ -190,7 +192,9 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
  const listingHref=(updates:Partial<CatalogQuery>)=>listingUrl(params,updates);
  const shown=shownVehicle(vehicle),vehicleName=shown&&vehicleText(shown);
  // The listing is the vehicle's fits (#1761): say so, the vehicle being a cookie the URL does not show.
- const fitFilter=narrowed&&<p className="mb-4 flex items-start gap-2.5 rounded-xl border border-transparent bg-success-subtle px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground" role="status"><StoreIcon name="circle-check" size={18} className="mt-px shrink-0 text-success"/><span>Garajındaki <strong>{vehicleName}</strong> aracına bağlı {result.total.toLocaleString("tr-TR")} ürün listeleniyor.{unverifiedTotal>0&&<> <Link className="font-semibold text-primary hover:underline" href={listingHref({fits:"unverified",sort:undefined})}>Uyumluluğu doğrulanmamış {unverifiedTotal.toLocaleString("tr-TR")} ürünü de gör</Link></>}</span></p>;
+ // The independent products join the vehicle's fits only on listings without a make or model (those intersect, so they stay fit-only).
+ const mixed=keepsMixed&&!make&&!model;
+ const fitFilter=narrowed&&<p className="mb-4 flex items-start gap-2.5 rounded-xl border border-transparent bg-success-subtle px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground" role="status"><StoreIcon name="circle-check" size={18} className="mt-px shrink-0 text-success"/><span>{mixed?<>Garajındaki <strong>{vehicleName}</strong> aracına uyan ve araçtan bağımsız (yağ, alet, aksesuar gibi) {result.total.toLocaleString("tr-TR")} ürün listeleniyor.</>:<>Garajındaki <strong>{vehicleName}</strong> aracına bağlı {result.total.toLocaleString("tr-TR")} ürün listeleniyor.</>}{unverifiedTotal>0&&<> <Link className="font-semibold text-primary hover:underline" href={listingHref({fits:"unverified",sort:undefined})}>Uyumluluğu doğrulanmamış {unverifiedTotal.toLocaleString("tr-TR")} ürünü de gör</Link></>}</span></p>;
  const fitNoteClass="mb-4 flex items-start gap-2.5 rounded-xl border border-border bg-tint px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground";
  const unverifiedNote=params.fits==="unverified"&&<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span><strong>{vehicleName}</strong> için uyumluluğu doğrulanmamış {result.total.toLocaleString("tr-TR")} ürün listeleniyor. Aracına uyup uymadığı doğrulanmadı; OEM numarasıyla kontrol et. <Link className="font-semibold text-primary hover:underline" href={listingHref({fits:undefined})}>Aracıma uyanlara dön</Link></span></p>;
  // The shopper's part name falls back to the enrichment's category (#1844); a fitting card names the garage vehicle on its fit line (#1864).

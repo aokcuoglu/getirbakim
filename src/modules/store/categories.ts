@@ -9,8 +9,10 @@ const cachedCategories=staleCache<StoreCategory[]>(60_000,1,{name:'store-categor
 export const getStoreCategories=cache(async():Promise<StoreCategory[]>=>{
  // The shared header calls this; without it the build would prerender pages against the database.
  await connection();
- return cachedCategories('all',loadStoreCategories);
+ return readStoreCategories();
 });
+/** The cached tree without connection(): for callers that may run outside a request (the independent-products scope, #1905). */
+export const readStoreCategories=()=>cachedCategories('all',loadStoreCategories);
 /** The plain query, for callers outside a request (the container warm-up, #1725): no connection(), no cache. */
 export const loadStoreCategories=async()=>(await db.query<StoreCategory>(`SELECT c.category_id AS id,c.parent_id AS "parentId",l.name,l.slug,c.path_ids AS path,
   CASE WHEN img.media_id IS NOT NULL THEN '/api/category-media/'||img.media_id::text END AS "imagePath",
