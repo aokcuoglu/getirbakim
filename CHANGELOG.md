@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.66.1 — 2026-12-12
+
+Hotfix release of `dev` since v0.66.0 (1 pull request). It does not deploy; AWS production is released separately through `release-aws.yml`.
+
+### Fixed
+- **Hero search suggestions unreadable** ([#1951](https://github.com/aokcuoglu/getirbakim/pull/1951), [#1950](https://github.com/aokcuoglu/getirbakim/issues/1950)): on the home page the suggestion dropdown inherited the hero's white text; it now sets its own text colour.
+
+### Deploy and operations
+- None. No database, vehicle or oil data change.
+
 ## v0.66.0 — 2026-12-12
 
 Release of `dev` since v0.65.0 (11 pull requests). This release:
