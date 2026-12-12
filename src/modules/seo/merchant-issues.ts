@@ -29,13 +29,13 @@ function records(csv: string): string[][] {
   return out;
 }
 
-/** The rows of an export with an id, a title and an issue title (columns Öğe Kimliği, Başlık, Sorun başlığı); rows whose id is no uuid are ignored. */
+/** The rows of an export (throws when its header lacks the id and issue columns; an empty text has none) with an id, a title and an issue title (columns Öğe Kimliği, Başlık, Sorun başlığı); rows whose id is no uuid are ignored. */
 export function parseMerchantIssues(csv: string): MerchantIssue[] {
   const [header, ...rows] = records(csv);
   if (!header) return [];
   const column = (name: string) => header.findIndex(value => value.trim() === name);
   const idAt = column("Öğe Kimliği"), titleAt = column("Başlık"), issueAt = column("Sorun başlığı");
-  if (idAt < 0 || issueAt < 0) return [];
+  if (idAt < 0 || issueAt < 0) throw new Error("Not a Merchant Center export: the header has no Öğe Kimliği / Sorun başlığı columns");
   return rows.flatMap(values => {
     const id = values[idAt]?.trim().toLowerCase() ?? "";
     return uuid.test(id) ? [{ id, title: titleAt < 0 ? "" : values[titleAt]?.trim() ?? "", issue: values[issueAt]?.trim() ?? "" }] : [];

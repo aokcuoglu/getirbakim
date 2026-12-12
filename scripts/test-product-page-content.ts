@@ -1,7 +1,7 @@
 // The product page's editorial blocks (#1757): part-type articles, brand notes and the data-built summary.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { partTypeArticle, partTypeByName, partTypeNoteNames } from "../src/content/part-type-notes";
+import { partTypeArticle, partTypeByHead, partTypeByName, partTypeNoteNames } from "../src/content/part-type-notes";
 import { brandGuide, brandNote, brandNoteKey, brandNoteKeys } from "../src/content/brand-notes";
 import { guideCategoryLabels } from "../src/content/guides";
 import { productSummary } from "../src/modules/store/product-summary";
@@ -27,6 +27,15 @@ test("partTypeByName names the category and note a product name's keywords point
   assert.equal(partTypeByName("MOTOR KULAK TAKOZU")?.note.name, "Motor takozu");
   assert.equal(partTypeByName("Buji Kablosu Takımı"), null);
   assert.equal(partTypeByName(""), null);
+});
+
+test("partTypeByHead needs the keyword at the start of the name and no sub-part word (#1940)", () => {
+  assert.equal(partTypeByHead("Z ROT DEMIRI SAG")?.category, "Viraj askı rotları");
+  assert.equal(partTypeByHead("RIW ROTBASI SOL", "RIW")?.category, "Rot başları");
+  assert.equal(partTypeByHead("MOTOR KULAK TAKOZU ON")?.category, "Motor takozları");
+  for (const name of ["Viraj Demir Lastiği", "Alternatör Kayış Gergisi", "Balata Pimi", "ABS Halkası", "Mazot Filtre Kapağı", "İç Rotil", "Su Radyatör Hortumu",
+    "Rotilli Salıncak", "Triger Zincir Gergisi", "Sağ Z Rot Demiri", "Egzoz Motor Kulak Takozu"])
+    assert.equal(partTypeByHead(name), null, name);
 });
 
 test("a neighbouring part never gets the wrong article", () => {

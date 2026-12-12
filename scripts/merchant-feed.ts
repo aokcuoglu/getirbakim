@@ -19,15 +19,20 @@ if (unknown.length > 0 || (sampleAt >= 0 && !sample)) throw new Error(`Unknown a
 
 try {
   if (sample) {
-    const ids = /\.csv$/i.test(sample) ? parseMerchantIssues(await readFile(sample, "utf8")).map(issue => issue.id) : sample.split(",").map(id => id.trim()).filter(Boolean);
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const ids = [...new Set((/\.csv$/i.test(sample) ? parseMerchantIssues(await readFile(sample, "utf8")).map(issue => issue.id) : sample.split(",").map(id => id.trim())).filter(id => uuid.test(id)))];
     const categoryNames = await loadCategoryNames();
-    const { sources, missing } = await loadFeedSources([...new Set(ids)], categoryNames);
-    for (const source of sources) {
-      const skip = feedSkipReason(source);
-      const { title, productType } = feedListing(source);
-      console.log(JSON.stringify({ id: source.id, name: source.name, skip, title, productType: productType || null, image: source.image?.src ?? null }));
+    let found = 0, missing = 0;
+    for (let start = 0; start < ids.length; start += 500) {
+      const loaded = await loadFeedSources(ids.slice(start, start + 500), categoryNames);
+      missing += loaded.missing;
+      for (const source of loaded.sources) {
+        found++;
+        const { title, productType } = feedListing(source);
+        console.log(JSON.stringify({ id: source.id, name: source.name, skip: feedSkipReason(source), title, productType: productType || null, image: source.image?.src ?? null }));
+      }
     }
-    console.log(JSON.stringify({ sample: ids.length, found: sources.length, missing }));
+    console.log(JSON.stringify({ sample: ids.length, found, missing }));
   } else {
     const result = await runMerchantFeed({ dryRun: args.includes("--dry-run"), force: args.includes("--force") });
     const { status, ...counters } = result;

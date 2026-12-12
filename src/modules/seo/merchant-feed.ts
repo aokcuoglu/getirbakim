@@ -5,10 +5,9 @@
 // (shownReference, #1872) is sent as price = that reference and sale_price = the campaign price (#1908); any other row
 // sends its selling price as price alone.
 import type { CatalogProduct } from "@/modules/store/catalog";
-import { partTypeByName } from "@/content/part-type-notes";
+import { partTypeByHead } from "@/content/part-type-notes";
 import { readableProductName, shownProductName } from "@/modules/store/product-name";
 import { foldText } from "@/modules/store/fold-text";
-import { holdsCategory, titleCase } from "@/modules/store/shopper-name";
 import { absoluteUrl } from "./paths";
 import { numberWithoutBrand, productSeoDescription, productSeoTitle } from "./product-meta";
 import { shownReference } from "@/modules/store/discount-rule";
@@ -113,49 +112,37 @@ export function feedSkipReason(source: FeedSource): FeedSkipReason | null {
   return null;
 }
 
-// Dinamik group and type values that say nothing about the part: the catch-all "E-SATIS" and the unsorted "KONTROL EDILECEK".
-const junkGroups = new Set(["e-satis", "kontrol edilecek"]);
+// Dinamik group and type values that say nothing about the part (compared folded): catch-alls and "unsorted" buckets.
+const junkGroups = new Set(["e-satis", "kontrol edilecek", "direkt atil", "muhtelif", "muhtelif ii", "orijinal", "ithal"].map(foldText));
 
 /**
- * The product_type of a row, in order: its category path; the part type its name's keywords name (partTypeByName); Dinamik's
- * own group and type in readable form ("Ön Takım > Rot Başı"), minus placeholders, values holding " - " and the brand.
- * Empty when none says anything: the tag is then left out.
+ * The product_type of a row, in order: its category path; Dinamik's own group and type in readable form ("Ön Takım > Rot Başı"),
+ * minus placeholders, values holding " - ", the brand and a type repeating its group; the part type a keyword names when the
+ * product name *starts* with it and holds no sub-part word (partTypeByHead). Empty when none says anything: the tag is then left out.
  */
 export function feedProductType(source: Pick<FeedSource, "productType" | "supplierGroup" | "name" | "display_brand">): string {
   const joined = (names: string[]) => names.join(" > ").slice(0, productTypeLimit);
   if (source.productType.length) return joined(source.productType);
-  const byName = partTypeByName(source.name);
-  if (byName) return joined([byName.category]);
   const brand = foldText(source.display_brand);
-  const readable = source.supplierGroup.map(value => value.trim()).filter(value => value && !junkGroups.has(value.toLowerCase().replace(/\s+/g, " "))
-    && !value.includes(" - ") && foldText(value) !== brand).map(readableProductName);
-  return joined(readable);
-}
-
-/**
- * The listing title: productSeoTitle, plus " – <part type>" when the (supplier) name does not say what the part is and the
- * keywords of part-type-notes do ("Z Rot Demiri" gains the note's plain part name). Comparison ignores spaces ("Rotbaşı" holds "Rot Başı").
- * An admin's name is never extended. The suffix is dropped when the title would pass titleLimit.
- */
-export function feedTitle(source: Pick<FeedSource, "name" | "name_overridden" | "display_code" | "description">, brand: string, name: string): string {
-  const base = productSeoTitle({ brand, name, partNumber: source.display_code, vehicles: [], hint: `${source.name} ${source.description}`, max: titleLimit }).slice(0, titleLimit);
-  if (source.name_overridden) return base;
-  const type = partTypeByName(source.name)?.note.name;
-  if (!type) return base;
-  const label = titleCase(type);
-  const compactName = foldText(name).replace(/\s+/g, "");
-  // "V/kanallı Kayış" is said by a name that holds "kanallı kayış" as well.
-  const said = [label, ...label.split("/").map(part => part.trim()).filter(part => part.includes(" "))];
-  if (said.some(part => holdsCategory(name, part) || compactName.includes(foldText(part).replace(/\s+/g, "")))) return base;
-  const extended = `${base} – ${label}`;
-  return extended.length <= titleLimit ? extended : base;
+  const seen = new Set<string>();
+  const readable = source.supplierGroup.map(value => value.trim()).filter(value => {
+    const key = foldText(value);
+    if (!value || junkGroups.has(key) || value.includes(" - ") || key === brand || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).map(readableProductName);
+  if (readable.length) return joined(readable);
+  const head = partTypeByHead(source.name, source.display_brand);
+  return head ? joined([head.category]) : "";
 }
 
 const listedBrand = (source: Pick<FeedSource, "display_brand">) => source.display_brand.trim() === unspecifiedBrand ? "" : source.display_brand.trim();
 
 /** The title and product_type a row is listed with, whether or not the row enters the feed (scripts/merchant-feed.ts --sample prints them for rows that do not). */
 export function feedListing(source: FeedSource): { title: string; productType: string } {
-  return { title: feedTitle(source, listedBrand(source), shownProductName(source)), productType: feedProductType(source) };
+  const brand = listedBrand(source);
+  return { title: productSeoTitle({ brand, name: shownProductName(source), partNumber: source.display_code, vehicles: [], hint: `${source.name} ${source.description}`, max: titleLimit }).slice(0, titleLimit),
+    productType: feedProductType(source) };
 }
 
 /** The feed item of a row, or null when it stays out (feedSkipReason). `base` is the site origin without a trailing slash. */

@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { isolatedSchema } from "./isolated-schema";
 import { syncSharedLinks } from "./test-helpers/shared-links";
 import { descriptionLimit, feedDisabledReason, feedDropGuard, feedEnabled, feedFileKey, feedItem, feedManifestKey, feedPublishDecision,
-  feedProductType, feedSkipReason, feedTitle, merchantCategoryId, minimumImageSide, parseManifest, renderFeedFooter, renderFeedHeader, renderFeedItem, titleLimit, xmlText,
+  feedListing, feedProductType, feedSkipReason, merchantCategoryId, minimumImageSide, parseManifest, renderFeedFooter, renderFeedHeader, renderFeedItem, titleLimit, xmlText,
   type FeedSource } from "../src/modules/seo/merchant-feed";
 import { feedImageDenylist } from "../src/modules/seo/feed-image-denylist";
 import { imageIssueKind, mergeDenylist, parseMerchantIssues, renderDenylistEntries } from "../src/modules/seo/merchant-issues";
@@ -198,27 +198,33 @@ describe("feed items", () => {
 
 describe("feed product_type and title (#1940)", () => {
   const typed = (changes: Partial<FeedSource>) => ({ ...row, productType: [], ...changes });
-  test("product_type: the category path first, then the name's part type, then Dinamik's group and type", () => {
+  test("product_type: the category path first, then Dinamik's group and type, then a keyword the name starts with", () => {
     assert.equal(feedProductType(row), "Fren Sistemi > Fren Diski");
-    assert.equal(feedProductType(typed({ name: "Z ROT DEMIRI", supplierGroup: ["ON TAKIM", "Z-ROT"] })), "Viraj askı rotları");
+    assert.equal(feedProductType(typed({ name: "Z ROT DEMIRI", supplierGroup: ["ON TAKIM", "Z-ROT"] })), "Ön Takım > Z-Rot");
     assert.equal(feedProductType(typed({ name: "XYZ PARCA", supplierGroup: ["ON TAKIM", "ROT BASI"] })), "Ön Takım > Rot Başı");
+    assert.equal(feedProductType(typed({ name: "Z ROT DEMIRI" })), "Viraj askı rotları");
+    assert.equal(feedProductType(typed({ name: "ROTBASI SOL LACETTI", display_brand: "RIW" })), "Rot başları");
+    assert.equal(feedProductType(typed({ name: "RIW Rot Başı Sol", display_brand: "RIW" })), "Rot başları");
+    assert.equal(feedProductType(typed({ name: "MOTOR KULAK TAKOZU ON" })), "Motor takozları");
     assert.equal(feedProductType(typed({ name: "XYZ PARCA" })), "");
   });
-  test("product_type: placeholders, values with ' - ' and the brand are dropped", () => {
+  test("product_type: a keyword inside a longer or different part's name gives nothing", () => {
+    for (const name of ["VIRAJ DEMIR LASTIGI", "ALTERNATOR KAYIS GERGISI", "BALATA PIMI", "ABS HALKASI", "MAZOT FILTRE KAPAGI", "IC ROTIL", "SU RADYATOR HORTUMU",
+      "ROTILLI SALINCAK", "TRIGER ZINCIR GERGISI", "ROTIL TAKIMI", "MOTOR TAKOZ BURCU", "EGZOZ MOTOR KULAK TAKOZU", "ON AMORTISOR MOTOR KULAK TAKOZU"])
+      assert.equal(feedProductType(typed({ name })), "", name);
+  });
+  test("product_type: placeholders, values with ' - ', the brand and a repeated type are dropped", () => {
     assert.equal(feedProductType(typed({ name: "XYZ PARCA", supplierGroup: ["E-SATIS", "TAMPON"] })), "Tampon");
-    assert.equal(feedProductType(typed({ name: "XYZ PARCA", supplierGroup: ["E-SATIS", "KONTROL EDILECEK"] })), "");
+    for (const junk of ["E-SATIS", "KONTROL EDILECEK", "DIREKT ATIL", "MUHTELIF", "MUHTELIF II", "ORIJINAL", "ITHAL"])
+      assert.equal(feedProductType(typed({ name: "XYZ PARCA", supplierGroup: [junk, junk] })), "", junk);
     assert.equal(feedProductType(typed({ name: "XYZ PARCA", supplierGroup: ["FREN", "A - B"] })), "Fren");
     assert.equal(feedProductType(typed({ name: "XYZ PARCA", supplierGroup: ["BOSCH", "FREN HORTUMU"] })), "Fren Hortumu");
+    assert.equal(feedProductType(typed({ name: "XYZ PARCA", supplierGroup: ["AMPUL", "AMPUL"] })), "Ampul");
   });
-  test("title: a name that does not say the part gains its part type; one that does stays", () => {
-    assert.match(feedTitle({ ...row, name: "Z ROT DEMIRI", description: "" }, "TEKNOROT", "Z Rot Demiri"), /^TEKNOROT Z Rot Demiri .* – Viraj Demiri Askı Rotu$/);
-    assert.equal(feedTitle({ ...row, name: "ROT BASI", description: "" }, "BOSCH", "Rot Başı").includes("–"), false);
-    assert.equal(feedTitle({ ...row, name: "ROTBASI SOL", description: "" }, "BOSCH", "Rotbaşı Sol").includes("–"), false);
-  });
-  test("title: an admin's name is never extended; the suffix never passes the limit", () => {
-    assert.equal(feedTitle({ ...row, name: "Z ROT DEMIRI", name_overridden: true, description: "" }, "TEKNOROT", "Z Rot Demiri").includes("–"), false);
-    const long = feedTitle({ ...row, name: "Z ROT DEMIRI", description: "" }, "TEKNOROT", "Z Rot Demiri ".repeat(12).trim());
-    assert.ok(long.length <= titleLimit);
+  test("title: the plain SEO title, never extended with a part type", () => {
+    const listed = feedListing(typed({ name: "Z ROT DEMIRI" }));
+    assert.match(listed.title, /^BOSCH Z Rot Demiri 0986479C20$/);
+    assert.equal(listed.title.includes("–"), false);
   });
 });
 
@@ -228,6 +234,7 @@ describe("merchant issue exports (#1940)", () => {
   test("parseMerchantIssues: BOM, quoted fields, non-uuid rows ignored", () => {
     assert.deepEqual(parseMerchantIssues(csv), [{ id, title: 'ORIJINAL "Vites", Aksiyoneri', issue: "Resimde tanıtım amaçlı yer paylaşımı" }]);
     assert.deepEqual(parseMerchantIssues(""), []);
+    assert.throws(() => parseMerchantIssues("a,b\n1,2\n"), /Not a Merchant Center export/);
   });
   test("imageIssueKind", () => {
     assert.equal(imageIssueKind({ issue: "Resimde tanıtım amaçlı yer paylaşımı" }), "overlay");
