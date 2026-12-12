@@ -23,7 +23,9 @@ import {HomeProductCard} from "@/components/home-product-card";
 import {NewsletterSignup} from "@/components/newsletter-signup";
 import {HomeFeaturedCards,HomeTrustLine} from "@/components/home-highlights";
 import {HomeStatic} from "@/components/home-static";
-import {homeHero} from "@/content/home";
+import {IntentLink} from "@/components/intent-link";
+import {StoreIcon} from "@/components/site/store-icon";
+import {homeHero,homeOilGuide} from "@/content/home";
 import {cn} from "@/lib/utils";
 import {degradedRead} from "@/modules/store/degraded-read";
 import {homeTitle,pageMetadata,siteDescription} from "@/lib/site";
@@ -68,7 +70,10 @@ export default async function Home({searchParams}:{searchParams:Promise<SearchPa
         <p className="mb-8 max-w-[640px] text-lg leading-7 text-white/85 max-[37.5rem]:mb-5 max-[37.5rem]:text-sm max-[37.5rem]:leading-5">{homeHero.lead}</p>
         {/* The search first, the vehicle picker under it. */}
         <div className="w-full max-w-[760px]"><SearchBox variant="hero" className="text-left"/></div>
-        <GarageButton vehicle={shownVehicle(vehicle)} image={vehicleImage} variant="home" className="mt-4 min-h-12 rounded-full border-white bg-white px-5 text-[15px] text-foreground shadow-[0_8px_24px_#0a1a5c33] hover:border-white hover:bg-accent max-[600px]:w-auto"/>
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+          <GarageButton vehicle={shownVehicle(vehicle)} image={vehicleImage} variant="home" className="min-h-12 rounded-full border-white bg-white px-5 text-[15px] text-foreground shadow-[0_8px_24px_#0a1a5c33] hover:border-white hover:bg-accent max-[600px]:w-auto"/>
+          <IntentLink href={homeOilGuide.href} className="inline-flex min-h-12 items-center gap-2 rounded-full border border-white/70 px-5 text-[15px] font-semibold text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-white"><StoreIcon name="droplet" size={18}/>{homeOilGuide.heroLabel}</IntentLink>
+        </div>
       </div>
     </section>
     <HomeTrustLine/>

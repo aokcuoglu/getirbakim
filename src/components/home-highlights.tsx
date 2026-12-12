@@ -4,6 +4,7 @@ import Link from "next/link";
 import { StoreIcon } from "@/components/site/store-icon";
 import { IntentLink } from "@/components/intent-link";
 import { MaintenanceRobotBanner } from "@/components/maintenance-robot-banner";
+import { OilGuideBanner } from "@/components/oil-guide-banner";
 import { homeFeatured, homeTrust, type HomeTrustIcon } from "@/content/home";
 import { catalogPath, categoryPath } from "@/modules/seo/paths";
 
@@ -27,7 +28,7 @@ export function HomeTrustLine() {
 
 type Category = { id: number; slug: string };
 
-/** The banner plus two static category cards; no carousel. */
+/** The banner plus two static category cards and the full-width engine oil guide row; no carousel. */
 export function HomeFeaturedCards({ categories }: { categories: Category[] }) {
   return <section aria-label="Öne çıkanlar" className="grid grid-cols-2 gap-4 xl:grid-cols-[2fr_1fr_1fr]">
     <div className="col-span-2 min-w-0 xl:col-span-1"><MaintenanceRobotBanner/></div>
@@ -43,5 +44,6 @@ export function HomeFeaturedCards({ categories }: { categories: Category[] }) {
         <div className="absolute inset-x-0 bottom-5 z-[1] px-5 [text-shadow:1px_1px_2px_black] max-md:bottom-3 max-md:px-3"><h2 className="mb-1 font-display text-xl leading-[26px] font-extrabold tracking-[-.02em] italic max-md:text-base max-md:leading-5">{card.title}</h2><p className="text-sm leading-5 max-md:hidden">{card.description}</p></div>
       </IntentLink>;
     })}
+    <div className="col-span-2 min-w-0 xl:col-span-3"><OilGuideBanner/></div>
   </section>;
 }
