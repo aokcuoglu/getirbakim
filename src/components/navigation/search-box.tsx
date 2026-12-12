@@ -132,7 +132,7 @@ export function SearchBox({ variant = "header", defaultQuery = "", defaultMode =
         onFocus={() => { setRecent(readRecentSearches()); setOpen(true); }} onKeyDown={onKeyDown} minLength={2} maxLength={120}
         className={cn("w-0 min-w-0 flex-1 rounded-none border-0 bg-transparent text-sm leading-[22px] text-foreground outline-none placeholder:text-sm placeholder:text-muted-foreground focus:border-0 focus:shadow-none focus:outline-none focus-visible:outline-none", v.input)} />
       <button type="submit" aria-label="Parça ara" className={cn("tap-44 grid min-h-0 shrink-0 place-items-center border-0 p-0", v.button)}>{variant === "header" ? "Ara" : <><Search size={20} aria-hidden="true" />{variant === "hero" && <span className="max-[600px]:hidden">Ara</span>}</>}</button>
-      {expanded && <div className="absolute top-[calc(100%+6px)] right-0 left-0 z-50 overflow-hidden rounded-md border border-border bg-white text-left shadow-[0_8px_24px_#212b361f]"
+      {expanded && <div className="absolute top-[calc(100%+6px)] right-0 left-0 z-50 overflow-hidden rounded-md border border-border bg-white text-left text-foreground shadow-[0_8px_24px_#212b361f]"
         // Keep focus in the input while choosing with the mouse, so blur does not close the list first.
         onMouseDown={event => event.preventDefault()}>
         {showRecent && <div className="flex items-center justify-between gap-3 border-b border-border px-3.5 py-1 text-xs text-muted-foreground"><span>Son aramalar</span><Button type="button" variant="link" aria-label="Son aramaları temizle" onClick={forgetRecent} className={cn(storeButton({intent:"link",size:"md"}),"px-0")}>Temizle</Button></div>}
