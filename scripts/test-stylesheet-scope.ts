@@ -96,7 +96,7 @@ test("compiled sheets: storefront stays scoped, the workspace sheet is a superse
   assert.ok(!/#0f62fe/i.test(store), "globals.css carries the IBM Carbon tokens");
   assert.match(store, /\.product-card\b/);
   assert.match(store, /\.tap-44\b/);
-  assert.ok(Buffer.byteLength(store) <= 258 * 1024, `globals.css is ${(Buffer.byteLength(store) / 1024).toFixed(1)} KB (budget 258 KB)`);
+  assert.ok(Buffer.byteLength(store) <= 262 * 1024, `globals.css is ${(Buffer.byteLength(store) / 1024).toFixed(1)} KB (budget 262 KB)`);
   assert.doesNotMatch(store, /\.dark\b/, "add the new dark: class to @source not inline in globals.css (the storefront never sets .dark)");
 
   assert.ok(admin.includes(adminSentinel), "admin.css carries the sidebar utilities");

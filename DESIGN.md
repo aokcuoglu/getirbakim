@@ -48,7 +48,7 @@ References: the storefront redesign epic #1778 (owner decisions of 2026-12-08), 
 
 ### Remaining pages (#1804)
 
-Cart, checkout, order, account, auth, garage, services, info, legal and guide pages use the same tokens: no 6-digit hex colour utilities in storefront `.tsx`/`.ts` outside `ui/` (ink alpha overlays and the brand-class badges excepted). Heroes are `.hero-gradient`; the photo hero component and its banner images are gone. The storefront stylesheet is under its 258 KiB budget (raised from 248 for the header bar and vehicle picker modal, #1927).
+Cart, checkout, order, account, auth, garage, services, info, legal and guide pages use the same tokens: no 6-digit hex colour utilities in storefront `.tsx`/`.ts` outside `ui/` (ink alpha overlays and the brand-class badges excepted). Heroes are `.hero-gradient`; the photo hero component and its banner images are gone. The storefront stylesheet is under its 262 KiB budget (raised from 258 for the home oil guide row and hero link, #1930; 248 before the header bar and vehicle picker modal, #1927).
 
 ### Buttons and controls
 
@@ -65,7 +65,7 @@ Storefront buttons take their size and colour from `storeButton({intent,size})` 
 
 ## Discovery and commerce
 
-- Home first screen: a value-proposition H1 (no compatibility claim), a secondary vehicle button, a 3-item trust line sourced from the policy pages, static featured cards and no promo carousel.
+- Home first screen: a value-proposition H1 (no compatibility claim), a secondary vehicle button with an outlined "Motor yağı rehberi" quick link beside it (#1930), a 3-item trust line sourced from the policy pages, static featured cards followed by a full-width white engine oil guide row (white card, 40px `bg-accent` icon well, tint pill CTA; the gradient stays reserved for the hero and Bakım Robotu) and no promo carousel.
 - Make real product-name/brand and product/OEM-code search the main entry point. The search mode must travel with the query; category searches retain their category. On phones the header's mode selector is an icon control (its accessible name carries the selected mode) and still submits `searchBy`.
 - Vehicle registration is a secondary entry. While a garage vehicle is selected, a listing shows only the products linked to it (#1761), with a status line naming the vehicle; when nothing in the listing is linked to it, the full listing shows with a note saying so. The products the vehicle has no fit for (#1867) are never presented as fitting: they appear only after the fitting list, in a section labelled "Uyumluluğu doğrulanmamış ürünler" (up to four cards, a link to the whole list, copy saying a missing link does not mean a misfit), or on `?fits=unverified`, whose status line says the same and which is noindex. Never imply verified vehicle-part compatibility without supporting data.
 - The vehicle picker is one form in a centred dialog (full screen on phones) and asks in the language of the registration card, in this order: make › model year › model (only families built that year; commercial ones grouped) › engine (litres, fuel and kW), and only when still ambiguous, below the form, the vehicle kind, generation, body and version. Plain words for the customer (“Eski kasa”, “Yeni kasa”, “Otomobil”), never TecDoc codes as the primary label; a question with one possible answer is not asked.
