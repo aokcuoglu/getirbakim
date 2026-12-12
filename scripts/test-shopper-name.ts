@@ -1,8 +1,8 @@
-// Shopper-facing product names and the hidden part number (#1844).
+// Shopper-facing product names (#1844) and the equivalents table's title (#1928).
 import assert from "node:assert/strict";
 import test from "node:test";
 import { brandedPartName, shopperPartName, supplierTypeName, titleCase, turkishPartOrder, vehicleFitLine } from "../src/modules/store/shopper-name";
-import { hasStoreEquivalents, shopperDescription, shopperReferenceRows, storeEquivalentLabel, withoutPartNumber } from "../src/modules/store/shopper-references";
+import { hasEquivalents, withoutPartNumber } from "../src/modules/store/shopper-references";
 import { listingCardModel, homeCardModel } from "../src/modules/store/listing-card";
 import { productSummary } from "../src/modules/store/product-summary";
 import type { CatalogProduct } from "../src/modules/store/catalog";
@@ -45,37 +45,17 @@ test("fit line: the garage vehicle with ile uyumlu, or nothing", () => {
   assert.equal(brandedPartName("Ön Fren Balatası", "TRW"), "TRW Ön Fren Balatası");
 });
 
-test("descriptions lose the product's own part number; a description of codes only is dropped", () => {
+test("a part name loses the product's own part number", () => {
   assert.equal(withoutPartNumber("TRW GDB1528 ön balata, GDB 1528 fişli.", ["GDB1528", "TRW GDB1528"]), "ön balata, fişli.");
   assert.equal(withoutPartNumber("Gdb-1528 uyumlu", ["GDB1528"]), "uyumlu");
   assert.equal(withoutPartNumber("XGDB1528 kalır", ["GDB1528"]), "XGDB1528 kalır");
   assert.equal(withoutPartNumber("12 ve 120 mm", ["12"]), "12 ve 120 mm");
-  assert.equal(shopperDescription("FDB1407", ["GDB1528"]), "");
-  assert.equal(shopperDescription("GDB1528\nFDB1407", ["GDB1528"]), "");
-  assert.equal(shopperDescription("Fişli ön balata seti", ["GDB1528"]), "Fişli ön balata seti");
 });
 
-test("shoppers see the vehicle makers' OEM rows and no unlinked equivalent number", () => {
-  const view = shopperReferenceRows({ rows: [["AUDI", ["4B0698151AD"]], ["FERODO", ["FDB1407"]], ["VW", ["8E0698151"]]], oemBrands: new Set(["AUDI", "VW"]) });
-  assert.deepEqual(view.rows.map(([brand]) => brand), ["AUDI", "VW"]);
-  assert.equal(hasStoreEquivalents(view), false);
-});
-
-test("equivalents we sell stay as store links without their number (#1848)", () => {
-  const view = shopperReferenceRows({ oemBrands: new Set(["AUDI"]), rows: [
-    ["AUDI", [["4B0698151AD", "/arama?q=4B0698151AD"], "8E0698151"]],
-    ["FERODO", ["FDB1407", ["FDB1408", "/urun/ferodo-on-fren-balatasi-1"]], 3],
-    ["BREMBO", [["P85020", "/urun/brembo-on-fren-balatasi-2"], ["P85021", "/urun/brembo-on-fren-balatasi-3"]]],
-    ["TEXTAR", ["2193401"]],
-  ] });
-  assert.deepEqual(view.rows, [
-    ["AUDI", [["4B0698151AD", "/arama?q=4B0698151AD"], "8E0698151"]],
-    ["FERODO", [["Mağazada gör", "/urun/ferodo-on-fren-balatasi-1"]]],
-    ["BREMBO", [["Mağazada gör (1)", "/urun/brembo-on-fren-balatasi-2"], ["Mağazada gör (2)", "/urun/brembo-on-fren-balatasi-3"]]],
-  ]);
-  assert.ok(!JSON.stringify(view.rows).match(/FDB|P850|2193401/));
-  assert.equal(hasStoreEquivalents(view), true);
-  assert.equal(storeEquivalentLabel(0, 1), "Mağazada gör");
+test("the equivalents table keeps every brand's numbers; its title names equivalents only when other brands are listed (#1928)", () => {
+  const oemBrands = new Set(["AUDI", "VW"]);
+  assert.equal(hasEquivalents({ rows: [["AUDI", ["4B0698151AD"]], ["VW", ["8E0698151"]]], oemBrands }), false);
+  assert.equal(hasEquivalents({ rows: [["AUDI", ["4B0698151AD"]], ["FERODO", ["FDB1407", ["FDB1408", "/urun/ferodo-on-fren-balatasi-1"]]]], oemBrands }), true);
 });
 
 test("the summary names the maker without a part number", () => {
