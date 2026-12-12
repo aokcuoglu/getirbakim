@@ -126,8 +126,8 @@
     @apply relative before:absolute before:top-1/2 before:left-1/2 before:h-11 before:w-full before:min-w-11 before:-translate-x-1/2 before:-translate-y-1/2 before:content-[''];
   }
   /* CategoryMenu: the bar's links and the buttons that open the mega menu (the buttons add the reset). */
-  .site-nav-all { @apply w-[101px] shrink-0 border-r border-input max-[1100px]:w-[60px]; }
-  .site-nav-catalog { @apply flex h-7 min-h-7 w-[76px] items-center justify-center gap-2 rounded-none border-0 bg-white p-0 text-sm font-semibold text-foreground hover:bg-accent hover:text-primary max-[1100px]:w-11 max-[600px]:h-11 max-[600px]:min-h-11; }
+  .site-nav-all { @apply shrink-0 border-r border-input pr-3 max-[1100px]:pr-2; }
+  .site-nav-catalog { @apply -ml-2.5 flex h-9 min-h-9 w-auto items-center justify-center gap-2 rounded-lg border-0 bg-white px-2.5 text-sm font-semibold text-foreground hover:bg-accent hover:text-primary max-[1100px]:w-11 max-[600px]:h-11 max-[600px]:min-h-11; }
   .site-nav-item { @apply inline-flex min-h-5 shrink-0 items-center gap-1.5 text-[length:inherit] leading-[inherit] font-semibold text-secondary-foreground hover:text-primary aria-expanded:text-primary max-[600px]:min-h-11 max-[600px]:min-w-11 max-[600px]:justify-center; }
   .site-nav-trigger { @apply rounded-none border-0 bg-transparent p-0 text-inherit hover:bg-transparent inline-flex min-h-5 shrink-0 items-center gap-1.5 text-[length:inherit] leading-[inherit] font-semibold text-secondary-foreground hover:text-primary aria-expanded:text-primary max-[600px]:min-h-11 max-[600px]:min-w-11 max-[600px]:justify-center; }
   .sheet-account-row { @apply flex w-full items-center gap-3 text-left text-foreground hover:bg-tint hover:text-primary [&>svg:last-child]:ml-auto [&>svg:last-child]:shrink-0 min-h-[49px] border-b border-border px-4 py-3 text-sm font-normal; }
@@ -191,16 +191,17 @@
 
 @layer components {
   /* Home page (#967): the product card, the make, manufacturer and category tiles, repeated dozens of times. */
-  .home-card { @apply flex min-h-[384px] min-w-0 flex-col text-foreground max-md:min-h-[344px] max-[37.5rem]:min-h-[324px]; }
-  .home-card-image { @apply flex h-[210px] shrink-0 items-start justify-center pb-[30px] max-md:h-[190px] max-md:pb-5 max-[37.5rem]:h-[170px]; }
-  .home-card-img { @apply size-[180px] max-w-full object-contain max-md:size-[170px] max-[37.5rem]:size-[150px]; }
+  /* The catalog card's frame (#home-hero): white, 1px border, 16px corners, the price at the foot; a soft shadow on hover. */
+  .home-card { @apply flex h-full min-h-[384px] min-w-0 flex-col rounded-2xl border border-border bg-white p-4 text-foreground transition-shadow duration-200 hover:shadow-[0_10px_28px_#13235e14] max-md:min-h-[344px] max-md:p-3 max-[37.5rem]:min-h-[324px]; }
+  .home-card-image { @apply mb-4 flex h-[180px] shrink-0 items-center justify-center max-md:mb-3 max-md:h-[160px] max-[37.5rem]:h-[140px]; }
+  .home-card-img { @apply size-[170px] max-w-full object-contain max-md:size-[150px] max-[37.5rem]:size-[130px]; }
   .home-card-text { @apply min-h-[108.5px] max-md:min-h-[102px]; }
   /* Both card links are at least 24px tall (WCAG 2.5.8 target size, #1327): the category line keeps its 19.5px text box
      and gains the bottom space below it (24 + 0.5 = the old 19.5 + 5 margin), a one-line title grows into the text
      block's reserved height, so nothing on the card moves. */
   .home-card-category { @apply mb-[0.5px] block min-h-6 truncate text-[13px] leading-[19.5px] text-muted-foreground; }
   .home-card-title { @apply line-clamp-3 min-h-6 text-sm leading-5 font-medium text-foreground hover:text-primary max-md:text-[13px] max-md:leading-[18px]; }
-  .home-card-price { @apply mt-2 min-h-6; }
+  .home-card-price { @apply mt-auto min-h-6 pt-3; }
   .home-card-note { @apply text-[13px] leading-5 text-muted-foreground; }
   .home-card-note-link { @apply hover:text-primary; }
   .home-card-amount { @apply block text-lg leading-6 font-extrabold tracking-[-.01em] tabular-nums; }
@@ -214,7 +215,7 @@
   /* HomeCategoryTabs (#1295): Base UI's Tabs.List / Tabs.Tab with the line look the shadcn TabsList / TabsTrigger class
      lists gave them (~1.4 KB per tab). The list is as tall as its tabs: the old group-data h-8 cut the 44px phone tabs
      and their underline. The list's overflow clips anything outside a tab, so the focus outline is drawn inside it. */
-  .home-tabs { @apply mb-[42px] flex w-full items-center justify-start gap-4 overflow-x-auto [scrollbar-width:none] max-md:mb-6 [&::-webkit-scrollbar]:hidden; }
+  .home-tabs { @apply mb-[42px] flex w-full items-center justify-center gap-4 max-md:justify-start overflow-x-auto [scrollbar-width:none] max-md:mb-6 [&::-webkit-scrollbar]:hidden; }
   .home-tab { @apply relative inline-flex h-8 min-h-0 flex-none items-center justify-center gap-1.5 pb-3 text-base leading-5 font-medium whitespace-nowrap text-muted-foreground transition-all hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring data-active:text-foreground max-md:h-11 max-md:text-sm after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:rounded-[2px] after:bg-brand after:opacity-0 after:transition-opacity data-active:after:opacity-100; }
 }
 
@@ -270,3 +271,65 @@
     scroll-padding-top: calc(var(--header-pin-h, 116px) + 8px);
   }
 }
+
+/* Vehicle picker steps (#vehicle-modal): each step slides in from the side it was reached from. */
+@keyframes gb-step-forward { from { opacity: 0; transform: translateX(32px); } to { opacity: 1; transform: none; } }
+@keyframes gb-step-back { from { opacity: 0; transform: translateX(-32px); } to { opacity: 1; transform: none; } }
+.gb-step-forward { animation: gb-step-forward 220ms ease-out both; }
+.gb-step-back { animation: gb-step-back 220ms ease-out both; }
+@media (prefers-reduced-motion: reduce) { .gb-step-forward, .gb-step-back { animation: none; } }
+
+@media (min-width: 600px) {
+/* The account, vehicles and cart bar (#home-hero): right of the search in the header row, one bar split into segments. */
+.site-header-row .header-tools {
+  flex-basis: auto; justify-content: flex-end; gap: 0; padding: 3px; border-radius: 9999px;
+  background: var(--muted); box-shadow: inset 0 0 0 1px var(--border);
+}
+/* Segment dividers as a 1px × 16px background line, so each segment's ::before is free for its icon. */
+.site-header-row .header-tools > * + * { background: linear-gradient(var(--border), var(--border)) left center / 1px 16px no-repeat; }
+.site-header-row .header-tool, .site-header-row .header-cart {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: auto; height: 34px; min-height: 34px;
+  margin: 0 2px; padding: 0 14px; border-radius: 9999px; color: var(--foreground); background: transparent;
+  font-size: 14px; font-weight: 600; transition: background-color .15s ease, box-shadow .15s ease;
+}
+.site-header-row .header-tool:hover, .site-header-row .header-cart:hover, .site-header-row .header-tool[aria-expanded="true"] { color: var(--foreground); background: #fff; box-shadow: 0 1px 3px rgb(19 35 94 / .12); }
+.site-header-row .header-tool:disabled { color: var(--foreground); }
+.site-header-row .header-tool > span { display: block !important; }
+.site-header-row .header-tool img, .site-header-row .header-cart > img, .site-header-row .header-tool > span > small { display: none; }
+.site-header-row .header-tool > span > strong { font-size: 14px; font-weight: 600; }
+.site-header-row .header-cart::after { content: "Sepet"; order: -1; }
+/* One line icon per segment (lucide user, car-front, shopping-cart), drawn in the text colour through a mask. */
+.site-header-row .header-tool::before, .site-header-row .header-cart::before {
+  content: ""; width: 18px; height: 18px; flex: none; order: -2; background-color: currentColor;
+  -webkit-mask: var(--nav-tool-icon) center / contain no-repeat; mask: var(--nav-tool-icon) center / contain no-repeat;
+}
+.site-header-row .header-cart > b { position: static; height: 20px; min-width: 20px; padding: 0 6px; border-radius: 9999px; background: var(--primary); color: #fff; font-size: 11px; line-height: 20px; }
+}
+/* Narrower screens: the bar keeps its icons and the cart count, the words go first. */
+@media (min-width: 600px) and (max-width: 1240px) {
+  .site-header-row .header-tool > span { display: none !important; }
+  .site-header-row .header-tool, .site-header-row .header-cart { padding: 0 11px; }
+  .site-header-row .header-cart::after { content: none; }
+}
+.header-tool-wide { --nav-tool-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='8' r='5'/%3E%3Cpath d='M20 21a8 8 0 0 0-16 0'/%3E%3C/svg%3E"); }
+.header-tool:not(.header-tool-wide) { --nav-tool-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21 8-2 2-1.5-3.7A2 2 0 0 0 15.646 5H8.4a2 2 0 0 0-1.903 1.257L5 10 3 8'/%3E%3Cpath d='M7 14h.01'/%3E%3Cpath d='M17 14h.01'/%3E%3Crect width='18' height='8' x='3' y='10' rx='2'/%3E%3Cpath d='M5 18v2'/%3E%3Cpath d='M19 18v2'/%3E%3C/svg%3E"); }
+.header-cart { --nav-tool-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='21' r='1'/%3E%3Ccircle cx='19' cy='21' r='1'/%3E%3Cpath d='M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12'/%3E%3C/svg%3E"); }
+/* The header row's account, vehicles and cart (#home-hero): the same line icons as home's bar, in place of the old drawings. */
+.site-header-row .header-tool > img, .site-header-row .header-cart > img { display: none; }
+@media (max-width: 599.98px) {
+  .site-header-row .header-tool::before, .site-header-row .header-cart::before {
+    content: ""; width: 24px; height: 24px; flex: none; background-color: currentColor;
+    -webkit-mask: var(--nav-tool-icon) center / contain no-repeat; mask: var(--nav-tool-icon) center / contain no-repeat;
+  }
+}
+/* Phones: the catalog button sits left of the logo; the strip's own catalog button steps aside. */
+.site-phone-menu { display: none; }
+@media (max-width: 600px) {
+  .site-phone-menu { display: grid; place-items: center; width: 44px; height: 44px; margin-left: -10px; margin-right: -6px; border-radius: 10px; color: var(--foreground); flex: none; }
+  .site-phone-menu:hover { background: var(--muted); }
+  .site-header-nav .site-nav-all { display: none; }
+}
+
+/* A modal dialog or sheet (the vehicle picker, the category sheet, the cart popup) sits at z-50, under the notice's z-90 and over-covered its footer buttons:
+   the notice steps aside while one is open and returns when it closes; nothing is accepted meanwhile. */
+body:has([data-slot="dialog-overlay"], [data-slot="sheet-overlay"]) .cookie-notice { display: none; }

@@ -179,3 +179,13 @@ export function getFamilyVehicles(brandId: string, familyKey: string): Promise<F
     return { series, types: rows.sort((a, b) => Number(a.id) - Number(b.id)) };
   });
 }
+
+/** The picture of a saved vehicle: its type's, or for one saved without an engine the first match for make, model and year. */
+export async function savedVehicleImage(vehicle: { make: string; model: string; year: number; vehicleId?: string }) {
+  if (vehicle.vehicleId) return (await getCatalogVehicle(vehicle.vehicleId))?.image ?? null;
+  const { vehicles } = await searchVehicleCatalog(`${vehicle.make} ${vehicle.model} ${vehicle.year}`.slice(0, 120), 0, 5);
+  const found = vehicles.find(item => item.image)?.image;
+  if (found) return found;
+  // No type of that year (a series listed before its first type): any picture of the model.
+  return (await searchVehicleCatalog(`${vehicle.make} ${vehicle.model}`.slice(0, 120), 0, 5)).vehicles.find(item => item.image)?.image ?? null;
+}

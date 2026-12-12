@@ -5,7 +5,6 @@ import { HeaderTools } from "@/components/navigation/header-tools";
 import { CategoryMenu } from "@/components/navigation/category-menu";
 import { SheetAccount } from "@/components/navigation/sheet-account";
 import { SearchBox } from "@/components/navigation/search-box";
-import { SiteIcon } from "@/components/site/site-icon";
 import { RouteFrame } from "@/components/layout/store-route";
 import { assistantEnabled } from "@/modules/search/assistant";
 import { getStoreCategoriesOrEmpty } from "@/modules/store/categories-degraded";
@@ -14,6 +13,9 @@ import { MakeMenu, type MakeMenuMake } from "@/components/navigation/make-menu";
 import { popularVehicleMakes, vehicleBrandSlug } from "@/modules/store/vehicle-catalog";
 import { vehicleMakeLabel } from "@/modules/store/vehicle-label";
 import { getVehicleLogo } from "@/modules/store/storefront-logos";
+import { cn } from "@/lib/utils";
+import { SiteIcon } from "@/components/site/site-icon";
+import { PhoneMenuButton } from "@/components/navigation/phone-menu-button";
 
 // The make menu's list (#1772): the popular makes, static (names, slugs, logos), so the header reads no vehicle data.
 const menuMakes: MakeMenuMake[] = popularVehicleMakes.slice(0, 16).map(name => {
@@ -28,8 +30,18 @@ const menuMakes: MakeMenuMake[] = popularVehicleMakes.slice(0, 16).map(name => {
  * On phones HeaderPin makes the whole frame (`.site-chrome`) sticky once it has left the viewport: it hides while scrolling down and
  * brings back the logo/tools and search rows, without the category strip, on the way up (#1089).
  */
-export async function SiteHeader() {
+/** The category strip under the header row. */
+export async function SiteNav({ className }: { className?: string }) {
   const categories = await getStoreCategoriesOrEmpty();
+  return <nav aria-label="Kategoriler" className={cn("site-header-nav", className)}>
+    <CategoryMenu links={headerCategoryLinks(categories)} account={<SheetAccount/>} after={<MakeMenu makes={menuMakes}/>}/>
+    <Link className="site-nav-robot" href="/bakim-robotu" prefetch={false}><StoreIcon name="wrench" size={14}/> Bakım Robotu</Link>
+    {assistantEnabled() && <Link className="site-nav-assistant" href="/asistan" prefetch={false}>Parça Asistanı</Link>}
+    <Link className="site-nav-help" href="/bilgi/yardim" prefetch={false}><SiteIcon name="help" size={14}/> Yardım al</Link>
+  </nav>;
+}
+
+export async function SiteHeader() {
   return <RouteFrame pin className="site-chrome">
     <div className="site-topbar">
       <div className="site-topbar-inner">
@@ -41,18 +53,14 @@ export async function SiteHeader() {
     </div>
     <header className="site-header">
       <div className="site-header-row">
+        <PhoneMenuButton/>
         <Link href="/" prefetch={false} className="inline-flex shrink-0 items-center">
           <BrandLogo className="site-logo"/>
         </Link>
         <SearchBox/>
         <HeaderTools/>
       </div>
-      <nav aria-label="Kategoriler" className="site-header-nav">
-        <CategoryMenu links={headerCategoryLinks(categories)} account={<SheetAccount/>} after={<MakeMenu makes={menuMakes}/>}/>
-        <Link className="site-nav-robot" href="/bakim-robotu" prefetch={false}><StoreIcon name="wrench" size={14}/> Bakım Robotu</Link>
-        {assistantEnabled() && <Link className="site-nav-assistant" href="/asistan" prefetch={false}>Parça Asistanı</Link>}
-        <Link className="site-nav-help" href="/bilgi/yardim" prefetch={false}><SiteIcon name="help" size={14}/> Yardım al</Link>
-      </nav>
+      <SiteNav/>
     </header>
   </RouteFrame>;
 }

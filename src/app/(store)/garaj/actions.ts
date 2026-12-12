@@ -2,10 +2,12 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { vehicleSchema, chooseVehicle, forgetVehicle, savedVehicles, currentVehicle, vehicleKey } from "@/modules/store/garage";
-import { savedCatalogVehicle } from "@/modules/store/vehicle-catalog.server";
+import { getVehicleBrands, getVehicleModels, savedCatalogVehicle, savedVehicleImage } from "@/modules/store/vehicle-catalog.server";
+import { vehicleModelFamilies } from "@/modules/store/vehicle-catalog";
+import { familiesForYear } from "@/modules/store/vehicle-picker";
 import { garageFormChange } from "@/modules/store/garage-form";
 import { shownVehicle } from "@/modules/store/vehicle-label";
-import type { ShownVehicle } from "@/modules/store/vehicle-catalog";
+import type { ShownVehicle, VehicleImage } from "@/modules/store/vehicle-catalog";
 
 export async function selectCatalogVehicle(vehicleId: string, year: number) {
  const vehicle=await savedCatalogVehicle(vehicleId,year);
@@ -15,16 +17,29 @@ export async function selectCatalogVehicle(vehicleId: string, year: number) {
  await chooseVehicle(parsed.data);
  return {success:true};
 }
+/** Saves a make, model family and model year without an engine; products are not narrowed by engine then. */
+export async function selectFamilyVehicle(brandId: string, familyKey: string, year: number) {
+ if(!Number.isInteger(year) || familyKey.length>60) return {error:"Araç ve model yılını kontrol et."};
+ const [brand,models]=await Promise.all([getVehicleBrands().then(all=>all.find(item=>item.id===brandId)),getVehicleModels(brandId)]);
+ const family=brand && models ? familiesForYear(vehicleModelFamilies(models),year,new Date().getFullYear()).find(item=>item.key===familyKey) : undefined;
+ if(!brand || !family) return {error:"Araç ve model yılını kontrol et."};
+ const parsed=vehicleSchema.safeParse({make:brand.name,model:family.name,year});
+ if(!parsed.success) return {error:"Araç bilgileri kaydedilemedi."};
+ await chooseVehicle(parsed.data);
+ return {success:true};
+}
 /** Removes the active vehicle from the garage. */
 export async function clearCatalogVehicle() {
  const active=await currentVehicle();
  if(active) await forgetVehicle(vehicleKey(active));
 }
-export type ShownGarageEntry=ShownVehicle&{key:string};
+export type ShownGarageEntry=ShownVehicle&{key:string;image?:VehicleImage|null};
 /** The saved vehicles with their display labels (#689); each keeps its stored make and model and its key. */
 export async function garageVehicles(): Promise<{signedIn:boolean;vehicles:ShownGarageEntry[];activeKey:string|null}> {
  const [saved,active]=await Promise.all([savedVehicles(),currentVehicle()]);
- return {...saved,vehicles:saved.vehicles.map(entry=>shownVehicle(entry)),activeKey:active ? vehicleKey(active) : null};
+ // Each entry carries its picture (the type's, or the first match for make, model and year); a failed read leaves it out.
+ const vehicles=await Promise.all(saved.vehicles.map(async entry=>({...shownVehicle(entry),image:await savedVehicleImage(entry).catch(()=>null)})));
+ return {...saved,vehicles,activeKey:active ? vehicleKey(active) : null};
 }
 const keySchema=z.string().min(1).max(200);
 export async function switchGarageVehicle(key: string) {
