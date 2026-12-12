@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { parseVehicleCsv } from "../src/modules/store/vehicle-catalog-import";
-import { approvalKey, engineOilListing, normalizeViscosity, oilCapacity, oilFilterParam, oilMatches, oilSpecificationKeys, parseOilFilters, parseVehicleOilRow, plainEngineOilTitle, productOilSpec, trodoOilSheetRow, vehicleOilFilters, vehicleOilSheet, type VehicleOilSpec } from "../src/modules/store/vehicle-oil";
+import { approvalKey, engineOilListing, engineOilNameSql, notEngineOilNameSql, normalizeViscosity, oilCapacity, oilFilterParam, oilMatches, oilSpecificationKeys, parseOilFilters, parseVehicleOilRow, plainEngineOilTitle, productOilSpec, trodoOilSheetRow, vehicleOilFilters, vehicleOilSheet, type VehicleOilSpec } from "../src/modules/store/vehicle-oil";
 
 const row = (fields: Partial<Record<string, string>>) => ({ id: "1", viscosity: "5W-30, 5W-40", acea: "ACEA C2, C3", api: "API SN, SP", specifications: "", capacity: "4.0 Litre", ...fields });
 const golf: VehicleOilSpec = { viscosities: ["5W-30", "0W-30"], acea: ["C3"], api: ["SN"], approvals: ["VW 504.00", "VW 507.00"], capacityMin: 4.5, capacityMax: 4.5 };
@@ -150,4 +150,21 @@ test("engine oil listing: grade in the name, in the description, or a bare title
     assert.equal(listed(name, "5W-30"), null, name);
   assert.equal(plainEngineOilTitle("O:MOTOR YAGI"), false);
   assert.equal(plainEngineOilTitle("Motor Yağı"), true);
+});
+test("an engine size or a brake part is no engine oil (#1922)", () => {
+  const name = "ARKA FREN BALATASI TOUAREG 7LA / 7L6 / 7L7 4,2FSI V8 6,0W12 / 5,0 R50 TDI 03 / 05 05 / 10 1KD PR NUM";
+  assert.equal(productOilSpec(name), null);
+  assert.equal(productOilSpec("MOTOR 4.2 W12 CONTA"), null);
+  assert.equal(engineOilListing(name), null);
+  assert.equal(engineOilListing("FREN BALATASI 5W30 MOTOR YAGI"), null);
+  assert.deepEqual(productOilSpec("MOTOR YAGI,5W30 4LT")?.viscosities, ["5W-30"]);
+  assert.deepEqual(productOilSpec("MOTOR YAGI 5W30 4,5LT")?.viscosities, ["5W-30"]);
+});
+test("the SQL name prefilter agrees with the grade pattern on engine sizes (#1922)", () => {
+  const sql = new RegExp(engineOilNameSql.replace(/\[Iıİ\]/g, "[Iıİ]"), "i");
+  assert.equal(sql.test("TOUAREG 4,2FSI V8 6,0W12 / 5,0 R50"), false);
+  assert.equal(sql.test("TOUAREG 6.0W12"), false);
+  assert.equal(sql.test("MOTOR YAGI,5W30 4LT"), true);
+  assert.equal(sql.test("MOTOR YAGI 5W30 4LT"), true);
+  assert.equal(new RegExp(notEngineOilNameSql.replaceAll("\\m", "\\b").replaceAll("\\M", "\\b"), "i").test("ARKA FREN BALATASI"), true);
 });
