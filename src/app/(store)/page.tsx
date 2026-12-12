@@ -8,7 +8,7 @@ import {GarageButton} from "@/components/garage/garage-button";
 import {HomeMakeTile,HomeBrandTile} from "@/components/home-tiles";
 import {homeCategoryTabs,homeCollectionSize,homeRailSize,spreadByBrand} from "@/modules/store/home-rail";
 import {HomeCarousel,HomeCategoryTabs,HomeGridPager,HomeScrollHeader} from "@/components/home-controls";
-import {getVehicleBrands} from "@/modules/store/vehicle-catalog.server";
+import {getVehicleBrands,savedVehicleImage} from "@/modules/store/vehicle-catalog.server";
 import {vehicleBrandSlug,popularVehicleMakes} from "@/modules/store/vehicle-catalog";
 import {catalogBrands} from "@/modules/store/catalog";
 import {manufacturerDirectory} from "@/modules/store/manufacturers.server";
@@ -47,6 +47,8 @@ export default async function Home({searchParams}:{searchParams:Promise<SearchPa
   if(q)redirect(searchPath({q}));
   const [vehicle,allCategories,vehicleBrands,brands,products,account,collections,directory]=await Promise.all([currentVehicle(),getStoreCategoriesOrEmpty(),homeRead("vehicle brands",getVehicleBrands,[]),homeRead("catalog brands",catalogBrands,[]),homeRead("home products",()=>getHomeProducts(),[]),currentAccount(),Promise.all([967,1023,11058].map(async categoryId=>({categoryId,products:await homeRead(`home products ${categoryId}`,()=>getHomeProducts(categoryId),[])}))),homeRead("manufacturer directory",manufacturerDirectory,buildManufacturerDirectory([]))]);
   const tabs=homeCategoryTabs(allCategories);
+  // The hero button shows the saved vehicle's picture when there is one; a slow or failed read leaves the icon.
+  const vehicleImage=vehicle?await homeRead("vehicle image",()=>savedVehicleImage(vehicle),null):null;
   const makes=popularVehicleMakes.flatMap(name=>vehicleBrands.filter(brand=>brand.name===name));
   // Each entry links its manufacturer page under the master brand name (#660, #811); one without a page is left out.
   const manufacturers=featuredManufacturers(manufacturerOrder,brands,directory);
@@ -59,7 +61,7 @@ export default async function Home({searchParams}:{searchParams:Promise<SearchPa
     <section className="hero-gradient relative flow-root min-h-[320px] overflow-hidden py-14 text-white max-[37.5rem]:min-h-[220px] max-[37.5rem]:py-8">
       <span aria-hidden="true" className="pointer-events-none absolute -top-40 -right-24 size-[520px] rounded-full bg-white/[.06]"/>
       <div className="relative mx-auto flex w-full max-w-[1384px] flex-col items-center px-8 text-center max-[37.5rem]:px-4"><h1 className="mb-4 max-w-[860px] font-display text-[44px] leading-[52px] font-extrabold tracking-[-.02em] text-balance italic max-[37.5rem]:text-[30px] max-[37.5rem]:leading-9">{homeHero.title}</h1><p className="mb-6 max-w-[640px] text-base leading-6 text-white/90 max-[37.5rem]:mb-5 max-[37.5rem]:text-sm max-[37.5rem]:leading-5">{homeHero.lead}</p>
-        <GarageButton vehicle={shownVehicle(vehicle)} variant="home"/>
+        <GarageButton vehicle={shownVehicle(vehicle)} image={vehicleImage} variant="home"/>
       </div>
     </section>
     <HomeTrustLine/>

@@ -270,3 +270,10 @@
     scroll-padding-top: calc(var(--header-pin-h, 116px) + 8px);
   }
 }
+
+/* Vehicle picker steps (#vehicle-modal): each step slides in from the side it was reached from. */
+@keyframes gb-step-forward { from { opacity: 0; transform: translateX(32px); } to { opacity: 1; transform: none; } }
+@keyframes gb-step-back { from { opacity: 0; transform: translateX(-32px); } to { opacity: 1; transform: none; } }
+.gb-step-forward { animation: gb-step-forward 220ms ease-out both; }
+.gb-step-back { animation: gb-step-back 220ms ease-out both; }
+@media (prefers-reduced-motion: reduce) { .gb-step-forward, .gb-step-back { animation: none; } }

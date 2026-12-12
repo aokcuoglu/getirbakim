@@ -8,6 +8,7 @@ import { generationPickNotes, withinBudget } from "@/modules/store/generation-pi
 import { parseFitTypeIds } from "@/modules/store/vehicle-picker";
 import { getMakeMenu } from "@/modules/store/make-menu.server";
 import { yearListingUnits } from "@/modules/store/year-listing.server";
+import { getVehicleLogo } from "@/modules/store/storefront-logos";
 
 // The picker's category question is optional: past this the types stay separate choices.
 const fitGroupsBudgetMs = 2500;
@@ -86,7 +87,7 @@ export async function GET(request: Request) {
       }
       return Response.json({ models: models.map(model => ({ ...model, label: vehicleSeriesLabel(model.name) })), ...(units ? { units } : {}), ...(unitNotes ? { unitNotes } : {}) });
     }
-    return Response.json({ brands: (await getVehicleBrands()).map(brand => ({ ...brand, label: vehicleMakeLabel(brand.name) })) });
+    return Response.json({ brands: (await getVehicleBrands()).map(brand => ({ ...brand, label: vehicleMakeLabel(brand.name), logo: getVehicleLogo(brand.name) })) });
   } catch (error) {
     console.error("Vehicle catalog could not be loaded", error);
     return Response.json({ error: "Araç verileri yüklenemedi. Lütfen tekrar dene." }, { status: 500 });
