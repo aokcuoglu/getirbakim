@@ -20,7 +20,7 @@ export function ComparisonProvider({children}:{children:ReactNode}){
  const labels=[...new Set(entries.flatMap(e=>e.card.map(row=>row.label)))];
  const valueOf=(e:Entry,label:string)=>e.card.find(row=>row.label===label&&row.value.trim())?.value??"—";
  return <CompareContext.Provider value={{entries,toggle}}>{children}
- {entries.length>0&&<div className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-4 rounded-lg border border-border bg-white px-5 py-3 text-sm whitespace-nowrap shadow-[0_6px_24px_#0002] max-[600px]:max-w-[95vw] max-[600px]:gap-2 max-[600px]:p-2.5 max-[600px]:text-xs">
+ {entries.length>0&&<div className="compare-bar fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-4 rounded-lg border border-border bg-white px-5 py-3 text-sm whitespace-nowrap shadow-[0_6px_24px_#0002] max-[600px]:max-w-[95vw] max-[600px]:gap-2 max-[600px]:p-2.5 max-[600px]:text-xs">
   <span>{entries.length}/3 ürün seçildi</span>
   <Button className={storeButton({intent:"primary",size:"compact"})} disabled={entries.length<2} onClick={()=>setOpen(true)}>Karşılaştır</Button>
   <Button variant="ghost" size="icon" className={storeButton({intent:"ghost",size:"icon"})} aria-label="Karşılaştırmayı temizle" onClick={()=>setEntries([])}><X className="size-4"/></Button>

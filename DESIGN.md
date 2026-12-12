@@ -21,7 +21,8 @@ References: the storefront redesign epic #1778 (owner decisions of 2026-12-08), 
 ### Site chrome (#1783)
 
 - Top bar: soft `bg-tint` band, 13px muted links that turn primary on hover. Header: white with a hairline `--border`, no drop shadow (the phone pin and the scrolled desktop row use the navy halo).
-- Category bar: links and triggers 600 weight in `--secondary-foreground` (ink-2), primary on hover and while their mega menu is open; "Katalog" hovers to the accent tint; "Bakım Robotu" is a 600 primary link. Mobile sheet rows hover to `bg-tint`.
+- Category bar: links and triggers 600 weight in `--secondary-foreground` (ink-2), primary on hover and while their mega menu is open; "Katalog" hovers to the accent tint; "Bakım Robotu" is a 600 primary link. The header has no Parça Asistanı link (#1931): the phone menu's account rows keep one, the rest goes through the floating launcher. Mobile sheet rows hover to `bg-tint`.
+- Floating Parça Asistanı launcher (#1931, only while `AI_SEARCH` is on): a `primary` / `lg` pill (wrench + "Parça Asistanı") fixed bottom-right on every storefront page; at 600px and below a 44px round icon. Layer 40: under the pinned header (41), dialogs (50) and the consent banner (90); it lifts above the phone buy bar and the compare bar and is hidden in print and on cart, checkout, order, `/asistan` and the auth pages. It opens a right-hand sheet (full width on phones, 440px from 600px); guests write the question there (kept in this tab's sessionStorage only) and sign in from it. A once-per-session callout ("Aradığını bulamadın mı?") may sit above it after a corrected or repeatedly unclicked search.
 - Search: header form 12px corners with a muted mode select; hero and catalog forms are pills with a hairline border, the hero one with `shadow-popover` and a primary submit with `shadow-cta`. Focus: `--ring` border plus a 3px ring at 50%. Suggestion highlight `bg-accent`.
 - Header tools: 600 labels; the cart counter is a `bg-destructive` pill with white text.
 - Footer: 12px uppercase 700 group titles in muted text (0.12em tracking), ink-2 links that turn primary on hover, a 600 primary "İletişime geç" link, social icons that hover to the accent tint, and a white bottom bar with a hairline and 13px muted text (12px on phones).
@@ -48,7 +49,7 @@ References: the storefront redesign epic #1778 (owner decisions of 2026-12-08), 
 
 ### Remaining pages (#1804)
 
-Cart, checkout, order, account, auth, garage, services, info, legal and guide pages use the same tokens: no 6-digit hex colour utilities in storefront `.tsx`/`.ts` outside `ui/` (ink alpha overlays and the brand-class badges excepted). Heroes are `.hero-gradient`; the photo hero component and its banner images are gone. The storefront stylesheet is under its 258 KiB budget (raised from 248 for the header bar and vehicle picker modal, #1927).
+Cart, checkout, order, account, auth, garage, services, info, legal and guide pages use the same tokens: no 6-digit hex colour utilities in storefront `.tsx`/`.ts` outside `ui/` (ink alpha overlays and the brand-class badges excepted). Heroes are `.hero-gradient`; the photo hero component and its banner images are gone. The storefront stylesheet is under its 262 KiB budget (raised from 248 for the header bar and vehicle picker modal, #1927, and to 262 for the assistant launcher and search nudge, #1931).
 
 ### Buttons and controls
 
