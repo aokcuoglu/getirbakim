@@ -27,6 +27,8 @@ type Step = "home" | "brand" | "year" | "model" | "engine" | "detail" | "picked"
 
 const summaryBox = "mb-[22px] overflow-hidden rounded-[12px] border border-border bg-white [&>div]:border-t [&>div]:border-border [&>div]:px-[18px] [&>div]:py-3.5 [&_strong]:block [&_strong]:text-base [&_strong]:leading-6 [&_strong]:font-semibold [&_p]:my-0.5 [&_p]:text-[13px] [&_p]:leading-5 [&_small]:block [&_small]:text-xs [&_small]:leading-5 [&_small]:text-muted-foreground";
 const emptyBox = "py-9 text-center text-muted-foreground [&>svg]:mx-auto [&>svg]:mb-4 [&>p]:mt-0 [&>p]:mb-2 [&>p]:text-sm [&>p]:leading-[22px] [&>p]:text-foreground [&>small]:text-xs [&>small]:leading-5";
+// Brand and model tiles: rich selectable cards (a picture above a label), not chips, so they are plain buttons like the kit builder's package cards.
+const tileClass = "flex min-h-11 w-full cursor-pointer flex-col items-center justify-center rounded-2xl border-0 bg-muted/60 text-center transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 const stepHeading = "m-0 text-lg leading-7 font-semibold outline-none";
 const stepLead = "mt-1 mb-5 text-[13px] leading-5 text-muted-foreground";
 const zoomedPicture = "block overflow-hidden rounded-xl [&>span]:px-0 [&_img]:scale-[1.15] [&_img]:transition-transform";
@@ -307,12 +309,12 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, initialQuery, unit
         {brandsRequest.loading ? loading() : brandsRequest.error ? failed(brandsRequest) : <>
           <ul className="m-0 grid list-none grid-cols-4 gap-2 p-0 max-[400px]:grid-cols-3">
             {brandGroups.popular.slice(0, 8).map(item => <li key={item.id}>
-              <Button type="button" onClick={() => { go("brand"); chooseBrand(item.id); }} className={cn(storeButton({ intent: "ghost", size: "md" }), "h-auto w-full flex-col gap-2 rounded-2xl bg-muted/60 px-1 pt-4 pb-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground")}>
+              <button type="button" onClick={() => { go("brand"); chooseBrand(item.id); }} className={cn(tileClass, "gap-2 px-1 pt-4 pb-3 text-xs font-medium text-muted-foreground hover:text-foreground")}>
                 <BrandMark brand={item} size="lg" /><span className="max-w-full truncate">{item.label ?? item.name}</span>
-              </Button>
+              </button>
             </li>)}
           </ul>
-          <Button type="button" onClick={() => go("brand")} className={cn(storeButton({ intent: "secondary", size: "compact" }), "mx-auto mt-4 flex w-fit gap-1 px-3 text-[13px]")}>
+          <Button type="button" onClick={() => go("brand")} className={cn(storeButton({ intent: "secondary", size: "compact" }), "mx-auto mt-4 flex w-fit gap-1 px-3")}>
             Tüm markaları gör ({brands.length})<ChevronRight size={16} aria-hidden="true" />
           </Button>
         </>}
@@ -349,12 +351,12 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, initialQuery, unit
   } else if (step === "model") {
     const familyRows = (items: typeof yearFamilies) => <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0">{items.map(item => {
       const image = [...item.models].reverse().find(model => model.image)?.image, active = item.key === familyKey;
-      return <li key={item.key}><Button type="button" aria-pressed={active} onClick={() => { setFamilyKey(item.key); setEngineKey(""); setAnswers([]); setUnknownEngine(false); setWantEngine(false); setShowAll(false); }}
-        className={cn(storeButton({ intent: "ghost", size: "md" }), "relative h-auto w-full flex-col items-stretch gap-2 rounded-2xl p-2 pb-3 text-sm font-semibold whitespace-normal transition-colors", active ? "bg-accent ring-2 ring-primary hover:bg-accent" : "bg-muted/60 hover:bg-accent")}>
+      return <li key={item.key}><button type="button" aria-pressed={active} onClick={() => { setFamilyKey(item.key); setEngineKey(""); setAnswers([]); setUnknownEngine(false); setWantEngine(false); setShowAll(false); }}
+        className={cn(tileClass, "relative items-stretch gap-2 p-2 pb-3 text-sm font-semibold", active && "bg-accent ring-2 ring-primary hover:bg-accent")}>
         <span className={zoomedPicture}><VehicleHeroImage image={image} thumbnail alt="" /></span>
         <span className="block truncate text-center">{item.label}</span>
         {active && <span className="absolute top-3 right-3 grid size-6 place-items-center rounded-full bg-primary text-primary-foreground"><Check size={14} aria-hidden="true" /></span>}
-      </Button></li>;
+      </button></li>;
     })}</ul>;
     page = <>
       {title("Model", `${brand?.label ?? brand?.name ?? ""} · ${year} model yılı`)}
@@ -460,7 +462,7 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, initialQuery, unit
               {savedOil.approvals.length > 0 && <><dt>Üretici onayı</dt><dd>{savedOil.approvals.join(", ")}</dd></>}
             </dl>}
           </div>}
-          <Button type="button" disabled={pending} onClick={removeActive} className={cn(storeButton({ intent: "ghost", size: "compact" }), "mt-3 -ml-2 gap-1.5 px-2 text-[13px] text-muted-foreground hover:bg-transparent hover:text-destructive")}><Trash2 size={14} />{pending ? "Kaldırılıyor…" : "Aracı kaldır"}</Button>
+          <Button type="button" disabled={pending} onClick={removeActive} className={cn(storeButton({ intent: "ghost", size: "compact" }), "mt-3 -ml-2 gap-1.5 px-2 text-muted-foreground hover:bg-transparent hover:text-destructive")}><Trash2 size={14} />{pending ? "Kaldırılıyor…" : "Aracı kaldır"}</Button>
         </div>
       </div>}
       {!activeVehicle && garage && !others.length && <div className="flex flex-col items-center py-10 text-center">
@@ -513,7 +515,7 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, initialQuery, unit
       </div>
       <SheetTitle id={`${id}-title`} className="sr-only">Araç Seçimi</SheetTitle>
       <div className="flex items-center gap-1">
-      {step !== "garage" && <Button type="button" disabled={pending} onClick={() => go("garage")} className={cn(storeButton({ intent: "ghost", size: "compact" }), "gap-1.5 bg-muted px-3 text-[13px] text-muted-foreground hover:bg-border hover:text-foreground")}><CarFront size={16} aria-hidden="true" />Araçlarım</Button>}
+      {step !== "garage" && <Button type="button" disabled={pending} onClick={() => go("garage")} className={cn(storeButton({ intent: "ghost", size: "compact" }), "gap-1.5 bg-muted px-3 text-muted-foreground hover:bg-border hover:text-foreground")}><CarFront size={16} aria-hidden="true" />Araçlarım</Button>}
       <SheetClose aria-label="Araç seçimini kapat" disabled={pending} className={cn(storeButton({ intent: "ghost", size: "icon" }), "inline-flex shrink-0 cursor-pointer items-center justify-center border text-muted-foreground")}><X size={20} /></SheetClose>
       </div>
     </header>

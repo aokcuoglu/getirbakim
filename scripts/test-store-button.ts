@@ -228,6 +228,8 @@ const rawButtons: Record<string, number> = {
   "auth/account-menu.tsx": 1, // header: account menu trigger
   "site/select-trigger.tsx": 1, // header: select placeholder (#1604), stands in for the stock SelectTrigger until the popup chunk loads
   "garage/garage-button.tsx": 1, // garage trigger: header/hero/home/catalog/product variants share one element
+  "garage/vehicle-sheet.tsx": 2, // vehicle picker: the brand tile and the model card are rich selectable cards (a picture above a label), not chips
+  "components/oil-guide.tsx": 2, // engine oil guide: the grade card and the brand card are rich selectable cards, not chips
   "bakim-robotu/kit-builder.tsx": 1, // package card: a rich selectable card, not a chip
   "components/catalog-card-controls.tsx": 1, // card specs toggle
   "components/product-gallery.tsx": 1, // thumbnail: an image selector
@@ -268,7 +270,8 @@ test("no hex colour on a storefront button, trigger or close tag", () => {
   }
   assert.ok(scanned >= 15, `scanned ${scanned} button, trigger and close tags`);
   assert.ok(discovered.size >= 8, `discovered ${discovered.size} Trigger/Close names`);
-  for (const name of ["TabsTrigger", "SelectTrigger", "DialogTrigger"]) assert.ok(discovered.has(name), `${name} was not seen`);
+  // The vehicle picker no longer uses tabs (#1927); any new TabsTrigger is still discovered and checked above.
+  for (const name of ["SelectTrigger", "DialogTrigger"]) assert.ok(discovered.has(name), `${name} was not seen`);
 });
 
 test("the card specs toggle is a 14px label with a 44px target", () => {

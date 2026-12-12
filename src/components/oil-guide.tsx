@@ -4,13 +4,14 @@ import Image from "next/image";
 import Link from "next/link";
 import { Check, Droplet, Info } from "lucide-react";
 import { PurchaseForm } from "@/components/purchase-form";
+import { Button } from "@/components/ui/button";
+import { storeButton } from "@/components/store-button";
 import { cn } from "@/lib/utils";
 import { gradeNotes, gradeTitles, oilUsage, oilUsages, type OilUsage } from "@/modules/store/oil-guide";
 import type { OilGuideData, OilLine } from "@/modules/store/oil-guide.server";
 
 const money = (kurus: number) => new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 0 }).format(kurus / 100);
 const litreText = (litres: number | null) => litres === null ? "Tek boy" : `${litres.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} L`;
-const chip = "inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full px-4 text-sm font-semibold transition-colors";
 
 /** The guide's table: pick a grade, narrow by usage, then each brand's lines with their pack sizes and the cart. */
 export function OilGuide({ data }: { data: OilGuideData }) {
@@ -72,10 +73,10 @@ export function OilGuide({ data }: { data: OilGuideData }) {
       {others.length > 0 && <div className="mt-4">
         <p className="mt-0 mb-2 text-[13px] text-muted-foreground">Kalınlığı biliyorsan diğer seçenekler:</p>
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Diğer yağ kalınlıkları">
-          {others.map(item => <button key={item.grade} type="button" role="radio" aria-checked={item.grade === grade} onClick={() => choose(item.grade)}
-            className={cn("inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors", item.grade === grade ? "bg-primary text-primary-foreground" : "bg-muted text-foreground hover:bg-accent")}>
+          {others.map(item => <Button key={item.grade} type="button" role="radio" aria-checked={item.grade === grade} onClick={() => choose(item.grade)}
+            className={cn(storeButton({ intent: item.grade === grade ? "primary" : "secondary", size: "compact" }), "gap-1.5 rounded-full")}>
             {/^\d+$/.test(item.grade) ? `SAE ${item.grade}` : item.grade}<span className={cn("text-xs font-medium", item.grade === grade ? "text-primary-foreground/70" : "text-muted-foreground")}>{item.count}</span>
-          </button>)}
+          </Button>)}
         </div>
       </div>}
     </section> : <Folded step="2. Motor tipi" title={gradeTitles[grade] ?? (/^\d+$/.test(grade) ? `SAE ${grade}` : grade)} tag={grade} note={data.vehicle?.estimated ? "Aracının modeline göre seçildi" : "Aracına göre seçildi"} onOpen={() => setGradeOpen(true)} />}
@@ -84,10 +85,10 @@ export function OilGuide({ data }: { data: OilGuideData }) {
       <h2 id="oil-usage-title" className="m-0 text-lg font-bold">3. Kullanımı seç</h2>
       <p className="mt-1 mb-4 text-[13px] text-muted-foreground">Yağın sınıfı (ACEA) motor tipine göre değişir. Emin değilsen tümünü gör.</p>
       <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Kullanım">
-        {[{ key: "all" as const, label: "Tümü" }, ...usages].map(item => <button key={item.key} type="button" role="radio" aria-checked={item.key === usage} onClick={() => setUsage(item.key)}
-          className={cn(chip, item.key === usage ? "bg-primary text-primary-foreground" : "bg-muted text-foreground hover:bg-accent")}>
+        {[{ key: "all" as const, label: "Tümü" }, ...usages].map(item => <Button key={item.key} type="button" role="radio" aria-checked={item.key === usage} onClick={() => setUsage(item.key)}
+          className={cn(storeButton({ intent: item.key === usage ? "primary" : "secondary", size: "compact" }), "gap-1.5 rounded-full")}>
           {item.label}<span className={cn("text-xs font-medium", item.key === usage ? "text-primary-foreground/70" : "text-muted-foreground")}>{item.key === "all" ? forGrade.length : forGrade.filter(line => line.usage === item.key).length}</span>
-        </button>)}
+        </Button>)}
       </div>
       {usageNote && <p className="mt-4 mb-0 flex items-start gap-2 rounded-xl bg-tint px-4 py-3 text-sm"><Info size={18} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />{usageNote}</p>}
     </section> : <Folded step="3. Kullanım" title={oilUsages.find(item => item.key === usage)?.label ?? "Tümü"} tag={data.vehicle?.acea.length ? `ACEA ${data.vehicle.acea.join(", ")}` : undefined} note="Aracının yağ sınıfına göre seçildi" onOpen={() => setUsageOpen(true)} />}
@@ -141,10 +142,10 @@ function OilLineRow({ line, capacityMax }: { line: OilLine; capacityMax: number 
         {line.acea.slice(0, 3).map(value => <span key={value} className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">ACEA {value}</span>)}
       </div>
       <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={`${line.name} ambalaj`}>
-        {line.packs.map(item => <button key={item.id} type="button" role="radio" aria-checked={item.id === pack.id} onClick={() => setPackId(item.id)}
-          className={cn("inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-lg border px-3 text-[13px] font-semibold transition-colors", item.id === pack.id ? "border-primary bg-accent text-primary" : "border-border bg-white hover:border-primary")}>
+        {line.packs.map(item => <Button key={item.id} type="button" role="radio" aria-checked={item.id === pack.id} onClick={() => setPackId(item.id)}
+          className={cn(storeButton({ intent: item.id === pack.id ? "secondary" : "outline", size: "compact" }), "gap-1")}>
           {litreText(item.litres)}{enough?.id === item.id && <Check size={14} aria-label="aracına yeterli" />}
-        </button>)}
+        </Button>)}
       </div>
       {enough && <p className="m-0 text-xs text-muted-foreground">{litreText(enough.litres)} ambalaj tek başına aracına yeterli.</p>}
       <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
@@ -165,6 +166,6 @@ function Folded({ step, title, tag, note, onOpen }: { step: string; title: strin
       <p className="m-0 text-xs font-semibold text-muted-foreground">{step} · {note}</p>
       <p className="m-0 flex flex-wrap items-center gap-2 text-[15px] font-semibold">{title}{tag && <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-bold">{tag}</span>}</p>
     </div>
-    <button type="button" onClick={onOpen} className="min-h-10 shrink-0 cursor-pointer rounded-full bg-muted px-4 text-[13px] font-semibold hover:bg-accent">Değiştir</button>
+    <Button type="button" onClick={onOpen} className={cn(storeButton({ intent: "secondary", size: "compact" }), "shrink-0 rounded-full")}>Değiştir</Button>
   </section>;
 }

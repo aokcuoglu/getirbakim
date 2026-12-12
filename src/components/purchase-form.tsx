@@ -86,9 +86,9 @@ export function PurchaseForm({productId,name,available,maxQuantity=99,className,
   const sticky=product&&available;
   const stepper=listing&&inCart>0&&<div className={cn("buy-form",className)}>
       <div className="flex h-12 min-w-0 flex-1 items-center justify-between rounded-lg bg-accent text-accent-foreground" aria-busy={stepping||undefined}>
-        <button type="button" disabled={stepping} onClick={()=>step(inCart-1)} aria-label={inCart>1?`${name} adedini azalt`:`${name} ürününü sepetten çıkar`} className="grid size-12 shrink-0 cursor-pointer place-items-center rounded-lg transition-colors hover:bg-selected disabled:cursor-wait">{inCart>1?<Minus size={18}/>:<Trash2 size={17}/>}</button>
+        <Button type="button" disabled={stepping} onClick={()=>step(inCart-1)} aria-label={inCart>1?`${name} adedini azalt`:`${name} ürününü sepetten çıkar`} className={cn(storeButton({intent:"ghost",size:"icon"}),"shrink-0 hover:bg-selected disabled:cursor-wait")}>{inCart>1?<Minus size={18}/>:<Trash2 size={17}/>}</Button>
         <output aria-live="polite" aria-label={`Sepetteki adet: ${inCart}`} className={cn("min-w-6 text-center text-base font-bold tabular-nums transition-opacity",stepping&&"opacity-50")}>{inCart}</output>
-        <button type="button" disabled={stepping||inCart>=quantities} onClick={()=>step(inCart+1)} aria-label={`${name} adedini artır`} className="grid size-12 shrink-0 cursor-pointer place-items-center rounded-lg transition-colors hover:bg-selected disabled:cursor-not-allowed disabled:opacity-40"><Plus size={18}/></button>
+        <Button type="button" disabled={stepping||inCart>=quantities} onClick={()=>step(inCart+1)} aria-label={`${name} adedini artır`} className={cn(storeButton({intent:"ghost",size:"icon"}),"shrink-0 hover:bg-selected disabled:cursor-not-allowed disabled:opacity-40")}><Plus size={18}/></Button>
       </div>
       {href&&<Link href={href} aria-label={`${name} ürün detayı`} className="grid size-12 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground transition-colors hover:bg-brand-strong"><ArrowRight size={20}/></Link>}
     </div>;
