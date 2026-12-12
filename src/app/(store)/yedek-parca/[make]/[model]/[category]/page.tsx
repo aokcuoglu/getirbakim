@@ -13,7 +13,8 @@ export async function generateMetadata(props:Props) {
  return listingMetadata(await load(props));
 }
 
-// A vehicle model's parts in one category (#673): the model page narrowed to a category and its subcategories.
+// A vehicle model's parts in one category (#673, address under the model #1936): the model page narrowed to a category
+// and its subcategories. The old /kategori/<c>/<make>/<model> is answered by the proxy (legacy-redirects.ts).
 export default async function ModelCategoryParts(props:Props) {
  const {query,make,model,plainTotal}=await load(props);
  return <CatalogView params={query} make={make} model={model} plainTotal={plainTotal}/>;

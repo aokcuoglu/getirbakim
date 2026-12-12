@@ -15,7 +15,8 @@ Tek kaynak `src/modules/seo/paths.ts`. Ayrıntılı adres tablosu ve ölçümler
 | Kategori | `/kategori/<kategori>` | Yalın liste dizine açık (`isIndexableListing`: arama, süzgeç, sıralama, 2. sayfa yok). Kök "Yedek parçalar" (`/kategori/yedek-parca`) `noindex,follow` ve site haritası/llms.txt dışı; "yedek parça" sorgusu için dizine açık sayfa `/katalog` (#1222) |
 | Araç markası | `/yedek-parca/<marka>` | Yalın liste kuralı |
 | Araç modeli | `/yedek-parca/<marka>/<model>` | Yalın liste + en az 10 ürün (`minIndexableListingProducts`, `src/modules/seo/indexing.ts`); ürünsüz `404`, 10'dan azı `noindex,follow` |
-| Kategori × marka, kategori × marka × model | `/kategori/<kategori>/<marka>[/<model>]` | Kategorili sayfa en az 24 ürün (`minIndexableCategoryListingProducts`, #1742); kök "Yedek parçalar" kategorisi × marka/model her zaman `noindex,follow` ve site haritası dışı (`listingIndexable`) |
+| Kategori × marka | `/kategori/<kategori>/<marka>` | Kategorili sayfa en az 24 ürün (`minIndexableCategoryListingProducts`, #1742); kök "Yedek parçalar" kategorisi × marka/model her zaman `noindex,follow` ve site haritası dışı (`listingIndexable`) |
+| Model × kategori (#673, adres #1936) | `/yedek-parca/<marka>/<model>/<kategori>` | Aynı 24 ürün ve kök kategori kuralları; eski `/kategori/<kategori>/<marka>/<model>` sorgu dizesi korunarak `301` ile buraya taşınır (`legacyRedirect`, `src/proxy.ts`); site haritası verisi `sitemap-vehicle-categories-v2` anahtarıyla yeni adresleri yazar |
 | Parça üreticisi | `/marka/<uretici>` | Yalın liste + en az 10 ürün, "üretici olmayan" gruplar hariç (`manufacturerIndexable`, `src/modules/store/manufacturers.ts`) |
 | Ürün | `/urun/<marka>-<ad>-<parça-no>-<id>` | `src/modules/seo/indexing.ts` (aşağıda) |
 

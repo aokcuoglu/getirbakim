@@ -16,11 +16,11 @@ const load = (listing: Partial<{ running: number; queued: number; limit: number;
 });
 
 test("listing routes map to the listing lane, others to none", () => {
-  for (const path of ["/kategori/fren", "/kategori/fren/bmw", "/kategori/fren/bmw/3-serisi", "/yedek-parca/bmw", "/yedek-parca/bmw/3-serisi", "/marka/mann", "/kategori/fren/"]) {
+  for (const path of ["/kategori/fren", "/kategori/fren/bmw", "/yedek-parca/bmw", "/yedek-parca/bmw/3-serisi", "/yedek-parca/bmw/3-serisi/fren", "/yedek-parca/bmw/3-serisi/fren/", "/marka/mann", "/kategori/fren/"]) {
     assert.deepEqual(lanes(path), { listing: true, heavy: false }, path);
   }
   assert.deepEqual(lanes("/katalog", "category=fren"), { listing: true, heavy: false });
-  for (const path of ["/", "/katalog", "/urun/x", "/arac-markalari", "/bakim-robotu", "/garaj", "/sepet", "/siparis", "/hesap", "/giris", "/rehber/x", "/bilgi/x", "/yonetim", "/api/health", "/feeds/x.xml", "/kategori", "/kategori/a/b/c/d", "/yedek-parca", "/marka"]) {
+  for (const path of ["/", "/katalog", "/urun/x", "/arac-markalari", "/bakim-robotu", "/garaj", "/sepet", "/siparis", "/hesap", "/giris", "/rehber/x", "/bilgi/x", "/yonetim", "/api/health", "/feeds/x.xml", "/kategori", "/kategori/a/b/c/d", "/kategori/fren/bmw/3-serisi", "/yedek-parca/a/b/c/d", "/yedek-parca", "/marka"]) {
     assert.equal(lanes(path), null, path);
   }
   assert.equal(lanes("/katalog", ""), null, "bare /katalog is warmed");

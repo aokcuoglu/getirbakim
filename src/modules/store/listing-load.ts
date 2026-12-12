@@ -16,7 +16,7 @@ export type LoadedListing = Listing & {
 };
 
 /**
- * The listing behind /katalog, /kategori/<category>[/<make>[/<model>]] and /yedek-parca/<make>[/<model>]; see
+ * The listing behind /katalog, /kategori/<category>[/<make>] and /yedek-parca/<make>[/<model>[/<category>]]; see
  * resolveListing for the rules. Null is a 404, which includes a gated listing (isGatedListing) without any product
  * (#639, #673), with or without filters: the count reads the path's scope only; `onEmptyCount` runs after that count was read (not for an unknown slug). The route (listing-route.ts) turns
  * null into notFound(); kept apart so scripts/test-vehicle-model-listing.ts can run it.

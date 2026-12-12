@@ -21,6 +21,6 @@ export const cachedManufacturerSlugs = unstable_cache(loadManufacturerSlugs, ["s
 export const cachedModelPaths = unstable_cache(loadModelPaths, ["sitemap-models"], options);
 // One statement builds the model × category and make × category addresses (#1857), so they share one cache entry: the five
 // category files read it, and the warm-up's make-categories request is a cache hit after the model-categories ones.
-const cachedVehicleCategoryPaths = unstable_cache(loadVehicleCategoryPaths, ["sitemap-vehicle-categories"], options);
+const cachedVehicleCategoryPaths = unstable_cache(loadVehicleCategoryPaths, ["sitemap-vehicle-categories-v2"], options);
 export const cachedModelCategoryPaths = async () => (await cachedVehicleCategoryPaths()).model;
 export const cachedMakeCategoryPaths = async () => (await cachedVehicleCategoryPaths()).make;

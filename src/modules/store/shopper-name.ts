@@ -1,8 +1,9 @@
 // The name shoppers read for a product (#1844): a generic part name ("Ön Fren Balatası") instead of the supplier's raw
 // line ("ON FREN BALATASI FISLI FABIA 1,4 00>03 TRW GDB1528"), and never the manufacturer's part number, which a shopper
 // could search elsewhere. Supplier rows keep their names and codes; search, orders, the Merchant feed and the structured
-// data still read them. A garage vehicle the product fits is not part of the name: cards and the product page print it as its
-// own fit line, "Renault Clio V (2019–2023) ile uyumlu" (#1864).
+// data still read them. The product page prints a garage vehicle the product fits as its own fit line, "Renault Clio V
+// (2019–2023) ile uyumlu" (#1864); a listing card of a vehicle page, or of a product that fits the garage vehicle, carries the
+// vehicle in its title instead, "Renault Clio 5 (2019–) Hava Filtresi" (#1936, vehiclePartTitle).
 import { foldText, readableProductName, titleWithoutIdentity } from "./product-name";
 import { turkishTypeName } from "./suggestion-names";
 import { makeWordList, supplierPartType } from "@/modules/seo/product-meta";
@@ -110,6 +111,11 @@ export function shopperPartName(product: { name: string; name_overridden: boolea
 /** The fit line under a card or the product heading: "Renault Clio V (2019–2023) ile uyumlu", or null without a vehicle. */
 export function vehicleFitLine(vehicle?: string | null): string | null {
   return vehicle ? `${vehicle} ile uyumlu` : null;
+}
+
+/** A listing card's title: the vehicle before the part name ("Renault Clio 5 (2019–) Hava Filtresi"), or the bare part name without a vehicle (#1936). */
+export function vehiclePartTitle(partName: string, vehicle?: string | null): string {
+  return vehicle ? `${vehicle} ${partName}` : partName;
 }
 
 /** The branded name a card keeps for its image alt and link title: "TRW Ön Fren Balatası" (the card shows the brand in its own row, #1865). */

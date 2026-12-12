@@ -1,7 +1,7 @@
 // Shopper-facing product names (#1844) and the equivalents table's title (#1928).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { brandedPartName, shopperPartName, supplierTypeName, titleCase, turkishPartOrder, vehicleFitLine } from "../src/modules/store/shopper-name";
+import { brandedPartName, shopperPartName, supplierTypeName, titleCase, turkishPartOrder, vehicleFitLine, vehiclePartTitle } from "../src/modules/store/shopper-name";
 import { hasEquivalents, withoutPartNumber } from "../src/modules/store/shopper-references";
 import { listingCardModel, homeCardModel } from "../src/modules/store/listing-card";
 import { productSummary } from "../src/modules/store/product-summary";
@@ -71,23 +71,42 @@ const row = {
   display_code: "GDB1528", name_overridden: false, brand_label: "TRW", price_only: false,
 } as unknown as CatalogProduct;
 
-test("cards carry no part number; a fitting garage vehicle is the fit line, not the title", () => {
+test("cards carry no part number; the vehicle leads the title of a vehicle page or a fitting product (#1936)", () => {
   const plain = listingCardModel({ product: row });
   assert.equal(plain.title, "Ön Fren Balatası");
   assert.equal(plain.name, "Ön Fren Balatası");
   assert.ok(!JSON.stringify(plain).includes("GDB1528"), JSON.stringify(plain));
+  // A product that fits the garage vehicle names it in the title; the name stays bare and there is no fit line.
   const fitting = listingCardModel({ product: row, fitsVehicle: true, vehicleChecked: true, titleVehicle: "Renault Clio V (2019–2023)" });
-  assert.equal(fitting.title, "Ön Fren Balatası");
-  assert.equal(fitting.fitLine, "Renault Clio V (2019–2023) ile uyumlu");
+  assert.equal(fitting.title, "Renault Clio V (2019–2023) Ön Fren Balatası");
+  assert.equal(fitting.name, "Ön Fren Balatası");
+  assert.ok(!("fitLine" in fitting));
+  assert.equal(fitting.fit, "match");
   // A vehicle the product is not linked to does not name it.
   const other = listingCardModel({ product: row, vehicleChecked: true, titleVehicle: "Renault Clio V (2019–2023)" });
   assert.equal(other.title, "Ön Fren Balatası");
   assert.ok(!("fitLine" in other));
   assert.ok(!("fitLine" in plain));
-  assert.ok(!("fitLine" in listingCardModel({ product: row, fitsVehicle: true, vehicleChecked: true })));
+  // Fitting without a vehicle name keeps the bare title and no fit line.
+  const nameless = listingCardModel({ product: row, fitsVehicle: true, vehicleChecked: true });
+  assert.equal(nameless.title, "Ön Fren Balatası");
+  assert.ok(!("fitLine" in nameless));
+  // A vehicle page names its vehicle on every card, brand-less, and wins over the garage vehicle.
+  const page = listingCardModel({ product: row, pageVehicle: "Renault Clio 5 (2019–)", fitsVehicle: true, vehicleChecked: true, titleVehicle: "Renault Clio V (2019–2023)" });
+  assert.equal(page.title, "Renault Clio 5 (2019–) Ön Fren Balatası");
+  assert.equal(page.name, "Ön Fren Balatası");
+  assert.ok(!("fitLine" in page));
+  assert.ok(!page.title.includes("TRW"));
   const home = homeCardModel({ product: row });
   assert.equal(home.title, "TRW Ön Fren Balatası");
   assert.ok(!JSON.stringify(home).includes("GDB1528"));
+});
+
+test("vehiclePartTitle puts the vehicle before the part name", () => {
+  assert.equal(vehiclePartTitle("Hava Filtresi", "Renault Clio 5 (2019–)"), "Renault Clio 5 (2019–) Hava Filtresi");
+  assert.equal(vehiclePartTitle("Hava Filtresi"), "Hava Filtresi");
+  assert.equal(vehiclePartTitle("Hava Filtresi", null), "Hava Filtresi");
+  assert.equal(vehiclePartTitle("Hava Filtresi", ""), "Hava Filtresi");
 });
 
 test("a supplier name that opens with its brand and part number reads as its part type (#1844)", () => {

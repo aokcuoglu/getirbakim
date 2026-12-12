@@ -5,20 +5,36 @@ import { vehicleSchema, chooseVehicle, forgetVehicle, savedVehicles, currentVehi
 import { getVehicleBrands, getVehicleModels, savedCatalogVehicle, savedVehicleImage } from "@/modules/store/vehicle-catalog.server";
 import { vehicleModelFamilies } from "@/modules/store/vehicle-catalog";
 import { familiesForYear } from "@/modules/store/vehicle-picker";
+import { garageLandingPath } from "@/modules/store/garage-landing.server";
 import { garageFormChange } from "@/modules/store/garage-form";
 import { shownVehicle } from "@/modules/store/vehicle-label";
+import type { GarageVehicle } from "@/modules/store/garage";
 import type { ShownVehicle, VehicleImage } from "@/modules/store/vehicle-catalog";
 
-export async function selectCatalogVehicle(vehicleId: string, year: number) {
+const fromSchema=z.string().max(300).optional();
+/** The page a vehicle change lands on (#1936); a failed lookup never fails the save, the visitor just stays. */
+async function landing(from: string|undefined, vehicle: GarageVehicle) {
+ const parsed=fromSchema.safeParse(from);
+ if(!parsed.success||!parsed.data) return {};
+ try{
+  const path=await garageLandingPath({from:parsed.data,vehicle});
+  return path ? {path} : {};
+ }catch(error){
+  console.error("Garage landing path could not be read",error);
+  return {};
+ }
+}
+/** `from` is the pathname the change was made on; the result's `path`, when set, is the page to show next (#1936). */
+export async function selectCatalogVehicle(vehicleId: string, year: number, from?: string) {
  const vehicle=await savedCatalogVehicle(vehicleId,year);
  if(!vehicle) return {error:"Araç ve model yılını kontrol et."};
  const parsed=vehicleSchema.safeParse(vehicle);
  if(!parsed.success) return {error:"Araç bilgileri kaydedilemedi."};
  await chooseVehicle(parsed.data);
- return {success:true};
+ return {success:true,...await landing(from,parsed.data)};
 }
 /** Saves a make, model family and model year without an engine; products are not narrowed by engine then. */
-export async function selectFamilyVehicle(brandId: string, familyKey: string, year: number) {
+export async function selectFamilyVehicle(brandId: string, familyKey: string, year: number, from?: string) {
  if(!Number.isInteger(year) || familyKey.length>60) return {error:"Araç ve model yılını kontrol et."};
  const [brand,models]=await Promise.all([getVehicleBrands().then(all=>all.find(item=>item.id===brandId)),getVehicleModels(brandId)]);
  const family=brand && models ? familiesForYear(vehicleModelFamilies(models),year,new Date().getFullYear()).find(item=>item.key===familyKey) : undefined;
@@ -26,7 +42,7 @@ export async function selectFamilyVehicle(brandId: string, familyKey: string, ye
  const parsed=vehicleSchema.safeParse({make:brand.name,model:family.name,year});
  if(!parsed.success) return {error:"Araç bilgileri kaydedilemedi."};
  await chooseVehicle(parsed.data);
- return {success:true};
+ return {success:true,...await landing(from,parsed.data)};
 }
 /** Removes the active vehicle from the garage. */
 export async function clearCatalogVehicle() {
@@ -42,12 +58,12 @@ export async function garageVehicles(): Promise<{signedIn:boolean;vehicles:Shown
  return {...saved,vehicles,activeKey:active ? vehicleKey(active) : null};
 }
 const keySchema=z.string().min(1).max(200);
-export async function switchGarageVehicle(key: string) {
+export async function switchGarageVehicle(key: string, from?: string) {
  const vehicle=keySchema.safeParse(key).success ? (await savedVehicles()).vehicles.find(v=>v.key===key) : undefined;
  if(!vehicle) return {error:"Araç garajında bulunamadı."};
  const {key:_key,...rest}=vehicle;void _key;
  await chooseVehicle(rest);
- return {success:true};
+ return {success:true,...await landing(from,rest)};
 }
 export async function removeGarageVehicle(key: string) {
  if(!keySchema.safeParse(key).success) return {error:"Araç garajında bulunamadı."};
