@@ -116,6 +116,7 @@
     "test:listing-card": "node --import tsx --test scripts/test-listing-card.ts",
     "test:shopper-name": "node --import tsx --test scripts/test-shopper-name.ts",
     "test:listing-paths": "node --import tsx --test scripts/test-listing-paths.ts",
+    "test:legacy-gone": "node --import tsx --test scripts/test-legacy-gone.ts",
     "test:manufacturers": "node --import tsx --test scripts/test-manufacturers.ts",
     "test:manufacturer-listing": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-manufacturer-listing.ts",
     "test:listing-summary": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-listing-summary.ts",
