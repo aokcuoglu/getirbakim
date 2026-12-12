@@ -17,17 +17,17 @@ const textLink = cn(storeButton({ intent: "link", size: "md" }), "justify-start 
 /** The menu (#1934): a greeting and one full-width row per way to get help; rows open a view inside the card or a page. */
 export function HubMenu({ ai, onView }: { ai: boolean; onView: (view: Exclude<HubView, "menu">) => void }) {
   return <div className="grid gap-3">
-    <p className="m-0 w-fit max-w-full rounded-xl bg-tint px-4 py-3 text-sm leading-5 text-foreground">Merhaba! Size nasıl yardımcı olabiliriz?</p>
+    <p className="m-0 w-fit max-w-full rounded-xl bg-tint px-4 py-3 text-sm leading-5 text-foreground">Merhaba! Sana nasıl yardımcı olabiliriz?</p>
     {hubMenu({ ai }).map(row => {
       const Icon = icons[row.id];
       const content = <>
         <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-primary"><Icon aria-hidden="true" className="size-5"/></span>
-        <span className="min-w-0 flex-1"><strong className="block text-sm leading-5 font-semibold">{row.title}</strong><small className="block text-[13px] leading-4 font-normal text-muted-foreground">{row.subtitle}</small></span>
+        <span className="min-w-0 flex-1"><strong className="block text-sm leading-5 font-semibold">{row.title}</strong><small className="block text-sm leading-5 font-normal text-muted-foreground">{row.subtitle}</small></span>
         <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground"/>
       </>;
       return "href" in row
-        ? <Button key={row.id} nativeButton={false} variant="outline" className={rowButton} render={<Link href={row.href} prefetch={false}/>}>{content}</Button>
-        : <Button key={row.id} type="button" variant="outline" className={rowButton} onClick={() => onView(row.view)}>{content}</Button>;
+        ? <Button key={row.id} data-hub-row={row.id} nativeButton={false} variant="outline" className={rowButton} render={<Link href={row.href} prefetch={false}/>}>{content}</Button>
+        : <Button key={row.id} data-hub-row={row.id} type="button" variant="outline" className={rowButton} onClick={() => onView(row.view)}>{content}</Button>;
     })}
   </div>;
 }
