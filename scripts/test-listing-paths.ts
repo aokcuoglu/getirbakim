@@ -86,6 +86,7 @@ test("old listing addresses move to the new ones in one step", () => {
     ["/kategori/fren/volkswagen/golf-7/", "/yedek-parca/volkswagen/golf-7/fren"],
     ["/kategori/fren/volkswagen/golf-7?page=2&sort=price-asc", "/yedek-parca/volkswagen/golf-7/fren?page=2&sort=price-asc"],
     ["/kategori/fren/volkswagen/golf-7?_rsc=abc&brands=%5B%22BOSCH%22%5D", "/yedek-parca/volkswagen/golf-7/fren?brands=%5B%22BOSCH%22%5D"],
+    ["/kategori/fren/audi/a5-fu2?page=2", "/yedek-parca/audi/a5-b10/fren?page=2"],
     ["/kategori/Fren/volkswagen/golf-7", null],
     ["/kategori/fren/volkswagen/golf%207", null],
     ["/kategori/fren/volkswagen/golf-7/x", null],

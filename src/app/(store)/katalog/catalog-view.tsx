@@ -59,7 +59,7 @@ import {SearchClickBeacon} from "@/components/search-click-beacon";
 import {catalogItem} from "@/modules/analytics/events";
 import {legacyCategoryIds} from "@/modules/store/category-tree";
 import {bulbCategory,bulbTypeFromSpecifications} from "@/modules/store/bulb-type";
-import {generationPickCategory,generationPickNotes,type GenerationPickNotes} from "@/modules/store/generation-pick";
+import {BudgetExceeded,generationPickCategory,withinBudget,generationPickNotes,type GenerationPickNotes} from "@/modules/store/generation-pick";
 import {categoryModelSections,listingSeriesNotes} from "@/modules/store/generation-pick.server";
 import {listingViewIndexable,manufacturerTexts,manufacturerTrail} from "@/modules/store/manufacturers";
 import {scopeCategoryCounts} from "@/modules/store/listing-categories.server";
@@ -121,6 +121,11 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
  const autoFits=fitMode.autoFits;
  // A maintenance-kit search ("clio 6 bakım seti") shows the Bakım Robotu block above its first page (#1862); other searches read nothing extra.
  const kitIntent=isPlainSearch(params)&&askedFirstPage?kitSearchIntent(params.q!,params.searchBy==="code"?"code":"all"):null;
+ // A garage vehicle saved without an engine cannot be checked here: its model or make page for this category is offered (#1936).
+ // The lookup runs beside the listing reads and is given 300 ms, so the optional link never delays the page.
+ const vehicleLinkLookup=!otherModel&&!modelYear&&fitMode.noFitNote&&vehicle&&!vehicleTypeId&&category
+  ?withinBudget(garageCategoryLink({category:category.slug,categoryName:category.name,vehicle}),300,null,reason=>{if(!(reason instanceof BudgetExceeded))console.error("garage category link failed",reason);})
+  :null;
  const listing=async(query:CatalogQuery)=>Promise.all([browseProducts(query,{vehicleTypeId}),catalogFacets(query,{vehicleTypeId})]);
  const keepsMixed=keepsIndependent(fitSettings,categories,category?.id);
  const [[fitsResult,fitsFacets],account,vehicleBrands,oilSpec,kitTarget,garagePage,ownFits]=await Promise.all([listing(autoFits?{...params,fits:"vehicle"}:params),currentAccount(),getVehicleBrands(),getVehicleOilSpec(vehicleTypeId),kitIntent?kitSearchTarget(kitIntent,vehicle,resolvedVehicle):null,otherModel?garageModelPage(resolvedVehicle!.modelId!).catch(error=>{console.error("garage model page link failed",error);return null;}):null,autoFits&&keepsMixed&&vehicleTypeId?vehicleOwnFitCount(params,vehicleTypeId):0]);
@@ -216,9 +221,8 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
  // The garage vehicle belongs to another model than this model page (#1903): say the list is the model's and offer the two ways on.
  const modelNote=otherModel&&modelName&&<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span>Garajındaki araç: <strong>{vehicleName}</strong>. Bu sayfa <strong>{modelName}</strong> için; liste garaj aracına göre daraltılmadı.
   <span className="flex flex-wrap items-center gap-x-4"><GarageButton vehicle={shown} variant="product" label={unitCategory?"Bu modelin aracını seç":"Bu modelin motorunu seç"} initialQuery={garageModelQuery(makeName!,modelLabels!.model)} searchFirst unitCategory={unitCategory} unitNotes={unitNotes} categorySlug={fitCategory}/>{garagePage&&<Link className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline" href={garagePage}>Garaj aracına göre göster</Link>}</span></span></p>;
- // A garage vehicle saved without an engine cannot be checked here: offer the page of its model or make for this category (#1936).
- const noEngineNote=!otherModel&&!modelYear&&fitMode.noFitNote&&vehicle&&!result.searchTooShort&&!vehicleTypeId;
- const vehicleLink=noEngineNote&&vehicle&&category?await garageCategoryLink({category:category.slug,categoryName:category.name,vehicle}).then(link=>link&&link.href!==listingPath({makeSlug:params.make,modelSlug,categorySlug:category.slug})?link:null).catch(error=>{console.error("garage category link failed",error);return null;}):null;
+ const foundLink=await vehicleLinkLookup;
+ const vehicleLink=foundLink&&foundLink.href!==listingPath({makeSlug:params.make,modelSlug,categorySlug:category?.slug})?foundLink:null;
  const fitNote=!otherModel&&!modelYear&&fitMode.noFitNote&&vehicle&&!result.searchTooShort&&(vehicleTypeId
   ?!(params.fits||narrowed)&&products.length>0&&!result.vehicleScope&&<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span>Bu listede garajındaki <strong>{vehicleName}</strong> aracına bağlı ürün bulunamadı. Ürünlerin uyumunu ürün sayfasında veya OEM numarasıyla kontrol et.</span></p>
   :<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span>Garajındaki <strong>{vehicleName}</strong> için uyum kontrolü yapılamıyor; aracını marka ve modelden seçersen uyan ürünleri gösterebiliriz.{vehicleLink&&<> <Link className="font-semibold text-primary hover:underline" href={vehicleLink.href}>{vehicleLink.text}</Link></>}</span></p>);
