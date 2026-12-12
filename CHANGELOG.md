@@ -2,6 +2,37 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.65.0 — 2026-12-12
+
+Release of `dev` since v0.64.0 (11 pull requests). This release:
+- shows a struck-through previous price only for admin campaigns, against the lawful 10-day lowest price, with proof kept per discount, in the admin and in the product feed;
+- lets the owner mark categories as vehicle-independent (oils, tools, bicycle parts, generic accessories), so a garage vehicle no longer hides them or calls them "unverified";
+- stops a garage vehicle of another model from narrowing a model page;
+- adds assistant usage, outcomes and estimated cost to the admin;
+- lists bare "MOTOR YAĞI" oils in the engine-oil category.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`.
+
+### Added
+- **Lawful campaign discount** ([#1912](https://github.com/aokcuoglu/getirbakim/pull/1912), [#1872](https://github.com/aokcuoglu/getirbakim/issues/1872)): cards, home rail and product page strike the previous price only for an admin campaign with an end date that is at least 5% below the lowest recorded price of the 10 days before the campaign's real start (Ticari Reklam ve Haksız Ticari Uygulamalar Yön. m.14(3), Fiyat Etiketi Yön. m.11(1)), with "Kampanya ‹başlangıç›–‹bitiş›" and a 10-day note; never for service accounts. Each discount and its 10-day evidence is kept in `commerce_price_discounts` (never pruned); opened and closed by the hourly price-history run and on campaign saves.
+- **Discount state in the admin** ([#1914](https://github.com/aokcuoglu/getirbakim/pull/1914), [#1906](https://github.com/aokcuoglu/getirbakim/issues/1906), [#1907](https://github.com/aokcuoglu/getirbakim/issues/1907)): the product price tab shows whether the strike-through is shown, the reason when not, the evidence table and closed discounts; the price dialog warns when a campaign has no end date.
+- **Feed sale price** ([#1913](https://github.com/aokcuoglu/getirbakim/pull/1913), [#1908](https://github.com/aokcuoglu/getirbakim/issues/1908)): the Google/Meta feed sends `price` = reference, `sale_price` and `sale_price_effective_date` exactly when the storefront shows the strike.
+- **Vehicle-independent categories** ([#1911](https://github.com/aokcuoglu/getirbakim/pull/1911), [#1875](https://github.com/aokcuoglu/getirbakim/issues/1875); [#1915](https://github.com/aokcuoglu/getirbakim/pull/1915), [#1905](https://github.com/aokcuoglu/getirbakim/issues/1905)): two switches per category on `/yonetim/uyumluluk-kapsami` ("Araçtan bağımsız", "Doğrulanmamış bölümünü gizle"), inherited by subcategories; seeded on for Yağlar ve sıvılar, El aletleri, Bisiklet parçaları and the generic Aksesuar children. With a garage vehicle those products stay in category, catalog, search and manufacturer listings and out of the "Uyumluluğu doğrulanmamış" section; a vehicle with no fits keeps the plain listing. Kill switch `LISTING_INDEPENDENT_FITS=0`.
+- **Garage vehicle of another model** ([#1909](https://github.com/aokcuoglu/getirbakim/pull/1909), [#1903](https://github.com/aokcuoglu/getirbakim/issues/1903)): a model page is no longer narrowed by another model's garage vehicle; a note offers "Bu modelin motorunu seç" and "Garaj aracına göre göster".
+- **Assistant usage** ([#1910](https://github.com/aokcuoglu/getirbakim/pull/1910), [#1904](https://github.com/aokcuoglu/getirbakim/issues/1904)): "Asistan" tab on `/yonetim/arama` with questions, users, tokens, estimated cost and outcome counters; the global usage row is kept 100 days, account rows 35.
+- **Bare "MOTOR YAĞI" oils** ([#1921](https://github.com/aokcuoglu/getirbakim/pull/1921), [#1917](https://github.com/aokcuoglu/getirbakim/issues/1917)): oils titled only "MOTOR YAGI" take their grade from the supplier description and list in the engine-oil category; carter, gasket, sensor and original-part rows are excluded; Bakım Robotu only uses oils with a known grade and pack size.
+
+### Fixed
+- **Database connect errors** ([#1901](https://github.com/aokcuoglu/getirbakim/pull/1901), [#1900](https://github.com/aokcuoglu/getirbakim/issues/1900)): failed connects are logged with their real cause instead of an empty AggregateError.
+
+### CI
+- Postgres image pulled from the ECR public mirror with retries ([#1918](https://github.com/aokcuoglu/getirbakim/pull/1918), [#1916](https://github.com/aokcuoglu/getirbakim/issues/1916)); `npm run check:dev-refresh-tables` checks new tables against the dev refresh list ([#1920](https://github.com/aokcuoglu/getirbakim/pull/1920), [#1919](https://github.com/aokcuoglu/getirbakim/issues/1919)).
+
+### Deploy and operations
+- `db:setup` (part of `release-aws`) creates `commerce_price_discounts` (+ indexes) and `storefront_category_fit_settings` (seeded with the owner's categories), and adds six outcome columns to `ai_search_usage`. getirbakim-infra#83 (dev refresh classification) is already merged and deployed.
+- The first lawful strike-through can appear about 10 days after price history started (≈2026-12-21). After the first live campaign item, check it in Merchant Center and Meta Commerce Manager diagnostics.
+- No vehicle or oil data change.
+
 ## v0.64.0 — 2026-12-10
 
 Release of `dev` since v0.63.0 (6 pull requests). This release:
