@@ -29,12 +29,13 @@ const variants = {
     input: "h-[38px] px-2.5 py-[9px] max-[600px]:h-[42px] max-[600px]:placeholder:text-[13px] max-[370px]:px-2",
     button: "h-[38px] w-10 basis-10 max-[600px]:h-[42px] max-[600px]:w-11 max-[600px]:basis-11 rounded-none bg-white text-foreground hover:bg-muted",
   },
+  // The home hero (#home-hero): a white pill on the blue band, the mode a soft pill inside it, a labelled round search button.
   hero: {
-    form: "mx-auto mt-8 min-h-[68px] max-w-[800px] rounded-full border-border p-2 shadow-popover",
-    select: "w-[188px] min-w-[188px]",
-    trigger: "min-h-[50px] rounded-l-full bg-transparent pl-5",
-    input: "h-[50px] pl-6 text-base placeholder:text-base",
-    button: "h-[50px] basis-[50px] rounded-full bg-primary text-white shadow-cta hover:bg-brand-strong",
+    form: "min-h-16 gap-2 rounded-full border-transparent p-2 shadow-[0_16px_48px_#0a1a5c4d] max-[600px]:min-h-[52px] max-[600px]:gap-1 max-[600px]:p-1.5 focus-within:border-transparent focus-within:ring-4 focus-within:ring-white/35",
+    select: "w-[176px] min-w-[176px] max-[600px]:w-[120px] max-[600px]:min-w-[120px]",
+    trigger: "min-h-12 rounded-full border-r-0 bg-muted pr-9 pl-5 font-medium hover:bg-accent max-[600px]:min-h-10 max-[600px]:py-2 max-[600px]:pr-7 max-[600px]:pl-3 max-[600px]:text-[13px]",
+    input: "h-12 px-2 text-base placeholder:text-base max-[600px]:h-10 max-[600px]:text-[15px] max-[600px]:placeholder:text-sm",
+    button: "flex h-12 items-center justify-center gap-2 rounded-full bg-primary px-6 font-semibold text-white shadow-cta hover:bg-brand-strong max-[600px]:size-10 max-[600px]:basis-10 max-[600px]:gap-0 max-[600px]:px-0",
   },
   catalog: {
     form: "rounded-full border-border p-1.5",
@@ -67,6 +68,15 @@ function useSuggestions(query: string, mode: "all" | "code") {
 export function SearchBox({ variant = "header", defaultQuery = "", defaultMode = "all", className }: SearchBoxProps) {
   const [mode, setMode] = useState(defaultMode);
   const [query, setQuery] = useState(defaultQuery);
+  // The hero's long prompt does not fit beside the mode pill on phones: a short one there, set after mount (the server renders the long one).
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    if (variant !== "hero") return;
+    const media = matchMedia("(max-width: 600px)");
+    const update = () => setNarrow(media.matches);
+    update(); media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, [variant]);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const form = useRef<HTMLFormElement>(null);
@@ -115,11 +125,11 @@ export function SearchBox({ variant = "header", defaultQuery = "", defaultMode =
       <input type="search" name="q" aria-label="Ürün, marka veya OEM koduyla ara" autoComplete="off"
         role="combobox" aria-autocomplete="list" aria-expanded={expanded} aria-controls={listId}
         aria-activedescendant={expanded && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
-        placeholder={variant === "header" ? (mode === "code" ? "Ürün kodu veya OEM no" : "Parça veya marka ara") : (mode === "code" ? "Ürün kodu veya OEM numarası" : "Hangi parçayı arıyorsun?")}
+        placeholder={variant === "header" ? (mode === "code" ? "Ürün kodu veya OEM no" : "Parça veya marka ara") : narrow ? (mode === "code" ? "OEM veya ürün kodu" : "Parça veya marka ara") : (mode === "code" ? "Ürün kodu veya OEM numarası" : "Hangi parçayı arıyorsun?")}
         value={query} onChange={event => { setQuery(event.target.value); setOpen(true); setActiveIndex(-1); }}
         onFocus={() => { setRecent(readRecentSearches()); setOpen(true); }} onKeyDown={onKeyDown} minLength={2} maxLength={120}
         className={cn("w-0 min-w-0 flex-1 rounded-none border-0 bg-transparent text-sm leading-[22px] text-foreground outline-none placeholder:text-sm placeholder:text-muted-foreground focus:border-0 focus:shadow-none focus:outline-none focus-visible:outline-none", v.input)} />
-      <button type="submit" aria-label="Parça ara" className={cn("tap-44 grid min-h-0 shrink-0 place-items-center border-0 p-0", v.button)}><Search size={20} aria-hidden="true" /></button>
+      <button type="submit" aria-label="Parça ara" className={cn("tap-44 grid min-h-0 shrink-0 place-items-center border-0 p-0", v.button)}><Search size={20} aria-hidden="true" />{variant === "hero" && <span className="max-[600px]:hidden">Ara</span>}</button>
       {expanded && <div className="absolute top-[calc(100%+6px)] right-0 left-0 z-50 overflow-hidden rounded-md border border-border bg-white text-left shadow-[0_8px_24px_#212b361f]"
         // Keep focus in the input while choosing with the mouse, so blur does not close the list first.
         onMouseDown={event => event.preventDefault()}>

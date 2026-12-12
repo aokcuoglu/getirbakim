@@ -140,7 +140,7 @@ export function HomeCategoryTabs({roots,initial}:{roots:{id:number;name:string}[
   const items=selected===roots[0]?.id?initial:tree.categories?childCategories(tree.categories,selected):null;
   // A failed load: the message lines up with the tiles (TreeStatus pads 16px) and keeps two tile rows of height.
   const panel=items?<TabTiles items={items}/>:tree.error?<div className="-ml-4 min-h-[376px] max-md:min-h-[332px]"><TreeStatus error retry={tree.retry} rows={0} rowClass=""/></div>:<TabTilesLoading/>;
-  return <section className="mt-[100px] max-md:mt-[76px]" aria-label="Ürün kategorileri">
+  return <section className="mt-14 max-md:mt-10" aria-label="Ürün kategorileri">
     <Tabs value={selected} onValueChange={value=>{setSelected(value as number);tree.load();}} className="gap-0">
       <TabsPrimitive.List activateOnFocus aria-label="Ana kategoriler" className="home-tabs" onPointerEnter={tree.load} onTouchStart={tree.load} onFocus={tree.load}>
         {roots.map(category=><TabsPrimitive.Tab key={category.id} value={category.id} className="home-tab">{category.name}</TabsPrimitive.Tab>)}
@@ -154,7 +154,11 @@ export function HomeScrollHeader() {
   useEffect(()=>{
     const update=()=>{if(window.scrollY>173)document.body.dataset.homeScrolled="true";else delete document.body.dataset.homeScrolled;};
     update();window.addEventListener("scroll",update,{passive:true});
-    return()=>{window.removeEventListener("scroll",update);delete document.body.dataset.homeScrolled;};
+    // The header's search shows on home only once the hero's own search has left the screen (body[data-hero-search-gone]).
+    const hero=document.getElementById("home-hero-search");
+    const observer=hero&&"IntersectionObserver" in window ? new IntersectionObserver(([entry])=>{if(entry.isIntersecting)delete document.body.dataset.heroSearchGone;else document.body.dataset.heroSearchGone="true";},{rootMargin:"-88px 0px 0px 0px"}) : null;
+    if(hero&&observer)observer.observe(hero);else document.body.dataset.heroSearchGone="true";
+    return()=>{window.removeEventListener("scroll",update);observer?.disconnect();delete document.body.dataset.homeScrolled;delete document.body.dataset.heroSearchGone;};
   },[]);
   return null;
 }
