@@ -208,11 +208,11 @@ const keywords: [string, string[], string[]?][] = [
   ["Silecekler", ["silecek süpürge", "silecek lastiğ", "muz silecek", "silecek takımı", "silecek seti", "cam silecek", "aerotwin"], ["motor", "kol", "anahtar", "fıskiye"]],
   ["Lambda sensörleri", ["lambda", "oksijen sensör"]],
   ["ABS sensörleri ve halkaları", ["abs sensör", "abs halka"]],
-  ["Motor takozları", ["motor takoz", "şanzıman takoz"]],
+  ["Motor takozları", ["motor takoz", "şanzıman takoz", "kulak takoz"]],
   ["Porya rulmanları", ["porya rulman", "teker rulman", "tekerlek rulman"]],
   ["Aks körükleri", ["aks körü", "aks körük"]],
   ["Viraj askı rotları", ["viraj demir", "z rot", "denge rot"]],
-  ["Rot başları", ["rot başı", "rot ucu"]],
+  ["Rot başları", ["rot başı", "rotbaşı", "rot ucu"]],
   ["Rot takımları", ["rot mili", "rot kolu", "iç rot"]],
   ["Rotiller", ["rotil"]],
   ["Salıncaklar", ["salıncak", "kol takımı"]],
@@ -228,14 +228,22 @@ function article(note: PartTypeNote, primary: Guide | undefined, own: string) {
   return { note, primary, primaryExact, guides: others.slice(0, primary ? 2 : 3) };
 }
 
+/** The part type a product name's keywords point at ("Z Rot Demiri" → Viraj askı rotları), with its category name; null when none matches. */
+export function partTypeByName(productName: string): { category: string; note: PartTypeNote } | null {
+  const text = folded(productName);
+  if (!text) return null;
+  for (const [name, words, not = []] of keywords)
+    if (words.some(word => text.includes(folded(word))) && !not.some(word => text.includes(folded(word)))) return { category: name, note: notes[name] };
+  return null;
+}
+
 export function partTypeArticle(categoryNames: string[], legacyCategory?: string, productName = ""): PartTypeArticle | null {
   for (const name of [...categoryNames].reverse()) {
     const note = byName.get(lower(name));
     if (note) return article(note, guideForPartTypes(categoryNames), name);
   }
-  const text = folded(productName);
-  if (text) for (const [name, words, not = []] of keywords)
-    if (words.some(word => text.includes(folded(word))) && !not.some(word => text.includes(folded(word)))) return article(notes[name], guideForPartTypes([name]), name);
+  const byWords = partTypeByName(productName);
+  if (byWords) return article(byWords.note, guideForPartTypes([byWords.category]), byWords.category);
   if (legacyCategory && Object.hasOwn(categoryGuideNotes, legacyCategory))
     return { fallback: categoryGuideNotes[legacyCategory], guides: guidesForCategory(legacyCategory).slice(0, 3) };
   return null;

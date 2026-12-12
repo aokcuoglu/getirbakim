@@ -40,7 +40,9 @@ const gtinSql = `SELECT i.id::text AS id,
    WHERE ps.supplier_item_id=i.id AND r.kind='ean' AND r.action='add' AND gtin_valid(r.number_key) ORDER BY r.created_at,r.id LIMIT 1) AS admin_ean,
  CASE WHEN i.supplier='dinamik' THEN ARRAY(SELECT DISTINCT b.code FROM unnest(ARRAY[i.product_data->>'barkod1',i.product_data->>'barkod2',i.product_data->>'barkod3']) v
    CROSS JOIN LATERAL (SELECT regexp_replace(upper(v),'[^A-Z0-9]','','g') AS code) b
-   WHERE gtin_valid(b.code)) ELSE '{}' END AS barcodes
+   WHERE gtin_valid(b.code)) ELSE '{}' END AS barcodes,
+ CASE WHEN i.supplier='dinamik' THEN i.product_data->>'kull7s' END AS group_name,
+ CASE WHEN i.supplier='dinamik' THEN i.product_data->>'kull8s' END AS type_name
  FROM supplier_items i WHERE i.id=ANY($1::uuid[])`;
 
 // The category of a supplier row as the listing files it (categoryProductIds in catalog.ts): a trusted enrichment's
@@ -95,6 +97,40 @@ export async function getFeedProductImages(products: { id: string; code: string;
   return { images, replaced, dropped };
 }
 
+/**
+ * The feed rows of up to a batch of indexable ids: priced and stocked as the store shows them (commerce_catalog with the best
+ * grouped offer), with image, barcode, category and Dinamik's own group for the rows that can enter. `missing` counts ids the
+ * saleable catalog does not hold. `label` only names the queries in the slow-query log.
+ */
+export async function loadFeedSources(batch: string[], categoryNames: Map<number, string>, rules: FeedImageRules = feedImageRules, label = "ids"):
+  Promise<{ sources: FeedSource[]; missing: number; imageReplaced: number; imageDropped: number }> {
+  const sources: FeedSource[] = [];
+  const rows = await withBestOffers((await boundedQuery<CatalogProduct>(`merchant-feed.catalog ${label}`, `SELECT * FROM (${catalogSql}) catalog WHERE id=ANY($2::uuid[]) ORDER BY id`,
+    [storefrontCompanies(), batch])).rows);
+  const missing = batch.length - rows.length;
+  // Image, barcode and category only for the supplier rows price and stock let in (store rows carry no enrichment).
+  const candidates = rows.filter(row => row.source === "supplier" && feedOfferSkipReason(row) === null);
+  const candidateIds = candidates.map(row => row.id);
+  const [feedImages, gtins, categories] = await Promise.all([
+    getFeedProductImages(candidates, rules),
+    candidateIds.length ? boundedQuery<{ id: string; admin_ean: string | null; barcodes: string[]; group_name: string | null; type_name: string | null }>(`merchant-feed.gtins ${label}`, gtinSql, [candidateIds]).then(result => result.rows) : [],
+    candidateIds.length ? boundedQuery<{ id: string; path: number[]; admin: boolean }>(`merchant-feed.categories ${label}`, categorySql, [candidateIds]).then(result => result.rows) : [],
+  ]);
+  const gtinById = new Map(gtins.map(row => [row.id, row.admin_ean ?? (row.barcodes.length === 1 ? row.barcodes[0] : null)]));
+  const groupById = new Map(gtins.map(row => [row.id, [row.group_name, row.type_name].filter((name): name is string => Boolean(name?.trim()))]));
+  const pathById = new Map<string, { path: number[]; admin: boolean }>();
+  for (const row of categories) {
+    const known = pathById.get(row.id);
+    if (!known || (row.admin && !known.admin) || (row.admin === known.admin && row.path.length > known.path.length)) pathById.set(row.id, row);
+  }
+  for (const row of rows) {
+    const path = pathById.get(row.id)?.path ?? [];
+    sources.push({ ...row, image: feedImages.images.get(row.id) ?? null, gtin: gtinById.get(row.id) ?? null,
+      productType: path.map(id => categoryNames.get(id)).filter((name): name is string => Boolean(name)), supplierGroup: groupById.get(row.id) ?? [] });
+  }
+  return { sources, missing, imageReplaced: feedImages.replaced, imageDropped: feedImages.dropped };
+}
+
 export type FeedChunk = { checked: number; sources: FeedSource[]; missing: number; imageReplaced: number; imageDropped: number };
 
 /**
@@ -111,32 +147,11 @@ export async function loadFeedChunk(index: number, categoryNames: Map<number, st
   const sources: FeedSource[] = [];
   let missing = 0, imageReplaced = 0, imageDropped = 0;
   for (let start = 0; start < ids.length; start += pricingBatch) {
-    const batch = ids.slice(start, start + pricingBatch);
-    const rows = await withBestOffers((await boundedQuery<CatalogProduct>(`merchant-feed.catalog chunk=${index} offset=${start}`, `SELECT * FROM (${catalogSql}) catalog WHERE id=ANY($2::uuid[]) ORDER BY id`,
-      [storefrontCompanies(), batch])).rows);
-    missing += batch.length - rows.length;
-    // Image, barcode and category only for the supplier rows price and stock let in (store rows carry no enrichment).
-    const candidates = rows.filter(row => row.source === "supplier" && feedOfferSkipReason(row) === null);
-    const candidateIds = candidates.map(row => row.id);
-    const [feedImages, gtins, categories] = await Promise.all([
-      getFeedProductImages(candidates, rules),
-      candidateIds.length ? boundedQuery<{ id: string; admin_ean: string | null; barcodes: string[] }>(`merchant-feed.gtins chunk=${index} offset=${start}`, gtinSql, [candidateIds]).then(result => result.rows) : [],
-      candidateIds.length ? boundedQuery<{ id: string; path: number[]; admin: boolean }>(`merchant-feed.categories chunk=${index} offset=${start}`, categorySql, [candidateIds]).then(result => result.rows) : [],
-    ]);
-    const images = feedImages.images;
-    imageReplaced += feedImages.replaced;
-    imageDropped += feedImages.dropped;
-    const gtinById = new Map(gtins.map(row => [row.id, row.admin_ean ?? (row.barcodes.length === 1 ? row.barcodes[0] : null)]));
-    const pathById = new Map<string, { path: number[]; admin: boolean }>();
-    for (const row of categories) {
-      const known = pathById.get(row.id);
-      if (!known || (row.admin && !known.admin) || (row.admin === known.admin && row.path.length > known.path.length)) pathById.set(row.id, row);
-    }
-    for (const row of rows) {
-      const path = pathById.get(row.id)?.path ?? [];
-      sources.push({ ...row, image: images.get(row.id) ?? null, gtin: gtinById.get(row.id) ?? null,
-        productType: path.map(id => categoryNames.get(id)).filter((name): name is string => Boolean(name)) });
-    }
+    const loaded = await loadFeedSources(ids.slice(start, start + pricingBatch), categoryNames, rules, `chunk=${index} offset=${start}`);
+    sources.push(...loaded.sources);
+    missing += loaded.missing;
+    imageReplaced += loaded.imageReplaced;
+    imageDropped += loaded.imageDropped;
   }
   return { checked: ids.length, sources, missing, imageReplaced, imageDropped };
 }
