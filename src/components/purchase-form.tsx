@@ -1,9 +1,9 @@
 "use client";
-import { startTransition, useActionState, useEffect, useId, useState } from "react";
+import { startTransition, useActionState, useEffect, useId, useState, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { CheckCircle2, LockKeyhole, Package, X } from "lucide-react";
-import { addToCart, loadCartSuggestions } from "@/app/(store)/sepet/actions";
+import { ArrowRight, CheckCircle2, LockKeyhole, Minus, Package, Plus, Trash2, X } from "lucide-react";
+import { addToCart, changeCartQuantity, loadCartSuggestions, removeCartLine } from "@/app/(store)/sepet/actions";
 import { CartQuantity } from "./cart-quantity";
 import type { PurchasePreview, PurchaseState } from "@/modules/store/purchase-types";
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { addToCart as addToCartEvent, catalogItem } from "@/modules/analytics/events";
+import { addToCart as addToCartEvent, catalogItem, removeFromCart as removeFromCartEvent } from "@/modules/analytics/events";
 import { track } from "@/modules/analytics/track";
 import { cartCount } from "@/modules/store/cart-count";
 import {storeButton} from "@/components/store-button";
@@ -23,18 +23,35 @@ const money=(value:number)=>new Intl.NumberFormat("tr-TR",{style:"currency",curr
 const outline=storeButton({intent:"outline",size:"lg"});
 
 // `variant="product"` is the larger product-page form; `className` adds layout classes from the caller.
-export function PurchaseForm({productId,name,available,maxQuantity=99,className,variant="listing",price}:{productId:string;name:string;available:boolean;maxQuantity?:number;className?:string;variant?:"listing"|"product";price?:string}) {
+export function PurchaseForm({productId,name,available,maxQuantity=99,className,variant="listing",price,href}:{productId:string;name:string;available:boolean;maxQuantity?:number;className?:string;variant?:"listing"|"product";price?:string;href?:string}) {
   const [state,action,pending]=useActionState(addToCart,initial);
   const [open,setOpen]=useState(false);
   // A 60-card listing rendered 99 <option>s per card (~200 kB of HTML); the rest are added before the list can open.
   const [allQuantities,setAllQuantities]=useState(false);
   const quantities=Math.max(1,Math.min(maxQuantity,99));
   const titleId=useId();
+  // The listing card keeps the cart line in place of its button (#vehicle-modal): − / quantity / + and an arrow to the product.
+  const listing=variant==="listing";
+  const [inCart,setInCart]=useState(0);
+  const [stepError,setStepError]=useState("");
+  const [stepping,startStep]=useTransition();
   useEffect(()=>{
-    // Opening the popup is the response to a finished add-to-cart action.
+    // Opening the popup (product page) or showing the stepper (listing card) is the response to a finished add-to-cart action.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if(state.added) setOpen(true);
-  },[state.added]);
+    if(state.added) { if(listing) setInCart(state.added.quantity); else setOpen(true); }
+  },[state.added,listing]);
+  function step(next:number){
+    const item=state.added ? catalogItem({id:state.added.itemId,name:state.added.itemName,brand:state.added.brand},state.added.price) : null;
+    startStep(async()=>{
+      const result=next>0 ? await changeCartQuantity(productId,next) : await removeCartLine(productId);
+      if(result.error){ setStepError(result.error); return; }
+      const delta=next-inCart;
+      if(item&&delta>0) track("add_to_cart",addToCartEvent(item,delta));
+      else if(item&&delta<0) track("remove_from_cart",removeFromCartEvent(item,-delta));
+      setStepError(""); setInCart(next);
+      if(result.cartCount!==undefined) cartCount.set(result.cartCount);
+    });
+  }
   useEffect(()=>{
     // `added.price` is what the visitor pays (service discount applied); `addedQuantity` is this click's units.
     if(state.added) track("add_to_cart",addToCartEvent(catalogItem({id:state.added.itemId,name:state.added.itemName,brand:state.added.brand},state.added.price),state.addedQuantity??1));
@@ -67,7 +84,15 @@ export function PurchaseForm({productId,name,available,maxQuantity=99,className,
   // On the product page an orderable item gets a bottom bar at 600px and below (storefront.css .buy-bar); the catalog
   // card's form stays the direct child of its card (#642).
   const sticky=product&&available;
-  const form=<form action={action} className={cn("buy-form",product&&"buy-form-product",className)}>
+  const stepper=listing&&inCart>0&&<div className={cn("buy-form",className)}>
+      <div className="flex h-12 min-w-0 flex-1 items-center justify-between rounded-lg bg-accent text-accent-foreground" aria-busy={stepping||undefined}>
+        <button type="button" disabled={stepping} onClick={()=>step(inCart-1)} aria-label={inCart>1?`${name} adedini azalt`:`${name} ürününü sepetten çıkar`} className="grid size-12 shrink-0 cursor-pointer place-items-center rounded-lg transition-colors hover:bg-selected disabled:cursor-wait">{inCart>1?<Minus size={18}/>:<Trash2 size={17}/>}</button>
+        <output aria-live="polite" aria-label={`Sepetteki adet: ${inCart}`} className={cn("min-w-6 text-center text-base font-bold tabular-nums transition-opacity",stepping&&"opacity-50")}>{inCart}</output>
+        <button type="button" disabled={stepping||inCart>=quantities} onClick={()=>step(inCart+1)} aria-label={`${name} adedini artır`} className="grid size-12 shrink-0 cursor-pointer place-items-center rounded-lg transition-colors hover:bg-selected disabled:cursor-not-allowed disabled:opacity-40"><Plus size={18}/></button>
+      </div>
+      {href&&<Link href={href} aria-label={`${name} ürün detayı`} className="grid size-12 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground transition-colors hover:bg-brand-strong"><ArrowRight size={20}/></Link>}
+    </div>;
+  const form=stepper||<form action={action} className={cn("buy-form",product&&"buy-form-product",className)}>
       <input type="hidden" name="productId" value={productId}/>
       {sticky&&price&&<span className="buy-bar-price" aria-hidden="true">{price}</span>}
       <select aria-label={`${name} için adet`} name="quantity" defaultValue={1} disabled={!available || pending}
@@ -78,7 +103,7 @@ export function PurchaseForm({productId,name,available,maxQuantity=99,className,
       {/* ui/button's markup with one class (storefront.css) instead of ~940 characters per card. */}
       <ButtonPrimitive type="submit" data-slot="button" disabled={!available || pending} className={cn("buy-button",product&&"buy-button-product")}>{pending ? "Ekleniyor…" : "Sepete ekle"}</ButtonPrimitive>
     </form>;
-  const error=state.error && <p className={cn("my-2 max-w-[420px] text-[13px] leading-5 text-destructive-strong",sticky&&"max-[600px]:mt-2 max-[600px]:mb-0")} role="alert">{state.error} <Link className="text-primary underline" href="/sepet">Sepeti aç</Link></p>;
+  const error=(stepError||state.error) && <p className={cn("my-2 max-w-[420px] text-[13px] leading-5 text-destructive-strong",sticky&&"max-[600px]:mt-2 max-[600px]:mb-0")} role="alert">{stepError||state.error} <Link className="text-primary underline" href="/sepet">Sepeti aç</Link></p>;
   return <>
     {sticky ? <div className="buy-bar">{form}{error}</div> : <>{form}{error}</>}
     <Dialog open={open} onOpenChange={setOpen}>

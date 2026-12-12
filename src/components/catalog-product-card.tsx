@@ -27,7 +27,7 @@ export function CatalogProductCard({model:m}:{model:ListingCardModel}){
   <Link className="product-card-title" href={m.href} title={m.title}>{m.title}</Link>
   <div className="product-card-meta">
    {m.fit==="match"?<Link data-slot="badge" data-variant="default" className={cn("product-card-fit product-card-fit-match",m.fitLine&&"product-card-fit-line")} href={m.href+"#uyumlu-araclar"} title={m.fitLine}>{m.fitLine??"ARACINA UYAR"}</Link>
-     :m.fit==="listed"&&<Link data-slot="badge" data-variant="default" className="product-card-fit product-card-fit-vehicle" href={m.href+"#uyumlu-araclar"}>ARAÇ LİSTESİ</Link>}
+     :m.fit==="listed"&&<Link data-slot="badge" data-variant="default" className="product-card-fit product-card-fit-vehicle" href={m.href+"#uyumlu-araclar"}>UYUMLU ARAÇLARI GÖR</Link>}
   </div>
  </div>
  {(m.bulbType||m.seriesNote)&&<div className="flex flex-col items-start gap-1">
@@ -37,10 +37,10 @@ export function CatalogProductCard({model:m}:{model:ListingCardModel}){
  <CardSpecifications card={m.card}/>
  <div className="product-card-buy">
   <div className={cn("product-card-price",m.priceMuted&&"product-card-price-muted")}>{m.price}{m.regular!==undefined&&<s className="product-card-regular"><span className="sr-only">Önceki fiyat: </span>{m.regular}</s>}</div>
-  {m.hasPrice&&<div className="product-card-vat">KDV dahil <span className="product-card-note">· Kargo hariç</span>{m.discounted&&<span className="product-card-note"> · Servisine özel fiyat</span>}{m.campaignEnd&&<span className="block">Kampanya {m.campaignEnd} tarihine kadar</span>}{m.campaignWindow&&<span className="block">Kampanya {m.campaignWindow}</span>}</div>}
-  {m.unavailable?<Link className="product-card-stock font-medium text-primary hover:underline" href={m.href+"#haber-ver"}><BellRing size={18} className="shrink-0"/>Gelince haber ver</Link>
-   :<p className={cn("product-card-stock product-card-stock-dated",m.available?"product-card-stock-in":"text-muted-foreground")}><span className="min-w-0"><span className="product-card-stock-status">{m.stock.status}</span>{m.stock.note&&<span className="product-card-stock-note">{m.stock.note}</span>}</span></p>}
-  <PurchaseForm productId={m.purchaseId} name={m.name} available={m.available&&m.hasPrice} maxQuantity={m.maxQuantity} className="product-card-buyform"/>
+  {/* Tax and shipping are explained in the cart; the card keeps only a service price or a campaign's dates. */}
+  {m.hasPrice&&(m.discounted||m.campaignEnd||m.campaignWindow)&&<div className="product-card-vat">{m.discounted&&<span className="product-card-note">Servisine özel fiyat</span>}{m.campaignEnd&&<span className="block">Kampanya {m.campaignEnd} tarihine kadar</span>}{m.campaignWindow&&<span className="block">Kampanya {m.campaignWindow}</span>}</div>}
+  {m.unavailable&&<Link className="product-card-stock font-medium text-primary hover:underline" href={m.href+"#haber-ver"}><BellRing size={18} className="shrink-0"/>Gelince haber ver</Link>}
+  <PurchaseForm productId={m.purchaseId} name={m.name} available={m.available&&m.hasPrice} maxQuantity={m.maxQuantity} href={m.href} className="product-card-buyform"/>
   <CompareCheckbox entry={{id:m.id,price:m.price,card:m.card}}/>
   <Link className="product-card-compliance" href="/bilgi/uyumluluk"><span className="product-card-compliance-full">Güvenlik ve uyumluluk bilgileri</span><span className="product-card-compliance-short">Güvenlik bilgileri</span></Link>
  </div></div></article>;
