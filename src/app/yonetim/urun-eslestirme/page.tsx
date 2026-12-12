@@ -315,7 +315,7 @@ export default async function ProductMatching({ searchParams }: { searchParams: 
     {!stats ? <EmptyState title="Henüz eşleştirme yok" icon={<Boxes/>}/> : <>
       <Tabs value={data.tab} className="min-w-0 gap-3">
         <ScrollArea className="h-10">
-          <TabsList aria-label="Ürün eşleştirme" activateOnFocus={false}>{tabs.map(tab => <TabsTrigger key={tab.value} value={tab.value} nativeButton={false} render={<Link href={tab.href} scroll={false}/>}>
+          <TabsList variant="line" aria-label="Ürün eşleştirme" activateOnFocus={false}>{tabs.map(tab => <TabsTrigger key={tab.value} value={tab.value} nativeButton={false} render={<Link href={tab.href} scroll={false}/>}>
             {tab.label}<Badge variant={tab.pending && tab.count > 0 ? "warning" : "secondary"} className="tabular-nums">{tab.pending && <span className="sr-only">Bekleyen: </span>}{number(tab.count)}</Badge>
           </TabsTrigger>)}</TabsList>
           <ScrollBar orientation="horizontal"/>

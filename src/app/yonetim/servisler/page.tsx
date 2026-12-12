@@ -62,7 +62,7 @@ export default async function Services({searchParams}:{searchParams:Promise<Sear
       <Card size="sm"><CardHeader><CardDescription>Bireysel müşteri</CardDescription><CardTitle className="text-2xl font-semibold tabular-nums">{formatNumber(customers.total)}</CardTitle></CardHeader></Card>
       <Card size="sm"><CardHeader><CardDescription>Doğrulanmamış</CardDescription><CardTitle className="text-2xl font-semibold tabular-nums">{formatNumber(customers.unverified)}</CardTitle></CardHeader></Card>
     </section>
-    <Tabs value={tab}><TabsList aria-label="Hesap türleri" activateOnFocus={false}>
+    <Tabs value={tab}><TabsList variant="line" aria-label="Hesap türleri" activateOnFocus={false}>
       <TabsTrigger value="servisler" nativeButton={false} render={<Link href="/yonetim/servisler" scroll={false}/>}>Servis hesapları</TabsTrigger>
       <TabsTrigger value="musteriler" nativeButton={false} render={<Link href="/yonetim/servisler?tab=musteriler" scroll={false}/>}>Bireysel müşteriler</TabsTrigger>
     </TabsList></Tabs>

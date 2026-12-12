@@ -39,7 +39,7 @@ export default async function RestockRequests({ searchParams }: { searchParams: 
     {tab === "pending" && due > 0 && <Alert variant="info"><Info aria-hidden="true"/><AlertDescription>{formatNumber(due)} talebin ürünü yeniden satışta; müşteriye haber verip işaretle.</AlertDescription></Alert>}
 
     <Tabs value={tab}><ScrollArea className="pb-2">
-      <TabsList aria-label="Talep durumları" activateOnFocus={false}>
+      <TabsList variant="line" aria-label="Talep durumları" activateOnFocus={false}>
         {tabs.map(({ key, label }) => <TabsTrigger key={key} value={key} nativeButton={false} render={<Link href={key === "pending" ? "/yonetim/stok-bildirimleri" : "/yonetim/stok-bildirimleri?tab=notified"} scroll={false}/>}>
           {label}<Badge variant="secondary" className="tabular-nums">{formatNumber(counts[key])}</Badge>
         </TabsTrigger>)}
