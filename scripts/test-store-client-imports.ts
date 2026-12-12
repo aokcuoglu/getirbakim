@@ -67,7 +67,7 @@ test("the deferred modules are still reached through import()", () => {
     ["src/components/navigation/category-menu.tsx", "./category-sheet"],
     ["src/components/auth/account-menu.tsx", "./account-panel"],
     ["src/components/privacy/cookie-consent.tsx", "./cookie-settings"],
-    ["src/components/assistant/assistant-launcher.tsx", "./assistant-panel"],
+    ["src/components/assistant/assistant-launcher.tsx", "./assistant-hub"],
     ["src/components/site/lazy-select.tsx", "./select"],
   ]) assert.match(fs.readFileSync(file, "utf8"), new RegExp(`import\\("${target.replace(".", "\\.")}"\\)`), file);
 });
