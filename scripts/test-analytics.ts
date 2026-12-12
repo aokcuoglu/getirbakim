@@ -43,6 +43,11 @@ test("consent banner: open until a valid choice, and whenever the preferences ar
   assert.equal(consentBannerOpen(valid, true, now), true);
 });
 
+test("the consent notice steps aside while a modal dialog or sheet is open, so it never covers its buttons (#1927)", () => {
+  assert.match(readFileSync("src/components/privacy/cookie-consent.tsx", "utf8"), /className="cookie-notice /);
+  assert.match(readFileSync("src/app/storefront.css", "utf8"), /body:has\(\[data-slot="dialog-overlay"\], \[data-slot="sheet-overlay"\]\) \.cookie-notice \{ display: none; \}/);
+});
+
 test("consent signals follow the categories", () => {
   const denied = { analytics_storage: "denied", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" };
   assert.deepEqual(consentSignals(null), denied);

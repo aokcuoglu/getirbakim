@@ -309,12 +309,12 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, initialQuery, unit
         {brandsRequest.loading ? loading() : brandsRequest.error ? failed(brandsRequest) : <>
           <ul className="m-0 grid list-none grid-cols-4 gap-2 p-0 max-[400px]:grid-cols-3">
             {brandGroups.popular.slice(0, 8).map(item => <li key={item.id}>
-              <button type="button" onClick={() => { go("brand"); chooseBrand(item.id); }} className={cn(tileClass, "gap-2 px-1 pt-4 pb-3 text-xs font-medium text-muted-foreground hover:text-foreground")}>
+              <button type="button" onClick={() => { go("brand"); chooseBrand(item.id); }} className={cn(tileClass, "gap-2 px-1 pt-3 pb-2.5 text-xs font-medium text-muted-foreground hover:text-foreground")}>
                 <BrandMark brand={item} size="lg" /><span className="max-w-full truncate">{item.label ?? item.name}</span>
               </button>
             </li>)}
           </ul>
-          <Button type="button" onClick={() => go("brand")} className={cn(storeButton({ intent: "secondary", size: "compact" }), "mx-auto mt-4 flex w-fit gap-1 px-3")}>
+          <Button type="button" onClick={() => go("brand")} className={cn(storeButton({ intent: "secondary", size: "compact" }), "mx-auto mt-3 flex w-fit gap-1 px-3")}>
             Tüm markaları gör ({brands.length})<ChevronRight size={16} aria-hidden="true" />
           </Button>
         </>}

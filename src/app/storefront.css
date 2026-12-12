@@ -329,3 +329,7 @@
   .site-phone-menu:hover { background: var(--muted); }
   .site-header-nav .site-nav-all { display: none; }
 }
+
+/* A modal dialog or sheet (the vehicle picker, the category sheet, the cart popup) sits at z-50, under the notice's z-90 and over-covered its footer buttons:
+   the notice steps aside while one is open and returns when it closes; nothing is accepted meanwhile. */
+body:has([data-slot="dialog-overlay"], [data-slot="sheet-overlay"]) .cookie-notice { display: none; }
