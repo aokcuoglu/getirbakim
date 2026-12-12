@@ -48,7 +48,7 @@ References: the storefront redesign epic #1778 (owner decisions of 2026-12-08), 
 
 ### Remaining pages (#1804)
 
-Cart, checkout, order, account, auth, garage, services, info, legal and guide pages use the same tokens: no 6-digit hex colour utilities in storefront `.tsx`/`.ts` outside `ui/` (ink alpha overlays and the brand-class badges excepted). Heroes are `.hero-gradient`; the photo hero component and its banner images are gone. The storefront stylesheet is back under its 248 KiB budget.
+Cart, checkout, order, account, auth, garage, services, info, legal and guide pages use the same tokens: no 6-digit hex colour utilities in storefront `.tsx`/`.ts` outside `ui/` (ink alpha overlays and the brand-class badges excepted). Heroes are `.hero-gradient`; the photo hero component and its banner images are gone. The storefront stylesheet is under its 258 KiB budget (raised from 248 for the header bar and vehicle picker modal, #1927).
 
 ### Buttons and controls
 
