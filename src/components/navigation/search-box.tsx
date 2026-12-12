@@ -21,15 +21,15 @@ type SearchBoxProps = {
 
 const variants = {
   // The header row: hidden on checkout; on phones its own full-width row, the mode selector an icon beside its chevron (#1089).
-  // The phone form is 44px tall with its border, so the selector and the submit button fill its 42px inside; the submit keeps its drawn size from 601px up with a 44px hit area (tap-44, #1181).
+  // The phone form is 56px tall, so the selector, input and submit button are 44px inside it; the submit keeps its drawn size from 601px up with a 44px hit area (tap-44, #1181).
   header: {
     // The header row (#home-hero): the hero's pill in a smaller size, the mode a soft pill and a round blue search button inside.
-    form: "h-12 min-h-12 min-w-[220px] flex-1 gap-1 overflow-hidden rounded-full border-input p-1 -mr-2 max-[850.98px]:mr-0 max-[850.98px]:min-w-0 max-[600px]:order-3 max-[600px]:w-full max-[600px]:flex-[0_0_100%] group-data-[route=checkout]/route:hidden",
-    select: "w-[164px] min-w-[164px] min-[851px]:max-[1100px]:w-[156px] min-[851px]:max-[1100px]:min-w-[156px] min-[600px]:max-[850.98px]:w-[84px] max-[600px]:w-[60px] max-[600px]:min-w-[60px]",
-    trigger: "min-h-10 rounded-full border-r-0 bg-muted py-2 pr-8 pl-4 font-medium hover:bg-accent min-[600px]:max-[850.98px]:min-w-0 min-[600px]:max-[850.98px]:pr-7 min-[600px]:max-[850.98px]:pl-3 max-[600px]:pr-0 max-[600px]:pl-3",
-    input: "h-10 px-2.5 max-[600px]:placeholder:text-[13px] max-[370px]:px-2",
+    form: "h-12 min-h-12 min-w-[220px] flex-1 gap-1 overflow-hidden rounded-full border-input p-1 -mr-2 max-[600px]:h-14 max-[600px]:min-h-14 max-[850.98px]:mr-0 max-[850.98px]:min-w-0 max-[600px]:order-3 max-[600px]:w-full max-[600px]:flex-[0_0_100%] group-data-[route=checkout]/route:hidden",
+    select: "w-[164px] min-w-[164px] min-[851px]:max-[1100px]:w-[156px] min-[851px]:max-[1100px]:min-w-[156px] min-[600px]:max-[850.98px]:w-[84px] max-[600px]:w-[52px] max-[600px]:min-w-[52px]",
+    trigger: "min-h-10 max-[600px]:min-h-11 rounded-full border-r-0 bg-muted py-2 pr-8 pl-4 font-medium hover:bg-accent min-[600px]:max-[850.98px]:min-w-0 min-[600px]:max-[850.98px]:pr-7 min-[600px]:max-[850.98px]:pl-3 max-[600px]:pr-0 max-[600px]:pl-2",
+    input: "h-10 px-2.5 max-[600px]:h-11 max-[600px]:placeholder:text-[13px] max-[370px]:px-2",
     // A quiet text button: no pill, the word "Ara" in the muted colour, blue on hover.
-    button: "h-10 rounded-full bg-transparent px-4 text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-primary max-[600px]:px-3",
+    button: "h-10 max-[600px]:h-11 rounded-full bg-transparent px-4 text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-primary max-[600px]:px-3",
   },
   // The home hero (#home-hero): a white pill on the blue band, the mode a soft pill inside it, a labelled round search button.
   hero: {
