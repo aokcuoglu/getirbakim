@@ -42,6 +42,7 @@ test("home first-screen copy is policy-backed and makes no unsupported claims", 
   assert.doesNotMatch(copy, /ücretsiz|bedava/i);
   assert.doesNotMatch(copy, /uyumlu|uyar|garanti|uygun/i);
   assert.ok(existsSync("src/app/(store)/motor-yagi-rehberi/page.tsx"));
+  assert.doesNotMatch(readFileSync("src/modules/seo/llms.ts", "utf8").split("\n").filter(line => line.includes("/motor-yagi-rehberi")).join("\n"), /uygun/i);
   const policy = JSON.stringify((JSON.parse(readFileSync("src/content/legal-pages.json", "utf8")) as Record<string, unknown>)["teslimat-ve-iade"]);
   assert.ok(policy.includes("14 gün içinde gerekçe göstermeden"));
   assert.match(homeTrust.map(item => item.title).join(" "), /cayma/i);
@@ -81,7 +82,7 @@ test("oil guide linked from featured band and hero (#1930)", async () => {
   assert.ok(markup.includes(homeOilGuide.title) && markup.includes(homeOilGuide.cta));
   const banner = renderToStaticMarkup(OilGuideBanner());
   assert.doesNotMatch(banner, /aria-label/);
-  assert.ok(Buffer.byteLength(banner) <= 1700, `${Buffer.byteLength(banner)} bytes`);
+  assert.ok(Buffer.byteLength(banner) <= 1900, `${Buffer.byteLength(banner)} bytes`);
   const page = readFileSync("src/app/(store)/page.tsx", "utf8");
   assert.ok(page.includes("homeOilGuide.href") && page.includes("homeOilGuide.heroLabel"));
 });

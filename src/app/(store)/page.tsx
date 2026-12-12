@@ -23,7 +23,7 @@ import {HomeProductCard} from "@/components/home-product-card";
 import {NewsletterSignup} from "@/components/newsletter-signup";
 import {HomeFeaturedCards,HomeTrustLine} from "@/components/home-highlights";
 import {HomeStatic} from "@/components/home-static";
-import Link from "next/link";
+import {IntentLink} from "@/components/intent-link";
 import {StoreIcon} from "@/components/site/store-icon";
 import {homeHero,homeOilGuide} from "@/content/home";
 import {cn} from "@/lib/utils";
@@ -72,7 +72,7 @@ export default async function Home({searchParams}:{searchParams:Promise<SearchPa
         <div className="w-full max-w-[760px]"><SearchBox variant="hero" className="text-left"/></div>
         <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
           <GarageButton vehicle={shownVehicle(vehicle)} image={vehicleImage} variant="home" className="min-h-12 rounded-full border-white bg-white px-5 text-[15px] text-foreground shadow-[0_8px_24px_#0a1a5c33] hover:border-white hover:bg-accent max-[600px]:w-auto"/>
-          <Link href={homeOilGuide.href} prefetch={false} className="inline-flex min-h-12 items-center gap-2 rounded-full border border-white/40 px-5 text-[15px] font-semibold text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-white"><StoreIcon name="droplet" size={18}/>{homeOilGuide.heroLabel}</Link>
+          <IntentLink href={homeOilGuide.href} className="inline-flex min-h-12 items-center gap-2 rounded-full border border-white/70 px-5 text-[15px] font-semibold text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-white"><StoreIcon name="droplet" size={18}/>{homeOilGuide.heroLabel}</IntentLink>
         </div>
       </div>
     </section>

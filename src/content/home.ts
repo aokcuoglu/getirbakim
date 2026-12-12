@@ -23,7 +23,7 @@ export const homeOilGuide = {
   href: "/motor-yagi-rehberi",
   eyebrow: "MOTOR YAĞI REHBERİ",
   title: "Hangi motor yağını alacağını birlikte bulalım",
-  text: "5W-30 mu, 5W-40 mı? Kalınlığı, yağ sınıfını ve aracına yetecek litreyi adım adım seç.",
+  text: "5W-30 mu, 5W-40 mı? Kalınlığı, yağ sınıfını ve litreyi adım adım seç.",
   cta: "Rehbere git",
   heroLabel: "Motor yağı rehberi",
 };
