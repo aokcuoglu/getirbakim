@@ -14,14 +14,15 @@ export const engineOilCategoryId = 957;
 const viscosityGrades = "(0|5|10|15|20|25)W(?:\\s?[-/]\\s?)?(8|12|16|20|30|40|50|60)";
 // Single grades ("SAE 30") only with the SAE prefix: a bare "30" or "40" in a product name is anything.
 const monogradePattern = () => /(?<![0-9A-Z])SAE[\s-]?(20|30|40|50|60)(?![0-9W])/g;
-const viscosityPattern = () => new RegExp(`(?<![0-9A-Z.])${viscosityGrades}(?![0-9])`, "g");
+// An engine size ("6,0W12", "4.2 W12") is no grade: a decimal comma or point before the digits rules it out.
+const viscosityPattern = () => new RegExp(`(?<![0-9A-Z.]|[0-9],)${viscosityGrades}(?![0-9])`, "g");
 // SQL prefilter for the same grades (POSIX regex: no lookbehind). Bulbs ("12V 5W 67") never put a dash or nothing
 // between the grades, motorcycle, gear and hydraulic oils are not engine oils for cars.
-export const engineOilNameSql = `(^|[^0-9A-Z.])${viscosityGrades.replaceAll("(?:", "(")}([^0-9]|$)`;
+export const engineOilNameSql = `(^|[^0-9A-Z.,]|(^|[^0-9]),)${viscosityGrades.replaceAll("(?:", "(")}([^0-9]|$)`;
 export const plainEngineOilNameSql = "MOTOR\\s*YA[GĞ](LAR)?[Iıİ]";
-export const notEngineOilNameSql = "MOTOS[Iıİ]KLET|SCOOTER|[SŞ]ANZ[Iıİ]MAN|D[Iıİ][SŞ]L[Iıİ]|H[Iıİ]DROL[Iıİ]K|AMPUL|LAMBA|SENS[OÖ]R|F[Iıİ]LTRE|\\m[24]T\\M|DEXRON|\\mATF\\M|KARTER|\\mCONTA|TERMOSTAT|[CÇ]UBU[GĞ]U|S[Iıİ]Z[Iıİ]NT[Iıİ]";
+export const notEngineOilNameSql = "MOTOS[Iıİ]KLET|SCOOTER|[SŞ]ANZ[Iıİ]MAN|D[Iıİ][SŞ]L[Iıİ]|H[Iıİ]DROL[Iıİ]K|AMPUL|LAMBA|SENS[OÖ]R|F[Iıİ]LTRE|\\m[24]T\\M|DEXRON|\\mATF\\M|KARTER|\\mCONTA|TERMOSTAT|[CÇ]UBU[GĞ]U|S[Iıİ]Z[Iıİ]NT[Iıİ]|BALATA|\\mFREN\\M";
 // The same exclusions on the ASCII-folded name (see `upper`).
-const notEngineOilName = /MOTOSIKLET|SCOOTER|SANZIMAN|DISLI|HIDROLIK|AMPUL|LAMBA|SENSOR|FILTRE|\b[24]T\b|DEXRON|\bATF\b|KARTER|\bCONTA|TERMOSTAT|CUBUGU|SIZINTI/;
+const notEngineOilName = /MOTOSIKLET|SCOOTER|SANZIMAN|DISLI|HIDROLIK|AMPUL|LAMBA|SENSOR|FILTRE|\b[24]T\b|DEXRON|\bATF\b|KARTER|\bCONTA|TERMOSTAT|CUBUGU|SIZINTI|BALATA|\bFREN\b/;
 // Enrichment keys whose values describe the oil itself; the rest (EAN, volume…) would add noise to the text. The
 // manual xlsx supplier writes its own Turkish keys (manualSpecifications in suppliers/manual-import.ts, #841).
 export const oilSpecificationKeys = ["SAE viscosity class", "Viscosity", "Oil Viscosity Classification SAE", "ACEA specification",

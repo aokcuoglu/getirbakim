@@ -202,6 +202,10 @@ Karar (sahip, 12 Ara 2026): ürün dosyaları yalnız stokta ve zenginleştirmel
 
 Sonra izlenecek: site haritası başına gönderilen/dizine alınan oranı, "Bulundu, dizine eklenmedi" sayısı (yeni ürün dosyaları ~136 bin adres taşır), Tarama istatistikleri; sürüm sonrası ilk iki haftanın sayıları bu tabloya eklenir.
 
+### Eski site adresleri (#1939)
+
+Search Console'daki 404, yumuşak 404 ve 5xx örneklerinin tamamı bu alan adındaki önceki sitenin adresleridir (`/tr/...`, `/en/...`, `/part/<sayı>`, `/en/part/<sayı>` ve `/mirror`, `/glow-plugs` gibi tek parçalı İngilizce adlar); bizim yolumuz değildir. `src/proxy.ts`, `/tr`, `/en` önekli adreslere ve `/part/<sayı>` adresine `410 Gone` (+ `X-Robots-Tag: noindex`) döndürür (`src/modules/seo/legacy-gone.ts`; `npm run test:legacy-gone` uygulamanın hiçbir kök yolunun eşleşmediğini doğrular). Tek parçalı adlar genel olarak 410 yapılmaz (ileride sayfa olabilir); bilinmeyen adresin olağan 404'ü yeterlidir. `www` → kök `301` CloudFront'ta (uygulama değil) zaten var. Yayından sonra Search Console'da 404, yumuşak 404 ve 5xx raporlarında "Düzeltmeyi doğrula" çalıştırılır.
+
 ## 5. Açık işler ve ilgili belgeler
 
 - Açık iş kalemleri: #642 (HTML ağırlığı, Core Web Vitals), #646 (rehber/SSS), #676 (Ads + Pixel), #749 (çerez politikası ölçüm metni).

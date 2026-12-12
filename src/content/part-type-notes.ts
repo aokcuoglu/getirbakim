@@ -208,11 +208,11 @@ const keywords: [string, string[], string[]?][] = [
   ["Silecekler", ["silecek süpürge", "silecek lastiğ", "muz silecek", "silecek takımı", "silecek seti", "cam silecek", "aerotwin"], ["motor", "kol", "anahtar", "fıskiye"]],
   ["Lambda sensörleri", ["lambda", "oksijen sensör"]],
   ["ABS sensörleri ve halkaları", ["abs sensör", "abs halka"]],
-  ["Motor takozları", ["motor takoz", "şanzıman takoz"]],
+  ["Motor takozları", ["motor takoz", "şanzıman takoz", "kulak takoz", "motor kulak takoz"], ["egzoz", "amortisör"]],
   ["Porya rulmanları", ["porya rulman", "teker rulman", "tekerlek rulman"]],
   ["Aks körükleri", ["aks körü", "aks körük"]],
   ["Viraj askı rotları", ["viraj demir", "z rot", "denge rot"]],
-  ["Rot başları", ["rot başı", "rot ucu"]],
+  ["Rot başları", ["rot başı", "rotbaşı", "rot ucu"]],
   ["Rot takımları", ["rot mili", "rot kolu", "iç rot"]],
   ["Rotiller", ["rotil"]],
   ["Salıncaklar", ["salıncak", "kol takımı"]],
@@ -228,14 +228,54 @@ function article(note: PartTypeNote, primary: Guide | undefined, own: string) {
   return { note, primary, primaryExact, guides: others.slice(0, primary ? 2 : 3) };
 }
 
+/** The part type a product name's keywords point at ("Z Rot Demiri" → Viraj askı rotları), with its category name; null when none matches. */
+export function partTypeByName(productName: string): { category: string; note: PartTypeNote } | null {
+  const text = folded(productName);
+  if (!text) return null;
+  for (const [name, words, not = []] of keywords)
+    if (words.some(word => text.includes(folded(word))) && !not.some(word => text.includes(folded(word)))) return { category: name, note: notes[name] };
+  return null;
+}
+
+// Words of a smaller or different part ("Viraj Demir Lastiği", "Termostat Gövdesi", "Buji Keçesi"), folded: a name with a word starting with one
+// (or equal to one of the short exact words) is not the part its keyword names.
+const subPartStems = ["lastik", "lastig", "burc", "gergi", "rulman", "kasnak", "kizak", "halka", "pim", "yay", "kapak", "kapag", "musur", "kelepce", "hortum", "conta",
+  "govde", "sogutucu", "sprey", "koruk", "korug", "soket", "kece"];
+const subPartExact = new Set(["sac", "saci"]);
+// Position words in front of a name ("ÖN FREN BALATASI") do not change the part.
+const positionWords = new Set(["on", "arka", "sag", "sol", "ust", "alt"]);
+// What may follow a keyword inside its own word ("Rotbaşı", "Takozu", "Filtresi"), folded; "Rotilli" and "Rotilin" are other words.
+const wordEndings = new Set(["", "i", "u", "si", "su", "ler", "leri", "lar", "lari"]);
+
+/**
+ * Like partTypeByName, but only when the name *starts* with the keyword (after the brand, when the name opens with it) and holds no
+ * word of a sub-part: the safe reading for a feed's product_type ("Z Rot Demiri" yes; "Viraj Demir Lastiği", "İç Rotil", "Rotilli Salıncak" no).
+ */
+export function partTypeByHead(productName: string, brand = ""): { category: string; note: PartTypeNote } | null {
+  let text = folded(productName);
+  const brandKey = folded(brand);
+  if (brandKey && text.startsWith(`${brandKey} `)) text = text.slice(brandKey.length + 1);
+  const words = text.split(" ");
+  while (words.length > 1 && positionWords.has(words[0])) words.shift();
+  text = words.join(" ");
+  if (!text || words.some(word => subPartExact.has(word) || subPartStems.some(stem => word.startsWith(stem)))) return null;
+  for (const [name, words, not = []] of keywords) {
+    if (not.some(word => text.includes(folded(word)))) continue;
+    // "takımı" names a set of parts, not the part, when the keyword is a rot/rotil one.
+    if (words.some(word => folded(word).includes("rot")) && text.includes("takim")) continue;
+    const head = words.map(folded).filter(word => text.startsWith(word) && wordEndings.has(text.slice(word.length).split(" ")[0]));
+    if (head.length) return { category: name, note: notes[name] };
+  }
+  return null;
+}
+
 export function partTypeArticle(categoryNames: string[], legacyCategory?: string, productName = ""): PartTypeArticle | null {
   for (const name of [...categoryNames].reverse()) {
     const note = byName.get(lower(name));
     if (note) return article(note, guideForPartTypes(categoryNames), name);
   }
-  const text = folded(productName);
-  if (text) for (const [name, words, not = []] of keywords)
-    if (words.some(word => text.includes(folded(word))) && !not.some(word => text.includes(folded(word)))) return article(notes[name], guideForPartTypes([name]), name);
+  const byWords = partTypeByName(productName);
+  if (byWords) return article(byWords.note, guideForPartTypes([byWords.category]), byWords.category);
   if (legacyCategory && Object.hasOwn(categoryGuideNotes, legacyCategory))
     return { fallback: categoryGuideNotes[legacyCategory], guides: guidesForCategory(legacyCategory).slice(0, 3) };
   return null;

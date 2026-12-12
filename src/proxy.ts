@@ -6,6 +6,7 @@ import { LISTING_KEY_HEADER, isWarm, listingKey, listingKeyHeaderValue } from "@
 import { countRefusal, gateLoad, noteProxyRequest } from "@/lib/load-gate-state";
 import { RETURN_TO_HEADER } from "@/modules/auth/return-to";
 import { SESSION_COOKIE, SESSION_SEEN_COOKIE, sessionCookieDue, sessionCookieOptions } from "@/modules/auth/session-cookie";
+import { legacyGone, legacyGoneBody } from "@/modules/seo/legacy-gone";
 import { legacyRedirect } from "@/modules/seo/legacy-redirects";
 
 // /yonetim: lets requireService() send an expired session back to the page it was on after login.
@@ -71,6 +72,13 @@ function cspNonceWanted(request: NextRequest) {
 export function proxy(request: NextRequest) {
  noteProxyRequest(request.signal); // #1486 step 0: does a viewer disconnect reach the proxy as an abort? Counted only, nothing is cancelled.
  if (publicCachedPath.test(request.nextUrl.pathname)) return NextResponse.next();
+ // Old-site addresses (/tr/..., /en/..., /part/<id>, #1939) are gone for good: 410, never indexed.
+ if (legacyGone(request.nextUrl.pathname)) {
+  return new NextResponse(request.method === "HEAD" ? null : legacyGoneBody, {
+   status: 410,
+   headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=3600", "X-Robots-Tag": "noindex" },
+  });
+ }
  const target = legacyRedirect(request.nextUrl.pathname, request.nextUrl.searchParams);
  if (target) return NextResponse.redirect(new URL(target, request.url), 301);
  if (anonymousHome(request)) return cachedHome(request);
@@ -113,7 +121,7 @@ export const config = {
  matcher: [
   "/yonetim", "/yonetim/:path*",
   // Constants only (Next reads them at build time); scripts/test-listing-paths.ts ties them to legacyListingPaths.
-  { source: "/katalog", has: [{ type: "query", key: "category" }] }, "/automakers", "/car-parts/:path*", "/kategori/:category/:make/:model",
+  { source: "/katalog", has: [{ type: "query", key: "category" }] }, "/automakers", "/car-parts/:path*", "/tr", "/tr/:path*", "/en", "/en/:path*", "/part/:path*", "/kategori/:category/:make/:model",
   // /katalog?brand=<label> moves to its manufacturer page /marka/<slug> (#660).
   { source: "/katalog", has: [{ type: "query", key: "brand" }] },
   // Every document without a session gets the Report-Only CSP (#1291; the cookie-less home without a nonce, #1349).

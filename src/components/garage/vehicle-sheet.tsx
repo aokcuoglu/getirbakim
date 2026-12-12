@@ -229,6 +229,14 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, initialQuery, unit
     const timer = setTimeout(onClose, 2500);
     return () => clearTimeout(timer);
   }, [saving, vehicleKey, pathname, pending, onClose]);
+  // A hard stop: however long the refresh or landing stays pending (a cold cache), the modal closes; the effect above only closes it earlier.
+  const closeRef = useRef(onClose);
+  useEffect(() => { closeRef.current = onClose; }, [onClose]);
+  useEffect(() => {
+    if (saving !== "saved") return;
+    const timer = setTimeout(() => closeRef.current(), 8000);
+    return () => clearTimeout(timer);
+  }, [saving]);
   const saveModel = () => run(() => selectFamilyVehicle(brandId, familyKey, year, pathname ?? undefined), "Araç kaydedilemedi. Lütfen tekrar dene.");
   const saveSelected = () => selected && run(() => selectCatalogVehicle(selected.id, year, pathname ?? undefined), "Araç kaydedilemedi. Lütfen tekrar dene.");
   const savePicked = () => picked && run(() => selectCatalogVehicle(picked.id, pickedYear, pathname ?? undefined), "Araç kaydedilemedi. Lütfen tekrar dene.");

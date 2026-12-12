@@ -46,21 +46,9 @@ Snapshot modunda (`commerce_settings.basbug_checkout_mode='snapshot'`) her tedar
 | Alan | Değer |
 | --- | --- |
 | `g:id` | Katalog satırının uuid'si: tedarikçi satırının `supplier_items.id` değeri (ürün adresinin sonundaki kimlik). `products.id` değildir. |
-| `g:title` | `productSeoTitle` (#641), en çok 150 karakter. Marka, ad ve parça no; araç adı yok (takip işi). "Belirtilmemiş" markası yazılmaz. |
-| `g:description` | `productSeoDescription`, en çok 1000 karakter. Marka, parça no ve ad; OEM; ürün açıklaması. |
-| `g:link` | Kanonik ürün adresi (`productPath`), mutlak. |
-| `g:image_link` | Seçilen görselin mutlak adresi (`/api/product-media/<id>`). |
-| `g:availability` | `in_stock` |
-| `g:condition` | `new` |
-| `g:price` | KDV dahil TRY, `1234.50 TRY` biçiminde. Vitrin kartı üstü çizili referansı gösteriyorsa (kampanya, #1908) yasal referans fiyat; aksi halde satış fiyatı. |
-| `g:sale_price` | Yalnız kartın üstü çizili referansı gösterdiği kampanyada: kampanya (satış) fiyatı, `999.00 TRY`. |
-| `g:sale_price_effective_date` | `g:sale_price` ile birlikte: `<indirimin ilk günü 00:00>/<kampanya bitişi>`, dakika hassasiyetinde ISO 8601, sabit `+0300` (İstanbul): `2026-11-15T00:00+0300/2026-11-21T00:00+0300`. Bitiş dakikaya aşağı yuvarlanır; aralık boşsa ikisi de yazılmaz. |
-| `g:brand` | Mağazada görünen marka. "Belirtilmemiş" ise yazılmaz. |
-| `g:mpn` | Görünen parça no, marka öneki olmadan (`numberWithoutBrand`), en çok 70 karakter; boşsa yazılmaz. |
-| `g:gtin` | Yöneticinin girdiği ilk geçerli barkod (GTIN-8/12/13/14, kontrol basamağıyla, `gtin_valid`). Yoksa Dinamik `barkod1..3` içinde geçerli **tek** GTIN. Birden çok farklı geçerli barkod varsa yazılmaz. Dinamik'in yanlış barkodu gizlenemez; doğrusu yönetici barkodu olarak eklenince o kullanılır. |
-| `g:identifier_exists` | GTIN yoksa ve marka da yoksa `no`. |
+| `g:title` | `productSeoTitle` (marka + ad + numara, 150 karakter). Parça tipi eki **yoktur**: anahtar kelime başka bir parçanın adında da geçebildiği için (ör. "Viraj Demir Lastiği") başlık tahmin edilmez (#1940). |
 | `g:google_product_category` | `899` = Vehicles & Parts > Vehicle Parts & Accessories > Motor Vehicle Parts (Google taksonomisi 2021-09-21). |
-| `g:product_type` | Mağaza kategori yolu, `Fren Sistemi > Balata` biçiminde. Yöneticinin kategorisi, yoksa güvenilir zenginleştirmenin Trodo kategorisi kullanılır. |
+| `g:product_type` | Mağaza kategori yolu, `Fren Sistemi > Balata` biçiminde. Yöneticinin kategorisi, yoksa güvenilir zenginleştirmenin Trodo kategorisi kullanılır. Yol yoksa (#1940) sırayla: Dinamik'in kendi grubu ve tipi (`kull7s > kull8s`, okunur yazımla: `Ön Takım > Rot Başı`; `E-SATIS`, `KONTROL EDILECEK`, `DIREKT ATIL`, `MUHTELIF`, `MUHTELIF II`, `ORIJINAL`, `ITHAL`, ` - ` içeren değerler, marka adı ve grubu tekrarlayan tip atılır); sonra ürün adı anahtar kelimeyle **başlıyorsa** (markadan sonra) ve alt parça sözcüğü (lastik, burç, gergi, rulman, halka, pim, kapak, hortum, conta, takımı…) içermiyorsa parça tipi (`partTypeByHead`). Hiçbiri yoksa etiket yazılmaz. |
 | `g:shipping` | **Yazılmaz.** Kargo ve iade Merchant Center hesabında tanımlanır (aşağıda). |
 
 B2B (servis) indirimi beslemeye hiçbir yoldan girmez: koşu hesap ya da oturum okumaz; kampanya fiyatı da herkese açık (anonim) perakende fiyatıdır.
@@ -79,15 +67,24 @@ Merchant Center "Resimde tanıtım amaçlı yer paylaşımı" reddi için ilk do
 
 İkinci dışa aktarım (#1843, 2026-12-09): 7.044 yer paylaşımı reddi (5.049 ayrı otomatik görsel: parts2world 3.743, spareto 1.218, trodo 75, otoparcasan 13) ve 4 "Resim kodlaması geçersiz" reddi (24 karelik hareketli WebP, spareto) eklendi (toplam 5.053 yeni sha256, 14.212 mevcut üründe kullanılıyor). İlk 525 kayıttan hiçbiri bu dışa aktarımda tekrar görünmedi.
 
-Sonraki dışa aktarımdan sonra listeye **ekleme** yapılır: dışa aktarımda yalnız teklif kimliği (`Öğe Kimliği` = `supplier_items.id`) vardır; salt okunur tünelde şununla görsel hash'ine çevrilir:
+Üçüncü dışa aktarım (#1940, 2026-12-12): 360 satırın 212'si yer paylaşımı reddiydi; 191 ayrı otomatik görsel eklendi (parts2world 156, spareto 31, trodo 3, otoparcasan 1; toplam 5.769 kayıt).
 
-```sql
-SELECT DISTINCT m.sha256, split_part(m.source_url,'/',3) AS host
-FROM storefront_enrichments e JOIN product_media_objects m ON m.id=e.image_id
-WHERE e.supplier_item_id = ANY($1::uuid[]);
+Sonraki dışa aktarımdan sonra listeye **ekleme** yapılır. Dışa aktarımda yalnız teklif kimliği (`Öğe Kimliği` = `supplier_items.id`) vardır; betik bunu salt okunur tünelde görsel hash'ine çevirir (`storefront_enrichments.image_id` → `product_media_objects.sha256`):
+
+```bash
+npm run merchant:image-flags -- <export.csv>           # yalnız sayar (DATABASE_URL = .env.development.local tüneli)
+npm run merchant:image-flags -- <export.csv> --write   # feed-image-denylist.ts dizisine ekler (sıralı, yalnız yeni hash); not tarihi --date YYYY-MM-DD, varsayılan bugün (İstanbul)
 ```
 
-Yeni hash'ler mevcut listeye eklenip dosya sha256'ya göre yeniden sıralanır (kopya ve 64 karakterlik küçük harf onaltılık biçim `npm run test:merchant-feed` ile doğrulanır). Yayınlamadan önce `--dry-run` ile `imageRule.dropped` değerine bakın: koşu bir önceki beslemenin yarısından fazlasını düşürürse `feedPublishDecision` koşuyu `failed` bitirir. Bilinçli büyük düşüş, sahip onaylı tek seferlik `--force` ile yayınlanır. Yönetici yüklemelerinin `source_url` değeri yönetim sayfasıdır; host kuralı yüklemeleri yakalamaz, onlar için `sha256` kullanılır.
+"Resimde tanıtım amaçlı yer paylaşımı" ve "Resim kodlaması geçersiz" satırları alınır; "Resim işlenmedi" / "Resim işleniyor" Google tarafının geçici durumudur, listeye girmez. Yayınlamadan önce `--dry-run` ile `imageRule.dropped` değerine bakın: koşu bir önceki beslemenin yarısından fazlasını düşürürse `feedPublishDecision` koşuyu `failed` bitirir. Bilinçli büyük düşüş, sahip onaylı tek seferlik `--force` ile yayınlanır. Yönetici yüklemelerinin `source_url` değeri yönetim sayfasıdır; host kuralı yüklemeleri yakalamaz, onlar için `sha256` kullanılır.
+
+## Politika retleri (#1940)
+
+2026-12-12 dışa aktarımındaki görsel dışı retler kodla çözülmez; sahip Merchant Center'da elle inceler:
+
+- **Taşıtlar (34)**, **Alkollü içecekler (12)**, **Tütün ürünleri (7)**, **Silahlar (1)**, **Patlayıcılar (1)**: büyük olasılıkla ürün adı ya da kategorisi yanlış okunmuş yedek parçalar (ör. "Vites Aksiyoneri"). Tanılama → ilgili ret → örnek ürünler açılır; gerçekten yedek parçaysa "İnceleme iste" ile itiraz edilir. Aynı ürünlerin `product_type` etiketi bu işle netleştirildi (yukarıdaki `g:product_type`); ret sürerse örnek kimlik ve başlık Issue'ya eklenir.
+- İtiraz sonucu bir sonraki günlük getirmede görünür; yeniden ret gelirse ürün kimliğiyle ayrı bakılır, toplu kural eklenmez.
+- Kontrol: `npm run seo:feed -- --sample <dışa aktarım.csv>` (geliştirme veritabanı; salt okunur) her teklif için (500'lük gruplarla, uuid olmayanlar atlanır) elenme nedenini, başlığı, `product_type` ve görseli yazar.
 
 ## Korumalar
 

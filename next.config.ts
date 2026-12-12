@@ -107,11 +107,9 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
-      { source: "/tr", destination: "/", permanent: true },
-      { source: "/en", destination: "/", permanent: true },
+      // The old site's /tr/... and /en/... addresses are not redirected here: src/proxy.ts answers them 410 (#1939); a config redirect runs first.
       { source: "/:locale(tr|en)/admin/:path*", destination: "/yonetim", permanent: true },
       { source: "/:locale(tr|en)/search", destination: "/katalog", permanent: true },
-      { source: "/:locale(tr|en)/:path*", destination: "/:path*", permanent: true },
       // The bare roots of the listing paths (#638); the old listing addresses move in src/proxy.ts.
       { source: "/yedek-parca", destination: "/arac-markalari", statusCode: 301 },
       { source: "/kategori", destination: "/katalog", statusCode: 301 },
