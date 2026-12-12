@@ -34,13 +34,14 @@ test("popularVehicleMakes leads with the Türkiye makes and has no duplicates", 
 
 test("home first-screen copy is policy-backed and makes no unsupported claims", async () => {
   const { readFileSync, existsSync, statSync } = await import("node:fs");
-  const { homeFeatured, homeHero, homeTrust } = await import("@/content/home");
+  const { homeFeatured, homeHero, homeOilGuide, homeTrust } = await import("@/content/home");
   assert.equal(homeTrust.length, 3);
   assert.equal(homeFeatured.length, 2);
-  const copy = JSON.stringify({ homeHero, homeTrust, homeFeatured });
+  const copy = JSON.stringify({ homeHero, homeTrust, homeFeatured, homeOilGuide });
   for (const { alt, label, title } of homeFeatured) assert.ok(alt.trim() && alt !== label && alt !== title, alt);
   assert.doesNotMatch(copy, /ücretsiz|bedava/i);
-  assert.doesNotMatch(copy, /uyumlu|uyar|garanti/i);
+  assert.doesNotMatch(copy, /uyumlu|uyar|garanti|uygun/i);
+  assert.ok(existsSync("src/app/(store)/motor-yagi-rehberi/page.tsx"));
   const policy = JSON.stringify((JSON.parse(readFileSync("src/content/legal-pages.json", "utf8")) as Record<string, unknown>)["teslimat-ve-iade"]);
   assert.ok(policy.includes("14 gün içinde gerekçe göstermeden"));
   assert.match(homeTrust.map(item => item.title).join(" "), /cayma/i);
@@ -66,6 +67,23 @@ test("home first-screen copy is policy-backed and makes no unsupported claims", 
   }
   assert.doesNotMatch(readFileSync("src/app/(store)/page.tsx", "utf8"), /promotions/);
   assert.doesNotMatch(readFileSync("src/components/home-controls.tsx", "utf8"), /promotions/);
+});
+
+test("oil guide linked from featured band and hero (#1930)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { createElement } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { HomeFeaturedCards } = await import("@/components/home-highlights");
+  const { OilGuideBanner } = await import("@/components/oil-guide-banner");
+  const { homeOilGuide } = await import("@/content/home");
+  const markup = renderToStaticMarkup(createElement(HomeFeaturedCards, { categories: [] }));
+  assert.equal(markup.split(`href="${homeOilGuide.href}"`).length - 1, 1);
+  assert.ok(markup.includes(homeOilGuide.title) && markup.includes(homeOilGuide.cta));
+  const banner = renderToStaticMarkup(OilGuideBanner());
+  assert.doesNotMatch(banner, /aria-label/);
+  assert.ok(Buffer.byteLength(banner) <= 1700, `${Buffer.byteLength(banner)} bytes`);
+  const page = readFileSync("src/app/(store)/page.tsx", "utf8");
+  assert.ok(page.includes("homeOilGuide.href") && page.includes("homeOilGuide.heroLabel"));
 });
 
 test("home and card images carry the alt text the SEO audit asked for (#1596)", async () => {
@@ -247,7 +265,7 @@ test("IntentLink renders a plain anchor and the four eager-prefetch call sites u
   const intentSource = readFileSync("src/components/intent-link.tsx", "utf8");
   assert.ok(intentSource.includes("prefetch={armed ? null : false}"));
   for (const handler of ["onPointerEnter", "onTouchStart", "onFocus"]) assert.match(intentSource, new RegExp(`${handler}=\\{event => \\{ setArmed\\(true\\)`), handler);
-  for (const [file, href] of [["home-highlights.tsx", "categoryPath"], ["maintenance-robot-banner.tsx", "/bakim-robotu"], ["navigation/cart-badge.tsx", "/sepet"], ["navigation/header-tools.tsx", "/sepet"]]) {
+  for (const [file, href] of [["home-highlights.tsx", "categoryPath"], ["maintenance-robot-banner.tsx", "/bakim-robotu"], ["oil-guide-banner.tsx", "homeOilGuide.href"], ["navigation/cart-badge.tsx", "/sepet"], ["navigation/header-tools.tsx", "/sepet"]]) {
     const source = readFileSync(`src/components/${file}`, "utf8");
     assert.match(source, /<IntentLink /, file);
     assert.ok(source.includes(href), file);
