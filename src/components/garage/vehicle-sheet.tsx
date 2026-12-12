@@ -208,28 +208,30 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, initialQuery, unit
   // The page's vehicle when saving started: the modal closes once the refreshed page passes a different one.
   const vehicleKey = vehicle ? [vehicle.make, vehicle.model, vehicle.year, vehicle.vehicleId].join("|") : "";
   const savingFrom = useRef("");
-  function run(action: () => Promise<{ error?: string } | void>, failure: string) {
-    setSaving("saving"); setError(""); savingFrom.current = vehicleKey;
+  // On a category page a saved vehicle lands on its model × category page (#1936); the modal closes once it is shown.
+  const savingTarget = useRef("");
+  function run(action: () => Promise<{ error?: string; path?: string } | void>, failure: string) {
+    setSaving("saving"); setError(""); savingFrom.current = vehicleKey; savingTarget.current = "";
     startTransition(async () => {
       try {
         const result = await action();
         if (result && result.error) { setError(result.error); setSaving(""); return; }
-        router.refresh();
+        if (result && result.path) { savingTarget.current = result.path; router.push(result.path); } else router.refresh();
         setSaving("saved");
       } catch { setError(failure); setSaving(""); }
     });
   }
   useEffect(() => {
     if (saving !== "saved") return;
-    if (vehicleKey !== savingFrom.current) { onClose(); return; }
-    // The same vehicle saved again changes nothing on the page: close shortly after the refresh settles.
+    if (savingTarget.current ? pathname === savingTarget.current : vehicleKey !== savingFrom.current) { onClose(); return; }
+    // The same vehicle saved again changes nothing on the page, and a landing that never arrives must not trap the modal: close shortly after the navigation settles.
     if (pending) return;
     const timer = setTimeout(onClose, 2500);
     return () => clearTimeout(timer);
-  }, [saving, vehicleKey, pending, onClose]);
-  const saveModel = () => run(() => selectFamilyVehicle(brandId, familyKey, year), "Araç kaydedilemedi. Lütfen tekrar dene.");
-  const saveSelected = () => selected && run(() => selectCatalogVehicle(selected.id, year), "Araç kaydedilemedi. Lütfen tekrar dene.");
-  const savePicked = () => picked && run(() => selectCatalogVehicle(picked.id, pickedYear), "Araç kaydedilemedi. Lütfen tekrar dene.");
+  }, [saving, vehicleKey, pathname, pending, onClose]);
+  const saveModel = () => run(() => selectFamilyVehicle(brandId, familyKey, year, pathname ?? undefined), "Araç kaydedilemedi. Lütfen tekrar dene.");
+  const saveSelected = () => selected && run(() => selectCatalogVehicle(selected.id, year, pathname ?? undefined), "Araç kaydedilemedi. Lütfen tekrar dene.");
+  const savePicked = () => picked && run(() => selectCatalogVehicle(picked.id, pickedYear, pathname ?? undefined), "Araç kaydedilemedi. Lütfen tekrar dene.");
   function removeVehicle(target: string) {
     setRemoving(target); setNotice(""); setError("");
     startTransition(async () => {
@@ -473,7 +475,7 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, initialQuery, unit
       {others.length > 0 && <section className="mt-6"><h4 className={groupLabel}>{activeVehicle ? "Diğer araçların" : "Kayıtlı araçların"}</h4>
         <ul className="m-0 flex list-none flex-col gap-2 p-0">{others.map(entry => <li key={entry.key} className={cn("relative flex items-center gap-1.5 transition-opacity", removing === entry.key && "pointer-events-none")} aria-busy={removing === entry.key || undefined}>
           {removing === entry.key && removingOverlay}
-          <Button type="button" disabled={pending} onClick={() => run(() => switchGarageVehicle(entry.key), "Araç seçilemedi. Lütfen tekrar dene.")} className={cn(rowClass, "flex-1")}>
+          <Button type="button" disabled={pending} onClick={() => run(() => switchGarageVehicle(entry.key, pathname ?? undefined), "Araç seçilemedi. Lütfen tekrar dene.")} className={cn(rowClass, "flex-1")}>
             <span className={cn(zoomedPicture, "w-20 shrink-0 rounded-lg")}><VehicleHeroImage image={entry.image} thumbnail alt="" /></span>
             <span className="min-w-0 flex-1"><span className="block text-[15px] leading-[22px] font-medium">{entry.makeLabel} {entry.modelLabel}</span><small className="mt-0.5 block text-xs leading-[18px] text-muted-foreground">{[entry.year, entry.engine, entry.fuel].filter(Boolean).join(" · ")}</small></span>
             <span className="text-xs font-semibold text-primary">Seç</span>

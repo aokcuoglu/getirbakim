@@ -293,6 +293,35 @@ test("a model's listed page is the link for a garage vehicle of that model (#190
   assert.equal(await garageModelPage("x"), null);
 });
 
+test("a garage vehicle change on a category page lands on the vehicle's model × category page (#1936)", () => inRequest(async () => {
+  const { garageModelUnit } = await import("../src/modules/store/garage-model-page.server");
+  const { garageLandingPath } = await import("../src/modules/store/garage-landing.server");
+  assert.deepEqual(await garageModelUnit("11"), { makeSlug: "vw", modelSlug: "golf-7" });
+  assert.deepEqual(await garageModelUnit("20"), { makeSlug: "vw", modelSlug: "polo-6" });
+  for (const id of ["30", "999", "x"]) assert.equal(await garageModelUnit(id), null, id);
+  const golf = { make: "VW", model: "GOLF", year: 2015, vehicleId: "100" };
+  const land = (from: string, vehicle = golf) => garageLandingPath({ from, vehicle });
+  // Category, make × category and another model's category page all land on the model × category page.
+  assert.equal(await land("/kategori/fren"), "/yedek-parca/vw/golf-7/fren");
+  assert.equal(await land("/kategori/fren/"), "/yedek-parca/vw/golf-7/fren");
+  assert.equal(await land("/kategori/fren/vw"), "/yedek-parca/vw/golf-7/fren");
+  assert.equal(await land("/yedek-parca/vw/polo-6/fren"), "/yedek-parca/vw/golf-7/fren");
+  assert.equal(await land("/kategori/fren-diskleri-269"), "/yedek-parca/vw/golf-7/fren-diskleri-269");
+  // The root category goes to the model page.
+  assert.equal(await land("/kategori/yedek-parca"), "/yedek-parca/vw/golf-7");
+  // Already there, a page without a category, a target without products, or an unknown page: stay put.
+  assert.equal(await land("/yedek-parca/vw/golf-7/fren"), null);
+  assert.equal(await land("/yedek-parca/vw/golf-7"), null);
+  assert.equal(await land("/yedek-parca/vw"), null);
+  assert.equal(await land("/kategori/aydinlatma-200"), null);
+  assert.equal(await land("/kategori/filtre/vw", { make: "VW", model: "POLO", year: 2020 }), null);
+  for (const from of ["/", "/katalog", "/urun/x", "/marka/bosch", "/kategori/Fren", "/kategori/fren/vw/golf-7/x"]) assert.equal(await land(from), null, from);
+  // A vehicle saved without an engine: its family and year give the one listed unit.
+  assert.equal(await land("/kategori/fren", { make: "VW", model: "POLO", year: 2020 }), "/yedek-parca/vw/polo-6/fren");
+  assert.equal(await land("/kategori/fren", { make: "VW", model: "YOK", year: 2020 }), null);
+  assert.equal(await land("/kategori/fren", { make: "YOK", model: "GOLF", year: 2015 }), null);
+}));
+
 test("a model page with fewer than 10 products is noindex, with 10 or more it is indexable", async () => {
   const polo = (await load.findListing({ make: "vw", model: "polo-6", search: {} }))!;
   assert.equal(polo.plainTotal, 2);
