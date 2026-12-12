@@ -5,7 +5,9 @@
 // (shownReference, #1872) is sent as price = that reference and sale_price = the campaign price (#1908); any other row
 // sends its selling price as price alone.
 import type { CatalogProduct } from "@/modules/store/catalog";
-import { shownProductName } from "@/modules/store/product-name";
+import { partTypeByHead } from "@/content/part-type-notes";
+import { readableProductName, shownProductName } from "@/modules/store/product-name";
+import { foldText } from "@/modules/store/fold-text";
 import { absoluteUrl } from "./paths";
 import { numberWithoutBrand, productSeoDescription, productSeoTitle } from "./product-meta";
 import { shownReference } from "@/modules/store/discount-rule";
@@ -20,6 +22,8 @@ export type FeedSource = Pick<CatalogProduct, "id" | "supplier" | "source" | "co
   gtin: string | null;
   /** Category names from the root down. */
   productType: string[];
+  /** Dinamik's own group and type (`kull7s`, `kull8s`) as sent, [] for every other supplier; the last-resort product_type (feedProductType). */
+  supplierGroup: string[];
 };
 
 export type FeedItem = {
@@ -90,7 +94,7 @@ function saleEffectiveDate(since: string, until: Date): string | null {
  * Why a catalog row stays out before its image is looked at: demo, no price, or not offered as in stock by the page
  * (offerAvailability: an unconfirmed or unknown stock is not "in_stock").
  */
-export function feedOfferSkipReason(source: Omit<FeedSource, "image" | "gtin" | "productType">): Exclude<FeedSkipReason, "noImage"> | null {
+export function feedOfferSkipReason(source: Omit<FeedSource, "image" | "gtin" | "productType" | "supplierGroup">): Exclude<FeedSkipReason, "noImage"> | null {
   if (source.supplier === "demo") return "demo";
   if (source.price_kurus === null || !(source.price_kurus >= 1)) return "noPrice";
   const availability = offerAvailability({ priceKurus: source.price_kurus, available: source.available, stockLabel: source.stock_label, unavailable: source.unavailable });
@@ -108,19 +112,52 @@ export function feedSkipReason(source: FeedSource): FeedSkipReason | null {
   return null;
 }
 
+// Dinamik group and type values that say nothing about the part (compared folded): catch-alls and "unsorted" buckets.
+const junkGroups = new Set(["e-satis", "kontrol edilecek", "direkt atil", "muhtelif", "muhtelif ii", "orijinal", "ithal"].map(foldText));
+
+/**
+ * The product_type of a row, in order: its category path; Dinamik's own group and type in readable form ("Ön Takım > Rot Başı"),
+ * minus placeholders, values holding " - ", the brand and a type repeating its group; the part type a keyword names when the
+ * product name *starts* with it and holds no sub-part word (partTypeByHead). Empty when none says anything: the tag is then left out.
+ */
+export function feedProductType(source: Pick<FeedSource, "productType" | "supplierGroup" | "name" | "display_brand">): string {
+  const joined = (names: string[]) => names.join(" > ").slice(0, productTypeLimit);
+  if (source.productType.length) return joined(source.productType);
+  const brand = foldText(source.display_brand);
+  const seen = new Set<string>();
+  const readable = source.supplierGroup.map(value => value.trim()).filter(value => {
+    const key = foldText(value);
+    if (!value || junkGroups.has(key) || value.includes(" - ") || key === brand || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).map(readableProductName);
+  if (readable.length) return joined(readable);
+  const head = partTypeByHead(source.name, source.display_brand);
+  return head ? joined([head.category]) : "";
+}
+
+const listedBrand = (source: Pick<FeedSource, "display_brand">) => source.display_brand.trim() === unspecifiedBrand ? "" : source.display_brand.trim();
+
+/** The title and product_type a row is listed with, whether or not the row enters the feed (scripts/merchant-feed.ts --sample prints them for rows that do not). */
+export function feedListing(source: FeedSource): { title: string; productType: string } {
+  const brand = listedBrand(source);
+  return { title: productSeoTitle({ brand, name: shownProductName(source), partNumber: source.display_code, vehicles: [], hint: `${source.name} ${source.description}`, max: titleLimit }).slice(0, titleLimit),
+    productType: feedProductType(source) };
+}
+
 /** The feed item of a row, or null when it stays out (feedSkipReason). `base` is the site origin without a trailing slash. */
 export function feedItem(source: FeedSource, base: string, now = new Date()): FeedItem | null {
   if (feedSkipReason(source) !== null || !source.image || source.price_kurus === null) return null;
   const reference = shownReference(source, { now });
   const effectiveDate = reference ? saleEffectiveDate(reference.since, reference.until) : null;
-  const brand = source.display_brand.trim() === unspecifiedBrand ? "" : source.display_brand.trim();
+  const brand = listedBrand(source);
   const name = shownProductName(source);
   const hint = `${source.name} ${source.description}`;
-  const productType = source.productType.join(" > ").slice(0, productTypeLimit);
+  const listing = feedListing(source);
   const mpn = numberWithoutBrand(source.display_code, source.display_brand).slice(0, mpnLimit).trim();
   return {
     id: source.id,
-    title: productSeoTitle({ brand, name, partNumber: source.display_code, vehicles: [], hint, max: titleLimit }).slice(0, titleLimit),
+    title: listing.title,
     description: productSeoDescription({ brand, name, partNumber: source.display_code, oem: source.oem, vehicles: [], text: source.description, hint, max: descriptionLimit, min: 0 })
       .slice(0, descriptionLimit),
     link: absoluteUrl(base, productPath(source)),
@@ -133,7 +170,7 @@ export function feedItem(source: FeedSource, base: string, now = new Date()): Fe
     ...source.gtin ? { gtin: source.gtin } : {},
     ...!source.gtin && !brand ? { identifierExists: "no" as const } : {},
     googleProductCategory: merchantCategoryId,
-    ...productType ? { productType } : {},
+    ...listing.productType ? { productType: listing.productType } : {},
   };
 }
 

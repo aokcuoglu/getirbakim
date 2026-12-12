@@ -68,7 +68,7 @@ function withoutLeadingIdentity(name: string, brand: string, code: string): stri
 }
 
 /** Whether every word of the category stands in the name (first four letters, so "Diski" matches "Diskleri"). */
-function holdsCategory(name: string, category: string): boolean {
+export function holdsCategory(name: string, category: string): boolean {
   const stems = (text: string) => foldText(text).split(/[^a-z0-9]+/).filter(Boolean).map(word => word.slice(0, 4));
   const words = new Set(stems(name));
   const wanted = stems(category);

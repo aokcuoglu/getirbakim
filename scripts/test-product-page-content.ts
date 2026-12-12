@@ -1,7 +1,7 @@
 // The product page's editorial blocks (#1757): part-type articles, brand notes and the data-built summary.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { partTypeArticle, partTypeNoteNames } from "../src/content/part-type-notes";
+import { partTypeArticle, partTypeByHead, partTypeByName, partTypeNoteNames } from "../src/content/part-type-notes";
 import { brandGuide, brandNote, brandNoteKey, brandNoteKeys } from "../src/content/brand-notes";
 import { guideCategoryLabels } from "../src/content/guides";
 import { productSummary } from "../src/modules/store/product-summary";
@@ -19,6 +19,28 @@ test("without a category the product name decides, Turkish letters or not, speci
   assert.equal(noteName(partTypeArticle([], undefined, "ÖN FREN BALATA TAKIMI")), "Fren balatası");
   assert.equal(noteName(partTypeArticle([], undefined, "DEBRIYAJ BASKI BALATA SETI")), "Debriyaj seti");
   assert.equal(noteName(partTypeArticle([], undefined, "SILECEK SUPURGESI 600MM")), "Silecek");
+});
+
+test("partTypeByName names the category and note a product name's keywords point at (#1940)", () => {
+  assert.deepEqual(partTypeByName("Z ROT DEMIRI SAG")?.category, "Viraj askı rotları");
+  assert.equal(partTypeByName("ROTBAŞI SOL")?.category, "Rot başları");
+  assert.equal(partTypeByName("MOTOR KULAK TAKOZU")?.note.name, "Motor takozu");
+  assert.equal(partTypeByName("Buji Kablosu Takımı"), null);
+  assert.equal(partTypeByName(""), null);
+});
+
+test("partTypeByHead needs the keyword at the start of the name and no sub-part word (#1940)", () => {
+  assert.equal(partTypeByHead("Z ROT DEMIRI SAG")?.category, "Viraj askı rotları");
+  assert.equal(partTypeByHead("RIW ROTBASI SOL", "RIW")?.category, "Rot başları");
+  assert.equal(partTypeByHead("MOTOR KULAK TAKOZU ON")?.category, "Motor takozları");
+  assert.equal(partTypeByHead("ON FREN BALATASI")?.category, "Fren balataları");
+  assert.equal(partTypeByHead("Sağ Z Rot Demiri")?.category, "Viraj askı rotları");
+  assert.equal(partTypeByHead("ÖN ARKA SOL FREN DISKI")?.category, "Fren diskleri");
+  assert.equal(partTypeByHead("SACHS BUJI", "SACHS")?.category, "Bujiler");
+  for (const name of ["Viraj Demir Lastiği", "Alternatör Kayış Gergisi", "Balata Pimi", "ABS Halkası", "Mazot Filtre Kapağı", "İç Rotil", "Su Radyatör Hortumu",
+    "Rotilli Salıncak", "Triger Zincir Gergisi", "Egzoz Motor Kulak Takozu", "TERMOSTAT GOVDESI", "MOTOR YAGI SOGUTUCUSU", "FREN DISKI KORUMA SACI",
+    "BALATA SPREYI", "ROT MILI KORUGU", "LAMBDA SENSORU SOKETI", "BUJI KECESI", "Termostat Gövdesi", "Rot Mili Körüğü"])
+    assert.equal(partTypeByHead(name), null, name);
 });
 
 test("a neighbouring part never gets the wrong article", () => {
