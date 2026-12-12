@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { contactEmail, contactPhone } from "../src/lib/site";
-import { hubClosesOnLink, hubContacts, hubMenu, hubStartView } from "../src/modules/search/assistant-hub";
+import { hubClosesOnLink, hubContacts, hubMenu, hubStartView, tabWrapTarget } from "../src/modules/search/assistant-hub";
 import { launcherHidden } from "../src/modules/search/assistant-launcher";
 
 test("the menu has no AI row while the assistant is off, and starts with it when on", () => {
@@ -36,4 +36,14 @@ test("contact links come from the shop's contact details and offer no WhatsApp",
 test("only same-site paths close the card", () => {
   for (const href of ["/siparisler", "/bilgi/yardim", "/urun/x?a=1"]) assert.equal(hubClosesOnLink(href), true, href);
   for (const href of ["tel:+902163870078", "mailto:hey@getirbakim.com", "https://example.com/", "//example.com/", "#x", ""]) assert.equal(hubClosesOnLink(href), false, href);
+});
+
+test("Tab wraps inside the card at both ends and is left alone in the middle", () => {
+  assert.equal(tabWrapTarget(4, 3, false), 0);
+  assert.equal(tabWrapTarget(4, 0, true), 3);
+  assert.equal(tabWrapTarget(4, 1, false), null);
+  assert.equal(tabWrapTarget(4, 2, true), null);
+  assert.equal(tabWrapTarget(4, -1, false), 0);
+  assert.equal(tabWrapTarget(4, -1, true), 3);
+  assert.equal(tabWrapTarget(0, -1, false), null);
 });

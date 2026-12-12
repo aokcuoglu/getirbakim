@@ -41,3 +41,13 @@ export const hubHours = aboutContact.hours;
 export function hubClosesOnLink(href: string): boolean {
   return href.startsWith("/") && !href.startsWith("//");
 }
+
+/**
+ * Where a Tab press must jump to keep focus in the card: the index of the control to focus, or null when the browser's own
+ * move stays inside. `index` is the focused control's place among `count` tabbable controls (-1: focus is on the card itself).
+ */
+export function tabWrapTarget(count: number, index: number, shift: boolean): number | null {
+  if (count === 0) return null;
+  if (shift) return index <= 0 ? count - 1 : null;
+  return index === -1 || index === count - 1 ? 0 : null;
+}

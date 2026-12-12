@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject } from "react";
 import { ArrowLeft, Sparkles, X } from "lucide-react";
 import { AssistantForm, AssistantVehicleHint } from "@/components/assistant-form";
 import { AuthModal, type AuthMode } from "@/components/auth/auth-modal";
@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { checkoutTextarea } from "@/components/checkout-field-classes";
 import { cn } from "@/lib/utils";
 import { assistantReturnPath, saveAssistantDraft, takeAssistantDraft } from "@/modules/search/assistant-launcher";
-import { hubClosesOnLink, type HubView } from "@/modules/search/assistant-hub";
+import { hubClosesOnLink, tabWrapTarget, type HubView } from "@/modules/search/assistant-hub";
 import { closeAssistant, openAssistant } from "./launcher-store";
 import { HubFaq, HubMenu, HubSupport } from "./hub-views";
 
@@ -29,6 +29,7 @@ function AssistantGuestStep({ initialQuestion, accountEmail, onAuth }: { initial
   </div>;
 }
 
+const tabbable = 'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"]):not([data-type])';
 const phoneQuery = "(max-width: 600px), (max-height: 559px)";
 const subscribePhone = (callback: () => void) => {
   const list = window.matchMedia(phoneQuery);
@@ -68,8 +69,19 @@ export function AssistantHub({ open, view: startView, prefill, ai, signedIn, acc
     // The opening focus is the sheet's initialFocus.
     if (first.current) { first.current = false; return; }
     if (view === "menu") body.current?.querySelector<HTMLElement>(`[data-hub-row="${lastView.current}"]`)?.focus();
+    else if (view === "ai") firstControl()?.focus();
     else back.current?.focus();
   }, [view]);
+
+  // Base UI's own trap lets Tab through to the page on the floating card, so the loop is kept here: Tab on the last control goes to the first, Shift+Tab on the first to the last.
+  function keepFocus(event: KeyboardEvent<HTMLElement>) {
+    if (event.key !== "Tab") return;
+    const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(tabbable)).filter(element => element.getClientRects().length > 0);
+    const target = tabWrapTarget(controls.length, controls.indexOf(document.activeElement as HTMLElement), event.shiftKey);
+    if (target === null) return;
+    event.preventDefault();
+    controls[target].focus();
+  }
 
   function show(next: HubView) {
     if (view !== "menu") lastView.current = view;
@@ -88,7 +100,7 @@ export function AssistantHub({ open, view: startView, prefill, ai, signedIn, acc
   const sub = view === "menu" ? null : view;
   return <>
     <Sheet open={open} modal={phone ? true : "trap-focus"} disablePointerDismissal={!phone} onOpenChange={next => { if (!next) closeAssistant(); }}>
-      <SheetContent side="bottom" showCloseButton={false} finalFocus={authFlow ? false : returnFocus} initialFocus={() => firstControl() ?? true}
+      <SheetContent side="bottom" onKeyDown={keepFocus} showCloseButton={false} finalFocus={authFlow ? false : returnFocus} initialFocus={() => firstControl() ?? true}
         overlayClassName={cn(storeDialogOverlay, !phone && "hidden")}
         className={cn("assistant-hub gap-0 overflow-hidden border-0 bg-white text-foreground motion-reduce:transition-none",
           phone ? "pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] data-[side=bottom]:inset-0 data-[side=bottom]:h-dvh"
