@@ -24,6 +24,9 @@ import { legacyCategoryIds } from "@/modules/store/category-tree";
  * pages stay reachable as `noindex,follow` and enter the index once they gain a signal (the admin signal is not in
  * these counts; it is nil until an admin edits a product, and only adds pages). Stock was left out: it changes
  * with every 30-minute sync and would flip ~62k pages in and out of the sitemap.
+ * Since #1938 the sitemap lists only the priority subset (in stock at a supplier and enriched, sitemap.server.ts); that
+ * decides sitemap membership alone, so this policy and the pages' robots/canonical stay as they are, and a product
+ * out of stock keeps its indexable page. The sitemap's cache (6 h) absorbs the stock flips.
  *
  * The product sitemap selects the same rows in SQL (src/modules/seo/sitemap.server.ts, `minimumContentSql`);
  * scripts/test-sitemap.ts keeps the two in step.

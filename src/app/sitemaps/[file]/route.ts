@@ -4,7 +4,7 @@ import { modelCategoryChunks, parseSitemapFile, pathChunk, renderUrlset, sitemap
 import { cachedCategorySlugs, cachedMakeCategoryPaths, cachedMakeSlugs, cachedManufacturerSlugs, cachedModelCategoryPaths, cachedModelPaths, cachedProductChunk } from "@/modules/seo/sitemap-cache";
 
 // One file of the sitemap index (#634): store pages, categories, vehicle makes, manufacturers (#660), vehicle models and
-// their categories (#673, model × category in 4 parts, #1774) or a 1/64 share of the products.
+// their categories (#673, model × category in 4 parts, #1774) or a 1/64 share of the listed (in-stock, enriched) products (#1938).
 export const dynamic = "force-dynamic";
 
 async function entries(file: SitemapFile): Promise<SitemapEntry[]> {
@@ -16,7 +16,7 @@ async function entries(file: SitemapFile): Promise<SitemapEntry[]> {
     case "models": return (await cachedModelPaths()).map(path => ({ url: absoluteUrl(siteUrl, path) }));
     case "modelCategories": return (await cachedModelCategoryPaths()).filter(path => pathChunk(path, modelCategoryChunks) === file.index).map(path => ({ url: absoluteUrl(siteUrl, path) }));
     case "makeCategories": return (await cachedMakeCategoryPaths()).map(path => ({ url: absoluteUrl(siteUrl, path) }));
-    case "products": return (await cachedProductChunk(file.index)).map(row => ({ url: absoluteUrl(siteUrl, row.path), lastModified: row.lastmod }));
+    case "products": return (await cachedProductChunk(file.index, file.tier)).map(row => ({ url: absoluteUrl(siteUrl, row.path), lastModified: row.lastmod }));
   }
 }
 
