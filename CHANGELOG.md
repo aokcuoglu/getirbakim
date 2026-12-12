@@ -2,6 +2,37 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.66.0 — 2026-12-12
+
+Release of `dev` since v0.65.0 (11 pull requests). This release:
+- shows part numbers again (equivalents table and the product page's own number);
+- adds a vehicle picker dialog, a motor oil guide and a floating "Asistan" hub;
+- moves model × category pages to `/yedek-parca/<make>/<model>/<category>` (old addresses answer 301) and lands a vehicle pick on that page;
+- answers 410 for the previous site's addresses, fixes Merchant Center disapprovals and lists only in-stock, enriched products in the sitemap;
+- uses underlined tabs across the admin.
+
+It does not deploy; AWS production is released separately through `release-aws.yml`.
+
+### Added
+- **Vehicle picker dialog, motor oil guide** ([#1923](https://github.com/aokcuoglu/getirbakim/pull/1923)): vehicle selection in a dialog from the header and home hero, card quantity stepper, `/motor-yagi-rehberi`.
+- **Oil guide on the home page** ([#1932](https://github.com/aokcuoglu/getirbakim/pull/1932), [#1930](https://github.com/aokcuoglu/getirbakim/issues/1930)): a home banner and a hero link; the guide is in the sitemap.
+- **Assistant launcher and hub** ([#1933](https://github.com/aokcuoglu/getirbakim/pull/1933), [#1931](https://github.com/aokcuoglu/getirbakim/issues/1931); [#1935](https://github.com/aokcuoglu/getirbakim/pull/1935), [#1934](https://github.com/aokcuoglu/getirbakim/issues/1934)): a bottom-right "Asistan" button opens the "getirbakim Asistanı" card (orders, contact, AI search when enabled); a one-time nudge after empty or repeated searches.
+- **Model × category addresses** ([#1937](https://github.com/aokcuoglu/getirbakim/pull/1937), [#1936](https://github.com/aokcuoglu/getirbakim/issues/1936)): `/yedek-parca/<make>/<model>/<category>`; `/kategori/<category>/<make>/<model>` answers 301. Picking a vehicle on a category page lands on that vehicle's category page (several generations → make × category); listing cards are titled with the vehicle.
+- **Crawl priority** ([#1944](https://github.com/aokcuoglu/getirbakim/pull/1944), [#1938](https://github.com/aokcuoglu/getirbakim/issues/1938)): product sitemap files list only in-stock, enriched products (~616k → ~185k URLs); indexability is unchanged; "Popüler araç markaları" on a category page links the make × category page when it is indexable. `npm run seo:sitemap-counts`.
+
+### Changed
+- **Part numbers shown again** ([#1929](https://github.com/aokcuoglu/getirbakim/pull/1929), [#1928](https://github.com/aokcuoglu/getirbakim/issues/1928)): the equivalents table and the product page show codes; "Mağazada gör" removed.
+- **Underlined admin tabs** ([#1946](https://github.com/aokcuoglu/getirbakim/pull/1946), [#1945](https://github.com/aokcuoglu/getirbakim/issues/1945)): every `/yonetim` tab strip uses the line variant; admin-ui-lint enforces it.
+
+### Fixed
+- **Brake pads in the oil category** ([#1941](https://github.com/aokcuoglu/getirbakim/pull/1941), [#1922](https://github.com/aokcuoglu/getirbakim/issues/1922)): "6,0W12"-style sizes are no longer read as an oil grade; the vehicle picker always closes after a save.
+- **Search Console errors** ([#1942](https://github.com/aokcuoglu/getirbakim/pull/1942), [#1939](https://github.com/aokcuoglu/getirbakim/issues/1939)): the previous site's `/tr`, `/en`, `/(tr|en)/…` and `/part/<n>` addresses answer 410 with noindex instead of redirecting into 404s.
+- **Merchant Center disapprovals** ([#1943](https://github.com/aokcuoglu/getirbakim/pull/1943), [#1940](https://github.com/aokcuoglu/getirbakim/issues/1940)): 191 overlay images added to the feed denylist; `product_type` from category path, Dinamik group/type or the name's head part type; `npm run merchant:image-flags`, `scripts/merchant-feed.ts --sample`.
+
+### Deploy and operations
+- No database schema change; no vehicle or oil data change.
+- After `release-aws`: resubmit the sitemap index in Search Console and "Validate fix" for 404 / soft 404 / 5xx; in Merchant Center request review for the policy disapprovals. Re-measure coverage after ~14 days (`docs/seo-geo.md` §4.1).
+
 ## v0.65.0 — 2026-12-12
 
 Release of `dev` since v0.64.0 (11 pull requests). This release:
