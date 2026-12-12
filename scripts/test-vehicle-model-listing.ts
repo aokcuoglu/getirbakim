@@ -300,7 +300,7 @@ test("a garage vehicle change on a category page lands on the vehicle's model ×
   assert.deepEqual(await garageModelUnit("20"), { makeSlug: "vw", modelSlug: "polo-6" });
   for (const id of ["30", "999", "x"]) assert.equal(await garageModelUnit(id), null, id);
   const golf = { make: "VW", model: "GOLF", year: 2015, vehicleId: "100" };
-  const land = (from: string, vehicle = golf) => garageLandingPath({ from, vehicle });
+  const land = (from: string, vehicle: { make: string; model: string; year: number; vehicleId?: string } = golf) => garageLandingPath({ from, vehicle });
   // Category, make × category and another model's category page all land on the model × category page.
   assert.equal(await land("/kategori/fren"), "/yedek-parca/vw/golf-7/fren");
   assert.equal(await land("/kategori/fren/"), "/yedek-parca/vw/golf-7/fren");
