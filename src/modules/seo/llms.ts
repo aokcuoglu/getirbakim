@@ -35,6 +35,7 @@ ${link("Araç markaları", makesPath, "Araç markasına göre yedek parça liste
 ## Bakım Robotu
 
 ${link("Bakım Robotu", "/bakim-robotu", "Garajdaki araç için 3'lü, 4'lü veya 5'li filtre ve motor yağı bakım setini markaları seçerek kurma; set görseli ve toplam fiyat anında görünür.")}
+${link("Motor yağı rehberi", "/motor-yagi-rehberi", "Motor yağı kalınlığını, yağ sınıfını ve litreyi adım adım seçme.")}
 
 ## Parça uyumluluğu
 

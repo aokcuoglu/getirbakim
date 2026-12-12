@@ -90,7 +90,7 @@ export function renderSitemapIndex(urls: string[]) {
 
 /** Fixed store pages; legal pages carry the date their text last changed. */
 export const staticPaths: { path: string; lastModified?: string }[] = [
-  ...["", catalogPath, "/bakim-robotu", makesPath, "/servisler", "/bilgi/hakkimizda", "/bilgi/uyumluluk", "/bilgi/yardim", guidesPath].map(path => ({ path })),
+  ...["", catalogPath, "/bakim-robotu", "/motor-yagi-rehberi", makesPath, "/servisler", "/bilgi/hakkimizda", "/bilgi/uyumluluk", "/bilgi/yardim", guidesPath].map(path => ({ path })),
   ...guides.map(guide => ({ path: guidePath(guide.slug), lastModified: guide.updated })),
   ...legalLinks.map(page => ({ path: `/${page.slug}`, lastModified: legalDocument(page.slug)?.updatedAt })),
 ];
