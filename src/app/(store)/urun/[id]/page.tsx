@@ -33,7 +33,8 @@ import { ManufacturerBadge } from "@/components/manufacturer-badge";
 import { manufacturerPathForLabel } from "@/modules/store/manufacturers.server";
 import { shopperPartName, vehicleFitLine, brandedPartName } from "@/modules/store/shopper-name";
 import { garageTitleVehicle } from "@/modules/store/shopper-vehicle.server";
-import { hasStoreEquivalents, shopperDescription, shopperReferenceRows } from "@/modules/store/shopper-references";
+import { hasEquivalents } from "@/modules/store/shopper-references";
+import { CopyCodeButton } from "@/components/copy-code-button";
 import { ProductGallery } from "@/components/product-gallery";
 import { getItemImages } from "@/modules/store/product-images";
 import { galleryImages, socialImage } from "@/modules/store/product-image-display";
@@ -183,7 +184,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   // the template's text is the admin's short description (#697) before the long description.
   const [override, enrichment, uploads, fitmentOverrides, storeCategories] = await Promise.all([getItemOverride(product.id),
     productEnrichment(product.id, product.code, product.brand), getItemImages(product.id), getItemFitments(product.id), getStoreCategories()]);
-  const description = shopperDescription(productDescription(override, enrichment?.description, product.description), [product.display_code, product.code]);
+  const description = productDescription(override, enrichment?.description, product.description);
   const vehicles = await vehicleModels(enrichment, product.id, fitmentOverrides);
   const hint = `${product.name} ${product.description}`;
   const leafId = override?.category_id ?? enrichment?.categories[0]?.id;
@@ -280,7 +281,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
   // The shopper's part name (#1844): no manufacturer part number anywhere a shopper reads; the structured data keeps it.
   const partName = shopperPartName({ ...product, display_code: displayPartNumber }, { curatedName: enrichment?.displayName, categoryName: productCategoryPath.at(-1)?.name });
   const title = brandedPartName(partName, brand);
-  const description = shopperDescription(productDescription(override, enrichment?.description, product.description), [displayPartNumber, product.display_code, product.code]);
+  const description = productDescription(override, enrichment?.description, product.description);
   // The admin's intro under the title (#697); without one nothing is rendered and no space is kept.
   const intro = override?.short_description?.trim() || null;
   // The markup is the same for every visitor: it reads the product's own price, never `price`, an account or the garage.
@@ -315,7 +316,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
   const notListed = vehicleNotListed(notListedInput({ level: fitment, vehicle: garageVehicle, vehicleMake: vehicle ? makeOf(vehicle.make) : "",
     rows: vehicles, vehicleModels: fallbacks.vehicleModels, makeOf }));
   // The enrichment's specifications with the admin's edited, hidden and added keys (#603), labelled in Turkish like the catalog cards (#622).
-  const specifications: [string, string][] = [...applySpecOverrides(pageSpecifications(enrichment?.specifications || [], enrichment?.matchBasis.type === "exact_part", refs.eans.length > 0), specOverrides).map(([key, value]): [string, string] => [translateSpecificationLabel(key), translateSpecificationList(value)]), ["Üretici", brand]];
+  const specifications: [string, string][] = [...applySpecOverrides(pageSpecifications(enrichment?.specifications || [], enrichment?.matchBasis.type === "exact_part", refs.eans.length > 0), specOverrides).map(([key, value]): [string, string] => [translateSpecificationLabel(key), translateSpecificationList(value)]), ["Üretici", brand], ["Üretici parça numarası", displayPartNumber]];
   if (product.oem) specifications.unshift(["OEM numarası", product.oem]);
   if (refs.eans.length) specifications.push(["Barkod (EAN)", refs.eans.join(", ")]);
   const specificationRows = mergeSpecificationRows(specifications);
@@ -329,9 +330,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
   const fitmentList = productPageFitment({ vehicles, makeNames, modelFits, modelPaths }, fitmentGarage, product.id);
   // The OEM and equivalent numbers (#1211): a long list prints its first rows, the linked and vehicle-maker ones first;
   // the rest loads from /api/product-references/[id] under the whole list's version.
-  // Shoppers see the vehicle makers' OEM numbers (#1844) and the equivalents we sell, as links without their number (#1848):
-  // other brands' numbers would lead to other shops.
-  const { rows, oemBrands } = shopperReferenceRows(await productReferenceRows(product, refs));
+  const { rows, oemBrands } = await productReferenceRows(product, refs);
   const referenceView = initialReferenceView(rows, oemBrands, `/api/product-references/${product.id}?v=${fitmentVersion(rows)}`);
   // The editorial blocks (#1757): the part type's article (deepest category with a note, else the top-level category's
   // note), the brand's note and a summary built from the page's own data.
@@ -358,7 +357,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
     ["#urun-aciklamasi", "Açıklama", true],
     ["#product-specifications", "Teknik özellikler", specificationRows.length > 0],
     ["#uyumlu-araclar", "Uyumlu araçlar", hasFitment],
-    ["#oem-numaralari", "OEM numaraları", rows.length > 0],
+    ["#oem-numaralari", "OEM ve muadil", rows.length > 0],
     ["#degerlendirmeler", "Değerlendirmeler", Boolean(reviews)],
     ["#urun-yardim", "Yardım", true],
   ].filter(([, , shown]) => shown);
@@ -380,7 +379,11 @@ export default async function Detail({ params, searchParams }: { params: Promise
           {product.supplier === "demo" && <p className="mt-2 text-xs text-muted-foreground">Sentetik örnek ürün</p>}
         </div>
         <div className="min-w-0">
-          {brand && <p className="mb-2 text-[13px] leading-5 text-muted-foreground"><span className="font-semibold tracking-[.3px] text-foreground uppercase">{brand}</span></p>}
+          {(brand || displayPartNumber) && <p className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] leading-5 text-muted-foreground">
+            {brand && <span className="font-semibold tracking-[.3px] text-foreground uppercase">{brand}</span>}
+            {brand && displayPartNumber && <span aria-hidden className="h-3.5 border-l border-border"/>}
+            {displayPartNumber && <><span className="sr-only">Ürün kodu: </span><span className="font-mono font-semibold text-foreground">{displayPartNumber}</span><CopyCodeButton code={displayPartNumber}/></>}
+          </p>}
           <h1 className="mb-2 text-[30px] leading-[38px] font-bold tracking-[-.02em] wrap-anywhere max-[1000px]:text-[26px] max-[1000px]:leading-[34px] max-[750px]:text-2xl max-[750px]:leading-8 max-[750px]:tracking-[-.5px]">{heading}</h1>
           {fitLine && <p className="mb-2 text-[15px] leading-6 font-semibold text-success">{hasFitment ? <a className="flex items-center gap-1.5 hover:underline" href="#uyumlu-araclar"><StoreIcon name="circle-check" size={17} className="shrink-0"/>{fitLine}</a> : <span className="flex items-center gap-1.5"><StoreIcon name="circle-check" size={17} className="shrink-0"/>{fitLine}</span>}</p>}
           {reviews && <a className="mb-2 inline-flex min-h-11 items-center gap-2 text-[13px] text-primary hover:underline" href={`#${reviewsAnchor}`}><RatingStars value={reviews.average} small/>{ratingText(reviews.average)} · {reviews.total} değerlendirme</a>}
@@ -397,7 +400,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
           {keyFacts.length > 0 && <dl className="mt-4 grid grid-cols-2 gap-2 max-[400px]:grid-cols-1">{keyFacts.map(([label, value]) => <div key={label} className="min-w-0 rounded-lg bg-muted px-3 py-2.5"><dt className="text-xs leading-4 text-muted-foreground">{label}</dt><dd className="mt-1 font-medium wrap-anywhere">{value}</dd></div>)}</dl>}
           {(hasFitment || rows.length > 0) && <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-2">
             {hasFitment && <a href="#uyumlu-araclar" className="group flex min-h-11 items-center gap-3 rounded-xl bg-accent px-3.5 py-3 transition-colors hover:bg-selected"><StoreIcon name="car-front" size={18} className="shrink-0 text-primary"/><span className="min-w-0 flex-1"><strong className="block font-medium">{modelCount} araç modeliyle uyumlu</strong><small className="block truncate text-[13px] text-muted-foreground">{fitmentSummary.slice(0, 3).map(vehicleSeriesLabel).join(", ")}</small></span><StoreIcon name="chevron-right" size={16} className="shrink-0 text-muted-foreground group-hover:text-primary"/></a>}
-            {rows.length > 0 && <a href="#oem-numaralari" className="group flex min-h-11 items-center gap-3 rounded-xl bg-accent px-3.5 py-3 transition-colors hover:bg-selected"><StoreIcon name="layers" size={18} className="shrink-0 text-primary"/><span className="min-w-0 flex-1"><strong className="block font-medium">{rows.length} araç üreticisinin OEM numarası</strong><small className="block truncate text-[13px] text-muted-foreground">{product.oem ? `OEM: ${product.oem}` : rows.slice(0, 4).map(([name]) => name).join(", ")}</small></span><StoreIcon name="chevron-right" size={16} className="shrink-0 text-muted-foreground group-hover:text-primary"/></a>}
+            {rows.length > 0 && <a href="#oem-numaralari" className="group flex min-h-11 items-center gap-3 rounded-xl bg-accent px-3.5 py-3 transition-colors hover:bg-selected"><StoreIcon name="layers" size={18} className="shrink-0 text-primary"/><span className="min-w-0 flex-1"><strong className="block font-medium">{rows.length} markanın OEM ve muadil numarası</strong><small className="block truncate text-[13px] text-muted-foreground">{product.oem ? `OEM: ${product.oem}` : rows.slice(0, 4).map(([name]) => name).join(", ")}</small></span><StoreIcon name="chevron-right" size={16} className="shrink-0 text-muted-foreground group-hover:text-primary"/></a>}
           </div>}
         </div>
       </div>
@@ -472,7 +475,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
         </section>
         {specificationRows.length > 0 && <section className="mt-12 scroll-mt-16 max-[750px]:mt-10" id="product-specifications" aria-labelledby="specifications-title">
           <h2 id="specifications-title" className={sectionTitle}>Teknik özellikler</h2>
-          <p className="sr-only">{title} teknik bilgileri</p>
+          <p className="sr-only">{title} {displayPartNumber} teknik bilgileri</p>
           <dl className={cn(card, "overflow-hidden")}>{specificationRows.map(([label, value]) => <div key={label} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-4 border-b border-border px-5 py-3 last:border-b-0 even:bg-tint max-[750px]:px-4"><dt className="text-muted-foreground">{label}</dt><dd className="font-medium wrap-anywhere">{value}</dd></div>)}</dl>
         </section>}
         {fitmentList ? <ProductFitment view={fitmentList}/> : fallbacks.vehicleModels.length > 0 && <section className="mt-[42px] scroll-mt-16" id="uyumlu-araclar"><h2 className={sectionTitle}>Uyumlu araç modelleri</h2><div className="flex flex-wrap gap-3">{fallbacks.vehicleModels.map(model => <span key={model} className="rounded-lg border border-border bg-white px-[18px] py-3">{vehicleSeriesLabel(model)}</span>)}</div><p className="mt-3 text-muted-foreground">Motor ve üretim yılı uyumluluğunu OEM numarasıyla kontrol et.</p></section>}
@@ -482,7 +485,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
           return href ? <Link key={row.modelId} prefetch={false} href={href} className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-[18px] py-3 text-primary transition-colors hover:border-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><span>{label}</span><StoreIcon name="chevron-right" size={15} className="shrink-0"/></Link>
             : <span key={row.modelId} className="rounded-lg border border-border bg-white px-[18px] py-3">{label}</span>;
         })}</div><p className="mt-3 text-muted-foreground">Bu liste tedarikçinin ürün açıklamasından çıkarıldı; motor tipi doğrulanmadı. Siparişten önce OEM numarasıyla kontrol et.</p></section>}
-        {rows.length > 0 && <ProductReferences view={referenceView} title={hasStoreEquivalents({ rows, oemBrands }) ? `${title} OEM numaraları ve mağazadaki muadiller` : `${title} OEM numaraları`}/>}
+        {rows.length > 0 && <ProductReferences view={referenceView} title={hasEquivalents({ rows, oemBrands }) ? `${title} OEM numaraları ve muadiller` : `${title} OEM numaraları`}/>}
         {reviews && <ProductReviewsSection reviews={reviews} path={productPath(product)} rulesHref={legalSectionHref("uyelik-ve-kullanim-kosullari", "Ürün Değerlendirmeleri")} titleClassName={sectionTitle}/>}
         <section className={cn(card, "mt-12 flex scroll-mt-16 gap-4 bg-tint p-5 max-[750px]:mt-10 max-[750px]:p-4")} id="urun-yardim"><StoreIcon name="headphones" size={28} className="shrink-0 text-primary"/><div><h2 className="mb-1 text-lg leading-6 font-semibold">Bu ürün hakkında soruların mı var?</h2><p className="text-muted-foreground">{heading} için ürün, uyumluluk ve sipariş bilgileri konusunda yardım al.</p><Link className="inline-flex min-h-11 items-center gap-1.5 font-medium text-primary hover:underline" href="/bilgi/yardim">Yardım merkezine git <StoreIcon name="chevron-right" size={15}/></Link></div></section>
       </div>
