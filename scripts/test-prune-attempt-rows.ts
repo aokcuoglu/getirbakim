@@ -16,8 +16,13 @@ test("pruneAttemptRows deletes rows older than a day and keeps recent ones", asy
     ('signup:global', 3, now() - interval '2 days'), ('signup:ip:recent', 1, now() - interval '23 hours'), ('signup:email:now', 1, now())`);
   await schema.pool.query(`INSERT INTO login_attempts (email, attempts, window_start) VALUES
     ('old@example.invalid', 5, now() - interval '3 days'), ('new@example.invalid', 1, now() - interval '10 minutes')`);
-  await schema.pool.query("INSERT INTO ai_search_usage (day,key,requests) VALUES ((now() AT TIME ZONE 'Europe/Istanbul')::date-40,'global',3),((now() AT TIME ZONE 'Europe/Istanbul')::date-1,'global',2)");
-  assert.deepEqual(await pruneAttemptRows(schema.pool), { serviceApplicationAttempts: 1, loginAttempts: 1, accountTokens: 1, unverifiedAccounts: 0, assistantUsage: 1 });
+  // Account rows go after 35 days, the global row after 100 (#1904).
+  await schema.pool.query(`INSERT INTO ai_search_usage (day,key,requests) VALUES ((now() AT TIME ZONE 'Europe/Istanbul')::date-40,'global',3),((now() AT TIME ZONE 'Europe/Istanbul')::date-1,'global',2),
+    ((now() AT TIME ZONE 'Europe/Istanbul')::date-101,'global',4),((now() AT TIME ZONE 'Europe/Istanbul')::date-100,'global',6),
+    ((now() AT TIME ZONE 'Europe/Istanbul')::date-40,'acct-old',1),((now() AT TIME ZONE 'Europe/Istanbul')::date-35,'acct-kept',1)`);
+  assert.deepEqual(await pruneAttemptRows(schema.pool), { serviceApplicationAttempts: 1, loginAttempts: 1, accountTokens: 1, unverifiedAccounts: 0, assistantUsage: 2 });
+  const usage = await schema.pool.query<{ key: string; requests: number }>("SELECT key,requests FROM ai_search_usage ORDER BY key,requests");
+  assert.deepEqual(usage.rows.map(row => [row.key, row.requests]), [["acct-kept", 1], ["global", 2], ["global", 3], ["global", 6]]);
   const service = await schema.pool.query<{ key: string }>("SELECT key FROM service_application_attempts ORDER BY key");
   const login = await schema.pool.query<{ email: string }>("SELECT email FROM login_attempts");
   assert.deepEqual(service.rows.map(row => row.key), ["signup:email:now", "signup:ip:recent"]);

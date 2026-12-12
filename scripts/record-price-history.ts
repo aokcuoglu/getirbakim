@@ -1,7 +1,10 @@
 // Daily lowest selling price history of the catalog (#1871).
 //   record [--dry-run] [--force[=a,b]]  samples commerce_catalog and writes the change points (hourly); prunes once per Istanbul
 //                                 day (45 days kept). --dry-run counts in a rolled-back transaction. Prints one JSON line.
-//   report <product-id|item-id> [--days=30]   prints the stored daily series of a product's offers or of one catalog row
+//   report <product-id|item-id> [--days=30]   prints the stored daily series of a product's offers or of one catalog row, and
+//                                 its campaign discount rows (#1872: the lawful 10-day reference) or why none is open
+// A recorded run then reconciles the campaign discounts (evaluateDiscounts, #1872) under the same lock; a failure there is
+// printed as discountError with exit 1, the history stays.
 // The logic lives in src/modules/store/price-history.ts, which imports no server-only module, so the AWS operations
 // task runs without --conditions=react-server, from getirbakim-infra:
 //   ./scripts/run-task.sh production -- node --import tsx scripts/record-price-history.ts record
@@ -11,6 +14,7 @@
 // Exit codes: 0 ok, 1 error, 2 partial (a supplier skipped), 3 another run holds the lock, 64 usage.
 import { Pool } from "pg";
 import { istanbulDay, loadPriceHistory, prunePriceHistory, recordPriceHistory } from "../src/modules/store/price-history";
+import { decide, evaluateDiscounts } from "../src/modules/store/price-discount";
 
 const usage = "Usage: record-price-history.ts record [--dry-run] [--force[=supplier,...]] | report <product-id|item-id> [--days=30]";
 const [command, ...rest] = process.argv.slice(2);
@@ -36,7 +40,7 @@ async function record(pool: Pool) {
       const status = result.skipped.length ? "partial" : "ok";
       if (result.skipped.length) process.exitCode = 2;
       if (dryRun) {
-        console.log(JSON.stringify({ job: "price-history", status, dryRun, seconds: seconds(at), ...result }));
+        console.log(JSON.stringify({ job: "price-history", status, dryRun, seconds: seconds(at), ...result, discounts: await evaluateDiscounts(client, { at, dryRun }) }));
         return;
       }
       const day = istanbulDay(at);
@@ -46,7 +50,14 @@ async function record(pool: Pool) {
         VALUES($1::date,$2,now(),$3,$4,$5) RETURNING id::text`, [day, at, result.priced, result.written, result.closed])).rows[0].id;
       const pruned = pruneDue ? await prunePriceHistory(client, { at }) : null;
       if (pruned !== null) await client.query("UPDATE commerce_price_history_runs SET pruned=$2 WHERE id=$1", [run, pruned]);
-      console.log(JSON.stringify({ job: "price-history", status, dryRun, seconds: seconds(at), ...result, pruned }));
+      let discounts: Awaited<ReturnType<typeof evaluateDiscounts>> | undefined, discountError: string | undefined;
+      try {
+        discounts = await evaluateDiscounts(client, { at });
+      } catch (error) {
+        discountError = error instanceof Error ? error.message : String(error);
+        process.exitCode = 1;
+      }
+      console.log(JSON.stringify({ job: "price-history", status, dryRun, seconds: seconds(at), ...result, pruned, discounts, discountError }));
     } finally {
       await client.query("SELECT pg_advisory_unlock(20261001,schema_lock_key(13))");
     }
@@ -60,7 +71,15 @@ async function report(pool: Pool) {
   const sources = await pool.query<{ id: string }>("SELECT supplier_item_id::text AS id FROM product_sources WHERE product_id=$1 AND supplier_item_id IS NOT NULL", [target]);
   const itemIds = sources.rows.length ? sources.rows.map(row => row.id) : [target];
   const productId = sources.rows.length ? target : undefined;
-  console.log(JSON.stringify({ productId, itemIds, ...await loadPriceHistory(pool, { productId, itemIds }, { days }) }, null, 1));
+  const at = new Date();
+  const history = await loadPriceHistory(pool, { productId, itemIds }, { days });
+  const discounts = (await pool.query(`SELECT id::text,listing_id::text,to_char(since,'YYYY-MM-DD') AS since,opened_at,reference_kurus,opening_price_kurus,window_days,
+    closed_at,close_reason,closing_price_kurus,evidence FROM commerce_price_discounts WHERE listing_id=ANY($1::uuid[]) OR product_id=$2::uuid ORDER BY id`, [itemIds, productId ?? null])).rows;
+  const open = discounts.some(row => row.closed_at === null);
+  // Why no discount is open: the rule's verdict at the current price, when the listing is priced.
+  const price = open ? undefined : (await pool.query<{ price_kurus: number }>("SELECT min(price_kurus) AS price_kurus FROM commerce_catalog WHERE id=ANY($1::uuid[]) AND price_kurus IS NOT NULL", [itemIds])).rows[0]?.price_kurus;
+  const verdict = open || price == null ? undefined : await decide(pool, { productId: productId ?? null, itemIds }, price, at, null);
+  console.log(JSON.stringify({ productId, itemIds, ...history, discounts, ...verdict && { discountVerdict: verdict.ok ? "would open" : verdict.reason } }, null, 1));
 }
 
 const daysFlag = flags.find(flag => flag.startsWith("--days="));

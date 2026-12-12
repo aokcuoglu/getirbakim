@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { parseVehicleCsv } from "../src/modules/store/vehicle-catalog-import";
-import { approvalKey, normalizeViscosity, oilCapacity, oilFilterParam, oilMatches, oilSpecificationKeys, parseOilFilters, parseVehicleOilRow, productOilSpec, trodoOilSheetRow, vehicleOilFilters, vehicleOilSheet, type VehicleOilSpec } from "../src/modules/store/vehicle-oil";
+import { approvalKey, engineOilListing, normalizeViscosity, oilCapacity, oilFilterParam, oilMatches, oilSpecificationKeys, parseOilFilters, parseVehicleOilRow, plainEngineOilTitle, productOilSpec, trodoOilSheetRow, vehicleOilFilters, vehicleOilSheet, type VehicleOilSpec } from "../src/modules/store/vehicle-oil";
 
 const row = (fields: Partial<Record<string, string>>) => ({ id: "1", viscosity: "5W-30, 5W-40", acea: "ACEA C2, C3", api: "API SN, SP", specifications: "", capacity: "4.0 Litre", ...fields });
 const golf: VehicleOilSpec = { viscosities: ["5W-30", "0W-30"], acea: ["C3"], api: ["SN"], approvals: ["VW 504.00", "VW 507.00"], capacityMin: 4.5, capacityMax: 4.5 };
@@ -116,4 +116,38 @@ test("the manual supplier's Turkish oil keys feed the filters (#841)", () => {
   assert.ok(oil && oilMatches(oil, clio, both));
   const other = productOilSpec("Specific 17 5W30 1 Litre Motor Yağı", "5W-30, ACEA C3; Meets - Renault RN0720");
   assert.ok(other && !oilMatches(other, clio, both));
+});
+
+test("grades with a slash and SAE with a dash are read", () => {
+  assert.deepEqual(productOilSpec("MOTOR YAGI : FMY 5W/30 (PLS, 7L)")?.viscosities, ["5W-30"]);
+  assert.deepEqual(productOilSpec("MOTOR YAGI SAE-50 7 LITRE")?.viscosities, ["50"]);
+});
+
+test("engine oil listing: grade in the name, in the description, or a bare title", () => {
+  const listed = (name: string, description = "") => engineOilListing(name, "", description);
+  assert.deepEqual(listed("MOTOR YAGI", "20W50 1 LITRE")?.spec?.viscosities, ["20W-50"]);
+  assert.equal(listed("MOTOR YAGI", "20W50 1 LITRE")?.described, true);
+  assert.deepEqual(listed("MOTOR YAGI", "PREMIUM A5/B5 5W-30 208L")?.spec?.acea, ["A5/B5"]);
+  assert.deepEqual(listed("MOTOR YAGI", "SAE-50 7 LITRE")?.spec?.viscosities, ["50"]);
+  // The grade in the name: the grade is not read from the description (the pack size may be, see oilPackLitresOf).
+  const named = listed("MOTOR YAGI : FMY 1 5W/30 (PLS, 7L)", "10W-40");
+  assert.deepEqual(named?.spec?.viscosities, ["5W-30"]);
+  assert.equal(named?.described, false);
+  assert.deepEqual(listed("MOTOR YAGI", "."), { spec: null, described: true });
+  assert.deepEqual(listed("MOTOR YAĞLARI"), { spec: null, described: true });
+  assert.deepEqual(listed("Motor Yağı"), { spec: null, described: true });
+  assert.deepEqual(listed("Tıtanıum C1 Sae 30 Motor Yağı")?.spec?.viscosities, ["30"]);
+  // Not oils: original-part rows (no description), parts of the engine, other fluids.
+  assert.equal(listed("O:MOTOR YAGI"), null);
+  assert.equal(listed("OMOTORYAGI"), null);
+  assert.equal(listed("O:MOTOR YAGI", "5W-30 4L"), null);
+  assert.equal(listed("OMOTORYAGI", "5W30"), null);
+  assert.equal(listed("MOTOR YAGI POMPASI", "FOCUS 1.6 5W-30"), null);
+  assert.deepEqual(listed("MOTOR YAGI GM", "5W30 5 LT- DEXOS 1")?.spec?.viscosities, ["5W-30"]);
+  assert.ok(listed("CASTROL EDGE 5W-30 YENI ETIKET"));
+  for (const name of ["MOTOR YAGI ARA KARTERI", "KARTER KOMPLE", "SEVIYE SENSORU", "SICAKLIK SENSORU", "SOGUTUCUSU CONTA",
+    "SIZINTI ONLEYICI", "TOTAL Şanzıman Yağı 75W-90 Motor Yağı", "DEXRON Iii ATF Motor Yağı", "HIDROLIK YAGI 10W", "AMPUL 12V 5W 21", "10 NUMARA YAG KRAFTVOLL SAE 10W 16 LT"])
+    assert.equal(listed(name, "5W-30"), null, name);
+  assert.equal(plainEngineOilTitle("O:MOTOR YAGI"), false);
+  assert.equal(plainEngineOilTitle("Motor Yağı"), true);
 });

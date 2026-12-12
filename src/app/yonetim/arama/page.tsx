@@ -1,13 +1,15 @@
 import Link from "next/link";
-import { Check, CircleAlert, CircleCheck, ExternalLink, MousePointerClick, Plus, Search, SearchX, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
+import { Bot, Check, CircleAlert, CircleCheck, ExternalLink, Gauge, MousePointerClick, Plus, Search, SearchX, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
 import { normalizeSearchParams, type SearchParams } from "@/lib/search-params";
 import { requireAdmin } from "@/modules/auth/session";
 import { loadCustomSynonyms, loadNoClickSearches, loadSearchStats, loadSearchTotals, searchStatsLimit, searchStatsPeriods, type SearchStatsPeriod, type SearchStatsTab } from "@/modules/search/analytics";
 import { addSynonymGroupAction, decideSuggestionAction, deleteSynonymGroupAction, generateSynonymSuggestionsAction } from "@/modules/search/analytics-actions";
 import { aiSuggestionsEnabled, loadPendingSuggestions, pendingSuggestionCount, suggestionListLimit, suggestionModel } from "@/modules/search/synonym-suggestions";
 import { builtInSynonymGroups } from "@/modules/search/query";
+import { assistantAccountRetentionDays, assistantDailyLimit, assistantGlobalRetentionDays, assistantEnabled, assistantModel, estimatedCostUsd } from "@/modules/search/assistant";
+import { loadAssistantUsage } from "@/modules/search/assistant-usage";
 import type { SearchMode } from "@/modules/search/sql";
-import { formatDateTime, formatNumber } from "@/modules/admin/format";
+import { formatDateTime, formatDay, formatNumber } from "@/modules/admin/format";
 import { searchPath } from "@/modules/seo/paths";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { SubmitButton } from "@/components/admin/submit-button";
@@ -27,14 +29,23 @@ import { PageHelp } from "@/components/admin/page-help";
 import { PeriodSwitch } from "@/components/admin/period-switch";
 
 export const metadata = { title: "Arama" };
-type Tab = SearchStatsTab | "noclick" | "suggestions" | "synonyms";
+type Tab = SearchStatsTab | "noclick" | "suggestions" | "synonyms" | "assistant";
 const tabs: { key: Tab; label: string }[] = [
-  { key: "zero", label: "Sonuçsuz aramalar" }, { key: "noclick", label: "Tıklanmayan aramalar" }, { key: "top", label: "En çok arananlar" }, { key: "suggestions", label: "Öneriler" }, { key: "synonyms", label: "Eş anlamlılar" },
+  { key: "zero", label: "Sonuçsuz aramalar" }, { key: "noclick", label: "Tıklanmayan aramalar" }, { key: "top", label: "En çok arananlar" }, { key: "suggestions", label: "Öneriler" }, { key: "synonyms", label: "Eş anlamlılar" }, { key: "assistant", label: "Asistan" },
 ];
 const href = (tab: Tab, days: SearchStatsPeriod, extra: Record<string, string> = {}) =>
   `/yonetim/arama?${new URLSearchParams({ ...(tab === "zero" ? {} : { tab }), ...(days === 30 ? {} : { days: String(days) }), ...extra })}`;
 
 const percent = (value: number) => value.toLocaleString("tr-TR", { maximumFractionDigits: 1 });
+const usd = (value: number | null) => value === null ? "—" : `${value.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: value < 1 ? 4 : 2 })} $`;
+
+/** A day's questions against today's site-wide daily limit (#1904). */
+function DailyCapBadge({ requests, limit }: { requests: number; limit: number }) {
+  const share = (requests / limit) * 100;
+  if (share >= 100) return <StatusBadge tone="error" icon={CircleAlert}>Sınır doldu</StatusBadge>;
+  if (share >= 80) return <StatusBadge tone="warning" icon={TriangleAlert}>%{percent(share)} · sınıra yakın</StatusBadge>;
+  return <StatusBadge tone="neutral" icon={Gauge}>%{percent(share)}</StatusBadge>;
+}
 
 function QueryCell({ query, mode }: { query: string; mode: SearchMode }) {
   return <TableCell className="min-w-48 whitespace-normal">
@@ -53,15 +64,16 @@ function StoreSearchButton({ query, mode }: { query: string; mode: SearchMode })
 export default async function SearchAnalytics({ searchParams }: { searchParams: Promise<SearchParams> }) {
   await requireAdmin();
   const params = normalizeSearchParams(await searchParams);
-  const tab: Tab = params.tab === "top" || params.tab === "noclick" || params.tab === "synonyms" || params.tab === "suggestions" ? params.tab : "zero";
+  const tab: Tab = params.tab === "top" || params.tab === "noclick" || params.tab === "synonyms" || params.tab === "suggestions" || params.tab === "assistant" ? params.tab : "zero";
   const days = searchStatsPeriods.find(period => String(period) === params.days) ?? 30;
-  const [totals, rows, noClick, custom, pending, suggestions] = await Promise.all([
-    loadSearchTotals(days),
+  const [totals, rows, noClick, custom, pending, suggestions, assistant] = await Promise.all([
+    tab === "assistant" ? null : loadSearchTotals(days),
     tab === "zero" || tab === "top" ? loadSearchStats(tab, days) : [],
     tab === "noclick" ? loadNoClickSearches(days) : [],
     tab === "synonyms" ? loadCustomSynonyms() : [],
     pendingSuggestionCount(),
     tab === "suggestions" ? loadPendingSuggestions() : [],
+    tab === "assistant" ? loadAssistantUsage(days) : null,
   ]);
   const aiEnabled = aiSuggestionsEnabled();
   const savedMessage: Record<string, string> = {
@@ -74,13 +86,20 @@ export default async function SearchAnalytics({ searchParams }: { searchParams: 
     decide: "Öneri güncellenemedi; başka biri karar vermiş olabilir. Listeyi yenileyin.",
     ai: `Yapay zekâ servisine ulaşılamadı veya yanıt işlenemedi${params.added ? ` (hatadan önce ${params.added} öneri eklendi)` : ""}. API anahtarını ve bakiyeyi kontrol edin; ayrıntı sunucu günlüğünde.`,
   };
-  const zeroShare = totals.searches ? (totals.zero_results / totals.searches) * 100 : 0;
-  const noClickShare = totals.result_searches ? ((totals.result_searches - totals.clicked) / totals.result_searches) * 100 : null;
+  const zeroShare = totals?.searches ? (totals.zero_results / totals.searches) * 100 : 0;
+  const noClickShare = totals?.result_searches ? ((totals.result_searches - totals.clicked) / totals.result_searches) * 100 : null;
+  const model = assistantModel();
+  const dailyLimit = assistantDailyLimit();
+  const usage = assistant?.rows.reduce((sum, row) => ({
+    requests: sum.requests + row.requests, answered: sum.answered + row.answered,
+    ended: sum.ended + row.answered + row.clarified + row.off_topic + row.no_match + row.failed,
+    input: sum.input + row.input_tokens, output: sum.output + row.output_tokens,
+  }), { requests: 0, answered: 0, ended: 0, input: 0, output: 0 });
 
   return <div className="flex flex-col gap-6">
     <div className="flex flex-wrap items-center justify-between gap-4">
       <div className="flex min-w-0 flex-col gap-1">
-        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Arama</h1><PageHelp><p>Mağazada yapılan aramalar (yalnız sorgu metni ve sayılar tutulur; kişisel veri yok, 180 gün saklanır). Sonuçsuz kalan sorgular için eş anlamlı ekleyerek aynı parçanın farklı yazılışlarını birbirine bağla.</p><p>Sonuçsuz aramalar: yalnız son aramasında hâlâ sonuç bulunamayan sorgular; eş anlamlı eklenip sorgu yeniden aranınca listeden düşer.</p><p>Tıklanmayan aramalar: sonuç bulan ama hiçbir ürünün açılmadığı aramalar. Bir aramada en çok bir tıklama sayılır; yalnız sayı tutulur, kişi ya da cihaz bilgisi tutulmaz. Sayım özelliğin yayına alındığı günden başlar. Tıklamayı tarayıcı bildirir ve doğrulanmaz; oran yaklaşık bir göstergedir.</p><p>“İlk sayfada çeviri adlı”: tür adı içeren sorgularda ilk sayfada (24 kart) İngilizce tedarikçi adı Türkçeye çevrilerek gösterilen ürün sayısı. Yaklaşık bir ölçüdür; tür adı içermeyen sorgularda ve kod aramalarında “—” görünür.</p></PageHelp></div>
+        <div className="flex items-center gap-2"><h1 className="font-display text-3xl font-extrabold tracking-tight italic">Arama</h1><PageHelp><p>Mağazada yapılan aramalar (yalnız sorgu metni ve sayılar tutulur; kişisel veri yok, 180 gün saklanır). Sonuçsuz kalan sorgular için eş anlamlı ekleyerek aynı parçanın farklı yazılışlarını birbirine bağla.</p><p>Sonuçsuz aramalar: yalnız son aramasında hâlâ sonuç bulunamayan sorgular; eş anlamlı eklenip sorgu yeniden aranınca listeden düşer.</p><p>Tıklanmayan aramalar: sonuç bulan ama hiçbir ürünün açılmadığı aramalar. Bir aramada en çok bir tıklama sayılır; yalnız sayı tutulur, kişi ya da cihaz bilgisi tutulmaz. Sayım özelliğin yayına alındığı günden başlar. Tıklamayı tarayıcı bildirir ve doğrulanmaz; oran yaklaşık bir göstergedir.</p><p>“İlk sayfada çeviri adlı”: tür adı içeren sorgularda ilk sayfada (24 kart) İngilizce tedarikçi adı Türkçeye çevrilerek gösterilen ürün sayısı. Yaklaşık bir ölçüdür; tür adı içermeyen sorgularda ve kod aramalarında “—” görünür.</p><p>Asistan: Parça Asistanı&apos;na sorulan sorular gün gün. Soru metni ve kimin sorduğu tutulmaz; günlük sayılar, sonuçlar ve token toplamları {formatNumber(assistantGlobalRetentionDays)} gün, kullanıcı sayımı için özetlenmiş hesap anahtarları {formatNumber(assistantAccountRetentionDays)} gün saklanır; daha eski günlerde kullanıcı sayısı “—” görünür. Günlük sınır yüzdesi bugünkü sınıra (günde {formatNumber(dailyLimit)} soru) göre hesaplanır. Sonuç sayımları (ürün bulundu, netleştirme, konu dışı, sonuç yok, sınıra takılan, hata) özelliğin yayına alındığı günden başlar. Tahmini maliyet token sayısı × liste fiyatıdır (USD); fatura değildir.</p></PageHelp></div>
       </div>
       <PeriodSwitch periods={searchStatsPeriods} value={days} hrefFor={period => href(tab, period)}/>
     </div>
@@ -88,14 +107,35 @@ export default async function SearchAnalytics({ searchParams }: { searchParams: 
     {params.saved && savedMessage[params.saved] && <Alert variant="success" role="status"><CircleCheck aria-hidden="true"/><AlertDescription>{savedMessage[params.saved]}</AlertDescription></Alert>}
     {params.error && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>{errorMessage[params.error] ?? errorMessage.delete}</AlertDescription></Alert>}
 
-    <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-label="Özet">
+    {usage && assistant ? <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-label="Özet">
+      <Card size="sm"><CardHeader>
+        <CardDescription>Soru · son {days} gün</CardDescription>
+        <CardTitle className="text-2xl font-semibold tabular-nums">{formatNumber(usage.requests)}</CardTitle>
+        {usage.ended > 0 && <CardDescription>%{percent((usage.answered / usage.ended) * 100)} ürün bulundu</CardDescription>}
+      </CardHeader></Card>
+      <Card size="sm"><CardHeader>
+        <CardDescription>Farklı kullanıcı</CardDescription>
+        <CardTitle className="text-2xl font-semibold tabular-nums">{formatNumber(assistant.users)}</CardTitle>
+        {days > assistantAccountRetentionDays && <CardDescription>Son {assistantAccountRetentionDays} gün</CardDescription>}
+      </CardHeader></Card>
+      <Card size="sm"><CardHeader>
+        <CardDescription>Token</CardDescription>
+        <CardTitle className="text-2xl font-semibold tabular-nums">{formatNumber(usage.input + usage.output)}</CardTitle>
+        <CardDescription>{formatNumber(usage.input)} girdi · {formatNumber(usage.output)} çıktı</CardDescription>
+      </CardHeader></Card>
+      <Card size="sm"><CardHeader>
+        <CardDescription>Tahmini maliyet</CardDescription>
+        <CardTitle className="text-2xl font-semibold tabular-nums">{usd(estimatedCostUsd(model, usage.input, usage.output))}</CardTitle>
+        <CardDescription>{model} liste fiyatıyla</CardDescription>
+      </CardHeader></Card>
+    </section> : <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-label="Özet">
       <Card size="sm"><CardHeader>
         <CardDescription>Arama · son {days} gün</CardDescription>
-        <CardTitle className="text-2xl font-semibold tabular-nums">{formatNumber(totals.searches)}</CardTitle>
+        <CardTitle className="text-2xl font-semibold tabular-nums">{formatNumber(totals?.searches)}</CardTitle>
       </CardHeader></Card>
       <Card size="sm"><CardHeader>
         <CardDescription>Farklı sorgu</CardDescription>
-        <CardTitle className="text-2xl font-semibold tabular-nums">{formatNumber(totals.queries)}</CardTitle>
+        <CardTitle className="text-2xl font-semibold tabular-nums">{formatNumber(totals?.queries)}</CardTitle>
       </CardHeader></Card>
       <Card size="sm"><CardHeader>
         <CardDescription>Sonuçsuz arama oranı</CardDescription>
@@ -106,7 +146,7 @@ export default async function SearchAnalytics({ searchParams }: { searchParams: 
         <CardTitle className="text-2xl font-semibold tabular-nums">{noClickShare === null ? "—" : `%${percent(noClickShare)}`}</CardTitle>
         <CardDescription>Sonuç bulan aramalarda</CardDescription>
       </CardHeader></Card>
-    </section>
+    </section>}
 
     <Tabs value={tab}><ScrollArea className="pb-2">
       <TabsList aria-label="Arama görünümleri" activateOnFocus={false}>
@@ -117,7 +157,39 @@ export default async function SearchAnalytics({ searchParams }: { searchParams: 
       <ScrollBar orientation="horizontal"/>
     </ScrollArea></Tabs>
 
-    {tab === "suggestions" ? <>
+    {assistant ? <>
+      {!assistantEnabled() && <Alert variant="warning"><TriangleAlert aria-hidden="true"/><AlertDescription>Parça Asistanı kapalı: sunucuda AI_SEARCH=1 ve ANTHROPIC_API_KEY tanımlı değil.</AlertDescription></Alert>}
+      <Card>
+        <CardContent>
+          {assistant.rows.length ? <Table>
+            <TableHeader><TableRow>
+              <TableHead>Gün</TableHead><TableHead className="text-right">Soru</TableHead><TableHead>Günlük sınır</TableHead><TableHead className="text-right">Kullanıcı</TableHead>
+              <TableHead className="text-right">Ürün bulundu</TableHead><TableHead className="text-right">Netleştirme</TableHead><TableHead className="text-right">Konu dışı</TableHead>
+              <TableHead className="text-right">Sonuç yok</TableHead><TableHead className="text-right">Sınıra takılan</TableHead><TableHead className="text-right">Hata</TableHead>
+              <TableHead className="text-right">Girdi token</TableHead><TableHead className="text-right">Çıktı token</TableHead><TableHead className="text-right">Tahmini maliyet</TableHead>
+            </TableRow></TableHeader>
+            <TableBody>{assistant.rows.map(row => {
+              const cost = estimatedCostUsd(model, row.input_tokens, row.output_tokens);
+              return <TableRow key={row.day}>
+                <TableCell className="tabular-nums">{formatDay(row.day)}</TableCell>
+                <TableCell className="text-right tabular-nums" value={String(row.requests)}>{formatNumber(row.requests)}</TableCell>
+                <TableCell value={String(row.requests)}><DailyCapBadge requests={row.requests} limit={dailyLimit}/></TableCell>
+                <TableCell className="text-right tabular-nums" value={row.users === null ? "" : String(row.users)}>{row.users === null ? "—" : formatNumber(row.users)}</TableCell>
+                {([row.answered, row.clarified, row.off_topic, row.no_match, row.limited, row.failed, row.input_tokens, row.output_tokens] as const).map((value, index) =>
+                  <TableCell key={index} className="text-right tabular-nums" value={String(value)}>{formatNumber(value)}</TableCell>)}
+                <TableCell className="text-right tabular-nums" value={cost === null ? "" : String(Math.round(cost * 1e6))}>{usd(cost)}</TableCell>
+              </TableRow>;
+            })}</TableBody>
+          </Table> : <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon"><Bot/></EmptyMedia>
+              <EmptyTitle>Bu dönemde asistan sorusu yok</EmptyTitle>
+              <EmptyDescription>Parça Asistanı&apos;na sorulan sorular burada gün gün sayılır.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>}
+        </CardContent>
+      </Card>
+    </> : tab === "suggestions" ? <>
       {!aiEnabled && <Alert variant="warning"><TriangleAlert aria-hidden="true"/><AlertDescription>Öneri üretmek için sunucuda ANTHROPIC_API_KEY ya da OPENAI_API_KEY tanımlı olmalı.</AlertDescription></Alert>}
       <Card>
         <CardHeader>

@@ -31,6 +31,7 @@
   .product-card-note { @apply ml-[5px] border-l border-input pl-[5px]; }
   .product-card-brand { @apply block h-6 min-w-0 truncate text-xs leading-6 font-bold tracking-wide text-muted-foreground uppercase max-[600px]:group-data-[view=grid]/listing:h-5 max-[600px]:group-data-[view=grid]/listing:leading-5; }
   .product-card-brand-logo { @apply inline-block h-6 align-middle w-auto max-w-24 object-contain object-left max-[600px]:group-data-[view=grid]/listing:h-5 max-[600px]:group-data-[view=grid]/listing:max-w-20; }
+  .product-card-regular { @apply block text-[13px] leading-[18px] font-normal text-muted-foreground; }
 
   /* Specification rows (CardSpecifications) and the compare checkbox's label (CompareCheckbox, the box is .store-check);
      the label is the 44px touch target in the phone list (the grid hides it). */

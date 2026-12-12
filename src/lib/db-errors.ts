@@ -34,3 +34,22 @@ export class LoadShedError extends Error {
 export function isLoadShed(error: unknown): boolean {
   return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "LOAD_SHED";
 }
+
+/**
+ * A connection failure as a plain Error (#1900). Node's happy-eyeballs connect to a host with several addresses
+ * (`localhost`: ::1 and 127.0.0.1) rejects with an AggregateError when every address fails. React's dev debug channel
+ * cannot revive one (its `errors` come back null: an uncaught TypeError, and the render waits on the lost chunk for
+ * minutes), even when degradedRead caught it. The first address's `code` (ECONNREFUSED…) and every message are kept;
+ * any other error is returned as is.
+ */
+export function flattenConnectError<E>(error: E): E | Error {
+  if (!(error instanceof AggregateError)) return error;
+  const errors: unknown[] = Array.isArray(error.errors) ? error.errors : [];
+  const messages = errors.map(item => (item instanceof Error ? item.message : String(item))).filter(Boolean);
+  const flat = new Error(messages.length ? messages.join("; ") : error.message || "Database connection failed");
+  const { code } = error as { code?: unknown };
+  const first = errors[0] as { code?: unknown } | undefined;
+  const flatCode = code ?? first?.code;
+  if (flatCode !== undefined) Object.assign(flat, { code: flatCode });
+  return flat;
+}

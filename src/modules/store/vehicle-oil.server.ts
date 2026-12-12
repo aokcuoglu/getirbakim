@@ -2,11 +2,11 @@ import "server-only";
 import { cache } from "react";
 import { db } from "@/lib/db";
 import { staleCache, weighJson } from "@/lib/stale-cache";
-import { oilPackLitres } from "./maintenance-kit";
+import { oilPackLitresOf } from "./maintenance-kit";
 import { applySpecOverrides } from "./product-spec-display";
 import { getOverrideSpecs } from "./product-specs";
 import { storefrontCompanies } from "@/modules/suppliers/storefront-sources";
-import { engineOilNameSql, notEngineOilNameSql, oilMatches, oilSpecificationKeys, plainEngineOilNameSql, productOilSpec, vehicleOilFilters,
+import { engineOilListing, engineOilNameSql, notEngineOilNameSql, oilMatches, oilSpecificationKeys, plainEngineOilNameSql, vehicleOilFilters,
   type OilFilter, type ProductOilSpec, type VehicleOilSpec } from "./vehicle-oil";
 
 type OilRow = { viscosities: string[]; acea: string[]; api: string[]; approvals: string[]; capacity_min_l: string | null; capacity_max_l: string | null };
@@ -20,18 +20,22 @@ export const getVehicleOilSpec = cache(async (vehicleTypeId: string | null | und
     capacityMin: row.capacity_min_l === null ? null : Number(row.capacity_min_l), capacityMax: row.capacity_max_l === null ? null : Number(row.capacity_max_l) } : null;
 });
 
-// A candidate engine oil: a listed row whose name has a grade or "motor yağı" and no other fluid's name ($1 companies, $2-$4 name patterns).
+// A candidate engine oil: a listed row whose name has a grade or "motor yağı" and no other fluid's name (engineOilListing decides) ($1 companies, $2-$4 name patterns).
 const oilCandidateWhere = `(catalog.source='store' OR catalog.company=ANY($1::text[])) AND (catalog.name ~* $2 OR catalog.name ~* $3) AND catalog.name !~* $4`;
 
+/** `spec` null: titled only "motor yağı", no grade to read; `described`: listed on its title or description rather than a grade in its name. */
+type EngineOil = { id: string; spec: ProductOilSpec | null; litres: number | null; described: boolean };
+
 // Engine oils change only with supplier syncs and enrichment imports, like the catalog's other id lists.
-const cachedOils = staleCache<{ id: string; spec: ProductOilSpec; litres: number | null }[]>(10 * 60 * 1000, 1,{name:"vehicle-oils",weigh:weighJson});
+const cachedOils = staleCache<EngineOil[]>(10 * 60 * 1000, 1,{name:"vehicle-oils",weigh:weighJson});
 /**
- * Every listed engine oil with the specs it states and its pack size in litres (null when the name has none). Candidates come from one regex pass over product names
+ * Every listed engine oil with the specs it states (none for a bare "motor yağı" title) and its pack size in litres (null when
+ * neither the name nor such a title's description has one). Candidates come from one regex pass over product names
  * (a grade such as "5W-30", or "MOTOR YAĞI"); their trusted enrichment specifications (with the admin's overrides, #623) are then read by id.
  * Expanding every enrichment's specifications to find oils instead scans the whole enrichment table.
  */
 export const engineOils = () => cachedOils("all", async () => {
-  const candidates = (await db.query<{ id: string; name: string }>(`SELECT catalog.id::text,catalog.name FROM storefront_catalog_entries catalog
+  const candidates = (await db.query<{ id: string; name: string; description: string }>(`SELECT catalog.id::text,catalog.name,catalog.description FROM storefront_catalog_entries catalog
    WHERE ${oilCandidateWhere}`,
   [storefrontCompanies(), engineOilNameSql, plainEngineOilNameSql, notEngineOilNameSql])).rows;
   if (!candidates.length) return [];
@@ -49,18 +53,22 @@ export const engineOils = () => cachedOils("all", async () => {
   const overrides = await getOverrideSpecs(candidates.map(row => row.id));
   const specs = (id: string) => applySpecOverrides(automatic.get(id) ?? [], overrides.get(id) ?? [])
     .filter(([key]) => oilSpecificationKeys.includes(key)).map(([, value]) => value).join(", ");
-  return candidates.flatMap(row => { const spec = productOilSpec(row.name, specs(row.id)); return spec ? [{ id: row.id, spec, litres: oilPackLitres(row.name) }] : []; });
+  return candidates.flatMap(row => {
+    const listing = engineOilListing(row.name, specs(row.id), row.description);
+    return listing ? [{ id: row.id, spec: listing.spec, litres: oilPackLitresOf(row), described: listing.described }] : [];
+  });
 });
 
-/** Whether any of `ids` is an engine oil recognised by its name (as engineOils lists it), without scanning the catalog. */
+/** Whether any of `ids` is an engine oil recognised by its name or description (as engineOils lists it), without scanning the catalog. */
 export async function namedEngineOil(ids: readonly string[]): Promise<boolean> {
   if (!ids.length) return false;
-  const rows = (await db.query<{ name: string }>(`SELECT catalog.name FROM storefront_catalog_entries catalog
+  const rows = (await db.query<{ name: string; description: string }>(`SELECT catalog.name,catalog.description FROM storefront_catalog_entries catalog
    WHERE catalog.id=ANY($5::uuid[]) AND ${oilCandidateWhere}`,
   [storefrontCompanies(), engineOilNameSql, plainEngineOilNameSql, notEngineOilNameSql, ids])).rows;
-  return rows.some(row => productOilSpec(row.name) !== null);
+  return rows.some(row => engineOilListing(row.name, "", row.description) !== null);
 }
 
+/** Every listed engine oil, also those whose grade is only in the description or that state none (#1917). */
 export async function engineOilIds() { return (await engineOils()).map(oil => oil.id); }
 
 /**
@@ -71,5 +79,14 @@ export async function vehicleOilProductIds(vehicleTypeId: string, filters: Reado
   const vehicle = await getVehicleOilSpec(vehicleTypeId);
   const applicable = new Set(vehicle ? vehicleOilFilters(vehicle).filter(filter => filters.has(filter)) : []);
   if (!vehicle || !applicable.size) return [];
-  return (await engineOils()).filter(oil => oilMatches(oil.spec, vehicle, applicable)).map(oil => oil.id);
+  return (await engineOils()).filter(oil => oil.spec && oilMatches(oil.spec, vehicle, applicable)).map(oil => oil.id);
+}
+
+/**
+ * The oils the kit builder may pick: those matching the vehicle that also have a known pack size when it comes only from a
+ * description (a bare title with an unreadable pack could not be quantified against the capacity).
+ */
+export async function kitOilProductIds(vehicleTypeId: string, filters: ReadonlySet<OilFilter>) {
+  const matching = new Set(await vehicleOilProductIds(vehicleTypeId, filters));
+  return (await engineOils()).filter(oil => matching.has(oil.id) && !(oil.described && oil.litres === null)).map(oil => oil.id);
 }

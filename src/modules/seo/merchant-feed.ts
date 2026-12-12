@@ -1,18 +1,21 @@
 // The Google Merchant Center / Meta catalog product feed (#643, docs/merchant-feed.md): pure item builder and XML.
 // One RSS 2.0 file with the Google namespace, gzipped; scripts/merchant-feed.ts writes it to object storage and
-// src/app/feeds/[file]/route.ts serves it. Nothing here reads an account or a discount: the price is the store's own
-// list price (KDV included), the same the product page and its Offer show, so a service's B2B price never enters.
+// src/app/feeds/[file]/route.ts serves it. Nothing here reads an account: prices are the store's own anonymous retail
+// prices (KDV included), so a service's B2B price never enters. A listing whose card strikes a lawful reference through
+// (shownReference, #1872) is sent as price = that reference and sale_price = the campaign price (#1908); any other row
+// sends its selling price as price alone.
 import type { CatalogProduct } from "@/modules/store/catalog";
 import { shownProductName } from "@/modules/store/product-name";
 import { absoluteUrl } from "./paths";
 import { numberWithoutBrand, productSeoDescription, productSeoTitle } from "./product-meta";
+import { shownReference } from "@/modules/store/discount-rule";
 import { productPath } from "./product-path";
 import { escapeXml, sitemapEnabled } from "./sitemap";
 import { offerAvailability } from "./structured-data";
 
 /** A catalog row (after withBestOffers) with what the loader adds: the shown image, a barcode and the category path. */
 export type FeedSource = Pick<CatalogProduct, "id" | "supplier" | "source" | "code" | "name" | "name_overridden" | "description" | "oem"
-  | "display_brand" | "display_code" | "price_kurus" | "available" | "stock_label" | "pricing_snapshot" | "unavailable"> & {
+  | "display_brand" | "display_code" | "price_kurus" | "available" | "stock_label" | "pricing_snapshot" | "unavailable" | "discount"> & {
   image: { src: string; width: number; height: number } | null;
   gtin: string | null;
   /** Category names from the root down. */
@@ -22,8 +25,12 @@ export type FeedSource = Pick<CatalogProduct, "id" | "supplier" | "source" | "co
 export type FeedItem = {
   id: string; title: string; description: string; link: string; imageLink: string;
   availability: "in_stock"; condition: "new";
-  /** "1234.50 TRY", the price actually charged. No sale_price: the regular price is no lawful reference until #1872 (#1887). */
+  /** "1234.50 TRY": the lawful reference while the card strikes it through (then salePrice is the price charged), else the price charged. */
   price: string;
+  /** The campaign price, only with a shown reference (#1908). */
+  salePrice?: string;
+  /** "<start>/<end>" ISO 8601 interval in Istanbul time: the discount's first day to the campaign's end. */
+  salePriceEffectiveDate?: string;
   brand?: string; mpn?: string; gtin?: string; identifierExists?: "no";
   googleProductCategory: number; productType?: string;
 };
@@ -39,8 +46,6 @@ export const descriptionLimit = 1000;
 const productTypeLimit = 750;
 const unspecifiedBrand = "Belirtilmemiş";
 const mpnLimit = 70;
-/** ISO 8601 in UTC without milliseconds (2026-11-20T21:00:00Z). */
-
 /** The feed files the route serves, by public name; the object key in S3_BUCKET. */
 export const feedFiles: Readonly<Record<string, { key: string }>> = { "google.xml.gz": { key: "feeds/google.xml.gz" } };
 /** The last run's counters (MerchantFeedManifest), read by the next run's drop guard. */
@@ -68,6 +73,19 @@ export function feedDisabledReason(env: Env = process.env): string | null {
 
 const money = (kurus: number) => `${(kurus / 100).toFixed(2)} TRY`;
 
+const istanbulOffsetMs = 3 * 3_600_000;
+/**
+ * Google's sale_price_effective_date: start and end as minute-precision ISO 8601 in Istanbul time (fixed +0300; Turkey has no
+ * DST), "2026-11-15T00:00+0300/2026-11-21T00:00+0300". The start is the discount's first Istanbul day at midnight; the end is
+ * rounded down to the minute so the interval never outlasts the campaign. Null when the interval would be empty.
+ */
+function saleEffectiveDate(since: string, until: Date): string | null {
+  const start = Date.parse(`${since}T00:00:00+03:00`);
+  const end = Math.floor(until.getTime() / 60_000) * 60_000;
+  if (Number.isNaN(start) || start >= end) return null;
+  return `${since}T00:00+0300/${new Date(end + istanbulOffsetMs).toISOString().slice(0, 16)}+0300`;
+}
+
 /**
  * Why a catalog row stays out before its image is looked at: demo, no price, or not offered as in stock by the page
  * (offerAvailability: an unconfirmed or unknown stock is not "in_stock").
@@ -91,8 +109,10 @@ export function feedSkipReason(source: FeedSource): FeedSkipReason | null {
 }
 
 /** The feed item of a row, or null when it stays out (feedSkipReason). `base` is the site origin without a trailing slash. */
-export function feedItem(source: FeedSource, base: string): FeedItem | null {
+export function feedItem(source: FeedSource, base: string, now = new Date()): FeedItem | null {
   if (feedSkipReason(source) !== null || !source.image || source.price_kurus === null) return null;
+  const reference = shownReference(source, { now });
+  const effectiveDate = reference ? saleEffectiveDate(reference.since, reference.until) : null;
   const brand = source.display_brand.trim() === unspecifiedBrand ? "" : source.display_brand.trim();
   const name = shownProductName(source);
   const hint = `${source.name} ${source.description}`;
@@ -106,7 +126,8 @@ export function feedItem(source: FeedSource, base: string): FeedItem | null {
     link: absoluteUrl(base, productPath(source)),
     imageLink: new URL(source.image.src, `${base}/`).toString(),
     availability: "in_stock", condition: "new",
-    price: money(source.price_kurus),
+    price: money(reference && effectiveDate ? reference.referenceKurus : source.price_kurus),
+    ...effectiveDate ? { salePrice: money(source.price_kurus), salePriceEffectiveDate: effectiveDate } : {},
     ...brand ? { brand } : {},
     ...mpn ? { mpn } : {},
     ...source.gtin ? { gtin: source.gtin } : {},
@@ -131,7 +152,7 @@ export function renderFeedHeader(base: string) {
 export function renderFeedItem(item: FeedItem) {
   return `<item>${tag("id", item.id)}${tag("title", item.title)}${tag("description", item.description)}${tag("link", item.link)}`
     + `${tag("image_link", item.imageLink)}${tag("availability", item.availability)}${tag("condition", item.condition)}${tag("price", item.price)}`
-    + `${tag("brand", item.brand)}`
+    + `${tag("sale_price", item.salePrice)}${tag("sale_price_effective_date", item.salePriceEffectiveDate)}${tag("brand", item.brand)}`
     + `${tag("mpn", item.mpn)}${tag("gtin", item.gtin)}${tag("identifier_exists", item.identifierExists)}`
     + `${tag("google_product_category", item.googleProductCategory)}${tag("product_type", item.productType)}</item>\n`;
 }
@@ -168,6 +189,8 @@ export type FeedSkipCounters = Record<FeedSkipReason, number>;
 export type MerchantFeedManifest = {
   generatedAt: string; items: number; checked: number; skipped: FeedSkipCounters; checkoutMode: FeedCheckoutMode;
   bytes: number; ms: number; note?: string;
+  /** Items sent with a sale_price (#1908; absent in manifests written before). */
+  sale?: number;
   /** Rows the feed image rules moved to a later image / left without an image they would otherwise have had (absent in manifests written before #1670). */
   imageRule?: { replaced: number; dropped: number };
 };

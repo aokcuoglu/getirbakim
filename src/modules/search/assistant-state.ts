@@ -18,3 +18,10 @@ export type AssistantSection = { title: string; fitted: boolean; cards: HomeProd
 export type AssistantAnswer = { kind: "results"; sections: AssistantSection[] } | { kind: "message"; key: AssistantMessageKey };
 export type AssistantState = { status: "idle" } | { status: "error"; message: string } | { status: "answer"; answer: AssistantAnswer };
 export const initialAssistantState: AssistantState = { status: "idle" };
+
+/** How a question that reached the budget ended (#1904): one counter per outcome on the day's global usage row. */
+export type AssistantOutcome = "answered" | "clarified" | "off_topic" | "no_match" | "limited" | "failed";
+const outcomes: Record<AssistantMessageKey, AssistantOutcome> = {
+  clarify_part: "clarified", clarify_vehicle: "clarified", off_topic: "off_topic", none: "no_match", limit: "limited", busy: "failed",
+};
+export const assistantOutcome = (answer: AssistantAnswer): AssistantOutcome => answer.kind === "results" ? "answered" : outcomes[answer.key];

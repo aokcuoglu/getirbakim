@@ -3,6 +3,7 @@ import type { Pool } from "pg";
 import { productCategoriesSql } from "./product-categories-sql";
 import { masterBrandJoinSql } from "@/modules/store/display-brand-sql";
 import { recordPriceHistory } from "@/modules/store/price-history";
+import { evaluateDiscounts } from "@/modules/store/price-discount";
 import { costWithVat, productOverrideFields, type ProductOverrideField, type ProductOverrideValues } from "./product-override-fields";
 
 /** A product's hand-set store card values (db/product-overrides.sql); NULL follows the automatic sources. */
@@ -131,8 +132,10 @@ export async function persistProductOverride(database: Pick<Pool, "connect">, pr
       try {
         const sources = await client.query<{ id: string }>("SELECT supplier_item_id::text AS id FROM product_sources WHERE product_id=$1", [productId]);
         if (sources.rows.length) await recordPriceHistory(client, { itemIds: sources.rows.map(source => source.id) });
+        // The campaign's lawful reference (#1872) is decided now, so a campaign's first page view already shows it.
+        await evaluateDiscounts(client, { productIds: [productId] });
       } catch (error) {
-        console.error("Price history was not recorded after a product edit", error);
+        console.error("Price history or campaign discount was not recorded after a product edit", error);
       }
     }
     return { ok: true, changed, values: anySet ? next : empty, version };

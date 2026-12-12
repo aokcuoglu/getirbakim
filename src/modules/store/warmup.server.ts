@@ -1,6 +1,6 @@
 import "server-only";
 import { whileWarming } from "./listing-wait";
-import { warmListedCategoryModels } from "./catalog";
+import { warmIndependentFitScope, warmListedCategoryModels } from "./catalog";
 import { listingCacheEnabled } from "./listing-cache-store";
 import { loadStoreCategories } from "./categories";
 import { categoryModelWarmList } from "./generation-pick";
@@ -64,6 +64,9 @@ async function warmPages(origin: string, options: { concurrency?: number; timeou
   const paths = ["/", makesPath, ...popularVehicleMakes.map(name => makePath(vehicleBrandSlug(name))), ...categories, ...manufacturers];
   // The categories go first, on a quiet pool: run beside the page workers, each statement passed its 8 s limit on dev.
   await warmCategoryModels(signal).catch(error => console.error("Storefront warm-up: category models failed", error));
+  if (signal.aborted) return;
+  // The vehicle-independent products garage listings keep (#1905): one read of the flagged categories' ids instead of the first visitor's.
+  await warmIndependentFitScope().catch(error => console.error("Storefront warm-up: independent products failed", error));
   if (signal.aborted) return;
   console.log(`Storefront warm-up: requesting ${paths.length} pages`);
   const { requested, failed } = await requestPages(paths, get, { concurrency, signal });

@@ -11,6 +11,7 @@ Policy: `docs/development-workflow.md` → "`main` sürümleri ve Git tag'leri" 
 - Impact: any `feat` / `release:minor` → MINOR; only `fix`/`perf` → PATCH; MAJOR only if the user asks. Docs/CI alone do not need a release.
 - Vehicle oil data: `git diff --quiet <last-tag> origin/dev -- data/vehicle_type_oil_specs.csv scripts/import-vehicle-oils.ts` (exit 1 = changed). `release-aws` / `db:setup` do not import this CSV; if changed, tell the user and add it to the "Deploy and operations" part of the CHANGELOG release section and the release PR body (with the command in step 4).
 - Vehicle tree: `git diff --quiet <last-tag> origin/dev -- data/vehicle_brands.csv data/vehicle_models.csv data/vehicle_types.csv data/vehicle-model-redirects.json scripts/import-vehicles.ts` (exit 1 = changed). `release-aws` does not import the tree; if changed, add a "Deploy and operations" CHANGELOG entry and, after release-aws, remind the user of the dry-run then `--tree-only` operations task in `docs/vehicle-catalog.md` ("AWS'ye aktarım (#1509)"); each prod write needs separate owner approval.
+- Dev refresh list: `npm run check:dev-refresh-tables` (set `DEV_REFRESH_TABLES_TSV=../getirbakim-infra/docker/db-admin/dev-refresh/tables.tsv` if `gh` cannot read the infra repo). Every table created by `db/*.sql` must be classified in getirbakim-infra `tables.tsv`, otherwise the weekly prod → dev refresh refuses to run; fix in infra before the release.
 - Read the top section of `CHANGELOG.md` (keep its format).
 
 ## 2. Proposal and APPROVAL
