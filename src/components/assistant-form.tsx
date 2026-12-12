@@ -14,10 +14,21 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { type AssistantState, assistantMessages, consentRefusal, initialAssistantState } from "@/modules/search/assistant-state";
 
-/** The question box and the answer of the part assistant (#1868); every answer text is finished on the server. */
-export function AssistantForm() {
+/** The garage line over the assistant: the saved vehicle, or the way to pick one. */
+export function AssistantVehicleHint({ vehicleLabel, className }: { vehicleLabel: string | null; className?: string }) {
+  return <p className={cn("text-sm leading-[22px] text-muted-foreground", className)}>
+    {vehicleLabel ? <>Garajındaki araç: <strong className="text-foreground">{vehicleLabel}</strong>. “Aracım için…” diye sorabilirsin.</>
+      : <>Aracına uyan ürünleri görmek için <Link href="/garaj" className="font-semibold text-primary hover:underline">araç seç</Link>.</>}
+  </p>;
+}
+
+/**
+ * The question box and the answer of the part assistant (#1868); every answer text is finished on the server.
+ * `compact` (the launcher's panel) lays the result cards two across.
+ */
+export function AssistantForm({ compact, initialQuestion = "" }: { compact?: boolean; initialQuestion?: string }) {
   const [state, action, pending] = useActionState(askAssistant, initialAssistantState);
-  const [question, setQuestion] = useState("");
+  const [question, setQuestion] = useState(initialQuestion);
   // Consent is per question: it is tied to the state it was ticked under, so every new result unticks the box (the question text stays).
   const [consentState, setConsentState] = useState<AssistantState | null>(null);
   const id = useId();
@@ -42,7 +53,7 @@ export function AssistantForm() {
         <FieldLabel htmlFor={`${id}-consent`} className="block text-sm leading-[22px] font-normal">Sorumun aramaya çevrilmesi için yurt dışındaki yapay zekâ hizmetine (Anthropic, ABD) aktarılmasına <Link href="/gizlilik-politikasi" target="_blank" rel="noopener" className="text-primary underline-offset-4 hover:underline">gizlilik politikasında</Link> açıklandığı üzere açık rıza veriyorum.
           <span id={`${id}-risk`} className="block text-[13px] leading-5 text-muted-foreground">ABD’de Türkiye’deki koruma düzeyine eşdeğer güvence bulunmayabilir.</span></FieldLabel>
       </Field>
-      <Button type="submit" disabled={pending} className={cn(storeButton({ intent: "primary", size: "lg" }), "w-full disabled:cursor-wait sm:w-fit")}>{pending ? "Aranıyor…" : "Asistana sor"}</Button>
+      <Button type="submit" disabled={pending} className={cn(storeButton({ intent: "primary", size: "lg" }), compact ? "w-full disabled:cursor-wait" : "w-full disabled:cursor-wait sm:w-fit")}>{pending ? "Aranıyor…" : "Asistana sor"}</Button>
     </form>
     <p aria-live="polite" role="status" className={error ? cn(storeErrorBox, "mb-0") : answer?.kind === "message" ? "rounded-xl bg-tint p-4 text-sm leading-6" : "sr-only"}>{status}</p>
     {answer?.kind === "results" && <div className="grid gap-6">
@@ -50,7 +61,7 @@ export function AssistantForm() {
       {answer.sections.map((section, index) => <section key={index} aria-labelledby={`${id}-s${index}`} className="grid gap-3">
         <h3 id={`${id}-s${index}`} className="text-lg leading-7 font-semibold wrap-anywhere">{section.title}</h3>
         {!section.fitted && <p className="text-sm leading-5 text-muted-foreground">Aracına uygunluğu ürün sayfasından kontrol et.</p>}
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">{section.cards.map(card => <HomeProductCardView key={card.href} model={card}/>)}</div>
+        <div className={cn("grid grid-cols-2 gap-3", !compact && "md:grid-cols-3 lg:grid-cols-4")}>{section.cards.map(card => <HomeProductCardView key={card.href} model={card}/>)}</div>
         <Link href={section.allHref} aria-label={`${section.title} için tüm sonuçları gör`} className="inline-flex min-h-11 w-fit items-center font-semibold text-primary hover:underline">Tüm sonuçları gör</Link>
       </section>)}
     </div>}

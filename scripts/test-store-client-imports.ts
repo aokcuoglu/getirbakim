@@ -41,7 +41,7 @@ test("no storefront client component reaches zod", () => {
 
 // The header and the cookie banner are on every storefront page; their sheets, popover and checkboxes load on first intent
 // through `lazyModule(() => import(...))` (#1017). A static import would put Base UI's dialog stack back into every page.
-const headerRoots = ["src/components/layout/site-header.tsx", "src/components/privacy/cookie-consent.tsx", "src/components/garage/garage-button.tsx"];
+const headerRoots = ["src/app/(store)/layout.tsx", "src/components/layout/site-header.tsx", "src/components/privacy/cookie-consent.tsx", "src/components/garage/garage-button.tsx", "src/components/assistant/assistant-launcher.tsx"];
 const deferred = ["@base-ui/react/dialog", "@base-ui/react/popover", "@base-ui/react/checkbox", "@base-ui/react/tabs", "@base-ui/react/select"];
 
 test("header never statically reaches the deferred Base UI modules", () => {
@@ -67,6 +67,7 @@ test("the deferred modules are still reached through import()", () => {
     ["src/components/navigation/category-menu.tsx", "./category-sheet"],
     ["src/components/auth/account-menu.tsx", "./account-panel"],
     ["src/components/privacy/cookie-consent.tsx", "./cookie-settings"],
+    ["src/components/assistant/assistant-launcher.tsx", "./assistant-panel"],
     ["src/components/site/lazy-select.tsx", "./select"],
   ]) assert.match(fs.readFileSync(file, "utf8"), new RegExp(`import\\("${target.replace(".", "\\.")}"\\)`), file);
 });

@@ -28,3 +28,10 @@ test("auth forms return to the explicit next, the login page's next, or the curr
   assert.equal(returnTarget(undefined, "/giris", "?next=%2F%2Fevil.com"), "/");
   assert.equal(returnTarget(undefined, "/giris", ""), "/");
 });
+
+test("the assistant's return marker is a plain same-origin query that the login keeps", () => {
+  const next = "/katalog?q=balata&asistan=1";
+  assert.equal(safeReturnTo(next), next);
+  assert.equal(returnTarget(next, "/katalog", "?q=balata"), next);
+  assert.equal(loginPath(next), "/giris?next=%2Fkatalog%3Fq%3Dbalata%26asistan%3D1");
+});

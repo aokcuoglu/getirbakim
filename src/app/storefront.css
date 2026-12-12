@@ -79,6 +79,17 @@
   /* A cart error shows inside the bar and makes it taller: the body keeps more room. */
   body:has(.buy-bar [role=alert]) { @apply max-[600px]:pb-[calc(120px+env(safe-area-inset-bottom))]; }
 
+  /* The floating Parça Asistanı button (#1931): under the pinned header (41), dialogs (50) and the consent banner (90); it
+     rides above the product page's buy bar and the compare bar on phones. The button's own utilities (lg size) would win over this layer, so the phone's round 44px icon is important. */
+  @media (max-width: 600px) { .assistant-launcher-button { @apply size-11! min-h-11! p-0!; } }
+  .assistant-launcher { @apply fixed flex flex-col items-end gap-3 right-[max(16px,env(safe-area-inset-right))] bottom-[max(16px,env(safe-area-inset-bottom))] z-40 print:hidden; }
+  /* Phones: above the compare bar (84px), the buy bar (88px) or both, and above either bar's error row. Later rules of equal weight win. */
+  body:has(.compare-bar) .assistant-launcher { @apply max-[600px]:bottom-[calc(84px+env(safe-area-inset-bottom))]; }
+  body:has(.buy-bar) .assistant-launcher { @apply max-[600px]:bottom-[calc(88px+env(safe-area-inset-bottom))]; }
+  body:has(.buy-bar):has(.compare-bar) .assistant-launcher { @apply max-[600px]:bottom-[calc(144px+env(safe-area-inset-bottom))]; }
+  body:has(.buy-bar [role=alert]) .assistant-launcher { @apply max-[600px]:bottom-[calc(136px+env(safe-area-inset-bottom))]; }
+  body:has(.buy-bar [role=alert]):has(.compare-bar) .assistant-launcher { @apply max-[600px]:bottom-[calc(192px+env(safe-area-inset-bottom))]; }
+
   /* PurchaseForm (every catalog card and the product page): the form, quantity select and submit button. Each
      `-product` modifier follows its base, so it wins where both set a property, as the merged class list did. */
   .buy-form { @apply mb-4 flex gap-2; }
@@ -118,11 +129,10 @@
   /* The country and currency are fixed (one option each), so they are plain text, sized like the select triggers they replaced. */
   .site-topbar-locale { @apply flex h-full items-center [&>span]:flex [&>span]:h-8 [&>span]:items-center [&>span]:py-1.5 [&>span]:pr-[25px] [&>span]:pl-2 [&>span]:text-sm [&>span]:leading-5 [&>span]:whitespace-nowrap [&>span:first-child]:w-[112px] [&>span:last-child]:w-20; }
   .site-logo { @apply w-[158px] max-[600px]:w-[148px] max-[370px]:w-[120px] group-data-[route=checkout]/route:w-[180px] group-data-[route=checkout]/route:max-[600px]:w-[148px] group-data-[route=checkout]/route:max-[370px]:w-[120px]; }
-  .site-nav-assistant { @apply inline-flex min-h-5 items-center font-semibold text-primary hover:underline hover:underline-offset-3 max-[600px]:hidden; }
   .site-nav-robot { @apply ml-auto inline-flex min-h-5 items-center gap-1.5 font-semibold text-primary hover:underline hover:underline-offset-3 max-[600px]:min-h-11; }
   .site-nav-help { @apply inline-flex min-h-5 items-center gap-1.5 text-destructive-strong max-[1300px]:hidden; }
   /* 44px hit area without changing the drawn size (#1181): a centred ::before at least 44x44. */
-  .tap-44, .site-nav-catalog, .site-nav-item, .site-nav-trigger, .site-nav-robot, .site-nav-assistant, .site-nav-help {
+  .tap-44, .site-nav-catalog, .site-nav-item, .site-nav-trigger, .site-nav-robot, .site-nav-help {
     @apply relative before:absolute before:top-1/2 before:left-1/2 before:h-11 before:w-full before:min-w-11 before:-translate-x-1/2 before:-translate-y-1/2 before:content-[''];
   }
   /* CategoryMenu: the bar's links and the buttons that open the mega menu (the buttons add the reset). */
