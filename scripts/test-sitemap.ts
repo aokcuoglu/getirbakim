@@ -153,7 +153,7 @@ describe("sitemap helpers", () => {
     assert.equal(makePath("alfa-romeo"), "/yedek-parca/alfa-romeo");
     assert.equal(absoluteUrl(siteUrl, "/katalog"), `${siteUrl}/katalog`);
     assert.equal(staticPaths[0].path, "");
-    assert.equal(staticPaths.length, 9 + guides.length + legalLinks.length);
+    assert.equal(staticPaths.length, 10 + guides.length + legalLinks.length);
     for (const guide of guides) assert.equal(staticPaths.find(page => page.path === guidePath(guide.slug))?.lastModified, guide.updated);
     for (const link of legalLinks) assert.match(staticPaths.find(page => page.path === `/${link.slug}`)?.lastModified ?? "", /^\d{4}-\d{2}-\d{2}/);
   });
