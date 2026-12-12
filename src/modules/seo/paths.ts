@@ -3,9 +3,10 @@
 //   /arac-markalari                  vehicle makes
 //   /yedek-parca/<make>              a make's parts
 //   /yedek-parca/<make>/<model>      a vehicle model's parts (#639; model slugs: vehicle-model-groups.ts)
+//   /yedek-parca/<make>/<model>/<category>  a vehicle model's parts in a category (#673, moved here by #1936)
 //   /kategori/<category>             a category
 //   /kategori/<category>/<make>      a category for a make
-//   /kategori/<category>/<make>/<model>  a category for a vehicle model (#673)
+//   (the old /kategori/<category>/<make>/<model> answers a 301, see legacy-redirects.ts)
 //   /marka/<manufacturer>            a manufacturer's (master brand's) products (#660; slugs: manufacturer-path.ts)
 // The crawler rule `/yedek-parca/*?*<param>=` (crawlers.ts) already covers the model pages' query strings.
 
@@ -36,9 +37,20 @@ export function absoluteUrl(site: string, path: string) {
  */
 export function listingPath({ makeSlug, modelSlug, categorySlug, manufacturerSlug }: { makeSlug?: string; modelSlug?: string; categorySlug?: string; manufacturerSlug?: string } = {}) {
   if (manufacturerSlug) return manufacturerPath(manufacturerSlug);
-  const vehicle = makeSlug ? (modelSlug ? `${makeSlug}/${modelSlug}` : makeSlug) : undefined;
-  if (categorySlug) return vehicle ? `${categoryPath(categorySlug)}/${vehicle}` : categoryPath(categorySlug);
-  return vehicle ? makePath(vehicle) : catalogPath;
+  if (makeSlug && modelSlug && categorySlug) return `${modelPath(makeSlug, modelSlug)}/${categorySlug}`;
+  if (categorySlug) return makeSlug ? `${categoryPath(categorySlug)}/${makeSlug}` : categoryPath(categorySlug);
+  if (makeSlug) return modelSlug ? modelPath(makeSlug, modelSlug) : makePath(makeSlug);
+  return catalogPath;
+}
+
+/** The slugs a listing pathname carries (trailing slash allowed), or null when it is not a category or vehicle listing. */
+export function listingPathParts(pathname: string): { category?: string; make?: string; model?: string } | null {
+  const segments = pathname.split("/").filter(Boolean);
+  const [root, ...rest] = segments;
+  if (!rest.every((segment) => slugPattern.test(segment))) return null;
+  if (root === "kategori" && rest.length >= 1 && rest.length <= 2) return { category: rest[0], make: rest[1] };
+  if (root === "yedek-parca" && rest.length >= 1 && rest.length <= 3) return { make: rest[0], model: rest[1], category: rest[2] };
+  return null;
 }
 
 type ListingQuery = { make?: string; model?: string; category?: string; manufacturer?: string } & Record<string, string | undefined>;

@@ -18,7 +18,7 @@ import { brandYears, collapseByFitGroups, maxFitTypes, remainingTypes, splitComm
 import type { GenerationPickNotes } from "@/modules/store/generation-pick";
 import { oilCapacity } from "@/modules/store/vehicle-oil";
 import { useVehicleCatalog } from "./use-vehicle-catalog";
-import { catalogPath } from "@/modules/seo/paths";
+import { catalogPath, listingPathParts } from "@/modules/seo/paths";
 import { storeButton } from "@/components/store-button";
 
 type Tab = "search" | "garage";
@@ -120,7 +120,7 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, initialQuery, unit
   // The header's garage button passes no category: a category page's own address names it, and the server ignores a
   // category that is not a generation-pick one (#1823).
   const pathname = usePathname();
-  const listingCategory = categorySlug ?? unitCategory ?? /^\/kategori\/([a-z0-9-]+)/.exec(pathname ?? "")?.[1];
+  const listingCategory = categorySlug ?? unitCategory ?? listingPathParts(pathname ?? "")?.category;
   const modelsRequest = useVehicleCatalog(brandId ? `/api/vehicles?brandId=${encodeURIComponent(brandId)}${unitCategory || listingCategory ? `&category=${encodeURIComponent(unitCategory ?? listingCategory ?? "")}` : ""}` : null);
   const notes = unitNotes ?? modelsRequest.data?.unitNotes;
   const models = modelsRequest.data?.models;

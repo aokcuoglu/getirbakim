@@ -112,7 +112,7 @@ test("VehicleModelListView with a category links to the model x category pages a
     ["Golf", [["golf-8", "Golf VIII", "2019–günümüz"], ["golf-7", "Golf VII", "2012–2020"]]],
   ] }]} />);
   assert.deepEqual([...html.matchAll(/href="([^"]*)"/g)].map((match) => match[1]),
-    ["/kategori/silecek/volkswagen/golf-8", "/kategori/silecek/volkswagen/golf-7"]);
+    ["/yedek-parca/volkswagen/golf-8/silecek", "/yedek-parca/volkswagen/golf-7/silecek"]);
   assert.ok(html.includes("max-[768px]:order-2") && html.includes("mb-8"));
 });
 
@@ -126,7 +126,7 @@ test("a collapsed VehicleModelListView wraps the families in a closed <details> 
   assert.ok(collapsed.includes("<summary") && collapsed.includes("3 nesil"), "the summary carries the number of generations");
   assert.equal(collapsed.split("<h2").length - 1, 1, "one h2 per section");
   assert.deepEqual([...collapsed.matchAll(/href="([^"]*)"/g)].map((match) => match[1]),
-    ["/kategori/filtre/volkswagen/golf-8", "/kategori/filtre/volkswagen/golf-7", "/kategori/filtre/volkswagen/polo-6"]);
+    ["/yedek-parca/volkswagen/golf-8/filtre", "/yedek-parca/volkswagen/golf-7/filtre", "/yedek-parca/volkswagen/polo-6/filtre"]);
   const pick = renderToStaticMarkup(<VehicleModelListView makeSlug="volkswagen" categorySlug="silecek" sections={sections} />);
   assert.ok(!pick.includes("<details") && !pick.includes("<summary"));
 });

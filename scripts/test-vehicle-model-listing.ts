@@ -505,7 +505,7 @@ test("the model sitemaps list exactly the indexable model and model × category 
   assert.equal(listingIndexable(root.query, root.plainTotal ?? 0), false);
   assert.deepEqual((await sitemap.loadModelPaths()).sort(), models.sort());
   assert.deepEqual((await sitemap.loadVehicleCategoryPaths()).model.sort(), modelCategories);
-  assert.ok((await vehicleCategories(10)).model.includes("/kategori/fren/vw/golf-7"));
+  assert.ok((await vehicleCategories(10)).model.includes("/yedek-parca/vw/golf-7/fren"));
 }));
 
 test("listedCatalogIdsSql returns exactly the listed rows of the catalog view (#1774)", () => inRequest(async () => {
@@ -560,9 +560,9 @@ test("one statement lists both the model × category and make × category pages 
   // vw × fren has 9 products: the make page is listed at minimum 9 and not at 10, in the same execution as the model pages.
   const atNine = await vehicleCategories(9), atTen = await vehicleCategories(10);
   assert.ok(atNine.make.includes("/kategori/fren/vw") && !atTen.make.includes("/kategori/fren/vw"));
-  assert.ok(atTen.model.includes("/kategori/fren/vw/golf-7"));
+  assert.ok(atTen.model.includes("/yedek-parca/vw/golf-7/fren"));
   const atOne = await vehicleCategories(1);
-  assert.ok(atOne.model.includes("/kategori/fren/vw/golf-7") && atOne.make.includes("/kategori/fren/vw"));
+  assert.ok(atOne.model.includes("/yedek-parca/vw/golf-7/fren") && atOne.make.includes("/kategori/fren/vw"));
   assert.ok(atOne.rows.every(row => row.kind === 0 || row.kind === 1));
   assert.ok(atOne.rows.some(row => row.kind === 0) && atOne.rows.some(row => row.kind === 1));
   const order = atOne.rows.map(row => [row.kind, row.unit]);
@@ -627,8 +627,8 @@ test("a product in two categories under one ancestor, fitting two models of one 
     assert.ok((await pages(9)).includes("/kategori/fren/vw"));
     assert.ok(!(await pages(10)).includes("/kategori/fren/vw"));
     const model = async (minimum: number) => (await vehicleCategories(minimum)).model;
-    assert.ok((await model(10)).includes("/kategori/fren/vw/golf-7"));
-    assert.ok(!(await model(11)).includes("/kategori/fren/vw/golf-7"));
+    assert.ok((await model(10)).includes("/yedek-parca/vw/golf-7/fren"));
+    assert.ok(!(await model(11)).includes("/yedek-parca/vw/golf-7/fren"));
     assert.deepEqual((await sitemap.loadVehicleCategoryPaths()).model, []);
   } finally {
     await schema.pool.query("DELETE FROM storefront_model_fits WHERE model_id=11 AND supplier_item_id=$1", [ids.g3]);

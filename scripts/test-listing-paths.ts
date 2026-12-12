@@ -10,7 +10,7 @@ import { resolveListing } from "../src/modules/store/listing-resolve";
 import type { StoreCategory } from "../src/modules/store/category-tree";
 import type { VehicleBrand } from "../src/modules/store/vehicle-catalog";
 import type { VehicleModelGroup } from "../src/modules/store/vehicle-model-groups";
-import { catalogPath, categoryPath, legacyListingPaths, listingPath, listingPaths, listingUrl, makePath, makesPath, manufacturerPath, modelPath, searchPath } from "../src/modules/seo/paths";
+import { catalogPath, categoryPath, legacyListingPaths, listingPath, listingPathParts, listingPaths, listingUrl, makePath, makesPath, manufacturerPath, modelPath, searchPath } from "../src/modules/seo/paths";
 
 // The Turkish listing addresses and the one-step 301s from the old ones (#638).
 
@@ -29,10 +29,20 @@ test("listing paths put the category first and the make after it", () => {
   assert.equal(categoryPath("fren"), "/kategori/fren");
 });
 
+test("listingPathParts reads the slugs of a category or vehicle listing and nothing else", () => {
+  assert.deepEqual(listingPathParts("/kategori/fren"), { category: "fren", make: undefined });
+  assert.deepEqual(listingPathParts("/kategori/fren/bmw/"), { category: "fren", make: "bmw" });
+  assert.deepEqual(listingPathParts("/yedek-parca/bmw"), { make: "bmw", model: undefined, category: undefined });
+  assert.deepEqual(listingPathParts("/yedek-parca/bmw/3-serisi"), { make: "bmw", model: "3-serisi", category: undefined });
+  assert.deepEqual(listingPathParts("/yedek-parca/bmw/3-serisi/fren-269/"), { make: "bmw", model: "3-serisi", category: "fren-269" });
+  for (const path of ["/", "/katalog", "/kategori", "/kategori/fren/bmw/3-serisi", "/yedek-parca", "/yedek-parca/a/b/c/d", "/yedek-parca/BMW", "/marka/bosch", "/urun/x"])
+    assert.equal(listingPathParts(path), null, path);
+});
+
 test("a model page sits under its make; a model without the make is ignored", () => {
   assert.equal(modelPath("volkswagen", "golf-7"), "/yedek-parca/volkswagen/golf-7");
   assert.equal(listingPath({ makeSlug: "volkswagen", modelSlug: "golf-7" }), "/yedek-parca/volkswagen/golf-7");
-  assert.equal(listingPath({ makeSlug: "volkswagen", modelSlug: "golf-7", categorySlug: "fren" }), "/kategori/fren/volkswagen/golf-7");
+  assert.equal(listingPath({ makeSlug: "volkswagen", modelSlug: "golf-7", categorySlug: "fren" }), "/yedek-parca/volkswagen/golf-7/fren");
   assert.equal(listingPath({ modelSlug: "golf-7" }), "/katalog");
   assert.equal(listingPath({ modelSlug: "golf-7", categorySlug: "fren" }), "/kategori/fren");
   const query = { make: "volkswagen", model: "golf-7", brands: '["BOSCH"]', page: "2" };
@@ -72,6 +82,13 @@ test("searchPath is the catalog search", () => {
 test("old listing addresses move to the new ones in one step", () => {
   const cases: [string, string | null][] = [
     ["/automakers", "/arac-markalari"],
+    ["/kategori/fren/volkswagen/golf-7", "/yedek-parca/volkswagen/golf-7/fren"],
+    ["/kategori/fren/volkswagen/golf-7/", "/yedek-parca/volkswagen/golf-7/fren"],
+    ["/kategori/fren/volkswagen/golf-7?page=2&sort=price-asc", "/yedek-parca/volkswagen/golf-7/fren?page=2&sort=price-asc"],
+    ["/kategori/fren/volkswagen/golf-7?_rsc=abc&brands=%5B%22BOSCH%22%5D", "/yedek-parca/volkswagen/golf-7/fren?brands=%5B%22BOSCH%22%5D"],
+    ["/kategori/Fren/volkswagen/golf-7", null],
+    ["/kategori/fren/volkswagen/golf%207", null],
+    ["/kategori/fren/volkswagen/golf-7/x", null],
     ["/automakers?x=1", "/arac-markalari?x=1"],
     ["/car-parts/bmw", "/yedek-parca/bmw"],
     ["/car-parts/bmw/", "/yedek-parca/bmw"],
@@ -154,7 +171,7 @@ test("a model page needs its make and a known model of that make", async () => {
 
 test("no redirect chain: a target and every new address is left alone", () => {
   const targets = ["/automakers", "/car-parts/bmw?category=fren&page=2", "/katalog?category=fren&q=x", "/car-parts/bmw?sort=newest", "/katalog?brand=BOSCH&page=2", "/katalog?category=fren&brand=BOSCH"].map(redirect);
-  const current = ["/katalog", "/katalog?q=x", "/arac-markalari", "/yedek-parca/bmw", "/yedek-parca/volkswagen/golf-7", "/kategori/fren", "/kategori/fren/bmw?page=2", "/kategori/fren?category=yag", "/marka/bosch", "/marka/bosch?page=2", "/marka/bosch?brand=BOSCH"];
+  const current = ["/katalog", "/katalog?q=x", "/arac-markalari", "/yedek-parca/bmw", "/yedek-parca/volkswagen/golf-7", "/yedek-parca/volkswagen/golf-7/fren", "/kategori/fren", "/kategori/fren/bmw?page=2", "/kategori/fren?category=yag", "/marka/bosch", "/marka/bosch?page=2", "/marka/bosch?brand=BOSCH"];
   for (const path of [...targets, ...current]) {
     assert.ok(path);
     assert.equal(redirect(path), null, path);
@@ -167,6 +184,7 @@ test("the proxy matcher covers every old listing address", () => {
     const source = old.endsWith("/") ? `${old}:path*` : old;
     assert.ok(sources.includes(source), `${source} is missing from the proxy matcher`);
   }
+  assert.ok(sources.includes("/kategori/:category/:make/:model"), "the old model × category address is missing from the proxy matcher");
   const catalog = config.matcher.filter(entry => typeof entry !== "string" && entry.source === catalogPath);
   assert.deepEqual(catalog.map(entry => typeof entry !== "string" ? entry.has : undefined), [[{ type: "query", key: "category" }], [{ type: "query", key: "brand" }]]);
 });
@@ -197,14 +215,14 @@ test("the stats routes are outside the proxy's session sliding", () => {
 test("every listing path has its route and the old routes are gone", () => {
   const store = join(process.cwd(), "src/app/(store)");
   assert.deepEqual([...listingPaths], ["/katalog", "/yedek-parca/", "/kategori/", "/marka/"]);
-  for (const route of ["katalog/page.tsx", "arac-markalari/page.tsx", "yedek-parca/[make]/page.tsx", "yedek-parca/[make]/[model]/page.tsx", "kategori/[category]/page.tsx", "kategori/[category]/[make]/page.tsx", "marka/[manufacturer]/page.tsx"])
+  for (const route of ["katalog/page.tsx", "arac-markalari/page.tsx", "yedek-parca/[make]/page.tsx", "yedek-parca/[make]/[model]/page.tsx", "kategori/[category]/page.tsx", "kategori/[category]/[make]/page.tsx", "yedek-parca/[make]/[model]/[category]/page.tsx", "marka/[manufacturer]/page.tsx"])
     assert.ok(existsSync(join(store, route)), route);
-  for (const route of ["automakers", "car-parts"]) assert.ok(!existsSync(join(store, route)), route);
+  for (const route of ["automakers", "car-parts", "kategori/[category]/[make]/[model]"]) assert.ok(!existsSync(join(store, route)), route);
 });
 
 test("a moved model address answers its successor, or the make page (#1519)", () => {
   assert.equal(movedModelPath({ make: "audi", model: "a5-fu2" }), "/yedek-parca/audi/a5-b10");
-  assert.equal(movedModelPath({ category: "fren", make: "audi", model: "a5-fu2" }), "/kategori/fren/audi/a5-b10");
+  assert.equal(movedModelPath({ category: "fren", make: "audi", model: "a5-fu2" }), "/yedek-parca/audi/a5-b10/fren");
   assert.equal(movedModelPath({ make: "dr", model: "dr-2019" }), "/yedek-parca/dr");
   for (const input of [{ category: "şanzıman", make: "audi", model: "a5-fu2" }, { make: "audi", model: "yok-2000" }, { make: "audi" }, { make: "audi", model: "a5-b10" }, { model: "a5-fu2" }])
     assert.equal(movedModelPath(input), undefined);

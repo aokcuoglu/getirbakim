@@ -98,7 +98,7 @@ export async function vehicleCategoryPathsQuery(minimum = minIndexableCategoryLi
       [...makes.values()].map(Number), makeSlugs.map((_, index) => index)] };
 }
 
-/** Turns the statement's rows into addresses: model × category (/kategori/<category>/<make>/<model>) and make × category (/kategori/<category>/<make>). */
+/** Turns the statement's rows into addresses: model × category (/yedek-parca/<make>/<model>/<category>) and make × category (/kategori/<category>/<make>). */
 export function vehicleCategoryPaths(rows: CategoryRow[], query: { units: Unit[]; makeSlugs: string[] }) {
   const model: string[] = [], make: string[] = [];
   for (const row of rows) {

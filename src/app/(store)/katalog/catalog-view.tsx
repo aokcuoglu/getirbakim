@@ -95,7 +95,7 @@ function CatalogFinder({compact,home,query,vehicle,unitCategory,unitNotes,catego
   <div className={cn("contents [&>button]:h-14 [&>button]:min-h-14 [&>button]:w-[320px] max-[850px]:[&>button]:w-[280px] max-[850px]:[&>button]:text-sm min-[600px]:max-[850px]:[&>button]:w-60 [&>button]:min-w-0 max-[600px]:[&>button]:w-full",compact?"[&>button]:h-12 [&>button]:min-h-12 [&>button]:text-sm":"min-[600px]:max-[768px]:[&>button]:mt-3 min-[600px]:max-[768px]:[&>button]:w-full!")}><GarageButton vehicle={vehicle} variant="catalog" unitCategory={unitCategory} unitNotes={unitNotes} categorySlug={categorySlug}/></div>
  </div>;
 }
-// Shared by /katalog, /kategori/{category}[/{make}[/{model}]] and /yedek-parca/{make}[/{model}]; `make` is the brand
+// Shared by /katalog, /kategori/{category}[/{make}], /yedek-parca/{make}[/{model}[/{category}]]; `make` is the brand
 // resolved from params.make, `model` the model page unit resolved from params.model (#639) and `plainTotal` a gated
 // listing's unfiltered count (model, model × category and make × category pages; #673).
 // /marka/{manufacturer} (#660) passes the manufacturer of params.manufacturer and its unfiltered count.
