@@ -28,6 +28,16 @@ export function nudgeAfterSearch(state: NudgeState, search: { id?: string; corre
   return { state: { ...state, searches: state.searches + 1, unclicked: state.unclicked + 1, shown: state.shown || show, lastId: search.id ?? state.lastId }, show };
 }
 
+/** Remembers the last search text counted (in memory): a re-render, a sort or a filter change shows the same search again and must not advance the counters. */
+export function createQueryGate() {
+  let last = "";
+  return (key: string) => {
+    if (key === last) return false;
+    last = key;
+    return true;
+  };
+}
+
 /** A product was opened from a search result: the run of unclicked searches starts over. */
 export const nudgeClicked = (state: NudgeState): NudgeState => state.unclicked === 0 ? state : { ...state, unclicked: 0 };
 

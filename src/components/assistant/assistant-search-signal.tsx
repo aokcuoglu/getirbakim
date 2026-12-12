@@ -2,18 +2,21 @@
 
 import { useEffect } from "react";
 import { productLink } from "@/components/search-click-beacon";
-import { nudgeAfterSearch, nudgeClicked, updateNudgeState } from "@/modules/search/assistant-nudge";
+import { createQueryGate, nudgeAfterSearch, nudgeClicked, updateNudgeState } from "@/modules/search/assistant-nudge";
 import { offerNudge } from "./launcher-store";
+
+const countsOnce = createQueryGate();
 
 /**
  * Tells the launcher about a search page (#1931): it counts the search and the product clicks in sessionStorage (counters
  * only) and, when the rules say so, offers the assistant. The query text is passed to the in-memory offer, never stored or sent.
  */
-export function AssistantSearchSignal({ query, corrected, empty, searchId }: { query: string; corrected: boolean; empty: boolean; searchId?: string }) {
+export function AssistantSearchSignal({ query, mode, corrected, empty, searchId }: { query: string; mode: "all" | "code"; corrected: boolean; empty: boolean; searchId?: string }) {
   useEffect(() => {
+    if (!countsOnce(`${mode}|${query.trim().toLocaleLowerCase("tr")}`)) return;
     const { show } = updateNudgeState(state => nudgeAfterSearch(state, { id: searchId, corrected, empty }));
     if (show) offerNudge({ query, path: window.location.pathname });
-  }, [query, corrected, empty, searchId]);
+  }, [query, mode, corrected, empty, searchId]);
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
       if (event.type === "auxclick" && event.button !== 1) return;

@@ -38,12 +38,20 @@ export function AssistantLauncher({ signedIn, accountEmail, vehicleLabel }: { si
 
   useEffect(() => {
     if (hidden) return;
-    const { search: rest, marked } = stripAssistantMarker(`?${search}`);
+    // The address is read here, not from the render's copy: a second run (strict mode) must see the marker already gone, or the draft is lost.
+    const { search: rest, marked } = stripAssistantMarker(window.location.search);
     if (!marked) return;
     window.history.replaceState(null, "", `${pathname}${rest}${window.location.hash}`);
     // The question a guest wrote before signing in comes back once (sessionStorage, this tab only).
     openAssistant({ prefill: takeAssistantDraft() });
   }, [hidden, pathname, search]);
+
+  // A new page ends an open panel (a link in the sign-in dialog, a link in an answer): it never stays over the page it was not opened on.
+  const openedOn = useRef(pathname);
+  useEffect(() => {
+    if (openedOn.current !== pathname) closeAssistant();
+    openedOn.current = pathname;
+  }, [pathname]);
 
   // The search callout belongs to the page it was offered on.
   useEffect(() => {
@@ -54,11 +62,14 @@ export function AssistantLauncher({ signedIn, accountEmail, vehicleLabel }: { si
 
   return <>
     <div className="assistant-launcher">
-      {nudge && !requested && <div role="region" aria-label="Parça Asistanı önerisi" className="grid w-64 max-w-[calc(100vw-32px)] gap-3 rounded-xl border border-border bg-white p-4 text-sm leading-5 text-foreground shadow-popover">
-        <p className="font-semibold">Aradığını bulamadın mı?</p>
-        <Button type="button" className={cn(storeButton({ intent: "primary", size: "md" }), "w-full")} onClick={() => openAssistant({ prefill: nudge.query })}>Parça Asistanı&apos;na sor</Button>
-        <Button type="button" className={cn(storeButton({ intent: "ghost", size: "md" }), "w-full")} onClick={dismissNudge}>Kapat</Button>
-      </div>}
+      {/* A polite live region that is always there, so the offer is announced when it appears; focus is never moved. Escape dismisses it from inside. */}
+      <div role="status" aria-live="polite" onKeyDown={event => { if (event.key === "Escape" && nudge) dismissNudge(); }}>
+        {nudge && !requested && <div className="grid w-64 max-w-[calc(100vw-32px)] gap-3 rounded-xl border border-border bg-white p-4 text-sm leading-5 text-foreground shadow-popover">
+          <p className="font-semibold">Aradığını bulamadın mı?</p>
+          <Button type="button" className={cn(storeButton({ intent: "secondary", size: "md" }), "w-full")} onClick={() => openAssistant({ prefill: nudge.query })}>Parça Asistanı&apos;na sor</Button>
+          <Button type="button" className={cn(storeButton({ intent: "ghost", size: "md" }), "w-full")} onClick={dismissNudge}>Kapat</Button>
+        </div>}
+      </div>
       <Button ref={button} type="button" aria-label="Parça Asistanı'nı aç" aria-haspopup="dialog" aria-busy={requested && !panel ? true : undefined}
         className={cn(storeButton({ intent: "primary", size: "lg" }), "assistant-launcher-button rounded-full")}
         onPointerEnter={assistantPanel.preload} onFocus={assistantPanel.preload} onClick={() => openAssistant()}>

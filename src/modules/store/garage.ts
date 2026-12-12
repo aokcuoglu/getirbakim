@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -33,13 +34,14 @@ async function accountGarage(accountId: string) {
  return (await db.query<{vehicle:unknown}>("SELECT vehicle FROM account_vehicles WHERE account_id=$1 ORDER BY selected_at DESC LIMIT $2",[accountId,ACCOUNT_LIMIT])).rows.flatMap(row=>parseGarageVehicle(row.vehicle) ?? []);
 }
 
-export async function currentVehicle() {
+/** The active vehicle; read once per request (the header, the launcher and the page ask for it). */
+export const currentVehicle = cache(async function currentVehicle() {
  const raw=(await cookies()).get(ACTIVE)?.value;
  if(raw===CLEARED) return null;
  try { const active=parseGarageVehicle(raw ? JSON.parse(raw) : null); if(active) return active; } catch {}
  const account=await signedInAccount();
  return account ? (await accountGarage(account.id))[0] ?? null : null;
-}
+})
 /** Saved vehicles, most recently selected first. */
 export async function savedVehicles(): Promise<{signedIn:boolean;vehicles:GarageEntry[]}> {
  const account=await signedInAccount();

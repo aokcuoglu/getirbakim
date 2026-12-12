@@ -83,9 +83,12 @@
      rides above the product page's buy bar and the compare bar on phones. The button's own utilities (lg size) would win over this layer, so the phone's round 44px icon is important. */
   @media (max-width: 600px) { .assistant-launcher-button { @apply size-11! min-h-11! p-0!; } }
   .assistant-launcher { @apply fixed flex flex-col items-end gap-3 right-[max(16px,env(safe-area-inset-right))] bottom-[max(16px,env(safe-area-inset-bottom))] z-40 print:hidden; }
+  /* Phones: above the compare bar (84px), the buy bar (88px) or both, and above either bar's error row. Later rules of equal weight win. */
+  body:has(.compare-bar) .assistant-launcher { @apply max-[600px]:bottom-[calc(84px+env(safe-area-inset-bottom))]; }
   body:has(.buy-bar) .assistant-launcher { @apply max-[600px]:bottom-[calc(88px+env(safe-area-inset-bottom))]; }
+  body:has(.buy-bar):has(.compare-bar) .assistant-launcher { @apply max-[600px]:bottom-[calc(144px+env(safe-area-inset-bottom))]; }
   body:has(.buy-bar [role=alert]) .assistant-launcher { @apply max-[600px]:bottom-[calc(136px+env(safe-area-inset-bottom))]; }
-  body:has(.compare-bar) .assistant-launcher { @apply bottom-[84px]; }
+  body:has(.buy-bar [role=alert]):has(.compare-bar) .assistant-launcher { @apply max-[600px]:bottom-[calc(192px+env(safe-area-inset-bottom))]; }
 
   /* PurchaseForm (every catalog card and the product page): the form, quantity select and submit button. Each
      `-product` modifier follows its base, so it wins where both set a property, as the merged class list did. */

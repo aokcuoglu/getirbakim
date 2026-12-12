@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { initialNudgeState, nudgeAfterSearch, nudgeClicked, nudgeFinished, readNudgeState, updateNudgeState, type NudgeState } from "../src/modules/search/assistant-nudge";
+import { createQueryGate, initialNudgeState, nudgeAfterSearch, nudgeClicked, nudgeFinished, readNudgeState, updateNudgeState, type NudgeState } from "../src/modules/search/assistant-nudge";
 
 const plain = (id: string) => ({ id, corrected: false, empty: false });
 
@@ -77,4 +77,15 @@ test("malformed or unavailable storage falls back to the initial state", () => {
   assert.deepEqual(readNudgeState(broken), initialNudgeState);
   assert.doesNotThrow(() => updateNudgeState(state => nudgeAfterSearch(state, plain("a")), broken));
   assert.deepEqual(readNudgeState(undefined), initialNudgeState);
+});
+
+test("the same search text counts once: sort and filter changes bring new ids but not a new search", () => {
+  const counts = createQueryGate();
+  let state: NudgeState = initialNudgeState;
+  for (const [key, id] of [["all|balata", "1"], ["all|balata", "2"], ["all|balata", "3"], ["all|balata", "4"]] as const) {
+    if (counts(key)) state = nudgeAfterSearch(state, { id, corrected: false, empty: false }).state;
+  }
+  assert.equal(state.searches, 1);
+  assert.equal(counts("code|balata"), true);
+  assert.equal(counts("all|balata"), true);
 });
