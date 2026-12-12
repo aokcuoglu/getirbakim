@@ -189,6 +189,10 @@ Dizinlenen sayfa hedefleri (yerel ölçüm 15 Kas 2026'ya göre; ürün ölçüt
 
 Eşikler: Core Web Vitals "iyi" oranı mobilde ≥ %75 (#642 açık iş); tarama `5xx` oranı < %1; haftalık dizine alınan sayfa artışı iki hafta üst üste düşerse inceleme açılır.
 
+### Eski site adresleri (#1939)
+
+Search Console'daki 404, yumuşak 404 ve 5xx örneklerinin tamamı bu alan adındaki önceki sitenin adresleridir (`/tr/...`, `/en/...`, `/part/<sayı>`, `/en/part/<sayı>` ve `/mirror`, `/glow-plugs` gibi tek parçalı İngilizce adlar); bizim yolumuz değildir. `src/proxy.ts`, `/tr`, `/en` önekli adreslere ve `/part/<sayı>` adresine `410 Gone` (+ `X-Robots-Tag: noindex`) döndürür (`src/modules/seo/legacy-gone.ts`; `npm run test:legacy-gone` uygulamanın hiçbir kök yolunun eşleşmediğini doğrular). Tek parçalı adlar genel olarak 410 yapılmaz (ileride sayfa olabilir); bilinmeyen adresin olağan 404'ü yeterlidir. `www` → kök `301` CloudFront'ta (uygulama değil) zaten var. Yayından sonra Search Console'da 404, yumuşak 404 ve 5xx raporlarında "Düzeltmeyi doğrula" çalıştırılır.
+
 ## 5. Açık işler ve ilgili belgeler
 
 - Açık iş kalemleri: #642 (HTML ağırlığı, Core Web Vitals), #646 (rehber/SSS), #676 (Ads + Pixel), #749 (çerez politikası ölçüm metni).
