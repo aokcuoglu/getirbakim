@@ -4,7 +4,7 @@ Mağazanın dizine açık ürün sayfalarından içeriği değişenler günde bi
 
 ## Nasıl çalışır
 
-- Kanca ya da kuyruk yok. `scripts/indexnow.ts` site haritasının 64 ürün parçasını **aynı SQL ölçütüyle** gezer (`indexableProductsSql`, `src/modules/seo/sitemap.server.ts`; #641 asgari içerik dahil).
+- Kanca ya da kuyruk yok. `scripts/indexnow.ts` site haritasının 64 ürün parçasını **aynı SQL ölçütüyle** gezer (`indexableProductsSql`, `src/modules/seo/sitemap.server.ts`; #641 asgari içerik dahil). Site haritası dosyaları yalnız stokta ve zenginleştirmeli alt kümeyi listeler (#1938, `tier`); IndexNow katmansız çağırır, yani dizine açık tüm ürünleri bildirmeye devam eder.
 - Her dizine açık ürün için bir içerik parmak izi hesaplanır ve `indexnow_urls` tablosundaki "son bildirilen durum" ile karşılaştırılır. Yalnız fark gönderilir; tablo yalnız başarılı gönderimden sonra yazılır.
 - Sync, yönetici eylemleri, eşleştirme ve zenginleştirme koduna dokunulmaz: hepsinin sonucu aynı sorguda göründüğü için tek noktadan yakalanır. IndexNow hatası bu akışları bozamaz.
 

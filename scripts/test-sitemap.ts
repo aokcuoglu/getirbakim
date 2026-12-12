@@ -7,8 +7,8 @@ import { contentSignals, hasAdminContent, hasMinimumContent, minimumContentSql, 
 import { absoluteUrl, categoryPath, makePath } from "../src/modules/seo/paths";
 import { productPath } from "../src/modules/seo/product-path";
 import { shownProductName } from "../src/modules/store/product-name";
-import { modelCategoryChunks, parseSitemapFile, pathChunk, productChunkRange, productChunks, renderSitemapIndex, renderUrlset, sitemapEnabled, sitemapFiles,
-  sitemapUrlLimit, staticPaths, withAncestors } from "../src/modules/seo/sitemap";
+import { listedProductTiers, modelCategoryChunks, parseSitemapFile, pathChunk, productChunkRange, productChunks, renderSitemapIndex, renderUrlset, sitemapEnabled, sitemapFiles,
+  sitemapUrlLimit, staticPaths, withAncestors, type ProductTier } from "../src/modules/seo/sitemap";
 import { siteUrl } from "../src/lib/site";
 import { legalLinks } from "../src/content/legal";
 import { guidePath, guides } from "../src/content/guides";
@@ -85,15 +85,22 @@ describe("sitemap helpers", () => {
   test("file names round-trip; unknown names are rejected", () => {
     const files = sitemapFiles();
     assert.equal(files.length, 10 + productChunks);
+    // Only the priority tier is listed (#1938): hubs first, then products-NN.xml; the rest tier's names parse to nothing.
+    assert.deepEqual(files.slice(0, 5), ["pages.xml", "categories.xml", "makes.xml", "manufacturers.xml", "models.xml"]);
+    assert.ok(files.slice(10).every(file => /^products-\d{2}\.xml$/.test(file)));
+    assert.ok(!files.some(file => file.includes("rest")));
+    assert.deepEqual(listedProductTiers, ["priority"]);
+    assert.equal(parseSitemapFile("products-rest-00.xml"), null);
+    assert.equal(parseSitemapFile("products-rest-63.xml"), null);
     assert.deepEqual(files.slice(0, 11), ["pages.xml", "categories.xml", "makes.xml", "manufacturers.xml", "models.xml", "model-categories-0.xml", "model-categories-1.xml", "model-categories-2.xml", "model-categories-3.xml", "make-categories.xml", "products-00.xml"]);
     assert.equal(files.at(-1), "products-63.xml");
-    assert.deepEqual(parseSitemapFile("products-07.xml"), { kind: "products", index: 7 });
+    assert.deepEqual(parseSitemapFile("products-07.xml"), { kind: "products", tier: "priority", index: 7 });
     assert.deepEqual(parseSitemapFile("manufacturers.xml"), { kind: "manufacturers" });
     assert.deepEqual(parseSitemapFile("models.xml"), { kind: "models" });
     assert.deepEqual(parseSitemapFile("model-categories-2.xml"), { kind: "modelCategories", index: 2 });
     assert.deepEqual(parseSitemapFile("make-categories.xml"), { kind: "makeCategories" });
     assert.deepEqual(files.map(file => parseSitemapFile(file)).filter(Boolean).length, files.length);
-    for (const bad of ["products-64.xml", "products-7.xml", "x.xml", "pages", "products-00.xml.gz", "model_categories.xml", "models", "model-categories.xml", "model-categories-4.xml", "model-categories-00.xml"]) assert.equal(parseSitemapFile(bad), null, bad);
+    for (const bad of ["products-64.xml", "products-7.xml", "x.xml", "pages", "products-00.xml.gz", "model_categories.xml", "models", "model-categories.xml", "model-categories-4.xml", "model-categories-00.xml", "products-rest-7.xml", "products-rest-64.xml", "products-rest.xml"]) assert.equal(parseSitemapFile(bad), null, bad);
   });
 
   test("XML is escaped and a file stops at the URL limit", () => {
@@ -153,7 +160,7 @@ describe("sitemap helpers", () => {
     assert.equal(makePath("alfa-romeo"), "/yedek-parca/alfa-romeo");
     assert.equal(absoluteUrl(siteUrl, "/katalog"), `${siteUrl}/katalog`);
     assert.equal(staticPaths[0].path, "");
-    assert.equal(staticPaths.length, 9 + guides.length + legalLinks.length);
+    assert.equal(staticPaths.length, 10 + guides.length + legalLinks.length);
     for (const guide of guides) assert.equal(staticPaths.find(page => page.path === guidePath(guide.slug))?.lastModified, guide.updated);
     for (const link of legalLinks) assert.match(staticPaths.find(page => page.path === `/${link.slug}`)?.lastModified ?? "", /^\d{4}-\d{2}-\d{2}/);
   });
@@ -187,10 +194,10 @@ describe("sitemap queries", () => {
   }
   // The page's price check (#1742): supplier rows that are for sale; store rows and unavailable cards skip it.
   const pagePriced = async (product: { id: string; source: string; unavailable?: boolean }) => product.source === "supplier" && !product.unavailable ? queries.productPriced(product.id) : true;
-  const allChunks = async () => {
+  const allChunks = async (tier?: ProductTier) => {
     const rows = [];
     for (let index = 0; index < productChunks; index++) {
-      const chunk = await queries.loadProductChunk(index);
+      const chunk = await queries.loadProductChunk(index, tier);
       const { from, to } = productChunkRange(index);
       for (const row of chunk) assert.ok(row.id >= from && row.id <= to, `${row.id} lies in file ${index}`);
       rows.push(...chunk);
@@ -315,6 +322,45 @@ describe("sitemap queries", () => {
     assert.equal(new Set(listed).size, listed.length);
     assert.deepEqual(listed.sort(), [ids.listed, ids.dinamik, ids.primary, ids.store, ids.fitOnly, ids.offerPrimary, ids.groupPrimary,
       ids.adminName, ids.adminDescription, ids.adminShort, ids.adminImage, ids.adminSpec, ids.adminRef, ids.adminVehicle, ids.adminSecondary].sort());
+  });
+
+  test("the priority tier is the in-stock, enriched subset; priority and rest are disjoint and together the untiered list (#1938)", async () => {
+    const setStock = (key: string, stok: number) => schema.pool.query(`UPDATE supplier_items SET stock_data=jsonb_build_object('stok',$2::int) WHERE id=$1`, [ids[key], stok]);
+    const split = async () => ({ priority: new Set((await allChunks("priority")).map(row => row.id)), rest: new Set((await allChunks("rest")).map(row => row.id)) });
+    const whole = new Set((await allChunks()).map(row => row.id));
+    const link = `INSERT INTO product_enrichment_shared_links(supplier_item_id,supplier_code,supplier_brand,donor_item_id,donor_oem,status,imported_at) VALUES($1,'FEB 175566','FEBI',$2,'','complete',now())`;
+    try {
+      let tiers = await split();
+      assert.ok(tiers.priority.has(ids.listed), "enriched and in stock");
+      assert.ok(tiers.priority.has(ids.store), "a store row in stock");
+      assert.ok(tiers.rest.has(ids.primary), "in stock but only a supplier OEM, no enrichment");
+      assert.ok(tiers.rest.has(ids.fitOnly), "description fitment only");
+      assert.ok(tiers.rest.has(ids.adminName), "admin content only");
+      // Enriched but no supplier has it in stock: indexable, so still in the untiered list, but not a priority page.
+      await setStock("listed", 0);
+      tiers = await split();
+      assert.ok(tiers.rest.has(ids.listed) && !tiers.priority.has(ids.listed));
+      // A grouped primary out of stock whose offer is in stock counts as in stock; both out leaves it in the rest.
+      await schema.pool.query(link, [ids.offerPrimary, ids.listed]);
+      await setStock("offerPrimary", 0);
+      tiers = await split();
+      assert.ok(tiers.priority.has(ids.offerPrimary), "the in-stock offer carries the primary");
+      await setStock("offerSecondary", 0);
+      assert.ok((await split()).rest.has(ids.offerPrimary));
+      await schema.pool.query("UPDATE store_products SET stock=0 WHERE id=$1", [ids.store]);
+      tiers = await split();
+      assert.ok(tiers.rest.has(ids.store) && !tiers.priority.has(ids.store));
+      for (const [tier, set] of Object.entries(tiers)) for (const id of set) assert.ok(whole.has(id), `${tier} ${id} is indexable`);
+      assert.equal([...tiers.priority].filter(id => tiers.rest.has(id)).length, 0, "disjoint");
+      assert.deepEqual([...tiers.priority, ...tiers.rest].sort(), [...(await allChunks()).map(row => row.id)].sort(), "together the untiered list");
+    } finally {
+      await schema.pool.query(`UPDATE supplier_items SET stock_data='{"stok":2}'`);
+      await schema.pool.query("UPDATE store_products SET stock=3");
+      await schema.pool.query("DELETE FROM product_enrichment_shared_links WHERE supplier_item_id=$1", [ids.offerPrimary]);
+    }
+    const untiered = queries.indexableProductsSql({ supplier: "i.id", store: "p.id" });
+    assert.ok(!untiered.includes("commerce_supplier_in_stock") && !untiered.includes("p.stock"), "IndexNow and the feed see every indexable page");
+    assert.ok(queries.indexableProductsSql({ supplier: "i.id", store: "p.id" }, { tier: "priority" }).includes("commerce_supplier_in_stock"));
   });
 
   test("a supplier row without a price is not listed and its page is noindex (#1742)", async () => {

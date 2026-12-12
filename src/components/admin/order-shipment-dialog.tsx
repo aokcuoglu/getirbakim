@@ -53,7 +53,7 @@ export function OrderShipmentDialog({ orderId, number, back, mode, initial, reci
       </DialogHeader>
       {recipient && <>{recipient}<Separator/></>}
       {tabs ? <Tabs defaultValue={blocked ? "manual" : "geliver"} className="min-w-0">
-        <TabsList>
+        <TabsList variant="line">
           <TabsTrigger value="geliver">Geliver etiketi</TabsTrigger>
           <TabsTrigger value="manual" disabled={labelPending}>Elle giriş</TabsTrigger>
         </TabsList>

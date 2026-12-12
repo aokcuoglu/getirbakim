@@ -2,7 +2,8 @@
 import { useEffect } from "react";
 import { searchClickKey, searchClickTracker } from "@/modules/search/click-beacon";
 
-const productLink = "[data-catalog-page] a[href^='/urun/']";
+/** A product link in the results of a search page. */
+export const productLink = "[data-catalog-page] a[href^='/urun/']";
 
 /**
  * Reports the first product opened from a counted search's results (#1866). Not consent-gated: the server keeps only a

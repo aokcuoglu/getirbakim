@@ -55,7 +55,7 @@ export default async function Reviews({ searchParams }: { searchParams: Promise<
     {params.error && params.error !== "delete" && <Alert variant="destructive" role="alert"><CircleAlert aria-hidden="true"/><AlertDescription>Değerlendirme güncellenemedi: ret nedeni zorunlu ya da kayıt değişmiş olabilir. Listeyi yenile.</AlertDescription></Alert>}
 
     <Tabs value={status}><ScrollArea className="pb-2">
-      <TabsList aria-label="Değerlendirme durumları" activateOnFocus={false}>
+      <TabsList variant="line" aria-label="Değerlendirme durumları" activateOnFocus={false}>
         {filters.map(({ key, label }) => <TabsTrigger key={key} value={key} nativeButton={false} render={<Link href={tabHref(key)} scroll={false}/>}>
           {label}<Badge variant="secondary" className="tabular-nums">{formatNumber(counts[key])}</Badge>
         </TabsTrigger>)}

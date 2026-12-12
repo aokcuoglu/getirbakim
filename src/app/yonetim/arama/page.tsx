@@ -149,7 +149,7 @@ export default async function SearchAnalytics({ searchParams }: { searchParams: 
     </section>}
 
     <Tabs value={tab}><ScrollArea className="pb-2">
-      <TabsList aria-label="Arama görünümleri" activateOnFocus={false}>
+      <TabsList variant="line" aria-label="Arama görünümleri" activateOnFocus={false}>
         {tabs.map(({ key, label }) => <TabsTrigger key={key} value={key} nativeButton={false} render={<Link href={href(key, days)} scroll={false}/>}>
           {label}{key === "suggestions" && pending > 0 && <Badge variant="secondary" className="tabular-nums">{formatNumber(pending)}</Badge>}
         </TabsTrigger>)}

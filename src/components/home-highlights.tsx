@@ -4,6 +4,7 @@ import Link from "next/link";
 import { StoreIcon } from "@/components/site/store-icon";
 import { IntentLink } from "@/components/intent-link";
 import { MaintenanceRobotBanner } from "@/components/maintenance-robot-banner";
+import { OilGuideBanner } from "@/components/oil-guide-banner";
 import { homeFeatured, homeTrust, type HomeTrustIcon } from "@/content/home";
 import { catalogPath, categoryPath } from "@/modules/seo/paths";
 
@@ -12,12 +13,12 @@ const icons: Record<HomeTrustIcon, ComponentProps<typeof StoreIcon>["name"]> = {
 /** Three policy-backed facts under the hero; phones show the titles only, one per row. */
 export function HomeTrustLine() {
   return <div className="border-b border-border bg-white">
-    <ul aria-label="Alışveriş bilgileri" className="mx-auto grid w-full max-w-[1350px] grid-cols-3 gap-4 px-[15px] max-md:grid-cols-1 max-md:gap-0">
+    <ul aria-label="Alışveriş bilgileri" className="mx-auto grid w-full max-w-[1350px] grid-cols-3 gap-4 px-[15px] max-md:gap-2 max-md:py-3">
       {homeTrust.map(({ icon, title, text, href }) => {
         return <li key={icon}>
-          <Link href={href} prefetch={false} className="flex min-h-11 items-center gap-3 py-4 text-foreground hover:text-primary max-md:py-2 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-primary"><StoreIcon name={icons[icon]} size={20}/></span>
-            <span className="min-w-0"><strong className="block text-sm leading-5 font-bold">{title}</strong><span className="block text-[13px] leading-[18px] text-muted-foreground max-md:hidden">{text}</span></span>
+          <Link href={href} prefetch={false} className="flex min-h-11 items-center gap-3 py-4 text-foreground hover:text-primary max-md:h-full max-md:flex-col max-md:justify-center max-md:gap-1.5 max-md:rounded-xl max-md:bg-tint max-md:px-1.5 max-md:py-3 max-md:text-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-primary max-md:size-8 max-md:rounded-lg"><StoreIcon name={icons[icon]} size={20}/></span>
+            <span className="min-w-0"><strong className="block text-sm leading-5 font-bold max-md:text-xs max-md:leading-4 max-md:font-semibold">{title}</strong><span className="block text-[13px] leading-[18px] text-muted-foreground max-md:hidden">{text}</span></span>
           </Link>
         </li>;
       })}
@@ -27,7 +28,7 @@ export function HomeTrustLine() {
 
 type Category = { id: number; slug: string };
 
-/** The banner plus two static category cards; no carousel. */
+/** The banner plus two static category cards and the full-width engine oil guide row; no carousel. */
 export function HomeFeaturedCards({ categories }: { categories: Category[] }) {
   return <section aria-label="Öne çıkanlar" className="grid grid-cols-2 gap-4 xl:grid-cols-[2fr_1fr_1fr]">
     <div className="col-span-2 min-w-0 xl:col-span-1"><MaintenanceRobotBanner/></div>
@@ -43,5 +44,6 @@ export function HomeFeaturedCards({ categories }: { categories: Category[] }) {
         <div className="absolute inset-x-0 bottom-5 z-[1] px-5 [text-shadow:1px_1px_2px_black] max-md:bottom-3 max-md:px-3"><h2 className="mb-1 font-display text-xl leading-[26px] font-extrabold tracking-[-.02em] italic max-md:text-base max-md:leading-5">{card.title}</h2><p className="text-sm leading-5 max-md:hidden">{card.description}</p></div>
       </IntentLink>;
     })}
+    <div className="col-span-2 min-w-0 xl:col-span-3"><OilGuideBanner/></div>
   </section>;
 }

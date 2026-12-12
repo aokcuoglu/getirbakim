@@ -7,7 +7,7 @@ import {money,servicePrice} from "./money";
 import {displaySpecifications,translateSpecificationValue,type CardSpecification} from "./specification-translations";
 import {campaignEndText,listPrice,saleUntil} from "./best-offer";
 import {campaignWindowText,shownReference} from "./discount-rule";
-import {brandedPartName,shopperPartName,vehicleFitLine} from "./shopper-name";
+import {brandedPartName,shopperPartName,vehicleFitLine,vehiclePartTitle} from "./shopper-name";
 import {productPath} from "@/modules/seo/product-path";
 import {catalogPath,categoryPath} from "@/modules/seo/paths";
 
@@ -40,13 +40,13 @@ export type ListingCardModel={
  id:string;
  /** The offer the cart adds: a grouped listing's chosen offer, else the product. */
  purchaseId:string;
- /** `name` is the shopper's part name (#1844), `title` the card title (the same name: the garage vehicle is the `fitLine`). */
+ /** `name` is the shopper's part name (#1844), `title` the card title: the part name, with the vehicle before it on a vehicle page or for a product that fits the garage vehicle (#1936). */
  name:string;href:string;title:string;brand:string;
  logo?:ManufacturerLogo;image?:string;art?:string;
  /** The REPXPERT brand class (Premium, Budget, …) and its Turkish label. */
  brandClass?:string;brandClassLabel?:string;
  fit:"match"|"listed"|null;
- /** "‹araç› ile uyumlu", only when the product is linked to the garage vehicle's engine type (#1864). */
+ /** "‹araç› ile uyumlu", only when the product is linked to the garage vehicle's engine type and the title does not name the vehicle (#1864, #1936). */
  fitLine?:string;
  /** "Yalnız: <series>" when the product fits only some of a model page unit's series (#1702). */
  seriesNote?:string;
@@ -74,13 +74,16 @@ type CardDetails={specifications:[string,string][];card:CardSpecification[];vehi
  * The card of a listing row. `discountPercent` is set only for an approved service account (its prices; 0 still marks
  * the price as the service's own). `art` is the category's drawing when there is no image.
  */
-export function listingCardModel({product:p,details,image,logo,discountPercent,art,fitsVehicle=false,vehicleChecked=false,seriesNote,bulbType,categoryName,titleVehicle}:{
+export function listingCardModel({product:p,details,image,logo,discountPercent,art,fitsVehicle=false,vehicleChecked=false,seriesNote,bulbType,categoryName,titleVehicle,pageVehicle}:{
  product:CatalogProduct;details?:CardDetails;image?:CatalogProductImage;logo?:ManufacturerLogo;discountPercent?:number;art?:string;
  fitsVehicle?:boolean;vehicleChecked?:boolean;seriesNote?:string;bulbType?:string;
  /** The product's category name (its enrichment's leaf) and the garage vehicle its fit line names (#1864). */
  categoryName?:string;titleVehicle?:string|null;
+ /** The vehicle a model page or model × category page is about ("Renault Clio 5 (2019–)"); every card of it names it (#1936). */
+ pageVehicle?:string;
 }):ListingCardModel{
  const partName=shopperPartName(p,{curatedName:details?.curatedName,categoryName});
+ const titleVehicleName=pageVehicle??(fitsVehicle&&titleVehicle?titleVehicle:null);
  const discounted=discountPercent!==undefined,discount=discountPercent??0;
  const specifications=details?.specifications??([["Üretici",p.display_brand],...(p.oem?[["OEM",p.oem]]:[])] as [string,string][]);
  // The card's rows: raw key plus Turkish label and value, translated on the server (#700).
@@ -96,9 +99,9 @@ export function listingCardModel({product:p,details,image,logo,discountPercent,a
  const campaignEnd=priceMuted||reference||listPrice(p)===null?null:saleUntil(p);
  return {
   id:p.id,purchaseId:p.offer_id??p.id,name:partName,href:productPath(p),
-  // No manufacturer part number on a card (#1844); a fitting garage vehicle is the fit line, not part of the title (#1864).
-  title:partName,brand:p.display_brand,
-  ...(fitsVehicle&&vehicleFitLine(titleVehicle)&&{fitLine:vehicleFitLine(titleVehicle) as string}),
+  // No manufacturer part number and no brand on a card (#1844); the vehicle leads the title (#1936), so then there is no fit line.
+  title:vehiclePartTitle(partName,titleVehicleName),brand:p.display_brand,
+  ...(!titleVehicleName&&fitsVehicle&&vehicleFitLine(titleVehicle)&&{fitLine:vehicleFitLine(titleVehicle) as string}),
   ...(logo&&{logo}),...(image&&{image:image.src}),...(art&&{art}),
   ...(brandClass&&{brandClass,brandClassLabel:translateSpecificationValue(brandClass)}),
   fit:cardFitBadge({fitsVehicle,vehicleSpecific:Boolean(details?.vehicleSpecific),vehicleChecked}),

@@ -1,5 +1,7 @@
 import type { CatalogQuery } from "@/modules/store/catalog-query";
+import {assistantEnabled} from "@/modules/search/assistant";
 import {AssistantAskLink} from "@/components/assistant-ask-link";
+import {AssistantSearchSignal} from "@/components/assistant/assistant-search-signal";
 import { Fragment } from "react";
 import Link from "next/link";
 import { minSearchLength } from "@/modules/search/min-length";
@@ -17,6 +19,7 @@ import { currentAccount } from "@/modules/auth/session";
 import { currentVehicle } from "@/modules/store/garage";
 import { garageModelQuery,listingGarageScope } from "@/modules/store/garage-model-scope";
 import { garageModelPage } from "@/modules/store/garage-model-page.server";
+import { garageCategoryLink } from "@/modules/store/garage-landing.server";
 import { garageTitleVehicle } from "@/modules/store/shopper-vehicle.server";
 import { GarageButton } from "@/components/garage/garage-button";
 import { CatalogSidebar,CatalogResults,CatalogFilterSheet } from "@/components/catalog-controls";
@@ -46,7 +49,9 @@ import {getVehicleOilSpec} from "@/modules/store/vehicle-oil.server";
 import {engineOilCategoryId,oilFilterParam,parseOilFilters,type OilFilter} from "@/modules/store/vehicle-oil";
 import {JsonLd} from "@/components/json-ld";
 import {breadcrumbJsonLd,catalogTrail,collectionJsonLd} from "@/modules/seo/structured-data";
-import {listingPath,listingUrl,makePath} from "@/modules/seo/paths";
+import {listingPath,listingUrl} from "@/modules/seo/paths";
+import {popularMakeHref} from "@/modules/seo/make-category-link";
+import {cachedMakeCategoryPaths} from "@/modules/seo/sitemap-cache";
 import {vehicleCategoryHeading,vehicleCategoryTexts} from "@/modules/seo/meta-text";
 import {productPath} from "@/modules/seo/product-path";
 import {catalogCardTitle} from "@/modules/store/product-override-display";
@@ -56,7 +61,7 @@ import {SearchClickBeacon} from "@/components/search-click-beacon";
 import {catalogItem} from "@/modules/analytics/events";
 import {legacyCategoryIds} from "@/modules/store/category-tree";
 import {bulbCategory,bulbTypeFromSpecifications} from "@/modules/store/bulb-type";
-import {generationPickCategory,generationPickNotes,type GenerationPickNotes} from "@/modules/store/generation-pick";
+import {BudgetExceeded,generationPickCategory,withinBudget,generationPickNotes,type GenerationPickNotes} from "@/modules/store/generation-pick";
 import {categoryModelSections,listingSeriesNotes} from "@/modules/store/generation-pick.server";
 import {listingViewIndexable,manufacturerTexts,manufacturerTrail} from "@/modules/store/manufacturers";
 import {scopeCategoryCounts} from "@/modules/store/listing-categories.server";
@@ -93,7 +98,7 @@ function CatalogFinder({compact,home,query,vehicle,unitCategory,unitNotes,catego
   <div className={cn("contents [&>button]:h-14 [&>button]:min-h-14 [&>button]:w-[320px] max-[850px]:[&>button]:w-[280px] max-[850px]:[&>button]:text-sm min-[600px]:max-[850px]:[&>button]:w-60 [&>button]:min-w-0 max-[600px]:[&>button]:w-full",compact?"[&>button]:h-12 [&>button]:min-h-12 [&>button]:text-sm":"min-[600px]:max-[768px]:[&>button]:mt-3 min-[600px]:max-[768px]:[&>button]:w-full!")}><GarageButton vehicle={vehicle} variant="catalog" unitCategory={unitCategory} unitNotes={unitNotes} categorySlug={categorySlug}/></div>
  </div>;
 }
-// Shared by /katalog, /kategori/{category}[/{make}[/{model}]] and /yedek-parca/{make}[/{model}]; `make` is the brand
+// Shared by /katalog, /kategori/{category}[/{make}], /yedek-parca/{make}[/{model}[/{category}]]; `make` is the brand
 // resolved from params.make, `model` the model page unit resolved from params.model (#639) and `plainTotal` a gated
 // listing's unfiltered count (model, model × category and make × category pages; #673).
 // /marka/{manufacturer} (#660) passes the manufacturer of params.manufacturer and its unfiltered count.
@@ -118,6 +123,14 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
  const autoFits=fitMode.autoFits;
  // A maintenance-kit search ("clio 6 bakım seti") shows the Bakım Robotu block above its first page (#1862); other searches read nothing extra.
  const kitIntent=isPlainSearch(params)&&askedFirstPage?kitSearchIntent(params.q!,params.searchBy==="code"?"code":"all"):null;
+ // A garage vehicle saved without an engine cannot be checked here: its model or make page for this category is offered (#1936).
+ // The lookup runs beside the listing reads and is given 300 ms, so the optional link never delays the page.
+ const vehicleLinkLookup=!otherModel&&!modelYear&&fitMode.noFitNote&&vehicle&&!vehicleTypeId&&category
+  ?withinBudget(garageCategoryLink({category:category.slug,categoryName:category.name,vehicle}),300,null,reason=>{if(!(reason instanceof BudgetExceeded))console.error("garage category link failed",reason);})
+  :null;
+ // A category page's popular-make chips link the make × category page when it is indexed (#1938): the addresses the sitemap lists, from its
+ // data cache, given 300 ms; a cold or slow read leaves the chips on the make page.
+ const makeCategoryLookup=category&&!params.q&&!make?withinBudget(cachedMakeCategoryPaths().then(paths=>new Set(paths)),300,null,reason=>{if(!(reason instanceof BudgetExceeded))console.error("make x category addresses could not be read",reason);}):null;
  const listing=async(query:CatalogQuery)=>Promise.all([browseProducts(query,{vehicleTypeId}),catalogFacets(query,{vehicleTypeId})]);
  const keepsMixed=keepsIndependent(fitSettings,categories,category?.id);
  const [[fitsResult,fitsFacets],account,vehicleBrands,oilSpec,kitTarget,garagePage,ownFits]=await Promise.all([listing(autoFits?{...params,fits:"vehicle"}:params),currentAccount(),getVehicleBrands(),getVehicleOilSpec(vehicleTypeId),kitIntent?kitSearchTarget(kitIntent,vehicle,resolvedVehicle):null,otherModel?garageModelPage(resolvedVehicle!.modelId!).catch(error=>{console.error("garage model page link failed",error);return null;}):null,autoFits&&keepsMixed&&vehicleTypeId?vehicleOwnFitCount(params,vehicleTypeId):0]);
@@ -198,9 +211,11 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
  const fitNoteClass="mb-4 flex items-start gap-2.5 rounded-xl border border-border bg-tint px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground";
  const unverifiedNote=params.fits==="unverified"&&<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span><strong>{vehicleName}</strong> için uyumluluğu doğrulanmamış {result.total.toLocaleString("tr-TR")} ürün listeleniyor. Aracına uyup uymadığı doğrulanmadı; OEM numarasıyla kontrol et. <Link className="font-semibold text-primary hover:underline" href={listingHref({fits:undefined})}>Aracıma uyanlara dön</Link></span></p>;
  // The shopper's part name falls back to the enrichment's category (#1844); a fitting card names the garage vehicle on its fit line (#1864).
+ // Every card of a model page names the vehicle in its title, as the heading does (#1936).
+ const pageVehicle=modelLabels&&model?withModelYears(modelLabels.name,vehicleModelGroupYears(model,"")):undefined;
  const titleVehicle=vehicleTypeId?await garageTitleVehicle(vehicle):null;
  const leafName=(id?:number)=>id?categoryPath(categories,id).at(-1)?.name:undefined;
- const card=(product:(typeof products)[number])=><CatalogProduct key={product.id} product={product} details={details.get(product.id)} image={images.get(product.id)} logo={logos.get(product.display_brand)} account={account} fitsVehicle={fitting.has(product.id)} vehicleChecked={Boolean(vehicleTypeId)} seriesNote={seriesNotes.get(product.id)} bulbType={bulbPage?bulbTypeFromSpecifications(details.get(product.id)?.specifications??[])??undefined:undefined} categoryName={leafName(details.get(product.id)?.categoryId)} titleVehicle={titleVehicle}/>;
+ const card=(product:(typeof products)[number])=><CatalogProduct key={product.id} product={product} details={details.get(product.id)} image={images.get(product.id)} logo={logos.get(product.display_brand)} account={account} fitsVehicle={fitting.has(product.id)} vehicleChecked={Boolean(vehicleTypeId)} seriesNote={seriesNotes.get(product.id)} bulbType={bulbPage?bulbTypeFromSpecifications(details.get(product.id)?.specifications??[])??undefined:undefined} categoryName={leafName(details.get(product.id)?.categoryId)} titleVehicle={titleVehicle} pageVehicle={pageVehicle}/>;
  // Chips name a selected value the facets no longer offer the way the sidebar would.
  const chipFacets=withSelectedOptions(facetData.attributes,selectedAttributes(params));
  const chips=activeFilters(params,chipFacets,{vehicleName:vehicleName||undefined}).map(item=>({key:item.key,label:item.label,href:listingHref(item.remove)}));
@@ -211,9 +226,12 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
  // The garage vehicle belongs to another model than this model page (#1903): say the list is the model's and offer the two ways on.
  const modelNote=otherModel&&modelName&&<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span>Garajındaki araç: <strong>{vehicleName}</strong>. Bu sayfa <strong>{modelName}</strong> için; liste garaj aracına göre daraltılmadı.
   <span className="flex flex-wrap items-center gap-x-4"><GarageButton vehicle={shown} variant="product" label={unitCategory?"Bu modelin aracını seç":"Bu modelin motorunu seç"} initialQuery={garageModelQuery(makeName!,modelLabels!.model)} searchFirst unitCategory={unitCategory} unitNotes={unitNotes} categorySlug={fitCategory}/>{garagePage&&<Link className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline" href={garagePage}>Garaj aracına göre göster</Link>}</span></span></p>;
+ const indexableMakeCategories=await makeCategoryLookup;
+ const foundLink=await vehicleLinkLookup;
+ const vehicleLink=foundLink&&foundLink.href!==listingPath({makeSlug:params.make,modelSlug,categorySlug:category?.slug})?foundLink:null;
  const fitNote=!otherModel&&!modelYear&&fitMode.noFitNote&&vehicle&&!result.searchTooShort&&(vehicleTypeId
   ?!(params.fits||narrowed)&&products.length>0&&!result.vehicleScope&&<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span>Bu listede garajındaki <strong>{vehicleName}</strong> aracına bağlı ürün bulunamadı. Ürünlerin uyumunu ürün sayfasında veya OEM numarasıyla kontrol et.</span></p>
-  :<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span>Garajındaki <strong>{vehicleName}</strong> için uyum kontrolü yapılamıyor; aracını marka ve modelden seçersen uyan ürünleri gösterebiliriz.</span></p>);
+  :<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span>Garajındaki <strong>{vehicleName}</strong> için uyum kontrolü yapılamıyor; aracını marka ve modelden seçersen uyan ürünleri gösterebiliriz.{vehicleLink&&<> <Link className="font-semibold text-primary hover:underline" href={vehicleLink.href}>{vehicleLink.text}</Link></>}</span></p>);
  const oilBanner=oilSpec&&oilListing&&vehicleName&&<VehicleOilBanner spec={oilSpec} vehicleName={vehicleName} active={oilFilters} total={result.total}
   href={(filters:OilFilter[])=>listingHref({oil:oilFilterParam(new Set(filters))})}/>;
  const correction=result.correctedQuery&&<p className="mb-4 rounded-[5px] border border-border bg-tint px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground" role="status">“{params.q}” için sonuç bulunamadı, <strong>“{result.correctedQuery}”</strong> için sonuçlar gösteriliyor.</p>;
@@ -250,6 +268,7 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
    </section>
    <JsonLd data={breadcrumbJsonLd(trail,siteUrl)}/><JsonLd data={collection}/><TrackItemList listId={category?.slug??params.make??(manufacturerSlug&&`marka-${manufacturerSlug}`)??"katalog"} listName={title} searchTerm={params.q} items={products.flatMap((product,index)=>product.price_kurus===null||product.unavailable?[]:[catalogItem({id:product.id,name:catalogCardTitle(product,details.get(product.id)?.partNumber),brand:product.display_brand,category:category?.name},servicePrice(product.price_kurus,account?.approved&&account.role==="service"?account.discount_percent:0),{index})])}/>
    {params.q?.trim()&&<SearchClickBeacon query={params.q} mode={params.searchBy==="code"?"code":"all"} searchId={searchId}/>}
+   {params.q?.trim()&&result.page===1&&assistantEnabled()&&<AssistantSearchSignal query={params.q} mode={params.searchBy==="code"?"code":"all"} corrected={Boolean(result.correctedQuery)} empty={products.length===0} searchId={searchId}/>}
    <CatalogStickyFinder>{finder(true)}</CatalogStickyFinder>
    {/* Phones (≤768px) put the products before the introduction and the popular makes, the DOM order staying (#878). */}
    <section className="mx-auto w-[calc(100%-30px)] max-w-[1320px] pb-[50px] max-[768px]:flex max-[768px]:flex-col">
@@ -261,10 +280,10 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
     {/* On phones the products show before the introduction, the DOM order staying: a keyboard or screen reader user skips to them.
      Not `sr-only`: globals.css's .sr-only clips with clip: rect(0,0,0,0), which `not-sr-only` does not undo. */}
     <a href="#urunler" className="absolute size-px overflow-hidden whitespace-nowrap [clip-path:inset(50%)] focus:static focus:mb-4 focus:inline-block focus:size-auto focus:self-start focus:overflow-visible focus:rounded-md focus:border focus:border-border focus:bg-white focus:px-4 focus:py-3 focus:font-medium focus:text-primary focus:[clip-path:none] focus-visible:outline-2 focus-visible:outline-ring">Ürünlere geç</a>
-    {!params.q&&<div className="mb-4 pb-[26px] max-[768px]:order-2 max-[768px]:pb-4"><h2 className="mb-3 font-display text-[23px] leading-[29px] font-extrabold tracking-[-.02em] italic max-[768px]:text-xl max-[768px]:leading-[26px]">{manufacturerCopy?manufacturerCopy.heading:modelName&&parts?vehicleCategoryHeading(modelName,parts,"model"):makeName&&parts&&!model?vehicleCategoryHeading(makeName,parts,"make"):modelName?`${modelName} için yedek parçaları keşfet`:make&&!category?`${makeName} araçlar için yedek parçaları keşfet`:category?.id===269?"Aracın için ön ve arka fren disklerini keşfet":category?category.name+" ürünlerini keşfet":"Aracına uygun yedek parçayı bul"}</h2><p className="text-[13px] leading-[18px]">{intro}</p>{model&&modelName&&!category&&<VehicleModelSummary name={modelName} model={model} vehicle={shown}/>}</div>}
+    {!params.q&&<div className="mb-4 pb-[26px] max-[768px]:order-2 max-[768px]:pb-4"><h2 className="mb-3 font-display text-[23px] leading-[29px] font-extrabold tracking-[-.02em] italic max-[768px]:text-xl max-[768px]:leading-[26px]">{manufacturerCopy?manufacturerCopy.heading:modelName&&parts?vehicleCategoryHeading(modelName,parts,"model"):makeName&&parts&&!model?vehicleCategoryHeading(makeName,parts,"make"):modelName?`${modelName} için yedek parçaları keşfet`:make&&!category?`${makeName} araçlar için yedek parçaları keşfet`:category?.id===269?"Aracın için ön ve arka fren disklerini keşfet":category?category.name+" ürünlerini keşfet":"Aracına uygun yedek parçayı bul"}</h2><p className="text-[13px] leading-[18px]">{intro}</p>{category&&category.path.includes(engineOilCategoryId)&&<Link href="/motor-yagi-rehberi" className="mt-4 flex w-fit items-center gap-2 rounded-full bg-accent px-4 py-2 text-[13px] font-semibold text-accent-foreground hover:bg-selected">Hangi yağı alacağından emin değil misin? Motor yağı rehberine bak<span aria-hidden="true">›</span></Link>}{model&&modelName&&!category&&<VehicleModelSummary name={modelName} model={model} vehicle={shown}/>}</div>}
     {make&&!model&&!category&&!params.q&&!filtered&&<VehicleModelList brandId={make.id} makeName={makeName!} makeSlug={params.make!}/>}
     {categoryModels.length>0&&unitCategory&&<VehicleModelListView makeSlug={params.make!} categorySlug={category!.slug} sections={categoryModels} className="max-[768px]:order-2"/>}
-    {!params.q&&!make&&<section className="mb-8 max-[768px]:order-2 max-[768px]:mb-6" aria-label="Popüler araç markaları"><h2 className="mb-[15px] font-display text-xl leading-7 font-extrabold tracking-[-.02em] italic">Popüler araç markaları</h2><ul className="flex flex-wrap gap-2">{popularMakes.map(make=><li key={make.id}><Link prefetch={false} className="make-list-item" href={makePath(vehicleBrandSlug(make.name))}>{vehicleMakeLabel(make.name)}</Link></li>)}</ul></section>}
+    {!params.q&&!make&&<section className="mb-8 max-[768px]:order-2 max-[768px]:mb-6" aria-label="Popüler araç markaları"><h2 className="mb-[15px] font-display text-xl leading-7 font-extrabold tracking-[-.02em] italic">Popüler araç markaları</h2><ul className="flex flex-wrap gap-2">{popularMakes.map(make=><li key={make.id}><Link prefetch={false} className="make-list-item" href={popularMakeHref(vehicleBrandSlug(make.name),category?.slug,indexableMakeCategories)}>{vehicleMakeLabel(make.name)}</Link></li>)}</ul></section>}
     <div id="urunler" tabIndex={-1} className="grid scroll-mt-4 grid-cols-[304px_minmax(0,1fr)] items-start gap-8 outline-none max-[768px]:order-1 max-[768px]:mb-8 max-[768px]:grid-cols-1 max-[768px]:gap-5">
      <CatalogSidebar branch={manufacturer?null:sidebarBranch} listed={scopeCounts&&[...scopeCounts.keys()]} brands={facetData.brands} facets={facetData.attributes} params={params}/>
      <div className="min-w-0">
@@ -282,7 +301,7 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
        <Button className={cn(storeButton({intent:"outline",size:"lg"}),"mt-6")} variant="outline" nativeButton={false} render={<Link href={listingHref({fits:"unverified",sort:undefined})}/>}>Tümünü göster ({unverifiedTotal.toLocaleString("tr-TR")})</Button>
       </section>}>
       {products.length ? products.map(card) :
-       <div className="col-span-full min-h-[300px] rounded-md border border-border px-6 py-16 text-center"><StoreIcon name="search" size={38} className="mx-auto mb-5 text-muted-foreground"/><h2 className="mb-3 text-[22px] leading-[30px] font-semibold">{params.fits==="unverified" ? "Bu listede uyumluluğu doğrulanmamış ürün yok." : params.fits ? "Bu listede aracına bağlı ürün bulunamadı." : params.oil ? "Aracının yağ önerisine uyan ürün bulunamadı." : filtered ? "Aramana uygun ürün bulunamadı." : "Bu kategoride şu an ürün bulunmuyor."}</h2><p className="mb-6 text-sm leading-[22px] text-muted-foreground">{params.fits==="unverified" ? "Aracına uyan ürünlere dönebilir veya filtreleri temizleyebilirsin." : params.fits ? "Tüm ürünlerde OEM numarasıyla arayabilir veya araç filtresini kaldırabilirsin." : params.oil ? "Yağ filtrelerinden birini kaldırarak benzer özellikteki yağları görebilirsin." : filtered ? "Farklı bir ürün kodu deneyebilir veya filtreleri temizleyebilirsin." : "Diğer kategorileri inceleyebilir veya aradığın parça için bize ulaşabilirsin."}</p><Button className={storeButton({intent:"primary",size:"lg"})} nativeButton={false} render={<Link href={params.fits==="unverified"?listingHref({fits:undefined}):allProducts}/>}>{params.fits==="unverified"?"Aracıma uyanlara dön":"Tüm ürünlere göz at"}</Button>{params.q&&<AssistantAskLink/>}</div>}
+       <div className="col-span-full min-h-[300px] rounded-md border border-border px-6 py-16 text-center"><StoreIcon name="search" size={38} className="mx-auto mb-5 text-muted-foreground"/><h2 className="mb-3 text-[22px] leading-[30px] font-semibold">{params.fits==="unverified" ? "Bu listede uyumluluğu doğrulanmamış ürün yok." : params.fits ? "Bu listede aracına bağlı ürün bulunamadı." : params.oil ? "Aracının yağ önerisine uyan ürün bulunamadı." : filtered ? "Aramana uygun ürün bulunamadı." : "Bu kategoride şu an ürün bulunmuyor."}</h2><p className="mb-6 text-sm leading-[22px] text-muted-foreground">{params.fits==="unverified" ? "Aracına uyan ürünlere dönebilir veya filtreleri temizleyebilirsin." : params.fits ? "Tüm ürünlerde OEM numarasıyla arayabilir veya araç filtresini kaldırabilirsin." : params.oil ? "Yağ filtrelerinden birini kaldırarak benzer özellikteki yağları görebilirsin." : filtered ? "Farklı bir ürün kodu deneyebilir veya filtreleri temizleyebilirsin." : "Diğer kategorileri inceleyebilir veya aradığın parça için bize ulaşabilirsin."}</p><Button className={storeButton({intent:"primary",size:"lg"})} nativeButton={false} render={<Link href={params.fits==="unverified"?listingHref({fits:undefined}):allProducts}/>}>{params.fits==="unverified"?"Aracıma uyanlara dön":"Tüm ürünlere göz at"}</Button>{params.q&&<AssistantAskLink query={params.q}/>}</div>}
      </CatalogResults>
      </div>
     </div>

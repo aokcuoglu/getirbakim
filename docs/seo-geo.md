@@ -15,7 +15,8 @@ Tek kaynak `src/modules/seo/paths.ts`. Ayrıntılı adres tablosu ve ölçümler
 | Kategori | `/kategori/<kategori>` | Yalın liste dizine açık (`isIndexableListing`: arama, süzgeç, sıralama, 2. sayfa yok). Kök "Yedek parçalar" (`/kategori/yedek-parca`) `noindex,follow` ve site haritası/llms.txt dışı; "yedek parça" sorgusu için dizine açık sayfa `/katalog` (#1222) |
 | Araç markası | `/yedek-parca/<marka>` | Yalın liste kuralı |
 | Araç modeli | `/yedek-parca/<marka>/<model>` | Yalın liste + en az 10 ürün (`minIndexableListingProducts`, `src/modules/seo/indexing.ts`); ürünsüz `404`, 10'dan azı `noindex,follow` |
-| Kategori × marka, kategori × marka × model | `/kategori/<kategori>/<marka>[/<model>]` | Kategorili sayfa en az 24 ürün (`minIndexableCategoryListingProducts`, #1742); kök "Yedek parçalar" kategorisi × marka/model her zaman `noindex,follow` ve site haritası dışı (`listingIndexable`) |
+| Kategori × marka | `/kategori/<kategori>/<marka>` | Kategorili sayfa en az 24 ürün (`minIndexableCategoryListingProducts`, #1742); kök "Yedek parçalar" kategorisi × marka/model her zaman `noindex,follow` ve site haritası dışı (`listingIndexable`) |
+| Model × kategori (#673, adres #1936) | `/yedek-parca/<marka>/<model>/<kategori>` | Aynı 24 ürün ve kök kategori kuralları; eski `/kategori/<kategori>/<marka>/<model>` sorgu dizesi korunarak `301` ile buraya taşınır (`legacyRedirect`, `src/proxy.ts`); site haritası verisi `sitemap-vehicle-categories-v2` anahtarıyla yeni adresleri yazar |
 | Parça üreticisi | `/marka/<uretici>` | Yalın liste + en az 10 ürün, "üretici olmayan" gruplar hariç (`manufacturerIndexable`, `src/modules/store/manufacturers.ts`) |
 | Ürün | `/urun/<marka>-<ad>-<parça-no>-<id>` | `src/modules/seo/indexing.ts` (aşağıda) |
 
@@ -76,7 +77,7 @@ Kurucular `src/modules/seo/structured-data.ts` ve `src/lib/site.ts`; basım `src
 | `categories.xml`, `makes.xml`, `manufacturers.xml` | Kategori, araç markası, dizine açık üretici sayfaları |
 | `models.xml`, `make-categories.xml` | Dizine açık model ve marka × kategori sayfaları (#673, #1224). Kategorili sayfalar en az 24 ürün ister (`minIndexableCategoryListingProducts`, #1742; model sayfası 10). Sorgular tedarikçi satırlarının heap'ini okumadan, yalnız dizin üzerinden listelenen kimlikleri alır (`listedCatalogIdsSql`, #1774); geliştirme RDS'te `models.xml` sorgusu ~76–100 sn'den ~20–27 sn'ye, model × kategori ~45 sn'den ~26–36 sn'ye indi (`npm run seo:sitemap-timings`). Model × kategori ve marka × kategori adresleri tek sorguyla okunur (`vehicleCategoryPathsQuery`, #1857): iki dosya aynı kategorili ürün, listelenen kimlik ve kategori ağacı işini yaptığından, ikisi ayrı ~37–54 sn sürerken (~349 bin sayfa okuması) tek sorgu ~24–28 sn (~202 bin okuma) tutar, satırlar aynıdır. Beş dosya tek veri önbelleği girdisini (`sitemap-vehicle-categories`) paylaşır; ısıtmadaki `make-categories.xml` isteği önbellekten gelir |
 | `model-categories-0.xml` … `model-categories-3.xml` | Dizine açık model × kategori sayfaları (#673), ~28 bin adres; adres yolunun FNV-1a özetine göre 4 sabit parça (`pathChunk`, `modelCategoryChunks`, #1774), parça başına üst sınır 45.000. Eski `model-categories.xml` artık `404` döner |
-| `products-00.xml` … `products-63.xml` | Dizine açık ürünler, kimliğin ilk baytına göre 64 parça, `lastmod` ile; parça başına üst sınır 45.000 adres |
+| `products-00.xml` … `products-63.xml` | Dizine açık ürünlerin **öncelikli alt kümesi** (#1938): bir tedarikçide stokta (satırın kendisi ya da gruplu bir teklifi; ham `stock_data`, görünümün tazelik durumu değil) **ve** zenginleştirmesi olan tedarikçi ürünleri ile stoğu olan mağaza ürünleri; kimliğin ilk baytına göre 64 parça, `lastmod` ile; parça başına üst sınır 45.000 adres. Kalan dizine açık ürünler (`products-rest-NN.xml`) dizinde **listelenmez** ve bu adlar `404` döner: tarama bütçesi satılabilir sayfalara gitsin. Üyelik yalnız site haritasını etkiler; ürün sayfasının `robots` ve canonical kuralı (#641: stok ölçüte girmez) değişmedi, stoksuz ürün sayfası `200` ve dizine açık kalır. IndexNow ve ürün akışı hâlâ tüm dizine açık ürünleri kullanır (`indexableProductsSql` katmansız). Stok 30 dk'lık senkronla değişir; site haritası verisi 6 sa önbelleklenir. Sayım: `npm run seo:sitemap-counts` (salt okunur; `--chunks 0,21,42,63` örneği 64/n ile ölçekler, `--all` tam sayar) |
 
 Önbellek: yanıt `Cache-Control: public, max-age=3600` (`xmlHeaders`). Veri önbelleği 6 saatte bayatlar, 12 saatte düşer. Sunucunun başlangıçta ve her 3 saatte bir kendisi ısıttığı dosyalar yalnız `models.xml`, `model-categories-0.xml` (dört parça aynı veri önbelleğini paylaşır), `make-categories.xml` ve `manufacturers.xml`'dir (`warmedSitemapFiles`, `src/modules/seo/sitemap-warmup.ts`, #778); ürün parçaları, `categories.xml` ve `makes.xml` ısıtılmaz, tazeliği tarayıcı isteklerine bağlıdır (en çok ~12 saat bayat + 1 saat CDN; soğuk ilk istek sorguyu bekler). Salt fiyat/stok değişimi IndexNow'a gitmez; fiyat tazeliğini `lastmod` taşır. IndexNow ayrıntıları: [indexnow.md](indexnow.md).
 
@@ -187,6 +188,23 @@ Dizinlenen sayfa hedefleri (yerel ölçüm 15 Kas 2026'ya göre; ürün ölçüt
 | 90 | Ürünlerin %50'si dizinde; "Taranmış, dizine eklenmedi" payı düşüş eğiliminde |
 
 Eşikler: Core Web Vitals "iyi" oranı mobilde ≥ %75 (#642 açık iş); tarama `5xx` oranı < %1; haftalık dizine alınan sayfa artışı iki hafta üst üste düşerse inceleme açılır.
+
+### 4.1 Ölçüm tabanı: tarama önceliği (#1938, 12 Ara 2026)
+
+Önce: Search Console (12 Ara 2026) 13 sayfa dizinde, ~648 bin dizinde değil (643.558 "Bulundu, şu anda dizine eklenmedi", 2.982 "Taranmış, şu anda dizine eklenmedi", 844 `noindex`, bu sonuncusu istenen); site haritası dizini 606.916 adres okundu (9 Ara). İki haftada ~8 web tıklaması; Core Web Vitals verisi yok; Ürün snippet'i / Satıcı listesi 0.
+
+Karar (sahip, 12 Ara 2026): ürün dosyaları yalnız stokta ve zenginleştirmeli ürünleri listeler; kategori sayfasındaki "Popüler araç markaları" bağlantıları, dizine açık olan marka × kategori sayfasına gider (yoksa marka sayfasına). Yerel ölçüm:
+
+| | Önce | Sonra |
+| --- | --- | --- |
+| Ürün adresi (`products-*`) | ~566,7 bin | ~135,7 bin |
+| Site haritası toplamı | ~615,7 bin | ~184,7 bin |
+
+Sonra izlenecek: site haritası başına gönderilen/dizine alınan oranı, "Bulundu, dizine eklenmedi" sayısı (yeni ürün dosyaları ~136 bin adres taşır), Tarama istatistikleri; sürüm sonrası ilk iki haftanın sayıları bu tabloya eklenir.
+
+### Eski site adresleri (#1939)
+
+Search Console'daki 404, yumuşak 404 ve 5xx örneklerinin tamamı bu alan adındaki önceki sitenin adresleridir (`/tr/...`, `/en/...`, `/part/<sayı>`, `/en/part/<sayı>` ve `/mirror`, `/glow-plugs` gibi tek parçalı İngilizce adlar); bizim yolumuz değildir. `src/proxy.ts`, `/tr`, `/en` önekli adreslere ve `/part/<sayı>` adresine `410 Gone` (+ `X-Robots-Tag: noindex`) döndürür (`src/modules/seo/legacy-gone.ts`; `npm run test:legacy-gone` uygulamanın hiçbir kök yolunun eşleşmediğini doğrular). Tek parçalı adlar genel olarak 410 yapılmaz (ileride sayfa olabilir); bilinmeyen adresin olağan 404'ü yeterlidir. `www` → kök `301` CloudFront'ta (uygulama değil) zaten var. Yayından sonra Search Console'da 404, yumuşak 404 ve 5xx raporlarında "Düzeltmeyi doğrula" çalıştırılır.
 
 ## 5. Açık işler ve ilgili belgeler
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ArrowRight, BookOpen, CalendarCheck, CarFront, Check, ChevronDown, ChevronRight, CircleAlert, CircleCheck, ClipboardCheck, Clock, CreditCard, Factory, Headphones, Images, Info, Layers, LockKeyhole, MapPin, Package, PackageCheck, RotateCcw, Search, ShieldCheck, ShoppingCart, Trash2, Truck, Undo2, UserRound, Wrench, X } from "lucide-react";
+import { ArrowRight, BookOpen, CalendarCheck, CarFront, Check, ChevronDown, ChevronRight, CircleAlert, CircleCheck, ClipboardCheck, Clock, CreditCard, Droplet, Factory, Headphones, Images, Info, Layers, LockKeyhole, MapPin, Package, PackageCheck, RotateCcw, Search, ShieldCheck, ShoppingCart, Trash2, Truck, Undo2, UserRound, Wrench, X } from "lucide-react";
 import { CatalogCategoryChips } from "../src/components/catalog-category-chips";
 import { CategoryCards } from "../src/components/category-cards";
 import { SocialLinks } from "../src/components/social-links";
@@ -112,7 +112,7 @@ test("VehicleModelListView with a category links to the model x category pages a
     ["Golf", [["golf-8", "Golf VIII", "2019–günümüz"], ["golf-7", "Golf VII", "2012–2020"]]],
   ] }]} />);
   assert.deepEqual([...html.matchAll(/href="([^"]*)"/g)].map((match) => match[1]),
-    ["/kategori/silecek/volkswagen/golf-8", "/kategori/silecek/volkswagen/golf-7"]);
+    ["/yedek-parca/volkswagen/golf-8/silecek", "/yedek-parca/volkswagen/golf-7/silecek"]);
   assert.ok(html.includes("max-[768px]:order-2") && html.includes("mb-8"));
 });
 
@@ -126,7 +126,7 @@ test("a collapsed VehicleModelListView wraps the families in a closed <details> 
   assert.ok(collapsed.includes("<summary") && collapsed.includes("3 nesil"), "the summary carries the number of generations");
   assert.equal(collapsed.split("<h2").length - 1, 1, "one h2 per section");
   assert.deepEqual([...collapsed.matchAll(/href="([^"]*)"/g)].map((match) => match[1]),
-    ["/kategori/filtre/volkswagen/golf-8", "/kategori/filtre/volkswagen/golf-7", "/kategori/filtre/volkswagen/polo-6"]);
+    ["/yedek-parca/volkswagen/golf-8/filtre", "/yedek-parca/volkswagen/golf-7/filtre", "/yedek-parca/volkswagen/polo-6/filtre"]);
   const pick = renderToStaticMarkup(<VehicleModelListView makeSlug="volkswagen" categorySlug="silecek" sections={sections} />);
   assert.ok(!pick.includes("<details") && !pick.includes("<summary"));
 });
@@ -180,7 +180,7 @@ test("StoreIcon renders lucide's own markup", () => {
     "clipboard-check": ClipboardCheck, "credit-card": CreditCard, headphones: Headphones, info: Info, package: Package, "package-check": PackageCheck,
     "rotate-ccw": RotateCcw, search: Search, "shield-check": ShieldCheck, truck: Truck, "user-round": UserRound, wrench: Wrench, x: X,
     "calendar-check": CalendarCheck, check: Check, "chevron-down": ChevronDown, clock: Clock, images: Images, layers: Layers, "lock-keyhole": LockKeyhole,
-    "map-pin": MapPin, "shopping-cart": ShoppingCart, "trash-2": Trash2, "undo-2": Undo2, "book-open": BookOpen, factory: Factory,
+    "map-pin": MapPin, "shopping-cart": ShoppingCart, "trash-2": Trash2, "undo-2": Undo2, "book-open": BookOpen, factory: Factory, droplet: Droplet,
   };
   for (const [name, Icon] of Object.entries(direct) as [keyof typeof direct, typeof Search][]) {
     assert.equal(renderToStaticMarkup(<StoreIcon name={name} size={22} className="shrink-0 text-primary" />), renderToStaticMarkup(<Icon size={22} className="shrink-0 text-primary" />), name);

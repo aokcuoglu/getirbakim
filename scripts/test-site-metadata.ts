@@ -93,7 +93,7 @@ test("homepage title and description fit search snippet lengths", () => {
   assert.ok(homeTitle.length >= 50 && homeTitle.length <= 60, `title length ${homeTitle.length}`);
   assert.ok(homeTitle.endsWith("| Getirbakim"));
   assert.match(homeTitle, /yedek parça/i);
-  assert.ok(homeTitle.includes("OEM") && homeHero.title.includes("OEM"));
+  assert.ok(homeTitle.includes("OEM") && homeHero.lead.includes("OEM"));
   assert.ok(siteDescription.length >= 120 && siteDescription.length <= 160, `description length ${siteDescription.length}`);
   assert.doesNotMatch(siteDescription, /ücretsiz|bedava|uyumlu|garanti/i);
 });

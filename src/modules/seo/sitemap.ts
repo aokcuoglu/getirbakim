@@ -6,6 +6,9 @@ import { catalogPath, makesPath } from "./paths";
 // The sitemap is an index (/sitemap.xml) of fixed files (/sitemaps/<file>, #634). Products are split by the first
 // byte of their id: ids are random uuids (gen_random_uuid), so every file holds about the same share without a count.
 // 64 files keep each well under the 50,000-URL limit (~12,000 URLs today; 45,000 is reached at ~2.9M products).
+// Only the "priority" tier is listed (#1938): products a supplier has in stock that also carry enrichment. The "rest" tier
+// (every other indexable product) stays indexable and reachable by links; it is just not offered to crawlers here, so
+// their budget goes to pages that can sell. The rest files exist as a name scheme (products-rest-NN.xml) but are unlisted.
 export const sitemapUrlLimit = 45_000;
 // The sitemap data cache goes stale after `sitemapRevalidateSeconds` and is evicted at twice that (cache-handler.mjs TTL).
 // A warm request on a fresh entry refreshes nothing; a read of a stale entry returns the old data and revalidates in
@@ -36,13 +39,17 @@ export function productChunkRange(index: number) {
 }
 
 const modelCategoryFile = (index: number) => `model-categories-${index}.xml`;
-const productFile = (index: number) => `products-${String(index).padStart(2, "0")}.xml`;
+export type ProductTier = "priority" | "rest";
+/** The product tiers the sitemap index lists; the other tiers' files answer 404. */
+export const listedProductTiers: readonly ProductTier[] = ["priority"];
+const productFile = (tier: ProductTier, index: number) => `products-${tier === "rest" ? "rest-" : ""}${String(index).padStart(2, "0")}.xml`;
 
 export function sitemapFiles() {
-  return ["pages.xml", "categories.xml", "makes.xml", "manufacturers.xml", "models.xml", ...Array.from({ length: modelCategoryChunks }, (_, index) => modelCategoryFile(index)), "make-categories.xml", ...Array.from({ length: productChunks }, (_, index) => productFile(index))];
+  return ["pages.xml", "categories.xml", "makes.xml", "manufacturers.xml", "models.xml", ...Array.from({ length: modelCategoryChunks }, (_, index) => modelCategoryFile(index)), "make-categories.xml",
+    ...listedProductTiers.flatMap(tier => Array.from({ length: productChunks }, (_, index) => productFile(tier, index)))];
 }
 
-export type SitemapFile = { kind: "pages" | "categories" | "makes" | "manufacturers" | "models" | "makeCategories" } | { kind: "modelCategories"; index: number } | { kind: "products"; index: number };
+export type SitemapFile = { kind: "pages" | "categories" | "makes" | "manufacturers" | "models" | "makeCategories" } | { kind: "modelCategories"; index: number } | { kind: "products"; tier: ProductTier; index: number };
 
 export function parseSitemapFile(file: string): SitemapFile | null {
   if (file === "pages.xml") return { kind: "pages" };
@@ -54,9 +61,10 @@ export function parseSitemapFile(file: string): SitemapFile | null {
   const category = /^model-categories-(\d)\.xml$/.exec(file);
   if (category && Number(category[1]) < modelCategoryChunks) return { kind: "modelCategories", index: Number(category[1]) };
   if (file === "make-categories.xml") return { kind: "makeCategories" };
-  const match = /^products-(\d{2})\.xml$/.exec(file);
-  const index = match ? Number(match[1]) : -1;
-  return index >= 0 && index < productChunks ? { kind: "products", index } : null;
+  const match = /^products-(rest-)?(\d{2})\.xml$/.exec(file);
+  if (!match) return null;
+  const tier: ProductTier = match[1] ? "rest" : "priority", index = Number(match[2]);
+  return index < productChunks && listedProductTiers.includes(tier) ? { kind: "products", tier, index } : null;
 }
 
 /** Staging is never indexed (robots.txt disallows it too); its sitemap files stay empty. */
@@ -90,7 +98,7 @@ export function renderSitemapIndex(urls: string[]) {
 
 /** Fixed store pages; legal pages carry the date their text last changed. */
 export const staticPaths: { path: string; lastModified?: string }[] = [
-  ...["", catalogPath, "/bakim-robotu", makesPath, "/servisler", "/bilgi/hakkimizda", "/bilgi/uyumluluk", "/bilgi/yardim", guidesPath].map(path => ({ path })),
+  ...["", catalogPath, "/bakim-robotu", "/motor-yagi-rehberi", makesPath, "/servisler", "/bilgi/hakkimizda", "/bilgi/uyumluluk", "/bilgi/yardim", guidesPath].map(path => ({ path })),
   ...guides.map(guide => ({ path: guidePath(guide.slug), lastModified: guide.updated })),
   ...legalLinks.map(page => ({ path: `/${page.slug}`, lastModified: legalDocument(page.slug)?.updatedAt })),
 ];

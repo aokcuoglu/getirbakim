@@ -45,6 +45,7 @@ const optimizedImages = new Set([
   "src/app/(store)/bakim-robotu/kit-builder.tsx :: selected.image.src",
   // m.image is CatalogProductImage.src, set by listingCardModel / homeCardModel (#1212).
   "src/components/catalog-product-card.tsx :: m.image",
+  "src/components/oil-guide.tsx :: line.image",
   "src/components/category-cards.tsx :: category.imagePath",
   "src/components/home-controls.tsx :: category.imagePath",
   "src/components/home-product-card-view.tsx :: m.image",

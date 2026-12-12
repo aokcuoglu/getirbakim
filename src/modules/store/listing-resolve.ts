@@ -1,4 +1,4 @@
-// Which listing a /katalog, /kategori/<category>[/<make>] or /yedek-parca/<make>[/<model>] request shows (#638, #639).
+// Which listing a /katalog, /kategori/<category>[/<make>] or /yedek-parca/<make>[/<model>[/<category>]] request shows (#638, #639).
 // Pure: the category list and the make and model lookups come in, so scripts/test-listing-paths.ts covers the path
 // and 404 rules.
 import { parseCatalogQuery, type CatalogQuery } from "./catalog-query";

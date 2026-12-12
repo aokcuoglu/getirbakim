@@ -3,9 +3,9 @@ import { boundedQuery, db } from "@/lib/db";
 import { storefrontCompanies } from "@/modules/suppliers/storefront-sources";
 import { legacyCategoryIds } from "@/modules/store/category-tree";
 import { vehicleBrandSlug } from "@/modules/store/vehicle-catalog";
-import { minimumContentSql, pricedSql, productIndexPolicy } from "./indexing";
+import { contentSignals, minimumContentSql, pricedSql, productIndexPolicy } from "./indexing";
 import { productPath, type ProductAddress } from "./product-path";
-import { productChunkRange, sitemapCategorySlugs, sitemapUrlLimit, withAncestors } from "./sitemap";
+import { productChunkRange, sitemapCategorySlugs, sitemapUrlLimit, withAncestors, type ProductTier } from "./sitemap";
 import { displayBrandSql, masterBrandJoinSql } from "@/modules/store/display-brand-sql";
 
 const isoUtc = (column: string) => `to_char(${column} AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
@@ -42,6 +42,14 @@ const priceOnlyRows = `FROM storefront_price_only_items q
   AND EXISTS (SELECT 1 FROM commerce_unavailable_items u WHERE u.id=q.supplier_item_id OFFSET 0)
   AND ${minimumContentSql()}`;
 
+// The sitemap's priority tier (#1938): a supplier has the product in stock (the row itself or a grouped offer; the raw
+// stock_data, not the view's availability, so a stale feed does not empty the list) and it carries enrichment. Store rows
+// have no enrichment and count by their own stock. This decides sitemap membership only: indexability (robots, canonical)
+// is unchanged (#641), so an out-of-stock page stays indexable and is simply not offered here.
+const sitemapPrioritySql = `((commerce_supplier_in_stock(i.stock_data) OR EXISTS (SELECT 1 FROM product_offers o JOIN commerce_supplier_items s ON s.id=o.item_id
+   WHERE o.primary_id=i.id AND commerce_supplier_in_stock(s.stock_data))) AND ${contentSignals.enrichment.sql})`;
+const storePrioritySql = "COALESCE(p.stock,0)>0";
+
 /** Whether the supplier row is priced (pricedSql), as the product page reads it for its robots rule. */
 export async function productPriced(id: string): Promise<boolean> {
   return (await db.query<{ priced: boolean }>(`SELECT ${pricedSql} AS priced FROM supplier_items i WHERE i.id=$1`, [id])).rows[0]?.priced ?? false;
@@ -52,12 +60,16 @@ export async function productPriced(id: string): Promise<boolean> {
  * and override `h`; `columns.store` over the store row `p`; `columns.priceOnly` (optional, #1068) over the same `i`,
  * `l`, `h` and the price-only row `q`; all in the same order and names. Without `priceOnly` the price-only cards are
  * left out (the merchant feed: never orderable). Parameters: $1 the storefront companies, $2/$3 the uuid range. The
- * sitemap (loadProductChunk), IndexNow (indexnow.server.ts) and the merchant feed share it.
+ * sitemap (loadProductChunk), IndexNow (indexnow.server.ts) and the merchant feed share it. Without `tier` every
+ * indexable page is returned (IndexNow, merchant feed); `tier` splits them into the sitemap's disjoint "priority" and
+ * "rest" sets (#1938); the price-only branch belongs to "rest".
  */
-export function indexableProductsSql(columns: { supplier: string; store: string; priceOnly?: string }): string {
-  const branches = [`SELECT ${columns.store} ${storeRows}`];
-  if (productIndexPolicy.supplierCatalog) branches.unshift(`SELECT ${columns.supplier} ${supplierRows}`);
-  if (productIndexPolicy.priceOnly && columns.priceOnly) branches.push(`SELECT ${columns.priceOnly} ${priceOnlyRows}`);
+export function indexableProductsSql(columns: { supplier: string; store: string; priceOnly?: string }, options: { tier?: ProductTier } = {}): string {
+  const { tier } = options;
+  const priority = tier === "priority", rest = tier === "rest";
+  const branches = [`SELECT ${columns.store} ${storeRows}${priority ? ` AND ${storePrioritySql}` : rest ? ` AND NOT ${storePrioritySql}` : ""}`];
+  if (productIndexPolicy.supplierCatalog) branches.unshift(`SELECT ${columns.supplier} ${supplierRows}${priority ? ` AND ${sitemapPrioritySql}` : rest ? ` AND NOT ${sitemapPrioritySql}` : ""}`);
+  if (productIndexPolicy.priceOnly && columns.priceOnly && !priority) branches.push(`SELECT ${columns.priceOnly} ${priceOnlyRows}`);
   return branches.join("\n UNION ALL\n ");
 }
 
@@ -98,16 +110,16 @@ export type ProductSitemapRow = { id: string; path: string; lastmod: string };
 // A secondary offer is left out even when its primary is hidden or not saleable (its page then shows itself): deliberate.
 // derived_at is read from product_model_fitments itself (storefront_description_fits has none): a hidden model (#661)
 // moves lastmod through its product_override_changes row.
-/** Product addresses of sitemap file `index` with their last change (ISO, UTC); one row past the limit shows an overflow. */
-export async function loadProductChunk(index: number): Promise<ProductSitemapRow[]> {
+/** Product addresses of sitemap file `index` (of `tier`, or of every tier) with their last change (ISO, UTC); one row past the limit shows an overflow. */
+export async function loadProductChunk(index: number, tier?: ProductTier): Promise<ProductSitemapRow[]> {
   const { from, to } = productChunkRange(index);
   const branches = indexableProductsSql({
     supplier: `${productAddressColumns.supplier},${isoUtc(`GREATEST(i.changed_at,l.imported_at,${adminEditedAtSql()},
      (SELECT max(f.derived_at) FROM product_model_fitments f WHERE f.supplier_item_id=ANY(${descriptionFitmentItemsSql})))`)} AS lastmod`,
     store: `${productAddressColumns.store},${isoUtc("p.updated_at")} AS lastmod`,
     priceOnly: `${productAddressColumns.priceOnly},${isoUtc(`GREATEST(i.changed_at,l.imported_at,q.qualified_at,${adminEditedAtSql()})`)} AS lastmod`,
-  });
-  const { rows } = await boundedQuery<ProductAddress & { lastmod: string }>(`sitemap.products chunk=${index}`, `SELECT id,name,name_overridden,display_brand,display_code,lastmod FROM (${branches}) u ORDER BY id LIMIT ${sitemapUrlLimit + 1}`,
+  }, { tier });
+  const { rows } = await boundedQuery<ProductAddress & { lastmod: string }>(`sitemap.products ${tier ?? "all"} chunk=${index}`, `SELECT id,name,name_overridden,display_brand,display_code,lastmod FROM (${branches}) u ORDER BY id LIMIT ${sitemapUrlLimit + 1}`,
     [storefrontCompanies(), from, to]);
   return rows.map(row => ({ id: row.id, path: productPath(row), lastmod: row.lastmod }));
 }

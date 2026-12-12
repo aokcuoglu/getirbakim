@@ -1,10 +1,8 @@
-import Link from "next/link";
-import { currentAccount } from "@/modules/auth/session";
 import { assistantEnabled } from "@/modules/search/assistant";
+import { AssistantAskButton } from "./assistant/assistant-ask-button";
 
-/** The empty search result's way to the part assistant (#1868); nothing while the assistant is off. */
-export async function AssistantAskLink() {
+/** The empty search result's way to the part assistant (#1868, #1931); nothing while the assistant is off. */
+export function AssistantAskLink({ query }: { query: string }) {
   if (!assistantEnabled()) return null;
-  const signedIn = Boolean((await currentAccount())?.approved);
-  return <p className="mt-5 text-sm leading-[22px] text-muted-foreground">Aradığını bulamadın mı? <Link href="/asistan" className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline">Asistana sor{signedIn ? "" : " (giriş gerekir)"}</Link></p>;
+  return <p className="mt-5 text-sm leading-[22px] text-muted-foreground">Aradığını bulamadın mı? <AssistantAskButton query={query}/></p>;
 }

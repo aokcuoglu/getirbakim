@@ -58,6 +58,15 @@ export async function updateCart(form: FormData) {
  refresh(); redirect(ok ? "/sepet" : "/sepet?error=stock");
 }
 
+/** Takes a product out of the cart (the listing card's stepper going below one); returns the cart's new total. */
+export async function removeCartLine(productId: string) {
+ if(!z.uuid().safeParse(productId).success) return {error:"Geçersiz ürün."};
+ const owner=await currentCartOwner();
+ if(!owner) return {error:"Sepet oturumu sona erdi."};
+ await setCartQuantity(owner,productId,0);
+ return {cartCount:await cartQuantity(owner)};
+}
+
 /** Creates the awaiting-payment order; the cart is kept until TAMI confirms the payment. */
 export async function placeOrder(form:FormData):Promise<{id:string;error?:undefined;products?:undefined;field?:undefined}|{error:string;products?:string[];field?:string;id?:undefined}> {
  const input=checkoutInput.safeParse(Object.fromEntries(form));

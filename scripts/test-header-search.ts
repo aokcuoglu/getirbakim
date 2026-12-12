@@ -345,7 +345,7 @@ test("header strip and search submit carry a 44px hit area (#1181)", () => {
   const nav = css.match(/\.site-header-nav \{[^}]*\}/)?.[0] ?? "";
   for (const token of ["-top-2", "-mb-2", "h-[50px]", "max-[600px]:top-0", "max-[600px]:mb-0"]) assert.ok(nav.includes(token), token);
   assert.doesNotMatch(nav, /-mt-/);
-  assert.match(css.match(/\.site-nav-catalog \{[^}]*\}/)?.[0] ?? "", /\bh-7\b/);
+  assert.match(css.match(/\.site-nav-catalog \{[^}]*\}/)?.[0] ?? "", /\bh-9\b/);
   assert.match(css.match(/\.site-nav-item \{[^}]*\}/)?.[0] ?? "", /\bmin-h-5\b/);
   assert.match(readFileSync("src/components/navigation/search-box.tsx", "utf8"), /type="submit"[^>]*tap-44/);
 });

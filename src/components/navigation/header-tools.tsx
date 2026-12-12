@@ -42,7 +42,7 @@ function LoadingTool({ name, label }: { name: "profile" | "garage"; label: strin
 export function HeaderTools() {
   return <div className="header-tools">
     <Suspense fallback={<LoadingTool name="profile" label="Hesabım" />}><HeaderAccount /></Suspense>
-    <Suspense fallback={<LoadingTool name="garage" label="Garajım" />}><HeaderGarage /></Suspense>
+    <Suspense fallback={<LoadingTool name="garage" label="Araçlarım" />}><HeaderGarage /></Suspense>
     <Suspense fallback={<IntentLink href="/sepet" className={cartClass} aria-label="Sepetim" aria-busy="true"><SiteIcon name="cart" size={32} /></IntentLink>}><HeaderCart /></Suspense>
   </div>;
 }

@@ -1,29 +1,10 @@
-// What shoppers see of a product's numbers (#1844): the vehicle makers' OEM numbers stay (a shopper compares them with
-// the part they took out), other brands' equivalent numbers and the manufacturer's own part number do not (a shopper
-// would look them up in other shops). Equivalents we sell ourselves stay as links into the store (#1848), without their
-// part number. The admin, the Merchant feed and the structured data keep every number.
-import type { ReferenceCode, ReferenceRow } from "./product-reference-view";
+// Helpers for the shopper's part name (#1844) and the reference table's title (#1928). Shoppers read a generic part name
+// without the manufacturer's part number; the product page itself prints the part number and every OEM and equivalent number
+// (in-store ones as links, #1928).
+import type { ReferenceRow } from "./product-reference-view";
 
-/** The link label of an in-store equivalent: no part number, numbered when one brand has several. */
-export const storeEquivalentLabel = (index: number, count: number) => count > 1 ? `Mağazada gör (${index + 1})` : "Mağazada gör";
-
-/**
- * A product's reference list as shoppers see it: the vehicle makers' (`oemBrands`) rows as they are, and of the other
- * brands only the equivalents that link into our catalog, labelled without their number (#1848). Rows left without a
- * code go.
- */
-export function shopperReferenceRows({ rows, oemBrands }: { rows: ReferenceRow[]; oemBrands: Set<string> }): { rows: ReferenceRow[]; oemBrands: Set<string> } {
-  const shown: ReferenceRow[] = [];
-  for (const row of rows) {
-    if (oemBrands.has(row[0])) { shown.push(row); continue; }
-    const linked = row[1].filter((code): code is [string, string] => typeof code !== "string");
-    if (linked.length) shown.push([row[0], linked.map(([, href], index): ReferenceCode => [storeEquivalentLabel(index, linked.length), href])]);
-  }
-  return { rows: shown, oemBrands };
-}
-
-/** Whether a shopper's reference list carries in-store equivalents besides the OEM rows (the section's title says so). */
-export const hasStoreEquivalents = ({ rows, oemBrands }: { rows: ReferenceRow[]; oemBrands: Set<string> }) => rows.some(([brand]) => !oemBrands.has(brand));
+/** Whether a reference list carries equivalents of other brands besides the vehicle makers' OEM rows (the section's title says so). */
+export const hasEquivalents = ({ rows, oemBrands }: { rows: ReferenceRow[]; oemBrands: Set<string> }) => rows.some(([brand]) => !oemBrands.has(brand));
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -40,14 +21,4 @@ export function withoutPartNumber(text: string, codes: (string | null | undefine
     result = result.replace(pattern, "");
   }
   return result === text ? text : result.replace(/[ \t]{2,}/g, " ").replace(/ +([,.;:])/g, "$1").replace(/^[ \t]+|[ \t]+$/gm, "").trim();
-}
-
-/**
- * The description a shopper reads (#1844): without the product's own part numbers, and empty when what is left is only
- * codes ("FDB1407", another brand's equivalent number a supplier put in its description field): no word of three or
- * more letters without a digit.
- */
-export function shopperDescription(text: string, codes: (string | null | undefined)[]): string {
-  const cleaned = withoutPartNumber(text, codes);
-  return /(?<![\p{L}\p{N}])\p{L}{3,}(?![\p{L}\p{N}])/u.test(cleaned) ? cleaned : "";
 }

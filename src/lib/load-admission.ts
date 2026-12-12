@@ -9,7 +9,7 @@ import { setting, waitMs, type GateLoad, type LaneLoad } from "@/lib/load-gate-s
 export type AdmissionLanes = { listing: true; heavy: boolean };
 export type LaneName = "listing" | "heavy";
 
-const listingPath = /^\/(?:kategori\/[^/]+(?:\/[^/]+){0,2}|yedek-parca\/[^/]+(?:\/[^/]+)?|marka\/[^/]+)\/?$/;
+const listingPath = /^\/(?:kategori\/[^/]+(?:\/[^/]+)?|yedek-parca\/[^/]+(?:\/[^/]+){0,2}|marka\/[^/]+)\/?$/;
 const defaultQueuePercent = 50;
 const minRetryAfter = 5;
 const maxRetryAfter = 30;

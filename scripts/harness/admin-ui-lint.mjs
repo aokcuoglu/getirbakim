@@ -68,6 +68,12 @@ export const RULES = [
     message: "corner/shadow change through className — keep the component's own radius and elevation",
   },
   {
+    id: "tabs-list-line",
+    // Owner decision 2026-12-12 (#1945): every tab strip is the underlined line style.
+    pattern: /<TabsList\b(?![^>]*\bvariant=)/,
+    message: '<TabsList> needs variant="line" — every /yonetim tab strip is underlined',
+  },
+  {
     id: "legacy-admin-ui",
     pattern: /from\s+["']@\/components\/admin\/ui(?:\/|["'])/,
     message: "the old components/admin/ui wrapper is gone — import from @/components/ui",
