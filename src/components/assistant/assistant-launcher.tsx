@@ -2,28 +2,30 @@
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Wrench } from "lucide-react";
+import { MessageCircle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { storeButton } from "@/components/store-button";
 import { lazyModule } from "@/lib/lazy-module";
 import { cn } from "@/lib/utils";
+import { hubStartView } from "@/modules/search/assistant-hub";
 import { launcherHidden, stripAssistantMarker, takeAssistantDraft } from "@/modules/search/assistant-launcher";
-import { assistantNudge, assistantPrefill, assistantRequested, assistantVersion, closeAssistant, dismissNudge, openAssistant, subscribeAssistant, withdrawNudge } from "./launcher-store";
+import { assistantNudge, assistantPrefill, assistantRequested, assistantView, assistantVersion, closeAssistant, dismissNudge, openAssistant, subscribeAssistant, withdrawNudge } from "./launcher-store";
 
-// The panel (Base UI dialog, checkbox, the form and the sign-in modal) comes on the first hover, focus or click (#1931);
+// The card (Base UI dialog, accordion, the form and the sign-in modal) comes on the first hover, focus or click (#1931, #1934);
 // only this button is on every page.
-const assistantPanel = lazyModule(() => import("./assistant-panel"));
+const assistantHub = lazyModule(() => import("./assistant-hub"));
 
 /**
- * The floating "Parça Asistanı" button on every storefront page except the purchase and auth routes. It opens the panel
- * from anywhere: its own click, the empty-search button and the search callout (launcher-store), or a sign-in return
+ * The floating "Asistan" button on every storefront page except the purchase and auth routes; it opens the help hub card
+ * (menu first, the part question inside when `ai` is on) and turns into a close button while the card is open. The card
+ * also opens from elsewhere: the empty-search button and the search callout (launcher-store), or a sign-in return
  * carrying the `asistan=1` marker, which is removed from the address again.
  */
-export function AssistantLauncher({ signedIn, accountEmail, vehicleLabel }: { signedIn: boolean; accountEmail: boolean; vehicleLabel: string | null }) {
+export function AssistantLauncher({ ai, signedIn, accountEmail, vehicleLabel }: { ai: boolean; signedIn: boolean; accountEmail: boolean; vehicleLabel: string | null }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const button = useRef<HTMLButtonElement>(null);
-  const panel = assistantPanel.useModule();
+  const hub = assistantHub.useModule();
   const requested = useSyncExternalStore(subscribeAssistant, assistantRequested, () => false);
   const version = useSyncExternalStore(subscribeAssistant, assistantVersion, () => 0);
   const nudge = useSyncExternalStore(subscribeAssistant, assistantNudge, () => null);
@@ -32,8 +34,8 @@ export function AssistantLauncher({ signedIn, accountEmail, vehicleLabel }: { si
 
   useEffect(() => {
     if (!requested) return;
-    // Opened from elsewhere (search button, sign-in return): fetch the panel; a failed download closes the request, the next click retries.
-    assistantPanel.preload().catch(closeAssistant);
+    // Opened from elsewhere (search button, sign-in return): fetch the card; a failed download closes the request, the next click retries.
+    assistantHub.preload().catch(closeAssistant);
   }, [requested]);
 
   useEffect(() => {
@@ -46,7 +48,7 @@ export function AssistantLauncher({ signedIn, accountEmail, vehicleLabel }: { si
     openAssistant({ prefill: takeAssistantDraft() });
   }, [hidden, pathname, search]);
 
-  // A new page ends an open panel (a link in the sign-in dialog, a link in an answer): it never stays over the page it was not opened on.
+  // A new page ends an open card (a link in the sign-in dialog, a link in an answer): it never stays over the page it was not opened on.
   const openedOn = useRef(pathname);
   useEffect(() => {
     if (openedOn.current !== pathname) closeAssistant();
@@ -70,13 +72,13 @@ export function AssistantLauncher({ signedIn, accountEmail, vehicleLabel }: { si
           <Button type="button" className={cn(storeButton({ intent: "ghost", size: "md" }), "w-full")} onClick={dismissNudge}>Kapat</Button>
         </div>}
       </div>
-      <Button ref={button} type="button" aria-label="Parça Asistanı'nı aç" aria-haspopup="dialog" aria-busy={requested && !panel ? true : undefined}
+      <Button ref={button} type="button" aria-label={requested ? "Asistanı kapat" : "getirbakim Asistanı'nı aç"} aria-haspopup="dialog" aria-expanded={requested} aria-busy={requested && !hub ? true : undefined}
         className={cn(storeButton({ intent: "primary", size: "lg" }), "assistant-launcher-button rounded-full")}
-        onPointerEnter={assistantPanel.preload} onFocus={assistantPanel.preload} onClick={() => openAssistant()}>
-        <Wrench aria-hidden="true" className="size-5"/>
-        <span className="max-[600px]:hidden">Parça Asistanı</span>
+        onPointerEnter={assistantHub.preload} onFocus={assistantHub.preload} onClick={() => requested ? closeAssistant() : openAssistant({ view: "menu" })}>
+        {requested ? <X aria-hidden="true" className="size-5"/> : <MessageCircle aria-hidden="true" className="size-5"/>}
+        <span className="max-[600px]:hidden">Asistan</span>
       </Button>
     </div>
-    {panel && version > 0 && <panel.AssistantPanel key={version} open={requested} prefill={assistantPrefill()} signedIn={signedIn} accountEmail={accountEmail} vehicleLabel={vehicleLabel} returnFocus={button}/>}
+    {hub && version > 0 && <hub.AssistantHub key={version} open={requested} view={hubStartView(assistantView(), ai)} prefill={assistantPrefill()} ai={ai} signedIn={signedIn} accountEmail={accountEmail} vehicleLabel={vehicleLabel} returnFocus={button}/>}
   </>;
 }
