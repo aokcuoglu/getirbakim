@@ -322,6 +322,22 @@ test("a garage vehicle change on a category page lands on the vehicle's model ×
   assert.equal(await land("/kategori/fren", { make: "YOK", model: "GOLF", year: 2015 }), null);
 }));
 
+test("a category page offers an engine-less garage vehicle its model or make page (#1936)", () => inRequest(async () => {
+  const { garageCategoryLink } = await import("../src/modules/store/garage-landing.server");
+  const link = (category: string, categoryName: string, vehicle: { make: string; model: string; year: number }) => garageCategoryLink({ category, categoryName, vehicle });
+  const disks = await link("fren-diskleri-269", "Fren diskleri", { make: "VW", model: "GOLF", year: 2015 });
+  assert.equal(disks?.href, "/yedek-parca/vw/golf-7/fren-diskleri-269");
+  assert.match(disks?.text ?? "", /^VW Golf .* fren disklerini gör$/);
+  // A singular category name reads "‹araç› için ‹kategori› sayfasını gör".
+  const fren = await link("fren", "Fren", { make: "VW", model: "POLO", year: 2020 });
+  assert.equal(fren?.href, "/yedek-parca/vw/polo-6/fren");
+  assert.match(fren?.text ?? "", /için fren sayfasını gör$/);
+  // No target: the root category, a category without products for the vehicle, an unknown vehicle.
+  assert.equal(await link("yedek-parca", "Yedek parçalar", { make: "VW", model: "GOLF", year: 2015 }), null);
+  assert.equal(await link("filtre", "Filtre", { make: "VW", model: "POLO", year: 2020 }), null);
+  assert.equal(await link("fren", "Fren", { make: "VW", model: "YOK", year: 2020 }), null);
+}));
+
 test("a model page with fewer than 10 products is noindex, with 10 or more it is indexable", async () => {
   const polo = (await load.findListing({ make: "vw", model: "polo-6", search: {} }))!;
   assert.equal(polo.plainTotal, 2);

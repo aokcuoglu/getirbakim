@@ -19,6 +19,7 @@ import { currentAccount } from "@/modules/auth/session";
 import { currentVehicle } from "@/modules/store/garage";
 import { garageModelQuery,listingGarageScope } from "@/modules/store/garage-model-scope";
 import { garageModelPage } from "@/modules/store/garage-model-page.server";
+import { garageCategoryLink } from "@/modules/store/garage-landing.server";
 import { garageTitleVehicle } from "@/modules/store/shopper-vehicle.server";
 import { GarageButton } from "@/components/garage/garage-button";
 import { CatalogSidebar,CatalogResults,CatalogFilterSheet } from "@/components/catalog-controls";
@@ -215,9 +216,12 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
  // The garage vehicle belongs to another model than this model page (#1903): say the list is the model's and offer the two ways on.
  const modelNote=otherModel&&modelName&&<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span>Garajındaki araç: <strong>{vehicleName}</strong>. Bu sayfa <strong>{modelName}</strong> için; liste garaj aracına göre daraltılmadı.
   <span className="flex flex-wrap items-center gap-x-4"><GarageButton vehicle={shown} variant="product" label={unitCategory?"Bu modelin aracını seç":"Bu modelin motorunu seç"} initialQuery={garageModelQuery(makeName!,modelLabels!.model)} searchFirst unitCategory={unitCategory} unitNotes={unitNotes} categorySlug={fitCategory}/>{garagePage&&<Link className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline" href={garagePage}>Garaj aracına göre göster</Link>}</span></span></p>;
+ // A garage vehicle saved without an engine cannot be checked here: offer the page of its model or make for this category (#1936).
+ const noEngineNote=!otherModel&&!modelYear&&fitMode.noFitNote&&vehicle&&!result.searchTooShort&&!vehicleTypeId;
+ const vehicleLink=noEngineNote&&vehicle&&category?await garageCategoryLink({category:category.slug,categoryName:category.name,vehicle}).then(link=>link&&link.href!==listingPath({makeSlug:params.make,modelSlug,categorySlug:category.slug})?link:null).catch(error=>{console.error("garage category link failed",error);return null;}):null;
  const fitNote=!otherModel&&!modelYear&&fitMode.noFitNote&&vehicle&&!result.searchTooShort&&(vehicleTypeId
   ?!(params.fits||narrowed)&&products.length>0&&!result.vehicleScope&&<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span>Bu listede garajındaki <strong>{vehicleName}</strong> aracına bağlı ürün bulunamadı. Ürünlerin uyumunu ürün sayfasında veya OEM numarasıyla kontrol et.</span></p>
-  :<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span>Garajındaki <strong>{vehicleName}</strong> için uyum kontrolü yapılamıyor; aracını marka ve modelden seçersen uyan ürünleri gösterebiliriz.</span></p>);
+  :<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span>Garajındaki <strong>{vehicleName}</strong> için uyum kontrolü yapılamıyor; aracını marka ve modelden seçersen uyan ürünleri gösterebiliriz.{vehicleLink&&<> <Link className="font-semibold text-primary hover:underline" href={vehicleLink.href}>{vehicleLink.text}</Link></>}</span></p>);
  const oilBanner=oilSpec&&oilListing&&vehicleName&&<VehicleOilBanner spec={oilSpec} vehicleName={vehicleName} active={oilFilters} total={result.total}
   href={(filters:OilFilter[])=>listingHref({oil:oilFilterParam(new Set(filters))})}/>;
  const correction=result.correctedQuery&&<p className="mb-4 rounded-[5px] border border-border bg-tint px-3.5 py-2.5 text-[13px] leading-[18px] text-foreground" role="status">“{params.q}” için sonuç bulunamadı, <strong>“{result.correctedQuery}”</strong> için sonuçlar gösteriliyor.</p>;
