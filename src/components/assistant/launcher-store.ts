@@ -3,11 +3,12 @@
 
 import { nudgeFinished, updateNudgeState } from "@/modules/search/assistant-nudge";
 
-type Request = { prefill?: string };
+type Request = { prefill?: string; view?: "menu" | "ai" };
 export type Nudge = { query: string; path: string };
 
 let requested = false;
 let prefill: string | undefined;
+let view: "menu" | "ai" = "ai";
 let version = 0;
 let nudge: Nudge | null = null;
 const listeners = new Set<() => void>();
@@ -21,6 +22,7 @@ export function openAssistant(request: Request = {}) {
   finishNudge();
   requested = true;
   prefill = request.prefill?.trim() || undefined;
+  view = request.view ?? "ai";
   version += 1;
   emit();
 }
@@ -33,6 +35,9 @@ export function closeAssistant() {
 
 /** The question the last open request seeded; every open request sets it afresh. */
 export const assistantPrefill = () => prefill;
+
+/** The view the last open request asked for: "ai" from the search callout, the empty-search button and a sign-in return, "menu" from the launcher. */
+export const assistantView = () => view;
 
 export const subscribeAssistant = (callback: () => void) => { listeners.add(callback); return () => { listeners.delete(callback); }; };
 export const assistantRequested = () => requested;
