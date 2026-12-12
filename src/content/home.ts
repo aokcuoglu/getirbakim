@@ -17,3 +17,13 @@ export const homeFeatured: { image: string; mobileImage: string; alt: string; ca
   { image: "home-brake-discs.webp", mobileImage: "home-brake-discs-mobile.webp", alt: "Atölye tezgahında üst üste duran iki fren diski", category: 269, label: "FREN DİSKLERİ", title: "Her duruşta güven", description: "Fren disklerini ölçü ve montaj konumuna göre karşılaştır." },
   { image: "home-wiper-blades.webp", mobileImage: "home-wiper-blades-mobile.webp", alt: "Ön camda silecek kolu ve silecek süpürgesi", category: 607, label: "SİLECEKLER", title: "Her koşulda net görüş", description: "Silecekleri uzunluk ve bağlantı tipine göre incele." },
 ];
+
+/** The engine oil guide entry on the home page: a row under the featured cards and a quick link in the hero (#1930). */
+export const homeOilGuide = {
+  href: "/motor-yagi-rehberi",
+  eyebrow: "MOTOR YAĞI REHBERİ",
+  title: "Hangi motor yağını alacağını birlikte bulalım",
+  text: "5W-30 mu, 5W-40 mı? Kalınlığı, yağ sınıfını ve aracına yetecek litreyi adım adım seç.",
+  cta: "Rehbere git",
+  heroLabel: "Motor yağı rehberi",
+};
