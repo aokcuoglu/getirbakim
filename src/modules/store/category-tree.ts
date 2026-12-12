@@ -23,8 +23,8 @@ export function categoryPath(nodes:StoreCategory[],id:number){
  const node=nodes.find(n=>n.id===id);return node?node.path.map(i=>nodes.find(n=>n.id===i)).filter((n):n is StoreCategory=>Boolean(n)):[];
 }
 
-/** The categories on the header bar: parts, wipers, oils, accessories (tools and bicycle parts stay in the catalog menu). */
-export const featuredCategoryIds=[3,607,956,967];
+/** The six categories on the header bar. */
+export const featuredCategoryIds=[3,607,956,967,1023,11058];
 /** What the server sends for a category it links to without the full tree. */
 export type CategoryLink={id:number;name:string;slug:string;hasChildren:boolean};
 const categoryLink=(nodes:StoreCategory[],node:StoreCategory):CategoryLink=>({id:node.id,name:node.name,slug:node.slug,hasChildren:nodes.some(n=>n.parentId===node.id)});

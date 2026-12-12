@@ -6,7 +6,6 @@ import {shownVehicle} from "@/modules/store/vehicle-label";
 import {currentAccount} from "@/modules/auth/session";
 import {GarageButton} from "@/components/garage/garage-button";
 import {SearchBox} from "@/components/navigation/search-box";
-import whiteLogo from "../../../public/brand/logo-dark.svg";
 import {HomeMakeTile,HomeBrandTile} from "@/components/home-tiles";
 import {homeCategoryTabs,homeCollectionSize,homeRailSize,spreadByBrand} from "@/modules/store/home-rail";
 import {HomeCarousel,HomeCategoryTabs,HomeGridPager,HomeScrollHeader} from "@/components/home-controls";
@@ -65,12 +64,10 @@ export default async function Home({searchParams}:{searchParams:Promise<SearchPa
 
       <span aria-hidden="true" className="pointer-events-none absolute -top-40 -right-24 size-[520px] rounded-full bg-white/[.06]"/>
       <div className="relative mx-auto flex w-full max-w-[1384px] flex-col items-center px-8 text-center max-[37.5rem]:px-4">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={whiteLogo.src} width="230" height="52" alt={homeHero.brand} className="mb-6 block h-auto w-[200px] max-[599.98px]:hidden"/>
         <h1 className="mb-3 max-w-[860px] font-display text-[48px] leading-[56px] font-extrabold tracking-[-.02em] text-balance italic max-[37.5rem]:text-[30px] max-[37.5rem]:leading-9">{homeHero.title}</h1>
         <p className="mb-8 max-w-[640px] text-lg leading-7 text-white/85 max-[37.5rem]:mb-5 max-[37.5rem]:text-sm max-[37.5rem]:leading-5">{homeHero.lead}</p>
         {/* The search first, the vehicle picker under it. */}
-        <div id="home-hero-search" className="w-full max-w-[760px]"><SearchBox variant="hero" className="text-left"/></div>
+        <div className="w-full max-w-[760px]"><SearchBox variant="hero" className="text-left"/></div>
         <GarageButton vehicle={shownVehicle(vehicle)} image={vehicleImage} variant="home" className="mt-4 min-h-12 rounded-full border-white bg-white px-5 text-[15px] text-foreground shadow-[0_8px_24px_#0a1a5c33] hover:border-white hover:bg-accent max-[600px]:w-auto"/>
       </div>
     </section>

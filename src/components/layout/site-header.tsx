@@ -14,6 +14,7 @@ import { popularVehicleMakes, vehicleBrandSlug } from "@/modules/store/vehicle-c
 import { vehicleMakeLabel } from "@/modules/store/vehicle-label";
 import { getVehicleLogo } from "@/modules/store/storefront-logos";
 import { cn } from "@/lib/utils";
+import { SiteIcon } from "@/components/site/site-icon";
 import { PhoneMenuButton } from "@/components/navigation/phone-menu-button";
 
 // The make menu's list (#1772): the popular makes, static (names, slugs, logos), so the header reads no vehicle data.
@@ -36,8 +37,7 @@ export async function SiteNav({ className }: { className?: string }) {
     <CategoryMenu links={headerCategoryLinks(categories)} account={<SheetAccount/>} after={<MakeMenu makes={menuMakes}/>}/>
     <Link className="site-nav-robot" href="/bakim-robotu" prefetch={false}><StoreIcon name="wrench" size={14}/> Bakım Robotu</Link>
     {assistantEnabled() && <Link className="site-nav-assistant" href="/asistan" prefetch={false}>Parça Asistanı</Link>}
-    {/* Home (600px up) has no header row at the top: its account, vehicles and cart bar sits at the strip's right end. */}
-    <div className="nav-tools ml-auto hidden shrink-0 pl-4 min-[600px]:group-data-[route=home]/route:flex"><HeaderTools/></div>
+    <Link className="site-nav-help" href="/bilgi/yardim" prefetch={false}><SiteIcon name="help" size={14}/> Yardım al</Link>
   </nav>;
 }
 
@@ -52,18 +52,15 @@ export async function SiteHeader() {
       </div>
     </div>
     <header className="site-header">
-      {/* Home (600px up) drops this row until the page scrolls: the hero carries the logo and tools; scrolled, the row pins as before. */}
-      <div className="site-header-row min-[600px]:group-data-[route=home]/route:not-in-data-home-scrolled:hidden">
+      <div className="site-header-row">
         <PhoneMenuButton/>
         <Link href="/" prefetch={false} className="inline-flex shrink-0 items-center">
           <BrandLogo className="site-logo"/>
         </Link>
-        {/* On home the hero has its own search: this one waits (kept in place, invisible) until that one scrolls away; phones keep the hero's only. */}
-        <SearchBox className="min-[601px]:group-data-[route=home]/route:not-in-data-hero-search-gone:invisible max-[600px]:group-data-[route=home]/route:hidden"/>
+        <SearchBox/>
         <HeaderTools/>
       </div>
-      {/* Home (600px up) has no row above the strip at the top: it drops the offsets that tuck it under the row and centres in its own 56px. */}
-      <SiteNav className="min-[600px]:group-data-[route=home]/route:top-0 min-[600px]:group-data-[route=home]/route:mb-0 min-[600px]:group-data-[route=home]/route:h-14 min-[600px]:group-data-[route=home]/route:min-h-14 min-[600px]:group-data-[route=home]/route:py-0 min-[600px]:group-data-[route=home]/route:gap-5 min-[600px]:max-[1320px]:group-data-[route=home]/route:gap-4"/>
+      <SiteNav/>
     </header>
   </RouteFrame>;
 }

@@ -154,11 +154,7 @@ export function HomeScrollHeader() {
   useEffect(()=>{
     const update=()=>{if(window.scrollY>173)document.body.dataset.homeScrolled="true";else delete document.body.dataset.homeScrolled;};
     update();window.addEventListener("scroll",update,{passive:true});
-    // The header's search shows on home only once the hero's own search has left the screen (body[data-hero-search-gone]).
-    const hero=document.getElementById("home-hero-search");
-    const observer=hero&&"IntersectionObserver" in window ? new IntersectionObserver(([entry])=>{if(entry.isIntersecting)delete document.body.dataset.heroSearchGone;else document.body.dataset.heroSearchGone="true";},{rootMargin:"-88px 0px 0px 0px"}) : null;
-    if(hero&&observer)observer.observe(hero);else document.body.dataset.heroSearchGone="true";
-    return()=>{window.removeEventListener("scroll",update);observer?.disconnect();delete document.body.dataset.homeScrolled;delete document.body.dataset.heroSearchGone;};
+    return()=>{window.removeEventListener("scroll",update);delete document.body.dataset.homeScrolled;};
   },[]);
   return null;
 }
