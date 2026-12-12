@@ -49,7 +49,9 @@ import {getVehicleOilSpec} from "@/modules/store/vehicle-oil.server";
 import {engineOilCategoryId,oilFilterParam,parseOilFilters,type OilFilter} from "@/modules/store/vehicle-oil";
 import {JsonLd} from "@/components/json-ld";
 import {breadcrumbJsonLd,catalogTrail,collectionJsonLd} from "@/modules/seo/structured-data";
-import {listingPath,listingUrl,makePath} from "@/modules/seo/paths";
+import {listingPath,listingUrl} from "@/modules/seo/paths";
+import {popularMakeHref} from "@/modules/seo/make-category-link";
+import {cachedMakeCategoryPaths} from "@/modules/seo/sitemap-cache";
 import {vehicleCategoryHeading,vehicleCategoryTexts} from "@/modules/seo/meta-text";
 import {productPath} from "@/modules/seo/product-path";
 import {catalogCardTitle} from "@/modules/store/product-override-display";
@@ -126,6 +128,9 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
  const vehicleLinkLookup=!otherModel&&!modelYear&&fitMode.noFitNote&&vehicle&&!vehicleTypeId&&category
   ?withinBudget(garageCategoryLink({category:category.slug,categoryName:category.name,vehicle}),300,null,reason=>{if(!(reason instanceof BudgetExceeded))console.error("garage category link failed",reason);})
   :null;
+ // A category page's popular-make chips link the make × category page when it is indexed (#1938): the addresses the sitemap lists, from its
+ // data cache, given 300 ms; a cold or slow read leaves the chips on the make page.
+ const makeCategoryLookup=category&&!params.q&&!make?withinBudget(cachedMakeCategoryPaths().then(paths=>new Set(paths)),300,null,reason=>{if(!(reason instanceof BudgetExceeded))console.error("make x category addresses could not be read",reason);}):null;
  const listing=async(query:CatalogQuery)=>Promise.all([browseProducts(query,{vehicleTypeId}),catalogFacets(query,{vehicleTypeId})]);
  const keepsMixed=keepsIndependent(fitSettings,categories,category?.id);
  const [[fitsResult,fitsFacets],account,vehicleBrands,oilSpec,kitTarget,garagePage,ownFits]=await Promise.all([listing(autoFits?{...params,fits:"vehicle"}:params),currentAccount(),getVehicleBrands(),getVehicleOilSpec(vehicleTypeId),kitIntent?kitSearchTarget(kitIntent,vehicle,resolvedVehicle):null,otherModel?garageModelPage(resolvedVehicle!.modelId!).catch(error=>{console.error("garage model page link failed",error);return null;}):null,autoFits&&keepsMixed&&vehicleTypeId?vehicleOwnFitCount(params,vehicleTypeId):0]);
@@ -221,6 +226,7 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
  // The garage vehicle belongs to another model than this model page (#1903): say the list is the model's and offer the two ways on.
  const modelNote=otherModel&&modelName&&<p className={fitNoteClass} role="status"><StoreIcon name="info" size={18} className="mt-px shrink-0 text-primary"/><span>Garajındaki araç: <strong>{vehicleName}</strong>. Bu sayfa <strong>{modelName}</strong> için; liste garaj aracına göre daraltılmadı.
   <span className="flex flex-wrap items-center gap-x-4"><GarageButton vehicle={shown} variant="product" label={unitCategory?"Bu modelin aracını seç":"Bu modelin motorunu seç"} initialQuery={garageModelQuery(makeName!,modelLabels!.model)} searchFirst unitCategory={unitCategory} unitNotes={unitNotes} categorySlug={fitCategory}/>{garagePage&&<Link className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline" href={garagePage}>Garaj aracına göre göster</Link>}</span></span></p>;
+ const indexableMakeCategories=await makeCategoryLookup;
  const foundLink=await vehicleLinkLookup;
  const vehicleLink=foundLink&&foundLink.href!==listingPath({makeSlug:params.make,modelSlug,categorySlug:category?.slug})?foundLink:null;
  const fitNote=!otherModel&&!modelYear&&fitMode.noFitNote&&vehicle&&!result.searchTooShort&&(vehicleTypeId
@@ -277,7 +283,7 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
     {!params.q&&<div className="mb-4 pb-[26px] max-[768px]:order-2 max-[768px]:pb-4"><h2 className="mb-3 font-display text-[23px] leading-[29px] font-extrabold tracking-[-.02em] italic max-[768px]:text-xl max-[768px]:leading-[26px]">{manufacturerCopy?manufacturerCopy.heading:modelName&&parts?vehicleCategoryHeading(modelName,parts,"model"):makeName&&parts&&!model?vehicleCategoryHeading(makeName,parts,"make"):modelName?`${modelName} için yedek parçaları keşfet`:make&&!category?`${makeName} araçlar için yedek parçaları keşfet`:category?.id===269?"Aracın için ön ve arka fren disklerini keşfet":category?category.name+" ürünlerini keşfet":"Aracına uygun yedek parçayı bul"}</h2><p className="text-[13px] leading-[18px]">{intro}</p>{category&&category.path.includes(engineOilCategoryId)&&<Link href="/motor-yagi-rehberi" className="mt-4 flex w-fit items-center gap-2 rounded-full bg-accent px-4 py-2 text-[13px] font-semibold text-accent-foreground hover:bg-selected">Hangi yağı alacağından emin değil misin? Motor yağı rehberine bak<span aria-hidden="true">›</span></Link>}{model&&modelName&&!category&&<VehicleModelSummary name={modelName} model={model} vehicle={shown}/>}</div>}
     {make&&!model&&!category&&!params.q&&!filtered&&<VehicleModelList brandId={make.id} makeName={makeName!} makeSlug={params.make!}/>}
     {categoryModels.length>0&&unitCategory&&<VehicleModelListView makeSlug={params.make!} categorySlug={category!.slug} sections={categoryModels} className="max-[768px]:order-2"/>}
-    {!params.q&&!make&&<section className="mb-8 max-[768px]:order-2 max-[768px]:mb-6" aria-label="Popüler araç markaları"><h2 className="mb-[15px] font-display text-xl leading-7 font-extrabold tracking-[-.02em] italic">Popüler araç markaları</h2><ul className="flex flex-wrap gap-2">{popularMakes.map(make=><li key={make.id}><Link prefetch={false} className="make-list-item" href={makePath(vehicleBrandSlug(make.name))}>{vehicleMakeLabel(make.name)}</Link></li>)}</ul></section>}
+    {!params.q&&!make&&<section className="mb-8 max-[768px]:order-2 max-[768px]:mb-6" aria-label="Popüler araç markaları"><h2 className="mb-[15px] font-display text-xl leading-7 font-extrabold tracking-[-.02em] italic">Popüler araç markaları</h2><ul className="flex flex-wrap gap-2">{popularMakes.map(make=><li key={make.id}><Link prefetch={false} className="make-list-item" href={popularMakeHref(vehicleBrandSlug(make.name),category?.slug,indexableMakeCategories)}>{vehicleMakeLabel(make.name)}</Link></li>)}</ul></section>}
     <div id="urunler" tabIndex={-1} className="grid scroll-mt-4 grid-cols-[304px_minmax(0,1fr)] items-start gap-8 outline-none max-[768px]:order-1 max-[768px]:mb-8 max-[768px]:grid-cols-1 max-[768px]:gap-5">
      <CatalogSidebar branch={manufacturer?null:sidebarBranch} listed={scopeCounts&&[...scopeCounts.keys()]} brands={facetData.brands} facets={facetData.attributes} params={params}/>
      <div className="min-w-0">

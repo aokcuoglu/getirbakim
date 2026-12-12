@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { NextRequest } from "next/server";
 import { config, proxy } from "../src/proxy";
 import { legacyRedirect } from "../src/modules/seo/legacy-redirects";
+import { popularMakeHref } from "../src/modules/seo/make-category-link";
 import { movedModelPath } from "../src/modules/store/vehicle-model-redirects";
 import { resolveListing } from "../src/modules/store/listing-resolve";
 import type { StoreCategory } from "../src/modules/store/category-tree";
@@ -227,4 +228,15 @@ test("a moved model address answers its successor, or the make page (#1519)", ()
   assert.equal(movedModelPath({ make: "dr", model: "dr-2019" }), "/yedek-parca/dr");
   for (const input of [{ category: "şanzıman", make: "audi", model: "a5-fu2" }, { make: "audi", model: "yok-2000" }, { make: "audi" }, { make: "audi", model: "a5-b10" }, { model: "a5-fu2" }])
     assert.equal(movedModelPath(input), undefined);
+});
+
+test("a category page's popular-make chip links the make × category page only when it is indexed (#1938)", () => {
+  const indexable = new Set(["/kategori/hava-filtreleri-243/renault"]);
+  assert.equal(popularMakeHref("renault", "hava-filtreleri-243", indexable), "/kategori/hava-filtreleri-243/renault");
+  // Below the product threshold the make × category page is not in the sitemap: the chip keeps the make page.
+  assert.equal(popularMakeHref("fiat", "hava-filtreleri-243", indexable), "/yedek-parca/fiat");
+  // No category, or the sitemap addresses not read in time (null): the make page as before.
+  assert.equal(popularMakeHref("renault", undefined, indexable), "/yedek-parca/renault");
+  assert.equal(popularMakeHref("renault", "hava-filtreleri-243", null), "/yedek-parca/renault");
+  assert.equal(popularMakeHref("renault", "hava-filtreleri-243", new Set()), "/yedek-parca/renault");
 });
