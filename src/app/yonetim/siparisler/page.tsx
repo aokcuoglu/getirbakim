@@ -131,7 +131,7 @@ export default async function Orders({ searchParams }: { searchParams: Promise<S
     {params.refund_busy && <Alert variant="info" role="status"><Info aria-hidden="true"/><AlertDescription>Bu ödeme için başka bir TAMI isteği sürüyor; listeyi yenileyin.</AlertDescription></Alert>}
 
     <Tabs value={details ? "ayrintilar" : filter}><ScrollArea className="pb-2">
-      <TabsList aria-label="Sipariş durumları" activateOnFocus={false}>
+      <TabsList variant="line" aria-label="Sipariş durumları" activateOnFocus={false}>
         {tabOrder.map(key => <TabsTrigger key={key} value={key} nativeButton={false} render={<Link href={href({ status: key })} scroll={false}/>}>
           {orderFilters[key].label}{counts[key] > 0 && <Badge variant="secondary" className="tabular-nums">{formatNumber(counts[key])}</Badge>}
         </TabsTrigger>)}

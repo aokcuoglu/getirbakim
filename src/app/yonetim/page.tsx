@@ -114,7 +114,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Se
     </section>
 
     <Tabs value={detailsTab ? "ayrintilar" : "simdi"}>
-      <TabsList aria-label="Genel bakış görünümü" activateOnFocus={false}>
+      <TabsList variant="line" aria-label="Genel bakış görünümü" activateOnFocus={false}>
         <TabsTrigger value="simdi" nativeButton={false} render={<Link href="/yonetim" scroll={false}/>}>Bekleyen işler{open.length > 0 && <Badge variant="warning" className="tabular-nums">{open.length}</Badge>}</TabsTrigger>
         <TabsTrigger value="ayrintilar" nativeButton={false} render={<Link href="/yonetim?tab=ayrintilar" scroll={false}/>}>Ayrıntılar</TabsTrigger>
       </TabsList>

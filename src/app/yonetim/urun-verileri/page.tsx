@@ -82,7 +82,7 @@ export default async function ProductDataAdmin({searchParams}:{searchParams:Prom
     </dl>
 
     <Tabs value={data.tab} className="min-w-0 gap-3">
-      <TabsList aria-label="Zenginleştirme görünümleri" activateOnFocus={false}>
+      <TabsList variant="line" aria-label="Zenginleştirme görünümleri" activateOnFocus={false}>
         <TabsTrigger value="records" nativeButton={false} render={<Link href={href({tab:"records"})} scroll={false}/>}>Kayıtlar</TabsTrigger>
         <TabsTrigger value="sources" nativeButton={false} render={<Link href={href({tab:"sources"})} scroll={false}/>}>Ayrıntılar</TabsTrigger>
       </TabsList>

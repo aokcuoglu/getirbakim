@@ -47,3 +47,9 @@ test("flags legacy wrappers, the shadcn cn import and stylesheets", () => {
   assert.deepEqual(rules('import "./admin.css"'), ["css-import"])
   assert.deepEqual(rules('import { cn } from "@/lib/utils"'), [])
 })
+
+test("every TabsList must be the underlined line variant", () => {
+  assert.deepEqual(rules("<TabsList aria-label=\"x\">"), ["tabs-list-line"])
+  assert.deepEqual(rules("<TabsList>"), ["tabs-list-line"])
+  assert.deepEqual(rules('<TabsList variant="line" aria-label="x">'), [])
+})

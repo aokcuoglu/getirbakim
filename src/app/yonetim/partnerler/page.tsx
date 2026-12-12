@@ -114,7 +114,7 @@ export default async function Partners({ searchParams }: { searchParams: Promise
         {dead > 0 && <CardAction><StatusBadge tone="error">Yeniden gönder</StatusBadge></CardAction>}</CardHeader></Card>
     </section>
 
-    <Tabs value={tab}><ScrollArea><TabsList aria-label="Partner bölümleri" activateOnFocus={false}>
+    <Tabs value={tab}><ScrollArea><TabsList variant="line" aria-label="Partner bölümleri" activateOnFocus={false}>
       {partnerTabs.map(item => <TabsTrigger key={item.key} value={item.key} nativeButton={false} render={<Link href={`/yonetim/partnerler?tab=${item.key}`} scroll={false}/>}>
         {item.label}{(badges[item.key] ?? 0) > 0 && <Badge variant="secondary" className="tabular-nums">{formatNumber(badges[item.key]!)}</Badge>}
       </TabsTrigger>)}
