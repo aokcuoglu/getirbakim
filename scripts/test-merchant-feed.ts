@@ -206,11 +206,12 @@ describe("feed product_type and title (#1940)", () => {
     assert.equal(feedProductType(typed({ name: "ROTBASI SOL LACETTI", display_brand: "RIW" })), "Rot başları");
     assert.equal(feedProductType(typed({ name: "RIW Rot Başı Sol", display_brand: "RIW" })), "Rot başları");
     assert.equal(feedProductType(typed({ name: "MOTOR KULAK TAKOZU ON" })), "Motor takozları");
+    assert.equal(feedProductType(typed({ name: "ON FREN BALATASI" })), "Fren balataları");
     assert.equal(feedProductType(typed({ name: "XYZ PARCA" })), "");
   });
   test("product_type: a keyword inside a longer or different part's name gives nothing", () => {
     for (const name of ["VIRAJ DEMIR LASTIGI", "ALTERNATOR KAYIS GERGISI", "BALATA PIMI", "ABS HALKASI", "MAZOT FILTRE KAPAGI", "IC ROTIL", "SU RADYATOR HORTUMU",
-      "ROTILLI SALINCAK", "TRIGER ZINCIR GERGISI", "ROTIL TAKIMI", "MOTOR TAKOZ BURCU", "EGZOZ MOTOR KULAK TAKOZU", "ON AMORTISOR MOTOR KULAK TAKOZU"])
+      "ROTILLI SALINCAK", "TERMOSTAT GOVDESI", "MOTOR YAGI SOGUTUCUSU", "FREN DISKI KORUMA SACI", "BALATA SPREYI", "ROT MILI KORUGU", "LAMBDA SENSORU SOKETI", "BUJI KECESI", "TRIGER ZINCIR GERGISI", "ROTIL TAKIMI", "MOTOR TAKOZ BURCU", "EGZOZ MOTOR KULAK TAKOZU", "ON AMORTISOR MOTOR KULAK TAKOZU"])
       assert.equal(feedProductType(typed({ name })), "", name);
   });
   test("product_type: placeholders, values with ' - ', the brand and a repeated type are dropped", () => {

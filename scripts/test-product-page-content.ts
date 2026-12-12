@@ -33,8 +33,13 @@ test("partTypeByHead needs the keyword at the start of the name and no sub-part 
   assert.equal(partTypeByHead("Z ROT DEMIRI SAG")?.category, "Viraj askı rotları");
   assert.equal(partTypeByHead("RIW ROTBASI SOL", "RIW")?.category, "Rot başları");
   assert.equal(partTypeByHead("MOTOR KULAK TAKOZU ON")?.category, "Motor takozları");
+  assert.equal(partTypeByHead("ON FREN BALATASI")?.category, "Fren balataları");
+  assert.equal(partTypeByHead("Sağ Z Rot Demiri")?.category, "Viraj askı rotları");
+  assert.equal(partTypeByHead("ÖN ARKA SOL FREN DISKI")?.category, "Fren diskleri");
+  assert.equal(partTypeByHead("SACHS BUJI", "SACHS")?.category, "Bujiler");
   for (const name of ["Viraj Demir Lastiği", "Alternatör Kayış Gergisi", "Balata Pimi", "ABS Halkası", "Mazot Filtre Kapağı", "İç Rotil", "Su Radyatör Hortumu",
-    "Rotilli Salıncak", "Triger Zincir Gergisi", "Sağ Z Rot Demiri", "Egzoz Motor Kulak Takozu"])
+    "Rotilli Salıncak", "Triger Zincir Gergisi", "Egzoz Motor Kulak Takozu", "TERMOSTAT GOVDESI", "MOTOR YAGI SOGUTUCUSU", "FREN DISKI KORUMA SACI",
+    "BALATA SPREYI", "ROT MILI KORUGU", "LAMBDA SENSORU SOKETI", "BUJI KECESI", "Termostat Gövdesi", "Rot Mili Körüğü"])
     assert.equal(partTypeByHead(name), null, name);
 });
 

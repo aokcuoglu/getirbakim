@@ -237,8 +237,13 @@ export function partTypeByName(productName: string): { category: string; note: P
   return null;
 }
 
-// Words of a smaller or different part ("Viraj Demir Lastiği", "Alternatör Kayış Gergisi", "Mazot Filtre Kapağı"), folded. A name holding one is not the part its keyword names.
-const subPartWords = ["lastik", "lastig", "burc", "gergi", "rulman", "kasnak", "kizak", "halka", "pim", "yay", "kapak", "kapag", "musur", "kelepce", "hortum", "conta"];
+// Words of a smaller or different part ("Viraj Demir Lastiği", "Termostat Gövdesi", "Buji Keçesi"), folded: a name with a word starting with one
+// (or equal to one of the short exact words) is not the part its keyword names.
+const subPartStems = ["lastik", "lastig", "burc", "gergi", "rulman", "kasnak", "kizak", "halka", "pim", "yay", "kapak", "kapag", "musur", "kelepce", "hortum", "conta",
+  "govde", "sogutucu", "sprey", "koruk", "korug", "soket", "kece"];
+const subPartExact = new Set(["sac", "saci"]);
+// Position words in front of a name ("ÖN FREN BALATASI") do not change the part.
+const positionWords = new Set(["on", "arka", "sag", "sol", "ust", "alt"]);
 // What may follow a keyword inside its own word ("Rotbaşı", "Takozu", "Filtresi"), folded; "Rotilli" and "Rotilin" are other words.
 const wordEndings = new Set(["", "i", "u", "si", "su", "ler", "leri", "lar", "lari"]);
 
@@ -250,7 +255,10 @@ export function partTypeByHead(productName: string, brand = ""): { category: str
   let text = folded(productName);
   const brandKey = folded(brand);
   if (brandKey && text.startsWith(`${brandKey} `)) text = text.slice(brandKey.length + 1);
-  if (!text || subPartWords.some(word => text.includes(word))) return null;
+  const words = text.split(" ");
+  while (words.length > 1 && positionWords.has(words[0])) words.shift();
+  text = words.join(" ");
+  if (!text || words.some(word => subPartExact.has(word) || subPartStems.some(stem => word.startsWith(stem)))) return null;
   for (const [name, words, not = []] of keywords) {
     if (not.some(word => text.includes(folded(word)))) continue;
     // "takımı" names a set of parts, not the part, when the keyword is a rot/rotil one.
