@@ -1,7 +1,7 @@
 // The product page's editorial blocks (#1757): part-type articles, brand notes and the data-built summary.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { partTypeArticle, partTypeNoteNames } from "../src/content/part-type-notes";
+import { partTypeArticle, partTypeByName, partTypeNoteNames } from "../src/content/part-type-notes";
 import { brandGuide, brandNote, brandNoteKey, brandNoteKeys } from "../src/content/brand-notes";
 import { guideCategoryLabels } from "../src/content/guides";
 import { productSummary } from "../src/modules/store/product-summary";
@@ -19,6 +19,14 @@ test("without a category the product name decides, Turkish letters or not, speci
   assert.equal(noteName(partTypeArticle([], undefined, "ÖN FREN BALATA TAKIMI")), "Fren balatası");
   assert.equal(noteName(partTypeArticle([], undefined, "DEBRIYAJ BASKI BALATA SETI")), "Debriyaj seti");
   assert.equal(noteName(partTypeArticle([], undefined, "SILECEK SUPURGESI 600MM")), "Silecek");
+});
+
+test("partTypeByName names the category and note a product name's keywords point at (#1940)", () => {
+  assert.deepEqual(partTypeByName("Z ROT DEMIRI SAG")?.category, "Viraj askı rotları");
+  assert.equal(partTypeByName("ROTBAŞI SOL")?.category, "Rot başları");
+  assert.equal(partTypeByName("MOTOR KULAK TAKOZU")?.note.name, "Motor takozu");
+  assert.equal(partTypeByName("Buji Kablosu Takımı"), null);
+  assert.equal(partTypeByName(""), null);
 });
 
 test("a neighbouring part never gets the wrong article", () => {

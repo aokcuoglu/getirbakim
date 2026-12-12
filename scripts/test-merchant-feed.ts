@@ -6,9 +6,10 @@ import { after, before, describe, test } from "node:test";
 import { isolatedSchema } from "./isolated-schema";
 import { syncSharedLinks } from "./test-helpers/shared-links";
 import { descriptionLimit, feedDisabledReason, feedDropGuard, feedEnabled, feedFileKey, feedItem, feedManifestKey, feedPublishDecision,
-  feedSkipReason, merchantCategoryId, minimumImageSide, parseManifest, renderFeedFooter, renderFeedHeader, renderFeedItem, titleLimit, xmlText,
+  feedProductType, feedSkipReason, feedTitle, merchantCategoryId, minimumImageSide, parseManifest, renderFeedFooter, renderFeedHeader, renderFeedItem, titleLimit, xmlText,
   type FeedSource } from "../src/modules/seo/merchant-feed";
 import { feedImageDenylist } from "../src/modules/seo/feed-image-denylist";
+import { imageIssueKind, mergeDenylist, parseMerchantIssues, renderDenylistEntries } from "../src/modules/seo/merchant-issues";
 import { feedImageExcluded, feedImageRules, feedRulesActive, type FeedImageRules } from "../src/modules/seo/feed-image-rules";
 import { offerAvailability, outOfStockLabel, productOffer, unconfirmedStockLabel, type ProductJsonLdInput } from "../src/modules/seo/structured-data";
 import { productPath } from "../src/modules/seo/product-path";
@@ -24,7 +25,7 @@ const row: FeedSource = {
   id: "0b6f4c2e-1111-4a5b-8c9d-000000000001", supplier: "basbug", source: "supplier", code: "BOS 0986479C20", name: "FREN DISKI ON",
   name_overridden: false, description: "Havalandırmalı ön fren diski", oem: "1K0 615 301", display_brand: "BOSCH", display_code: "BOSCH 0986479C20",
   price_kurus: 124950, available: true, stock_label: "Tedarikçide mevcut", pricing_snapshot: { source: "supplier" },
-  image: { src: "/api/product-media/9db4f695-185e-4d35-b8e4-190bfb549e91", width: 800, height: 600 }, gtin: null, productType: ["Fren Sistemi", "Fren Diski"],
+  image: { src: "/api/product-media/9db4f695-185e-4d35-b8e4-190bfb549e91", width: 800, height: 600 }, gtin: null, productType: ["Fren Sistemi", "Fren Diski"], supplierGroup: [],
 };
 const item = (changes: Partial<FeedSource>) => feedItem({ ...row, ...changes }, base, now);
 
@@ -195,6 +196,52 @@ describe("feed items", () => {
   });
 });
 
+describe("feed product_type and title (#1940)", () => {
+  const typed = (changes: Partial<FeedSource>) => ({ ...row, productType: [], ...changes });
+  test("product_type: the category path first, then the name's part type, then Dinamik's group and type", () => {
+    assert.equal(feedProductType(row), "Fren Sistemi > Fren Diski");
+    assert.equal(feedProductType(typed({ name: "Z ROT DEMIRI", supplierGroup: ["ON TAKIM", "Z-ROT"] })), "Viraj askı rotları");
+    assert.equal(feedProductType(typed({ name: "XYZ PARCA", supplierGroup: ["ON TAKIM", "ROT BASI"] })), "Ön Takım > Rot Başı");
+    assert.equal(feedProductType(typed({ name: "XYZ PARCA" })), "");
+  });
+  test("product_type: placeholders, values with ' - ' and the brand are dropped", () => {
+    assert.equal(feedProductType(typed({ name: "XYZ PARCA", supplierGroup: ["E-SATIS", "TAMPON"] })), "Tampon");
+    assert.equal(feedProductType(typed({ name: "XYZ PARCA", supplierGroup: ["E-SATIS", "KONTROL EDILECEK"] })), "");
+    assert.equal(feedProductType(typed({ name: "XYZ PARCA", supplierGroup: ["FREN", "A - B"] })), "Fren");
+    assert.equal(feedProductType(typed({ name: "XYZ PARCA", supplierGroup: ["BOSCH", "FREN HORTUMU"] })), "Fren Hortumu");
+  });
+  test("title: a name that does not say the part gains its part type; one that does stays", () => {
+    assert.match(feedTitle({ ...row, name: "Z ROT DEMIRI", description: "" }, "TEKNOROT", "Z Rot Demiri"), /^TEKNOROT Z Rot Demiri .* – Viraj Demiri Askı Rotu$/);
+    assert.equal(feedTitle({ ...row, name: "ROT BASI", description: "" }, "BOSCH", "Rot Başı").includes("–"), false);
+    assert.equal(feedTitle({ ...row, name: "ROTBASI SOL", description: "" }, "BOSCH", "Rotbaşı Sol").includes("–"), false);
+  });
+  test("title: an admin's name is never extended; the suffix never passes the limit", () => {
+    assert.equal(feedTitle({ ...row, name: "Z ROT DEMIRI", name_overridden: true, description: "" }, "TEKNOROT", "Z Rot Demiri").includes("–"), false);
+    const long = feedTitle({ ...row, name: "Z ROT DEMIRI", description: "" }, "TEKNOROT", "Z Rot Demiri ".repeat(12).trim());
+    assert.ok(long.length <= titleLimit);
+  });
+});
+
+describe("merchant issue exports (#1940)", () => {
+  const id = "7f6ee12b-b725-4e44-ad9b-886b31c56dde";
+  const csv = `\uFEFFÖğe Kimliği,Başlık,Sorun başlığı,Sorunla ilgili ek bilgiler\n${id},"ORIJINAL ""Vites"", Aksiyoneri",Resimde tanıtım amaçlı yer paylaşımı,"a, b"\nnot-an-id,X,Taşıtlar,y\n`;
+  test("parseMerchantIssues: BOM, quoted fields, non-uuid rows ignored", () => {
+    assert.deepEqual(parseMerchantIssues(csv), [{ id, title: 'ORIJINAL "Vites", Aksiyoneri', issue: "Resimde tanıtım amaçlı yer paylaşımı" }]);
+    assert.deepEqual(parseMerchantIssues(""), []);
+  });
+  test("imageIssueKind", () => {
+    assert.equal(imageIssueKind({ issue: "Resimde tanıtım amaçlı yer paylaşımı" }), "overlay");
+    assert.equal(imageIssueKind({ issue: "Resim kodlaması geçersiz" }), "encoding");
+    assert.equal(imageIssueKind({ issue: "Resim işlenmedi" }), null);
+    assert.equal(imageIssueKind({ issue: "Taşıtlar" }), null);
+  });
+  test("mergeDenylist: sorted, one per hash, existing note kept; rendered in the file's format", () => {
+    const merged = mergeDenylist([{ sha256: "b".repeat(64), note: "old" }], [{ sha256: "a".repeat(64), note: "new" }, { sha256: "b".repeat(64), note: "dup" }]);
+    assert.deepEqual(merged, [{ sha256: "a".repeat(64), note: "new" }, { sha256: "b".repeat(64), note: "old" }]);
+    assert.equal(renderDenylistEntries(merged), `  { sha256: "${"a".repeat(64)}", note: "new" },\n  { sha256: "${"b".repeat(64)}", note: "old" },\n`);
+  });
+});
+
 describe("feed image rules (#1670)", () => {
   const rules: FeedImageRules = {
     sources: [{ host: "marked.test", note: "host" }, { host: "cdn.other.test", pathPrefix: "/wm/", note: "prefix" }],
@@ -245,9 +292,10 @@ describe("feed queries and run", () => {
   const [basbug, , dinamik] = storefrontCompanies();
   const env = { SITE_URL: "https://shop.test", S3_BUCKET: "feed-test" };
 
-  type Item = { supplier?: "basbug" | "dinamik"; code: string; brand: string; oe?: string; cost?: number; stock?: number; seenDaysAgo?: number; barcodes?: string[] };
-  async function item(key: string, { supplier = "basbug", code, brand, oe, cost = 100, stock = 2, seenDaysAgo = 0, barcodes = [] }: Item) {
+  type Item = { supplier?: "basbug" | "dinamik"; code: string; brand: string; oe?: string; cost?: number; stock?: number; seenDaysAgo?: number; barcodes?: string[]; group?: [string, string] };
+  async function item(key: string, { supplier = "basbug", code, brand, oe, cost = 100, stock = 2, seenDaysAgo = 0, barcodes = [], group }: Item) {
     const product = { uk: brand, ac: `${key} PARCA`, ac2: "", dc: "TL", ...(oe ? { oe } : {}),
+      ...group ? { kull7s: group[0], kull8s: group[1] } : {},
       ...Object.fromEntries(barcodes.map((code, index) => [`barkod${index + 1}`, code])) };
     const { rows } = await schema.pool.query<{ id: string }>(`INSERT INTO supplier_items(supplier,company,list_group,warehouse,code,product_data,price_data,stock_data,
       product_count,price_count,stock_count,presence,first_seen_at,last_seen_at,changed_at)
@@ -305,7 +353,7 @@ describe("feed queries and run", () => {
     await schema.pool.query("INSERT INTO product_override_references(product_id,kind,action,brand,number) VALUES($1,'ean','add','','4006381333931')", [products.full]);
     await schema.pool.query("INSERT INTO product_overrides(product_id,category_id) VALUES($1,101)", [products.full]);
     // Dinamik barcodes: one valid GTIN (with an invalid code next to it), and two different valid ones (none written).
-    await item("barcode", { supplier: "dinamik", code: "SACHS 1000", brand: "SACHS", oe: "1K0 129 620", barcodes: ["5901234123457", "ABC1234"] });
+    await item("barcode", { supplier: "dinamik", code: "SACHS 1000", brand: "SACHS", oe: "1K0 129 620", barcodes: ["5901234123457", "ABC1234"], group: ["ON TAKIM", "ROT BASI"] });
     await image("barcode");
     await item("twoBarcodes", { supplier: "dinamik", code: "SACHS 2000", brand: "SACHS", oe: "1K0 129 621", barcodes: ["5901234123457", "4006381333931"] });
     await image("twoBarcodes");
@@ -367,6 +415,9 @@ describe("feed queries and run", () => {
     assert.equal(byId.get(ids.full)!.gtin, "4006381333931");
     assert.deepEqual(byId.get(ids.full)!.productType, ["Fren Sistemi", "Balata"]);
     assert.equal(byId.get(ids.barcode)!.gtin, "5901234123457");
+    assert.deepEqual(byId.get(ids.barcode)!.supplierGroup, ["ON TAKIM", "ROT BASI"]);
+    assert.deepEqual(byId.get(ids.full)!.supplierGroup, []);
+    assert.deepEqual(byId.get(ids.twoBarcodes)!.supplierGroup, []);
     assert.equal(byId.get(ids.twoBarcodes)!.gtin, null);
     assert.equal(byId.get(ids.full)!.image?.src, `/api/product-media/${media}`);
   });
