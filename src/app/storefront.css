@@ -81,8 +81,8 @@
 
   /* The floating Parça Asistanı button (#1931): under the pinned header (41), dialogs (50) and the consent banner (90); it
      rides above the product page's buy bar and the compare bar on phones. The button's own utilities (lg size) would win over this layer, so the phone's round 44px icon is important. */
-  @media (max-width: 600px) { .assistant-launcher { @apply size-11! min-h-11! p-0!; } }
-  .assistant-launcher { @apply fixed right-[max(16px,env(safe-area-inset-right))] bottom-[max(16px,env(safe-area-inset-bottom))] z-40 print:hidden; }
+  @media (max-width: 600px) { .assistant-launcher-button { @apply size-11! min-h-11! p-0!; } }
+  .assistant-launcher { @apply fixed flex flex-col items-end gap-3 right-[max(16px,env(safe-area-inset-right))] bottom-[max(16px,env(safe-area-inset-bottom))] z-40 print:hidden; }
   body:has(.buy-bar) .assistant-launcher { @apply max-[600px]:bottom-[calc(88px+env(safe-area-inset-bottom))]; }
   body:has(.buy-bar [role=alert]) .assistant-launcher { @apply max-[600px]:bottom-[calc(136px+env(safe-area-inset-bottom))]; }
   body:has(.compare-bar) .assistant-launcher { @apply bottom-[84px]; }

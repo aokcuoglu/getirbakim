@@ -8,7 +8,7 @@ import { storeButton } from "@/components/store-button";
 import { lazyModule } from "@/lib/lazy-module";
 import { cn } from "@/lib/utils";
 import { launcherHidden, stripAssistantMarker, takeAssistantDraft } from "@/modules/search/assistant-launcher";
-import { assistantPrefill, assistantRequested, assistantVersion, closeAssistant, openAssistant, subscribeAssistant } from "./launcher-store";
+import { assistantNudge, assistantPrefill, assistantRequested, assistantVersion, closeAssistant, dismissNudge, openAssistant, subscribeAssistant, withdrawNudge } from "./launcher-store";
 
 // The panel (Base UI dialog, checkbox, the form and the sign-in modal) comes on the first hover, focus or click (#1931);
 // only this button is on every page.
@@ -26,6 +26,7 @@ export function AssistantLauncher({ signedIn, accountEmail, vehicleLabel }: { si
   const panel = assistantPanel.useModule();
   const requested = useSyncExternalStore(subscribeAssistant, assistantRequested, () => false);
   const version = useSyncExternalStore(subscribeAssistant, assistantVersion, () => 0);
+  const nudge = useSyncExternalStore(subscribeAssistant, assistantNudge, () => null);
   const hidden = launcherHidden(pathname);
   const search = searchParams.toString();
 
@@ -44,15 +45,27 @@ export function AssistantLauncher({ signedIn, accountEmail, vehicleLabel }: { si
     openAssistant({ prefill: takeAssistantDraft() });
   }, [hidden, pathname, search]);
 
+  // The search callout belongs to the page it was offered on.
+  useEffect(() => {
+    if (nudge && nudge.path !== pathname) withdrawNudge();
+  }, [nudge, pathname]);
+
   if (hidden) return null;
 
   return <>
-    <Button ref={button} type="button" aria-label="Parça Asistanı'nı aç" aria-haspopup="dialog" aria-busy={requested && !panel ? true : undefined}
-      className={cn(storeButton({ intent: "primary", size: "lg" }), "assistant-launcher rounded-full")}
-      onPointerEnter={assistantPanel.preload} onFocus={assistantPanel.preload} onClick={() => openAssistant()}>
-      <Wrench aria-hidden="true" className="size-5"/>
-      <span className="max-[600px]:hidden">Parça Asistanı</span>
-    </Button>
+    <div className="assistant-launcher">
+      {nudge && !requested && <div role="region" aria-label="Parça Asistanı önerisi" className="grid w-64 max-w-[calc(100vw-32px)] gap-3 rounded-xl border border-border bg-white p-4 text-sm leading-5 text-foreground shadow-popover">
+        <p className="font-semibold">Aradığını bulamadın mı?</p>
+        <Button type="button" className={cn(storeButton({ intent: "primary", size: "md" }), "w-full")} onClick={() => openAssistant({ prefill: nudge.query })}>Parça Asistanı&apos;na sor</Button>
+        <Button type="button" className={cn(storeButton({ intent: "ghost", size: "md" }), "w-full")} onClick={dismissNudge}>Kapat</Button>
+      </div>}
+      <Button ref={button} type="button" aria-label="Parça Asistanı'nı aç" aria-haspopup="dialog" aria-busy={requested && !panel ? true : undefined}
+        className={cn(storeButton({ intent: "primary", size: "lg" }), "assistant-launcher-button rounded-full")}
+        onPointerEnter={assistantPanel.preload} onFocus={assistantPanel.preload} onClick={() => openAssistant()}>
+        <Wrench aria-hidden="true" className="size-5"/>
+        <span className="max-[600px]:hidden">Parça Asistanı</span>
+      </Button>
+    </div>
     {panel && version > 0 && <panel.AssistantPanel key={version} open={requested} prefill={assistantPrefill()} signedIn={signedIn} accountEmail={accountEmail} vehicleLabel={vehicleLabel} returnFocus={button}/>}
   </>;
 }

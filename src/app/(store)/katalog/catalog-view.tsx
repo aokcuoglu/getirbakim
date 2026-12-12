@@ -1,5 +1,7 @@
 import type { CatalogQuery } from "@/modules/store/catalog-query";
+import {assistantEnabled} from "@/modules/search/assistant";
 import {AssistantAskLink} from "@/components/assistant-ask-link";
+import {AssistantSearchSignal} from "@/components/assistant/assistant-search-signal";
 import { Fragment } from "react";
 import Link from "next/link";
 import { minSearchLength } from "@/modules/search/min-length";
@@ -250,6 +252,7 @@ export async function CatalogView({params:requested,make,model,plainTotal,manufa
    </section>
    <JsonLd data={breadcrumbJsonLd(trail,siteUrl)}/><JsonLd data={collection}/><TrackItemList listId={category?.slug??params.make??(manufacturerSlug&&`marka-${manufacturerSlug}`)??"katalog"} listName={title} searchTerm={params.q} items={products.flatMap((product,index)=>product.price_kurus===null||product.unavailable?[]:[catalogItem({id:product.id,name:catalogCardTitle(product,details.get(product.id)?.partNumber),brand:product.display_brand,category:category?.name},servicePrice(product.price_kurus,account?.approved&&account.role==="service"?account.discount_percent:0),{index})])}/>
    {params.q?.trim()&&<SearchClickBeacon query={params.q} mode={params.searchBy==="code"?"code":"all"} searchId={searchId}/>}
+   {params.q?.trim()&&result.page===1&&assistantEnabled()&&<AssistantSearchSignal query={params.q} corrected={Boolean(result.correctedQuery)} empty={products.length===0} searchId={searchId}/>}
    <CatalogStickyFinder>{finder(true)}</CatalogStickyFinder>
    {/* Phones (≤768px) put the products before the introduction and the popular makes, the DOM order staying (#878). */}
    <section className="mx-auto w-[calc(100%-30px)] max-w-[1320px] pb-[50px] max-[768px]:flex max-[768px]:flex-col">
