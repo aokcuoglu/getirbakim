@@ -24,7 +24,7 @@ export function KitPackageList({ href, size = null, className }: { href?: (size:
 }
 
 const copy = {
-  ready: { text: "Aracının motor tipine uyan filtre ve yağlar hazır; paketini seç, markalarını kendin belirle.", cta: "Setini kur" },
+  ready: { text: "Aracının motor tipine uyan filtre ve yağlar hazır; parçalarını seç, markalarını kendin belirle.", cta: "Setini kur" },
   engine: { text: "Set motor tipine göre kurulur; motorunu seç, uyan filtre ve yağlar hazır gelsin.", cta: "Motorunu seç" },
   pick: { text: "Aracını seç; 3'lü, 4'lü veya 5'li setini markalarını seçerek kur.", cta: "" },
 };

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { kitBrandClassNote, kitContentLine, kitCountLabel, kitDefaultCandidateId, kitImageHref, kitImageLayout, kitImageSize, kitKindLabel, filterKitCandidates, initialKitSlots, kitBuilderSlotKeys, kitName, kitPackages, kitSlots, kitTierPicks, nextKitSlot, resolveKitBrandClass,
@@ -216,4 +217,20 @@ test("a plain \"motor yağı\" title reads its pack size from the description", 
   // A descriptive name never reads the description.
   assert.equal(oilPackLitresOf({ name: "CASTROL EDGE 5W-30 4L", description: "1 LITRE" }), 4);
   assert.equal(oilPackLitresOf({ name: "CASTROL EDGE 5W-30", description: "1 LITRE" }), null);
+});
+
+const source = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+
+test("the builder is an accordion with the tier cards and a Sizin Tercihiniz card, not package cards or per-slot dead ends", () => {
+  const builder = source("src/app/(store)/bakim-robotu/kit-builder.tsx");
+  assert.ok(!builder.includes("kitPackages"));
+  assert.ok(!builder.includes("ürün yok)"));
+  assert.ok(builder.includes("aria-expanded") && builder.includes("aria-controls"));
+  assert.ok(builder.includes("Sizin Tercihiniz") && builder.includes('aria-haspopup="dialog"'));
+  assert.ok(!builder.includes("Diğer markalar"));
+  assert.ok(!source("src/app/(store)/bakim-robotu/page.tsx").toLowerCase().includes("hidrolik"));
+});
+
+test("the vehicle sheet drops save-without-engine when the engine is required", () => {
+  assert.ok(source("src/components/garage/vehicle-sheet.tsx").includes("onClick={saveModel}") && source("src/components/garage/vehicle-sheet.tsx").includes("requireEngine\n    ? <Button"));
 });

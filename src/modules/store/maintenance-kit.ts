@@ -27,17 +27,12 @@ export const kitSlot = (key: KitSlotKey) => kitSlots.find(slot => slot.key === k
 /** Slot keys in kit order, so a selection always lists its pieces the same way. */
 export const orderSlotKeys = (keys: Iterable<KitSlotKey>) => kitSlots.map(slot => slot.key).filter(key => new Set(keys).has(key));
 
-/** The packages a shopper starts from; every slot can still be switched on or off afterwards. */
+/** The package presets: `?paket=` (a kit search) only decides which slots start switched on; every slot can still be switched on or off. */
 export const kitPackages: readonly { size: 3 | 4 | 5; slots: readonly KitSlotKey[]; description: string }[] = [
   { size: 3, slots: ["oilFilter", "airFilter", "cabinFilter"], description: "Yağ, hava ve polen filtresi" },
   { size: 4, slots: ["oilFilter", "airFilter", "cabinFilter", "fuelFilter"], description: "3'lü set + yakıt filtresi" },
   { size: 5, slots: ["oilFilter", "airFilter", "cabinFilter", "fuelFilter", "engineOil"], description: "4'lü set + motor yağı" },
 ];
-/** The package whose slots are exactly the selection, if any. */
-export function matchingPackage(keys: Iterable<KitSlotKey>) {
-  const selected = orderSlotKeys(keys).join(",");
-  return kitPackages.find(pack => pack.slots.join(",") === selected) ?? null;
-}
 /** The slots the builder offers: the filters a shopper picks and engine oil. Hydraulic filters stay in `kitSlots` for the composite image only. */
 export const kitBuilderSlotKeys: readonly KitSlotKey[] = ["oilFilter", "airFilter", "cabinFilter", "fuelFilter", "engineOil"];
 /**
