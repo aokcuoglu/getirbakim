@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/); see `docs/development-workflow.md`.
 
+## v0.67.0 — 2026-12-17
+
+Release of `dev` since v0.66.1 (2 pull requests). It does not deploy; AWS production is released separately through `release-aws.yml`.
+
+### Added
+- **Guided Bakım Robotu flow** ([#1958](https://github.com/aokcuoglu/getirbakim/pull/1958), [#1957](https://github.com/aokcuoglu/getirbakim/issues/1957)): `/bakim-robotu` requires an engine. The picker there has no model-level "Kaydet", and a model-level garage vehicle gets a "Motor hacmini seç" prompt that opens the picker at the engine step. The package cards and slot chips are gone. Every part with products for the vehicle is listed as an accordion: one part is open at a time, and a pick collapses it to a summary with "Değiştir" and opens and scrolls to the next. Parts are added with "Sete ekle" and removed with "Setten çıkar"; the four filters start included, and engine oil is added by the shopper. Each part shows four compact cards with product photos (Ekonomik, Ustaların Tercihi, Premium and Sizin Tercihiniz). The last card opens a searchable dialog listing only this vehicle's products for that part. `?paket=3|4|5` still sets the starting parts.
+
+### Fixed
+- **Manual supplier workbooks from openpyxl** ([#1956](https://github.com/aokcuoglu/getirbakim/pull/1956), [#1955](https://github.com/aokcuoglu/getirbakim/issues/1955)): uploads with cell notes saved by openpyxl no longer crash `/yonetim/tedarikciler/manuel` with a 500. "Onaylar/Normlar" also accepts a JSON object of approvals, shown as one specification row per key.
+
+### Deploy and operations
+- None. No database, vehicle or oil data change.
+
 ## v0.66.1 — 2026-12-12
 
 Hotfix release of `dev` since v0.66.0 (1 pull request). It does not deploy; AWS production is released separately through `release-aws.yml`.
