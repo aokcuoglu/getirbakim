@@ -7,7 +7,7 @@ import { storeProductImageBytes } from "../enrichment/import";
 import { legacyCategoryIds } from "../store/category-tree";
 import { manualCompany } from "./storefront-sources";
 import { applySupplierSnapshot, type ObservationItem } from "./sync";
-import type { ManualCategory, ManualIssue, ManualParseResult, ManualRow } from "./manual-template";
+import { approvalSpecifications, type ManualCategory, type ManualIssue, type ManualParseResult, type ManualRow } from "./manual-template";
 import { manualCost } from "./manual-cost";
 
 // Manual xlsx lists (template: manual-template.ts). Each list is one supplier scope, imported like an API snapshot:
@@ -147,7 +147,7 @@ export function manualProductData(row: ManualValues, file: ManualValues, categor
 }
 
 export function manualSpecifications(row: ManualValues): [string, string][] {
-  return ([["Viskozite", row.viscosity], ["Ambalaj", row.package], ["Onaylar ve normlar", row.approvals], ["Barkod", row.barcode]] as [string, string | null][])
+  return ([["Viskozite", row.viscosity], ["Ambalaj", row.package], ...approvalSpecifications(row.approvals), ["Barkod", row.barcode]] as [string, string | null][])
     .filter((entry): entry is [string, string] => Boolean(entry[1]));
 }
 

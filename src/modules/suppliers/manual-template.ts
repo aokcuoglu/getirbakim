@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import JSZip from "jszip";
 import { type ManualBulkColumnKey } from "./manual-bulk-csv";
 import { manualCost, parseDecimalText } from "./manual-cost";
 
@@ -18,7 +19,7 @@ export const manualColumns = [
   { key: "description", header: "Açıklama", required: false, width: 60, note: "Kullanım alanı ve öne çıkan özellikler (en fazla 3.000 karakter)." },
   { key: "viscosity", header: "Viskozite", required: false, width: 12, note: "Örn. 5W-30, 75W-90, ISO VG 46." },
   { key: "package", header: "Ambalaj", required: false, width: 14, note: "Kapasite: 1 L, 4 L, 500 ml, 16 kg. Koli: 4 × 4 L." },
-  { key: "approvals", header: "Onaylar/Normlar", required: false, width: 44, note: "Örn. API SP; ACEA C3; VW 504 00." },
+  { key: "approvals", header: "Onaylar/Normlar", required: false, width: 44, note: "Serbest metin (API SP; ACEA C3) ya da standart → değer JSON nesnesi: {\"API\": \"SP\", \"ACEA\": \"C3\", \"OEM\": \"VW 504 00\"}. Yeni bir standart yeni bir anahtardır; değer liste de olabilir ([\"C2\", \"C3\"])." },
   { key: "imageUrl", header: "Resim Linki", required: false, width: 44, note: "Doğrudan resim dosyası linki (https). Arama sayfası linkleri yok sayılır." },
 ] as const;
 export type ManualColumnKey = (typeof manualColumns)[number]["key"];
@@ -130,6 +131,69 @@ export function imageLink(value: string | null): { url: string | null; ignored?:
   return { url: url.toString() };
 }
 
+const approvalsMax = 2000;
+/** Specification labels of approval keys; any other key (API, ACEA, ILSAC, ASTM…) is its own label. */
+const approvalLabels: Record<string, string> = { OEM: "Üretici onayları" };
+
+/**
+ * "Onaylar/Normlar": free text as before, or a JSON object of standard → value (or a list of values), so a new standard
+ * (an antifreeze's ASTM next to an oil's API/ACEA) needs no template change. The object is stored as compact JSON with
+ * trimmed string values in the file's key order; manualSpecifications turns it into one specification row per key.
+ */
+export function parseApprovals(value: string | null): { value: string | null; error?: string } {
+  const text = value?.trim();
+  if (!text) return { value: null };
+  if (!text.startsWith("{")) return text.length > approvalsMax ? { value: null, error: `Onaylar/Normlar ${approvalsMax.toLocaleString("tr-TR")} karakterden uzun` } : { value: text };
+  let parsed: unknown;
+  try { parsed = JSON.parse(text); } catch { return { value: null, error: "Onaylar/Normlar geçerli bir JSON değil (örn. {\"API\": \"SP\", \"ACEA\": \"C3\"})" }; }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { value: null, error: "Onaylar/Normlar JSON'u bir nesne olmalı: {\"API\": \"SP\"}" };
+  const entries: [string, string][] = [];
+  for (const [rawKey, raw] of Object.entries(parsed)) {
+    const key = rawKey.replace(/\s+/g, " ").trim();
+    if (!key) return { value: null, error: "Onaylar/Normlar JSON'unda boş anahtar var" };
+    if (key.length > 40) return { value: null, error: `Onaylar/Normlar anahtarı 40 karakterden uzun: "${key.slice(0, 40)}…"` };
+    if (entries.some(([other]) => other.toLocaleUpperCase("en") === key.toLocaleUpperCase("en"))) return { value: null, error: `Onaylar/Normlar anahtarı tekrar ediyor: "${key}"` };
+    const values = Array.isArray(raw) ? raw : [raw];
+    if (values.some(item => typeof item !== "string" && typeof item !== "number"))
+      return { value: null, error: `Onaylar/Normlar "${key}" değeri metin ya da metin listesi olmalı` };
+    const joined = values.map(item => String(item).trim()).filter(Boolean).join(", ");
+    if (joined) entries.push([key, joined]);
+  }
+  if (!entries.length) return { value: null };
+  const stored = JSON.stringify(Object.fromEntries(entries));
+  return stored.length > approvalsMax ? { value: null, error: `Onaylar/Normlar ${approvalsMax.toLocaleString("tr-TR")} karakterden uzun` } : { value: stored };
+}
+
+/** The specification rows of a stored approvals value: one per standard for the JSON form, one row for free text. */
+export function approvalSpecifications(value: string | null): [string, string][] {
+  if (!value) return [];
+  if (value.startsWith("{")) {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
+        return Object.entries(parsed).filter((entry): entry is [string, string] => typeof entry[1] === "string" && Boolean(entry[1]))
+          .map(([key, item]) => [approvalLabels[key.toLocaleUpperCase("en")] ?? key, item]);
+    } catch { /* stored before validation: shown as written */ }
+  }
+  return [["Onaylar ve normlar", value]];
+}
+
+/**
+ * Some writers (openpyxl, Google Sheets exports) store cell notes outside xl/commentsN.xml or link them by absolute
+ * path; ExcelJS then crashes while loading. The import never reads notes, so their worksheet links are dropped first.
+ */
+export async function withoutCellNotes(buffer: Buffer | ArrayBuffer): Promise<Buffer | ArrayBuffer> {
+  const zip = await JSZip.loadAsync(buffer);
+  let changed = false;
+  for (const [name, entry] of Object.entries(zip.files)) {
+    if (!/^xl\/worksheets\/_rels\/[^/]+\.rels$/.test(name)) continue;
+    const xml = await entry.async("string");
+    const stripped = xml.replace(/<Relationship\b[^>]*\bType="[^"]*\/(?:comments|vmlDrawing)"[^>]*\/>/g, "");
+    if (stripped !== xml) { zip.file(name, stripped); changed = true; }
+  }
+  return changed ? zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }) : buffer;
+}
+
 export function gtinValid(code: string) {
   if (!/^(\d{8}|\d{12,14})$/.test(code)) return false;
   const digits = code.padStart(14, "0").split("").map(Number);
@@ -139,7 +203,7 @@ export function gtinValid(code: string) {
 
 export async function parseManualWorkbook(buffer: Buffer | ArrayBuffer, categories: ManualCategory[]): Promise<ManualParseResult> {
   const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(buffer as unknown as Parameters<typeof workbook.xlsx.load>[0]);
+  await workbook.xlsx.load(await withoutCellNotes(buffer) as unknown as Parameters<typeof workbook.xlsx.load>[0]);
   const byName = new Map<string, ManualCategory>();
   for (const category of categories) {
     byName.set(fold(category.name), category);
@@ -230,8 +294,8 @@ export async function parseManualWorkbook(buffer: Buffer | ArrayBuffer, categori
       if (description && description.length > 3000) issue("description", "error", "Açıklama 3.000 karakterden uzun");
       const pack = normalizePackage(text("package"));
       if (!pack) issue("package", "warning", "Ambalaj eksik");
-      const approvals = text("approvals");
-      if (approvals && approvals.length > 1000) issue("approvals", "error", "Onaylar/Normlar 1.000 karakterden uzun");
+      const approvals = parseApprovals(text("approvals"));
+      if (approvals.error) issue("approvals", "error", approvals.error);
       const image = imageLink(text("imageUrl"));
       if (image.ignored) issue("imageUrl", "warning", `Resim linki yok sayıldı: ${image.ignored}`);
       if (code && !seen.has(code)) seen.set(code, { sheet: sheet.name, row: r });
@@ -239,7 +303,7 @@ export async function parseManualWorkbook(buffer: Buffer | ArrayBuffer, categori
       rows.push({
         sheet: sheet.name, row: r, code: code!, name: name!, brand: brand!, categoryId: category!.id,
         price, stock: typeof stockValue === "number" ? stockValue : null,
-        barcode, description, viscosity: normalizeViscosity(text("viscosity")), package: pack, approvals, imageUrl: image.url,
+        barcode, description, viscosity: normalizeViscosity(text("viscosity")), package: pack, approvals: approvals.value, imageUrl: image.url,
         ...(validList !== null ? { listPrice: validList, discount: validDiscount ?? 0 } : {}),
       });
     }
