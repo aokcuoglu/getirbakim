@@ -4,7 +4,7 @@ import { redirect, RedirectType } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/modules/auth/session";
-import { imageLink, normalizePackage, normalizeViscosity, parseManualWorkbook } from "@/modules/suppliers/manual-template";
+import { imageLink, normalizePackage, normalizeViscosity, parseApprovals, parseManualWorkbook } from "@/modules/suppliers/manual-template";
 import { importManualDraft, listSlug, ManualImportError, manualCategories, saveManualDraft, updateManualItem } from "@/modules/suppliers/manual-import";
 import { parseManualBulkCsv } from "@/modules/suppliers/manual-bulk-csv";
 import { readManualPriceEdit } from "@/modules/suppliers/manual-item-form";
@@ -128,14 +128,16 @@ export async function saveManualItem(form: FormData) {
   const back = `${base}/urun/${id.data}`;
   const image = imageLink(text(form, "imageUrl", 2000));
   const priceEdit = readManualPriceEdit(key => text(form, key, 40));
-  if (priceEdit === "invalid" || image.ignored) redirect(`${back}?error=input`, RedirectType.replace);
+  // Not cut to a length: a cut JSON object would no longer parse.
+  const approvals = parseApprovals(String(form.get("approvals") ?? ""));
+  if (priceEdit === "invalid" || image.ignored || approvals.error) redirect(`${back}?error=input`, RedirectType.replace);
   let error = "", detail = "", changed = false;
   try {
     ({ changed } = await updateManualItem(db, id.data, {
       ...priceEdit,
       barcode: text(form, "barcode", 40)?.replace(/\s/g, "") ?? null, description: text(form, "description", 3000),
       viscosity: normalizeViscosity(text(form, "viscosity", 60)), package: normalizePackage(text(form, "package", 60)),
-      approvals: text(form, "approvals", 1000), imageUrl: image.url,
+      approvals: approvals.value, imageUrl: image.url,
     }, admin.id));
   } catch (cause) {
     if (!(cause instanceof ManualImportError)) throw cause;

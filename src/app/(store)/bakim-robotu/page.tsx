@@ -6,8 +6,11 @@ import { currentVehicle, garageVehicleLabel } from "@/modules/store/garage";
 import { shownVehicle } from "@/modules/store/vehicle-label";
 import { fitmentVehicle } from "@/modules/store/fitment-level.server";
 import { maintenanceKitOptions } from "@/modules/store/maintenance-kit.server";
+import { familyVehicleRef } from "@/modules/store/vehicle-catalog.server";
+import { kitPageState, type KitPageState } from "@/modules/store/maintenance-kit";
 import { kitSearchModels } from "@/modules/store/kit-search.server";
 import { KitPackageList } from "@/components/kit-search-block";
+import { catalogPath } from "@/modules/seo/paths";
 import { GarageButton } from "@/components/garage/garage-button";
 import { z } from "zod";
 import { pageMetadata } from "@/lib/site";
@@ -15,14 +18,14 @@ import { KitBuilder } from "./kit-builder";
 
 export const metadata = pageMetadata({
   title: "Bakım Robotu: aracına uygun bakım seti",
-  description: "Garajındaki araç için 3'lü, 4'lü veya 5'li filtre ve motor yağı bakım setini markalarını seçerek kur; set görselini ve toplam fiyatı anında gör, tek tıkla sepete ekle.",
+  description: "Garajındaki araç için filtre ve motor yağı bakım setini parça parça kur, her parçada ürününü seç; set görselini ve toplam fiyatı anında gör, tek tıkla sepete ekle.",
   path: "/bakim-robotu",
 });
 
 const steps: { icon: ComponentProps<typeof StoreIcon>["name"]; title: string; text: string }[] = [
   { icon: "car-front", title: "Aracını seç", text: "Motor tipine uyan ürünler listelenir." },
-  { icon: "layers", title: "Paketini kur", text: "3'lü, 4'lü veya 5'li paketten başla." },
-  { icon: "images", title: "Ürünleri seç", text: "Her parçada öneriden ya da markadan seç." },
+  { icon: "layers", title: "Parçaları seç", text: "Her parçada öneriden ya da dilediğin üründen seç." },
+  { icon: "images", title: "Ürünleri seç", text: "Ekonomik, Ustaların Tercihi, Premium ya da Sizin Tercihiniz." },
   { icon: "shopping-cart", title: "Sepete ekle", text: "Tüm parçalar araç bilginle sepete girer." },
 ];
 const perks = ["Yalnız aracına uyan filtre ve yağlar", "Her parçada Ekonomik, Ustaların Tercihi veya Premium öneri", "Set görseli ve toplam fiyat anında"];
@@ -33,15 +36,29 @@ const kitQuery = z.object({
   paket: z.enum(["3", "4", "5"]).transform(size => Number(size) as 3 | 4 | 5).optional().catch(undefined),
 });
 
+/** The explanation shown instead of the builder when there is no kit to build. */
+function emptyCopy(state: KitPageState, vehicleName: string | null): { title: string; text: string } {
+  switch (state) {
+    case "engine": return { title: "Motor hacmini seç", text: `“${vehicleName}” motor bilgisi olmadan kaydedilmiş. Bakım seti motora göre kurulur; motor hacmini seç, uyan parçalar hemen listelensin.` };
+    case "stale": return { title: "Aracını yeniden seç", text: `“${vehicleName}” katalogda bir motor tipine bağlanamadı. Bakım seti için marka, model ve motorunu yeniden seç.` };
+    case "noParts": return { title: "Bu araç için bakım parçası bulunamadı", text: "Şu an bu motora bağlı filtre ya da yağ listelenmiyor. Katalogdan arayabilir ya da başka bir araç seçebilirsin." };
+    default: return { title: "Önce aracını seç", text: "Bakım seti aracın motor tipine göre kurulur. Garajından marka, model ve motor tipini seçerek başla." };
+  }
+}
+
 export default async function MaintenanceRobot({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { arac, paket } = kitQuery.parse(Object.fromEntries(Object.entries(await searchParams).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value])));
   const vehicle = await currentVehicle();
   const resolved = await fitmentVehicle(vehicle);
   const typeId = resolved?.typeId ?? null;
-  const [options, match] = await Promise.all([typeId ? maintenanceKitOptions(typeId) : null, arac ? kitSearchModels(arac, resolved?.modelId ?? null) : null]);
+  // A vehicle saved by model alone has no engine type; its catalog position lets the picker open at the engine step.
+  const [options, match, engineRef] = await Promise.all([typeId ? maintenanceKitOptions(typeId) : null, arac ? kitSearchModels(arac, resolved?.modelId ?? null) : null,
+    vehicle && !typeId && !vehicle.vehicleId ? familyVehicleRef(vehicle) : null]);
   // The searched vehicle is not the garage one: the vehicle sheet opens with its words so the shopper picks the engine. Words naming no model open nothing.
   const askVehicle = Boolean(match?.total && !(typeId && match.garage));
   const vehicleName = vehicle ? garageVehicleLabel(vehicle) : null;
+  const state = kitPageState({ hasVehicle: Boolean(vehicle && vehicleName), typeId, hasParts: Boolean(options?.slots.some(slot => slot.candidates.length)), hasEngineRef: Boolean(engineRef) });
+  const copy = emptyCopy(state, vehicleName);
   return <div className="bg-white text-sm leading-5 text-foreground">
     <section className="hero-gradient relative overflow-hidden text-white">
       <span aria-hidden="true" className="pointer-events-none absolute -top-40 -right-24 size-[520px] rounded-full bg-white/[.06]"/>
@@ -53,13 +70,13 @@ export default async function MaintenanceRobot({ searchParams }: { searchParams:
             <span className="inline-flex items-center gap-1.5 text-[13px] leading-5 font-semibold tracking-[.8px] text-white/80"><StoreIcon name="wrench" size={15}/>BAKIM ROBOTU</span>
           </p>
           <h1 className="mb-3 max-w-[620px] font-display text-balance text-[40px] leading-[48px] font-extrabold tracking-[-.02em] italic max-[1000px]:text-[34px] max-[1000px]:leading-[42px] max-[600px]:text-[28px] max-[600px]:leading-9">Aracının bakım setini dakikalar içinde kur</h1>
-          <p className="mb-5 max-w-[560px] text-[15px] leading-6 text-white/85">Paketini seç, her parçada öneriden ya da markadan seç; set görselin ve toplam fiyatın anında hazırlanır.</p>
+          <p className="mb-5 max-w-[560px] text-[15px] leading-6 text-white/85">Parçalarını belirle, her parçada üç öneriden birini ya da dilediğin ürünü seç; set görselin ve toplam fiyatın anında hazırlanır.</p>
           <ul className="mb-7 grid gap-2 text-sm leading-5 text-white/90 max-[600px]:mb-6">
             {perks.map(perk => <li key={perk} className="flex items-center gap-2.5"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-white/15"><StoreIcon name="check" size={13} strokeWidth={2.5}/></span>{perk}</li>)}
           </ul>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-3 [&>button]:h-14 [&>button]:min-h-14 [&>button]:w-[360px] max-[600px]:[&>button]:w-full">
-            <GarageButton vehicle={shownVehicle(vehicle)} variant="catalog" edit defaultOpen={askVehicle} initialQuery={askVehicle ? arac : undefined}/>
-            <span className="text-[13px] leading-5 text-white/70">{options && vehicleName ? "Setin aşağıda hazır; aracını buradan değiştirebilirsin." : "Başlamak için aracını seç."}</span>
+            <GarageButton vehicle={shownVehicle(vehicle)} variant="catalog" edit requireEngine defaultOpen={askVehicle} initialQuery={askVehicle ? arac : undefined}/>
+            <span className="text-[13px] leading-5 text-white/70">{state === "ready" ? "Setin aşağıda hazır; aracını buradan değiştirebilirsin." : state === "engine" ? "Setin için motor hacmini seç." : "Başlamak için aracını seç."}</span>
           </div>
         </div>
         <div className="relative max-[760px]:hidden">
@@ -84,20 +101,20 @@ export default async function MaintenanceRobot({ searchParams }: { searchParams:
       <nav aria-label="Sayfa yolu" className="flex min-h-[45px] flex-wrap items-center gap-[5px] pt-2 pb-4 text-[13px] leading-[21px] text-muted-foreground max-[600px]:text-xs">
         <Link href="/" className="hover:text-primary hover:underline underline-offset-4">Ana sayfa</Link><StoreIcon name="chevron-right" size={10}/><span aria-current="page">Bakım Robotu</span>
       </nav>
-      {options && vehicleName ? <KitBuilder key={typeId} slots={options.slots} vehicleName={vehicleName} oilCapacityLabel={options.oilCapacityLabel} oilViscosities={options.oilSpec?.viscosities ?? []} initialSize={paket}/>
+      {state === "ready" && options && vehicleName ? <KitBuilder key={typeId} slots={options.slots} vehicleName={vehicleName} oilCapacityLabel={options.oilCapacityLabel} oilViscosities={options.oilSpec?.viscosities ?? []} initialSize={paket}/>
         : <div className="mx-auto my-4 grid max-w-[1000px] grid-cols-2 overflow-hidden rounded-xl border border-border bg-white max-[760px]:grid-cols-1">
           <div className="flex flex-col justify-center px-10 py-10 max-[600px]:px-5 max-[600px]:py-7">
             <span className="mb-4 grid size-12 place-items-center rounded-full bg-accent text-primary"><StoreIcon name="car-front" size={26} strokeWidth={1.6}/></span>
-            <h2 className="mb-2 text-[24px] leading-[31px] font-semibold tracking-[-.5px]">{vehicle ? "Aracını katalogdan seç" : "Önce aracını seç"}</h2>
-            <p className="mb-6 text-sm leading-[22px] text-muted-foreground">{vehicle
-              ? `“${vehicleName}” serbest metinle kaydedilmiş. Bakım seti için aracını marka, model ve motor tipiyle katalogdan seçmen gerekiyor.`
-              : "Bakım seti aracın motor tipine göre kurulur. Garajından marka, model ve motor tipini seçerek başla."}</p>
-            <div className="[&>button]:h-12 [&>button]:min-h-12 [&>button]:w-full [&>button]:max-w-[340px] [&>button]:border-border [&>button]:text-foreground"><GarageButton vehicle={shownVehicle(vehicle)} variant="catalog"/></div>
+            <h2 className="mb-2 text-[24px] leading-[31px] font-semibold tracking-[-.5px]">{copy.title}</h2>
+            <p className="mb-6 text-sm leading-[22px] text-muted-foreground">{copy.text}</p>
+            {state === "engine" ? <GarageButton vehicle={shownVehicle(vehicle)} variant="primary" requireEngine engineStart={engineRef ?? undefined} label="Motor hacmini seç"/>
+              : <div className="[&>button]:h-12 [&>button]:min-h-12 [&>button]:w-full [&>button]:max-w-[340px] [&>button]:border-border [&>button]:text-foreground"><GarageButton vehicle={shownVehicle(vehicle)} variant="catalog" requireEngine/></div>}
+            {state === "noParts" && <Link href={catalogPath} className="mt-4 w-fit text-sm font-semibold text-primary underline-offset-4 hover:underline">Katalogda ara</Link>}
           </div>
           <div className="border-l border-border bg-tint px-8 py-8 max-[760px]:border-t max-[760px]:border-l-0 max-[600px]:px-5 max-[600px]:py-6">
-            <p className="mb-4 text-xs leading-4 font-semibold tracking-[.6px] text-muted-foreground uppercase">Hazır paketler</p>
+            <p className="mb-4 text-xs leading-4 font-semibold tracking-[.6px] text-muted-foreground uppercase">Örnek setler</p>
             <KitPackageList/>
-            <p className="mt-4 text-xs leading-[18px] text-muted-foreground">Paketi seçtikten sonra yuvaları tek tek ekleyip çıkarabilirsin; hidrolik filtre de seçilebilir.</p>
+            <p className="mt-4 text-xs leading-[18px] text-muted-foreground">Aracını seçince uyan parçalar hazır gelir; istediğin parçayı ekleyip çıkarabilirsin.</p>
           </div>
         </div>}
     </section>

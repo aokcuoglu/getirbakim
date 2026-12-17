@@ -43,6 +43,7 @@ test("an optimized response may be as large as the biggest upload and import fil
 const optimizedImages = new Set([
   "src/app/(store)/sepet/page.tsx :: image.src",
   "src/app/(store)/bakim-robotu/kit-builder.tsx :: selected.image.src",
+  "src/app/(store)/bakim-robotu/kit-product-thumb.tsx :: candidate.image.src",
   // m.image is CatalogProductImage.src, set by listingCardModel / homeCardModel (#1212).
   "src/components/catalog-product-card.tsx :: m.image",
   "src/components/oil-guide.tsx :: line.image",

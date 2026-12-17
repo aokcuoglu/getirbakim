@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { kitBrandClassNote, kitContentLine, kitCountLabel, kitDefaultCandidateId, kitImageHref, kitImageLayout, kitImageSize, kitKindLabel, kitName, kitPackages, kitSlots, kitTierPicks, matchingPackage, resolveKitBrandClass,
+import { kitBrandClassNote, kitContentLine, kitCountLabel, kitDefaultCandidateId, kitImageHref, kitImageLayout, kitImageSize, kitKindLabel, filterKitCandidates, initialKitSlots, kitBuilderSlotKeys, kitName, kitPackages, kitPageState, kitSlots, kitTierPicks, nextKitSlot, resolveKitBrandClass,
   maxKitImageItems, oilPackLitres, oilPackLitresOf, oilPackQuantity, orderSlotKeys, type KitSlotKey } from "../src/modules/store/maintenance-kit";
 import type { SpecOverride } from "../src/modules/store/product-spec-display";
 
@@ -14,13 +15,49 @@ test("count labels follow vowel harmony and upper-case for the headline", () => 
   assert.equal(kitCountLabel(5, true), "5'Lİ");
 });
 
-test("packages grow from the 3-piece filter set and are recognised from any slot order", () => {
+test("packages grow from the 3-piece filter set and slots keep kit order", () => {
   assert.deepEqual(kitPackages.map(pack => pack.size), [3, 4, 5]);
-  assert.equal(matchingPackage(["cabinFilter", "airFilter", "oilFilter"])?.size, 3);
-  assert.equal(matchingPackage(["oilFilter", "airFilter", "cabinFilter", "fuelFilter", "engineOil"])?.size, 5);
-  assert.equal(matchingPackage(["oilFilter", "airFilter"]), null);
-  assert.equal(matchingPackage(["oilFilter", "airFilter", "cabinFilter", "hydraulicFilter"]), null);
   assert.deepEqual(orderSlotKeys(["engineOil", "airFilter", "oilFilter"]), ["oilFilter", "airFilter", "engineOil"]);
+  // A one-shot iterator (the builder passes a Map's keys) must keep every key, not only the first (#1957).
+  assert.deepEqual(orderSlotKeys(new Map<KitSlotKey, number>([["engineOil", 1], ["airFilter", 2], ["oilFilter", 3]]).keys()), ["oilFilter", "airFilter", "engineOil"]);
+});
+
+test("the builder offers five slots and never the hydraulic filter", () => {
+  assert.equal(kitBuilderSlotKeys.length, 5);
+  assert.ok(!kitBuilderSlotKeys.includes("hydraulicFilter"));
+  assert.ok(kitSlots.some(slot => slot.key === "hydraulicFilter"));
+});
+
+test("a kit starts with the package's slots that have products, else the four filters", () => {
+  const all: KitSlotKey[] = ["oilFilter", "airFilter", "cabinFilter", "fuelFilter", "hydraulicFilter", "engineOil"];
+  assert.deepEqual(initialKitSlots(all), ["oilFilter", "airFilter", "cabinFilter", "fuelFilter"]);
+  assert.deepEqual(initialKitSlots(["engineOil", "airFilter", "oilFilter"]), ["oilFilter", "airFilter"]);
+  assert.deepEqual(initialKitSlots(all, 3), ["oilFilter", "airFilter", "cabinFilter"]);
+  assert.deepEqual(initialKitSlots(all, 4), ["oilFilter", "airFilter", "cabinFilter", "fuelFilter"]);
+  assert.deepEqual(initialKitSlots(all, 5), ["oilFilter", "airFilter", "cabinFilter", "fuelFilter", "engineOil"]);
+  assert.deepEqual(initialKitSlots(all.filter(key => key !== "engineOil"), 5), ["oilFilter", "airFilter", "cabinFilter", "fuelFilter"]);
+  assert.deepEqual(initialKitSlots(["hydraulicFilter"]), []);
+  assert.deepEqual(initialKitSlots([], 5), []);
+});
+
+test("the next slot to open skips confirmed ones and wraps around", () => {
+  const active: KitSlotKey[] = ["oilFilter", "airFilter", "cabinFilter"];
+  assert.equal(nextKitSlot(active, new Set(["oilFilter"]), "oilFilter"), "airFilter");
+  assert.equal(nextKitSlot(active, new Set(["oilFilter", "airFilter"]), "oilFilter"), "cabinFilter");
+  assert.equal(nextKitSlot(active, new Set(["airFilter", "cabinFilter", "oilFilter"]), "cabinFilter"), null);
+  assert.equal(nextKitSlot(active, new Set(["airFilter", "cabinFilter"]), "cabinFilter"), "oilFilter");
+  assert.equal(nextKitSlot(active, new Set(["oilFilter", "airFilter", "cabinFilter"]), "oilFilter"), null);
+  assert.equal(nextKitSlot([], new Set(), "oilFilter"), null);
+});
+
+test("the product search folds Turkish letters and needs every word", () => {
+  const items = [{ brand: "MANN-FILTER", name: "C 25 114 Hava Filtresi" }, { brand: "BOSCH", name: "Yağ Filtresi 0 451" }, { brand: "FİLTRON", name: "Polen Filtresi" }];
+  assert.deepEqual(filterKitCandidates(items, "mann").map(item => item.brand), ["MANN-FILTER"]);
+  assert.deepEqual(filterKitCandidates(items, "YAG filtre").map(item => item.brand), ["BOSCH"]);
+  assert.deepEqual(filterKitCandidates(items, "filtron polen").map(item => item.brand), ["FİLTRON"]);
+  assert.deepEqual(filterKitCandidates(items, "bosch hava"), []);
+  assert.deepEqual(filterKitCandidates(items, "  ").map(item => item.brand), ["MANN-FILTER", "BOSCH", "FİLTRON"]);
+  assert.deepEqual(filterKitCandidates(items, "yok"), []);
 });
 
 test("kit kind, content line and name", () => {
@@ -182,4 +219,33 @@ test("a plain \"motor yağı\" title reads its pack size from the description", 
   // A descriptive name never reads the description.
   assert.equal(oilPackLitresOf({ name: "CASTROL EDGE 5W-30 4L", description: "1 LITRE" }), 4);
   assert.equal(oilPackLitresOf({ name: "CASTROL EDGE 5W-30", description: "1 LITRE" }), null);
+});
+
+const source = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+
+test("the builder is an accordion with the tier cards and a Sizin Tercihiniz card, not package cards or per-slot dead ends", () => {
+  const builder = source("src/app/(store)/bakim-robotu/kit-builder.tsx");
+  assert.ok(!builder.includes("kitPackages"));
+  assert.ok(!builder.includes("ürün yok)"));
+  assert.ok(builder.includes("aria-expanded") && builder.includes("aria-controls"));
+  assert.ok(builder.includes("Sizin Tercihiniz") && builder.includes('aria-haspopup="dialog"'));
+  assert.ok(builder.includes("Sete ekle") && builder.includes("Setten çıkar"));
+  assert.ok(!builder.includes("SlotChips") && !builder.includes("kısayol"));
+  assert.ok(!builder.includes("Diğer markalar"));
+  assert.ok(!source("src/app/(store)/bakim-robotu/page.tsx").toLowerCase().includes("hidrolik"));
+});
+
+test("the vehicle sheet drops save-without-engine when the engine is required", () => {
+  assert.ok(source("src/components/garage/vehicle-sheet.tsx").includes("onClick={saveModel}") && source("src/components/garage/vehicle-sheet.tsx").includes("requireEngine\n    ? <Button"));
+});
+
+test("the kit page state follows the vehicle: parts, engine question, pick again, nothing to list, no vehicle", () => {
+  const base = { hasVehicle: true, typeId: null, hasParts: false, hasEngineRef: false };
+  assert.equal(kitPageState({ ...base, typeId: "7", hasParts: true }), "ready");
+  assert.equal(kitPageState({ ...base, typeId: "7" }), "noParts");
+  assert.equal(kitPageState({ ...base, hasEngineRef: true }), "engine");
+  assert.equal(kitPageState(base), "stale");
+  assert.equal(kitPageState({ ...base, hasVehicle: false }), "none");
+  // A type with parts wins over any engine reference.
+  assert.equal(kitPageState({ ...base, typeId: "7", hasParts: true, hasEngineRef: true }), "ready");
 });
