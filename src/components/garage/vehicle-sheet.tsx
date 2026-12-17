@@ -20,6 +20,7 @@ import { oilCapacity } from "@/modules/store/vehicle-oil";
 import { useVehicleCatalog } from "./use-vehicle-catalog";
 import { catalogPath, listingPathParts } from "@/modules/seo/paths";
 import { storeButton } from "@/components/store-button";
+import { storePickerPopup } from "@/components/store-dialog-classes";
 
 type Tab = "search" | "garage";
 /** The modal's pages: each choice slides the next one in; the back button slides the previous one back. */
@@ -27,7 +28,7 @@ type Step = "home" | "brand" | "year" | "model" | "engine" | "detail" | "picked"
 
 const summaryBox = "mb-[22px] overflow-hidden rounded-[12px] border border-border bg-white [&>div]:border-t [&>div]:border-border [&>div]:px-[18px] [&>div]:py-3.5 [&_strong]:block [&_strong]:text-base [&_strong]:leading-6 [&_strong]:font-semibold [&_p]:my-0.5 [&_p]:text-[13px] [&_p]:leading-5 [&_small]:block [&_small]:text-xs [&_small]:leading-5 [&_small]:text-muted-foreground";
 const emptyBox = "py-9 text-center text-muted-foreground [&>svg]:mx-auto [&>svg]:mb-4 [&>p]:mt-0 [&>p]:mb-2 [&>p]:text-sm [&>p]:leading-[22px] [&>p]:text-foreground [&>small]:text-xs [&>small]:leading-5";
-// Brand and model tiles: rich selectable cards (a picture above a label), not chips, so they are plain buttons like the kit builder's package cards.
+// Brand and model tiles: rich selectable cards (a picture above a label), not chips, so they are plain buttons.
 const tileClass = "flex min-h-11 w-full cursor-pointer flex-col items-center justify-center rounded-2xl border-0 bg-muted/60 text-center transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 const stepHeading = "m-0 text-lg leading-7 font-semibold outline-none";
 const stepLead = "mt-1 mb-5 text-[13px] leading-5 text-muted-foreground";
@@ -62,31 +63,34 @@ function BrandMark({ brand, size = "md" }: { brand: VehicleBrand; size?: "md" | 
 }
 
 /** The vehicle picker: a centred modal on wide screens, full screen on phones; its pages slide inside it. */
-export function VehicleSheet({ open, vehicle, onClose, initialTab = "search", initialQuery, finalFocus, unitCategory, unitNotes, categorySlug }: { open: boolean; vehicle: ShownVehicle | null; onClose: () => void; initialTab?: Tab; initialQuery?: string; finalFocus?: RefObject<HTMLElement | null>; unitCategory?: string; unitNotes?: GenerationPickNotes; categorySlug?: string }) {
+/** Where an engine-first picker starts: the saved vehicle's brand, model family and year, so only the engine is left to choose. */
+export type EngineStart = { brandId: string; familyKey: string; year: number };
+
+export function VehicleSheet({ open, vehicle, onClose, initialTab = "search", initialQuery, finalFocus, unitCategory, unitNotes, categorySlug, requireEngine = false, engineStart }: { requireEngine?: boolean; engineStart?: EngineStart; open: boolean; vehicle: ShownVehicle | null; onClose: () => void; initialTab?: Tab; initialQuery?: string; finalFocus?: RefObject<HTMLElement | null>; unitCategory?: string; unitNotes?: GenerationPickNotes; categorySlug?: string }) {
   const busyRef = useRef(false);
   const id = useId();
   return <Sheet open={open} onOpenChange={next => { if (!next && !busyRef.current) onClose(); }}>
     <SheetPortal>
       <SheetOverlay className="bg-[rgba(33,43,54,.5)] supports-backdrop-filter:backdrop-blur-none" />
       <SheetPrimitive.Popup finalFocus={finalFocus} aria-labelledby={`${id}-title`}
-        className="fixed top-1/2 left-1/2 z-50 flex h-[min(600px,calc(100dvh-48px))] w-[480px] max-w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[16px] bg-white text-sm leading-5 text-foreground shadow-[0_16px_48px_#212b3633] outline-none transition-[opacity,scale] duration-[180ms] ease-out data-ending-style:scale-[.97] data-ending-style:opacity-0 data-starting-style:scale-[.97] data-starting-style:opacity-0 max-[600px]:inset-0 max-[600px]:h-dvh max-[600px]:max-h-dvh max-[600px]:w-full max-[600px]:max-w-full max-[600px]:translate-x-0 max-[600px]:translate-y-0 max-[600px]:rounded-none max-[600px]:px-[env(safe-area-inset-left)] motion-reduce:transition-none">
-        <VehicleSheetBody id={id} vehicle={vehicle} initialTab={initialTab} initialQuery={initialQuery} unitCategory={unitCategory} unitNotes={unitNotes} categorySlug={categorySlug} onClose={onClose} busyRef={busyRef} />
+        className={storePickerPopup}>
+        <VehicleSheetBody id={id} vehicle={vehicle} initialTab={initialTab} initialQuery={initialQuery} unitCategory={unitCategory} unitNotes={unitNotes} categorySlug={categorySlug} requireEngine={requireEngine} engineStart={engineStart} onClose={onClose} busyRef={busyRef} />
       </SheetPrimitive.Popup>
     </SheetPortal>
   </Sheet>;
 }
 
-function VehicleSheetBody({ id, vehicle, onClose, initialTab, initialQuery, unitCategory, unitNotes, categorySlug, busyRef }: { id: string; vehicle: ShownVehicle | null; onClose: () => void; initialTab: Tab; initialQuery?: string; unitCategory?: string; unitNotes?: GenerationPickNotes; categorySlug?: string; busyRef: RefObject<boolean> }) {
+function VehicleSheetBody({ id, vehicle, onClose, initialTab, initialQuery, unitCategory, unitNotes, categorySlug, busyRef, requireEngine, engineStart }: { requireEngine: boolean; engineStart?: EngineStart; id: string; vehicle: ShownVehicle | null; onClose: () => void; initialTab: Tab; initialQuery?: string; unitCategory?: string; unitNotes?: GenerationPickNotes; categorySlug?: string; busyRef: RefObject<boolean> }) {
   const content = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   // The pages walked so far; the last one shows. `forward` picks the side the page slides in from.
-  const [trail, setTrail] = useState<Step[]>([initialTab === "garage" ? "garage" : "home"]);
+  const [trail, setTrail] = useState<Step[]>(engineStart ? ["home", "brand", "year", "model", "engine"] : [initialTab === "garage" ? "garage" : "home"]);
   const [forward, setForward] = useState(true);
   const step = trail[trail.length - 1];
-  const [brandId, setBrandId] = useState("");
+  const [brandId, setBrandId] = useState(engineStart?.brandId ?? "");
   const [brandFilter, setBrandFilter] = useState("");
-  const [year, setYear] = useState(0);
-  const [familyKey, setFamilyKey] = useState("");
+  const [year, setYear] = useState(engineStart?.year ?? 0);
+  const [familyKey, setFamilyKey] = useState(engineStart?.familyKey ?? "");
   const [engineKey, setEngineKey] = useState("");
   const [answers, setAnswers] = useState<{ level: PickerLevel; key: string }[]>([]);
   const [picked, setPicked] = useState<CatalogVehicle | null>(null);
@@ -315,7 +319,7 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, initialQuery, unit
           </>}
       </section> : <section className="mt-7">
         <h3 ref={heading} tabIndex={-1} className="m-0 text-base leading-6 font-semibold outline-none">Markaya göre seç</h3>
-        <p className="mt-1 mb-4 text-[13px] leading-5 text-muted-foreground">Marka, model yılı ve modelini seç; motoru istersen sonra ekle.</p>
+        <p className="mt-1 mb-4 text-[13px] leading-5 text-muted-foreground">{requireEngine ? "Marka, model yılı, model ve motorunu seç." : "Marka, model yılı ve modelini seç; motoru istersen sonra ekle."}</p>
         {brandsRequest.loading ? loading() : brandsRequest.error ? failed(brandsRequest) : <>
           <ul className="m-0 grid list-none grid-cols-4 gap-2 p-0 max-[400px]:grid-cols-3">
             {brandGroups.popular.slice(0, 8).map(item => <li key={item.id}>
@@ -361,7 +365,7 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, initialQuery, unit
   } else if (step === "model") {
     const familyRows = (items: typeof yearFamilies) => <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0">{items.map(item => {
       const image = [...item.models].reverse().find(model => model.image)?.image, active = item.key === familyKey;
-      return <li key={item.key}><button type="button" aria-pressed={active} onClick={() => { setFamilyKey(item.key); setEngineKey(""); setAnswers([]); setUnknownEngine(false); setWantEngine(false); setShowAll(false); }}
+      return <li key={item.key}><button type="button" aria-pressed={active} onClick={() => { setFamilyKey(item.key); setEngineKey(""); setAnswers([]); setUnknownEngine(false); setWantEngine(false); setShowAll(false); if (requireEngine) go("engine"); }}
         className={cn(tileClass, "relative items-stretch gap-2 p-2 pb-3 text-sm font-semibold", active && "bg-accent ring-2 ring-primary hover:bg-accent")}>
         <span className={zoomedPicture}><VehicleHeroImage image={image} thumbnail alt="" /></span>
         <span className="block truncate text-center">{item.label}</span>
@@ -395,7 +399,7 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, initialQuery, unit
     </> : <>
       {title("Motor hacmi", `${breadcrumb} · Ruhsatında silindir hacmi ve motor gücü (kW) yazar.`)}
       {familyRequest.loading ? loading() : familyRequest.error ? failed(familyRequest)
-        : !engines.length ? <div className={emptyBox}><CarFront size={28} /><p>Bu model için {year} model yılında motor bulunamadı.</p><small>Motorsuz kaydedebilir ya da başka bir yıl seçebilirsin.</small></div>
+        : !engines.length ? <div className={emptyBox}><CarFront size={28} /><p>Bu model için {year} model yılında motor bulunamadı.</p><small>{requireEngine ? "Geri dönüp başka bir yıl seç." : "Motorsuz kaydedebilir ya da başka bir yıl seçebilirsin."}</small></div>
         : <>
           {engineFuels.length > 1 ? engineFuels.map(fuel => <Fragment key={fuel}><h4 className={groupLabel}>{fuelLabel(fuel)}</h4>{engineRowsFor(engines.filter(row => engineRowFuel(row.key) === fuel))}</Fragment>)
             : engineRowsFor(engines)}
@@ -405,7 +409,7 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, initialQuery, unit
             {unitRows}
             {notes?.caution && <p className="mt-3 mb-0 text-xs leading-5 text-muted-foreground">{notes.caution}</p>}
           </div>}
-          {engines.length > 1 && !yearUnits.length && <div className="mt-6 border-t border-border pt-5">
+          {engines.length > 1 && !yearUnits.length && !requireEngine && <div className="mt-6 border-t border-border pt-5">
             {!unknownEngine ? <>
               <p className="mt-0 mb-3 text-xs leading-5 text-muted-foreground">Ruhsatında silindir hacmini ve motor gücünü bulamadın mı? {year} model yılının parçalarını hangi motora uyduklarıyla birlikte listeleyebiliriz.</p>
               <Button type="button" onClick={() => setUnknownEngine(true)} className={cn(storeButton({ intent: "outline", size: "lg" }), "w-full")}>Motorumu bilmiyorum</Button>
@@ -497,10 +501,12 @@ function VehicleSheetBody({ id, vehicle, onClose, initialTab, initialQuery, unit
   // The bottom bar changes with the page: browse without a vehicle, save a model, or save the resolved vehicle.
   let footer: ReactNode = null;
   if (step === "home") footer = <Button nativeButton={false} render={<Link href={catalogPath} onClick={onClose} />} className={cn(storeButton({ intent: "ghost", size: "md" }), "w-full text-muted-foreground")}>Araç seçmeden devam et</Button>;
-  else if (step === "model" && family) footer = <div className="flex items-center justify-end gap-2.5">
-    <Button type="button" disabled={pending} onClick={() => go("engine")} className={cn(storeButton({ intent: "outline", size: "lg" }), "max-[400px]:flex-1 max-[400px]:px-3")}>Motor hacmi seç</Button>
-    <Button type="button" disabled={pending} onClick={saveModel} className={cn(storeButton({ intent: "primary", size: "lg" }), "gap-2 max-[400px]:flex-1")}><Check size={18} />{pending ? "Kaydediliyor…" : "Kaydet"}</Button>
-  </div>;
+  else if (step === "model" && family) footer = requireEngine
+    ? <Button type="button" onClick={() => go("engine")} className={cn(storeButton({ intent: "primary", size: "lg" }), "max-[600px]:w-full")}>Motor hacmi seç</Button>
+    : <div className="flex items-center justify-end gap-2.5">
+      <Button type="button" disabled={pending} onClick={() => go("engine")} className={cn(storeButton({ intent: "outline", size: "lg" }), "max-[400px]:flex-1 max-[400px]:px-3")}>Motor hacmi seç</Button>
+      <Button type="button" disabled={pending} onClick={saveModel} className={cn(storeButton({ intent: "primary", size: "lg" }), "gap-2 max-[400px]:flex-1")}><Check size={18} />{pending ? "Kaydediliyor…" : "Kaydet"}</Button>
+    </div>;
   else if (step === "detail" && selected && !pendingQuestion) footer = <div className="flex justify-end"><Button type="button" disabled={pending} onClick={saveSelected} className={cn(storeButton({ intent: "primary", size: "lg" }), "gap-2 max-[600px]:w-full")}><Check size={18} />{pending ? "Kaydediliyor…" : "Kaydet"}</Button></div>;
   else if (step === "garage") footer = <div className="flex items-center justify-end gap-2.5">
     <Button type="button" disabled={pending} onClick={home} className={cn(storeButton({ intent: activeVehicle ? "secondary" : "primary", size: "lg" }), "max-[400px]:flex-1 max-[400px]:px-3")}>{activeVehicle ? "Yeni araç ekle" : "Araç ekle"}</Button>
