@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Pool } from "pg";
-import { activeBulk, bulkFileCells, fileFilled, ManualImportError, manualPricing, panelOverrides, updateManualItem, withOverrides, type downloadImage, type ManualItemEdit, type ManualOverrides, type ManualValues } from "../src/modules/suppliers/manual-import";
+import { activeBulk, bulkFileCells, fileFilled, ManualImportError, manualPricing, manualSpecifications, panelOverrides, updateManualItem, withOverrides, type downloadImage, type ManualItemEdit, type ManualOverrides, type ManualValues } from "../src/modules/suppliers/manual-import";
 import { readManualPriceEdit } from "../src/modules/suppliers/manual-item-form";
 import { hasGrouping, panelDecimalText, parseDecimalText, parsePanelDecimal } from "../src/modules/suppliers/manual-cost";
 
@@ -258,4 +258,12 @@ test("panel amounts take one separator as the decimal point and refuse thousands
   // The xlsx/CSV parser is unchanged.
   assert.equal(parseDecimalText("1.000,50"), 1000.5);
   assert.equal(parseDecimalText("10,12345"), 1012345);
+});
+
+test("JSON approvals become one specification row per standard (#1955)", () => {
+  const values = { code: "1", name: "Quartz 9000 5W-40", brand: "TOTAL", categoryId: 957, price: null, stock: null, barcode: "3425901020000",
+    description: null, viscosity: "5W-40", package: "4 L", approvals: '{"ACEA":"A3/B4","API":"SN/CF","OEM":"MB-Approval 229.5"}', imageUrl: null };
+  assert.deepEqual(manualSpecifications(values), [["Viskozite", "5W-40"], ["Ambalaj", "4 L"], ["ACEA", "A3/B4"], ["API", "SN/CF"],
+    ["Üretici onayları", "MB-Approval 229.5"], ["Barkod", "3425901020000"]]);
+  assert.deepEqual(manualSpecifications({ ...values, approvals: "API SP" }).find(([label]) => label === "Onaylar ve normlar"), ["Onaylar ve normlar", "API SP"]);
 });

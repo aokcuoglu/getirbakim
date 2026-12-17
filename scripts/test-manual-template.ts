@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import ExcelJS from "exceljs";
-import { buildManualTemplate, imageLink, normalizePackage, normalizeViscosity, parseDecimal, parseManualWorkbook, type ManualCategory } from "../src/modules/suppliers/manual-template";
+import JSZip from "jszip";
+import { approvalSpecifications, buildManualTemplate, imageLink, normalizePackage, normalizeViscosity, parseDecimal, parseApprovals, parseManualWorkbook, type ManualCategory } from "../src/modules/suppliers/manual-template";
 
 const categories: ManualCategory[] = [
   { id: 956, name: "Yağlar ve sıvılar", path: [{ id: 956, name: "Yağlar ve sıvılar" }] },
@@ -165,4 +166,48 @@ test("a list price or discount formula without a result is a row error, not an e
     ["B", "discount", "error", "İskonto formülü hesaplanamadı"],
     ["C", "listPrice", "error", "Liste Fiyatı formülü hesaplanamadı"],
   ]);
+});
+
+// #1955: openpyxl keeps cell notes in xl/comments/comment1.xml, linked by absolute path; ExcelJS alone crashes on it.
+async function openpyxlStyleNotes(buffer: Buffer) {
+  const zip = await JSZip.loadAsync(buffer);
+  const notes = zip.file("xl/comments1.xml")!;
+  zip.file("xl/comments/comment1.xml", await notes.async("string"));
+  zip.remove("xl/comments1.xml");
+  const rels = "xl/worksheets/_rels/sheet1.xml.rels";
+  zip.file(rels, (await zip.file(rels)!.async("string")).replace(/Target="\.\.\/comments1\.xml"/, 'Target="/xl/comments/comment1.xml"'));
+  return zip.generateAsync({ type: "nodebuffer" });
+}
+
+test("a workbook whose notes ExcelJS cannot place still parses", async () => {
+  const file = await openpyxlStyleNotes(await buildManualTemplate(categories, [row]));
+  await assert.rejects(new ExcelJS.Workbook().xlsx.load(file as unknown as ArrayBuffer));
+  const parsed = await parseManualWorkbook(file, categories);
+  assert.deepEqual(parsed.issues, []);
+  assert.deepEqual(parsed.rows.map(r => r.code), ["109461"]);
+});
+
+test("approvals are free text or a JSON object of standard → value", async () => {
+  assert.deepEqual(parseApprovals("API SP; ACEA C3"), { value: "API SP; ACEA C3" });
+  assert.deepEqual(parseApprovals(" {\"API\": \" SP \", \"ACEA\": [\"C2\", \"C3\"], \" OEM \": \"VW 504 00\", \"JASO\": \"\"} "),
+    { value: '{"API":"SP","ACEA":"C2, C3","OEM":"VW 504 00"}' });
+  assert.deepEqual(parseApprovals("{}"), { value: null });
+  assert.deepEqual(parseApprovals(null), { value: null });
+  assert.match(parseApprovals("{\"API\": \"SP\"")!.error!, /geçerli bir JSON değil/);
+  assert.match(parseApprovals("{\"API\": {\"x\": 1}}")!.error!, /"API" değeri metin/);
+  assert.match(parseApprovals("{\"API\": \"SP\", \"api\": \"SN\"}")!.error!, /tekrar ediyor/);
+  assert.match(parseApprovals("{\"\": \"SP\"}")!.error!, /boş anahtar/);
+  assert.match(parseApprovals(`{"OEM": "${"x".repeat(2100)}"}`)!.error!, /karakterden uzun/);
+
+  assert.deepEqual(approvalSpecifications('{"API":"SP","ACEA":"C2, C3","OEM":"VW 504 00"}'),
+    [["API", "SP"], ["ACEA", "C2, C3"], ["Üretici onayları", "VW 504 00"]]);
+  assert.deepEqual(approvalSpecifications("ACEA A3/B4"), [["Onaylar ve normlar", "ACEA A3/B4"]]);
+  assert.deepEqual(approvalSpecifications(null), []);
+
+  const parsed = await parseManualWorkbook(await workbook([
+    ["E-1", "Antifriz", "TOTAL", "Motor yağları", "{\"ASTM\": \"D3306\", \"OEM\": \"MB 325.0\"}"],
+    ["E-2", "Bozuk", "TOTAL", "Motor yağları", "{\"ASTM\": D3306}"],
+  ], ["Ürün Kodu", "Ürün Adı", "Marka", "Kategori", "Onaylar/Normlar"]), categories);
+  assert.deepEqual(parsed.rows.map(r => [r.code, r.approvals]), [["E-1", '{"ASTM":"D3306","OEM":"MB 325.0"}']]);
+  assert.deepEqual(parsed.issues.filter(i => i.level === "error").map(i => [i.code, i.field]), [["E-2", "approvals"]]);
 });
