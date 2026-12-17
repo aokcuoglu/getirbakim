@@ -24,7 +24,7 @@ export const metadata = pageMetadata({
 
 const steps: { icon: ComponentProps<typeof StoreIcon>["name"]; title: string; text: string }[] = [
   { icon: "car-front", title: "Aracını seç", text: "Motor tipine uyan ürünler listelenir." },
-  { icon: "layers", title: "Parçaları belirle", text: "Filtreleri ve motor yağını ekle ya da çıkar." },
+  { icon: "layers", title: "Parçaları seç", text: "Her parçada öneriden ya da dilediğin üründen seç." },
   { icon: "images", title: "Ürünleri seç", text: "Ekonomik, Ustaların Tercihi, Premium ya da Sizin Tercihiniz." },
   { icon: "shopping-cart", title: "Sepete ekle", text: "Tüm parçalar araç bilginle sepete girer." },
 ];

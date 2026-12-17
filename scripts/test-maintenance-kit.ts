@@ -229,6 +229,8 @@ test("the builder is an accordion with the tier cards and a Sizin Tercihiniz car
   assert.ok(!builder.includes("ürün yok)"));
   assert.ok(builder.includes("aria-expanded") && builder.includes("aria-controls"));
   assert.ok(builder.includes("Sizin Tercihiniz") && builder.includes('aria-haspopup="dialog"'));
+  assert.ok(builder.includes("Sete ekle") && builder.includes("Setten çıkar"));
+  assert.ok(!builder.includes("SlotChips") && !builder.includes("kısayol"));
   assert.ok(!builder.includes("Diğer markalar"));
   assert.ok(!source("src/app/(store)/bakim-robotu/page.tsx").toLowerCase().includes("hidrolik"));
 });

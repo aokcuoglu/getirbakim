@@ -44,13 +44,6 @@ function BrandMark({ candidate }: { candidate: KitCandidate }) {
   return candidate.logo ? <Image src={candidate.logo.src} width={candidate.logo.width} height={candidate.logo.height} alt={candidate.brand} style={{ width: 72, height: 24, objectFit: "contain" }} unoptimized/> : <span>{candidate.brand}</span>;
 }
 
-/** The slot toggles over the slots the vehicle has products for; `compact` is the smaller row of the sticky bar. */
-function SlotChips({ compact, keys, enabled, onToggle }: { compact: boolean; keys: KitSlotKey[]; enabled: Set<KitSlotKey>; onToggle: (key: KitSlotKey) => void }) {
-  return <>{keys.map(key => { const on = enabled.has(key); return <Button key={key} type="button" variant="outline" aria-pressed={on} onClick={() => onToggle(key)}
-    className={cn(storeButton({ intent: "outline", size: compact ? "compact" : "md" }), compact ? "shrink-0 whitespace-nowrap" : "whitespace-normal", pressed)}>
-    {on ? <Check size={15} aria-hidden="true"/> : <Plus size={15} aria-hidden="true"/>}{kitSlot(key).name}</Button>; })}</>;
-}
-
 export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscosities, initialSize }: { slots: KitSlotOptions[]; vehicleName: string; oilCapacityLabel: string | null; oilViscosities: string[]; initialSize?: 3 | 4 | 5 }) {
   const byKey = useMemo(() => new Map(slots.filter(slot => slot.candidates.length && kitBuilderSlotKeys.includes(slot.key)).map(slot => [slot.key, slot])), [slots]);
   const availableKeys = useMemo(() => orderSlotKeys(byKey.keys()), [byKey]);
@@ -65,20 +58,6 @@ export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscositie
   const pendingPick = useRef<KitSlotKey | null>(null);
   const [result, setResult] = useState<KitCartResult | null>(null);
   const [pending, startTransition] = useTransition();
-  // The compact bar appears once step 1 has scrolled above the viewport (checked on scroll, not by an observer, so a jump cannot miss it).
-  const stepOne = useRef<HTMLElement>(null);
-  const [stuck, setStuck] = useState(false);
-  useEffect(() => {
-    const node = stepOne.current;
-    if (!node) return;
-    let frame = 0;
-    const update = () => { frame = 0; setStuck(node.getBoundingClientRect().bottom < 0); };
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
-    update();
-    window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule);
-    return () => { window.removeEventListener("scroll", schedule); window.removeEventListener("resize", schedule); if (frame) cancelAnimationFrame(frame); };
-  }, []);
   // A newly opened slot comes to the top of the page and takes focus; when every slot is settled the summary does instead.
   const summary = useRef<HTMLElement>(null);
   const summaryHeading = useRef<HTMLHeadingElement>(null);
@@ -119,16 +98,14 @@ export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscositie
   const title = kitName(vehicleName, kitKeys);
   const imageHref = pieces.length ? kitImageHref(pieces.map(piece => piece.candidate.id)) : null;
 
-  const toggle = (key: KitSlotKey) => {
+  // Every available slot is listed; a slot is part of the kit once included (opening an excluded one includes it).
+  const include = (key: KitSlotKey) => { setResult(null); setEnabled(new Set(activeKeys).add(key)); setOpenKey(key); };
+  const exclude = (key: KitSlotKey) => {
     setResult(null);
-    const next = new Set(activeKeys);
-    if (next.has(key)) {
-      next.delete(key);
-      const rest = new Set(confirmed); rest.delete(key);
-      setConfirmed(rest);
-      if (openKey === key) setOpenKey(nextKitSlot(orderSlotKeys(next), rest, key));
-    } else { next.add(key); setOpenKey(key); }
-    setEnabled(next);
+    const next = new Set(activeKeys); next.delete(key);
+    const rest = new Set(confirmed); rest.delete(key);
+    setEnabled(next); setConfirmed(rest);
+    setOpenKey(nextKitSlot(orderSlotKeys(next), rest, key));
   };
   const choose = (key: KitSlotKey, update: Partial<Choice>) => { setResult(null); setChoices(current => ({ ...current, [key]: { ...(current[key] ?? { brand: "", productId: "", quantity: 1 }), ...update } })); };
   const confirm = (key: KitSlotKey) => {
@@ -147,46 +124,38 @@ export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscositie
 
   return <div className="grid grid-cols-[minmax(0,1fr)_420px] items-start gap-8 min-[1001px]:max-[1179px]:grid-cols-[minmax(0,1fr)_340px] max-[1000px]:grid-cols-1 max-[1000px]:gap-6">
     <div className="min-w-0">
-      <section ref={stepOne} aria-labelledby="kit-parts" className="mb-6">
-        <h2 id="kit-parts" className={headingClass}><span className={stepBadge}>1</span>Parçaları belirle</h2>
-        <p className="mb-4 text-[13px] leading-[18px] text-muted-foreground"><strong className="font-medium text-foreground">{vehicleName}</strong> için setine girecek parçaları seç.</p>
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Set yuvaları">
-          <SlotChips compact={false} keys={availableKeys} enabled={enabled} onToggle={toggle}/>
-        </div>
+      <section aria-labelledby="kit-parts" className="mb-3">
+        <h2 id="kit-parts" className={headingClass}><span className={stepBadge}>1</span>Ürünleri seç</h2>
+        <p className="mb-0 text-[13px] leading-[18px] text-muted-foreground"><strong className="font-medium text-foreground">{vehicleName}</strong> için parçaları sırayla seç; istemediğin parçayı setten çıkarabilirsin.</p>
       </section>
-      <div className="sticky top-0 z-20 h-0 motion-safe:transition-[top] motion-safe:duration-200 max-[599.98px]:in-data-[header-pin=shown]:top-(--header-pin-h)">
-        <div role="group" aria-label="Set parçaları (kısayol)" hidden={!stuck} inert={!stuck} className="absolute inset-x-0 top-0 flex flex-nowrap items-center gap-2 overflow-x-auto scroll-px-[15px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-b border-border bg-white py-2 shadow-[0_4px_16px_rgb(33_43_54/0.08)] max-[1000px]:-mx-[15px] max-[1000px]:px-[15px]">
-          <SlotChips compact keys={availableKeys} enabled={enabled} onToggle={toggle}/>
-          <span aria-hidden="true" className="pointer-events-none sticky right-0 ml-auto h-10 w-10 shrink-0 bg-linear-to-l from-white"/>
-        </div>
-      </div>
-      <h2 className={cn(headingClass, "mb-3")}><span className={stepBadge}>2</span>Ürünleri seç</h2>
       {!activeKeys.length && <p className="mb-3 text-[13px] leading-5 text-muted-foreground">Setine en az bir parça ekle.</p>}
       <div className="grid gap-3">
-        {activeKeys.map(key => { const slot = byKey.get(key)!, choice = choices[key], meta = kitSlot(key), tiers = tierCandidates(slot), open = openKey === key, done = confirmed.has(key);
+        {availableKeys.map(key => { const slot = byKey.get(key)!, choice = choices[key], meta = kitSlot(key), tiers = tierCandidates(slot), included = enabled.has(key), open = included && openKey === key, done = confirmed.has(key);
           const selected = slot.candidates.find(candidate => candidate.id === choice?.productId) ?? null;
           const selectedTier = tiers.find(tier => tier.candidate.id === selected?.id)?.tier ?? null;
           const quantity = choice?.quantity ?? 1;
           const others = slot.candidates.length - tiers.length;
           const cardClass = cn(storeButton({ intent: "outline", size: "lg" }), "group w-full flex-col items-start justify-start gap-1 text-left whitespace-normal", pressed);
-          return <section key={key} aria-labelledby={`slot-${key}`} className="scroll-mt-28 rounded-xl border border-border bg-white max-[599.98px]:scroll-mt-32">
+          return <section key={key} aria-labelledby={`slot-${key}`} className="scroll-mt-6 rounded-xl border border-border bg-white max-[599.98px]:scroll-mt-2">
             <div className="flex items-center gap-2 pr-2">
               <h3 className="m-0 min-w-0 flex-1 text-lg leading-7 font-semibold"><Button id={`slot-${key}`} type="button" aria-expanded={open} aria-controls={`slot-panel-${key}`}
-                onClick={() => { if (open) { quiet.current = true; setOpenKey(null); } else setOpenKey(key); }}
+                onClick={() => { if (!included) include(key); else if (open) { quiet.current = true; setOpenKey(null); } else setOpenKey(key); }}
                 className={cn(storeButton({ intent: "ghost", size: "lg" }), "w-full justify-between text-left whitespace-normal")}>
                 <span className="flex min-w-0 flex-1 items-center gap-3">
                   <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted"><PartArtImage kind={meta.art} className="size-7 object-contain"/></span>
                   <span className="min-w-0"><span className="block">{meta.name}</span>
-                    {!open && selected && <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] leading-5 font-normal text-muted-foreground">
+                    {!included && <span className="block text-[13px] leading-5 font-normal text-muted-foreground">Sete eklenmedi</span>}
+                    {included && !open && selected && <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] leading-5 font-normal text-muted-foreground">
                       {selected.logo ? <Image src={selected.logo.src} width={selected.logo.width} height={selected.logo.height} alt={selected.brand} style={{ width: 56, height: 18, objectFit: "contain" }} unoptimized/> : <span className="font-medium text-foreground">{selected.brand}</span>}
                       <span className="max-w-[16rem] truncate" title={selected.name}>{selected.name}</span>
                       <span className="rounded-full bg-muted px-2 text-xs leading-[18px]">{selectedTier ? tierLabels[selectedTier] : ownChoiceLabel}</span>
                       {quantity > 1 && <span className="tabular-nums">× {quantity}</span>}
                       <strong className="font-semibold text-foreground tabular-nums">{money(selected.priceKurus * quantity)}</strong></span>}</span>
                 </span>
-                {done && !open && <Check size={18} className="shrink-0 text-success" aria-hidden="true"/>}
+                {included && done && !open && <Check size={18} className="shrink-0 text-success" aria-hidden="true"/>}
               </Button></h3>
-              {!open && <Button type="button" variant="outline" aria-label={`${meta.name} seçimini değiştir`} onClick={() => setOpenKey(key)} className={cn(storeButton({ intent: "outline", size: "compact" }), "shrink-0")}>Değiştir</Button>}
+              {!included ? <Button type="button" variant="outline" aria-label={`${meta.name} sete ekle`} onClick={() => include(key)} className={cn(storeButton({ intent: "outline", size: "compact" }), "shrink-0")}><Plus size={15} aria-hidden="true"/>Sete ekle</Button>
+                : !open && <Button type="button" variant="outline" aria-label={`${meta.name} seçimini değiştir`} onClick={() => setOpenKey(key)} className={cn(storeButton({ intent: "outline", size: "compact" }), "shrink-0")}>Değiştir</Button>}
             </div>
             <div id={`slot-panel-${key}`} role="region" aria-labelledby={`slot-${key}`} hidden={!open} className="px-5 pb-5 max-[600px]:px-4 max-[600px]:pb-4">
               {open && <>
@@ -220,7 +189,10 @@ export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscositie
                         {selected.packLitres ? <span>× {selected.packLitres.toLocaleString("tr-TR")} L</span> : null}</label>}</p>
                   </div>
                 </div>}
-                <Button type="button" onClick={() => confirm(key)} className={cn(storeButton({ intent: "secondary", size: "md" }), "mt-4 w-full min-[601px]:w-fit")}>Bu ürünle devam et</Button>
+                <div className="mt-4 flex flex-wrap items-center gap-2 max-[600px]:flex-col max-[600px]:items-stretch">
+                  <Button type="button" onClick={() => confirm(key)} className={cn(storeButton({ intent: "secondary", size: "md" }))}>Bu ürünle devam et</Button>
+                  <Button type="button" onClick={() => exclude(key)} className={cn(storeButton({ intent: "ghost", size: "md" }), "text-muted-foreground hover:text-destructive")}>Setten çıkar</Button>
+                </div>
               </>}
             </div>
           </section>; })}
