@@ -58,7 +58,10 @@ export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscositie
   // The accordion: the slot whose products show, the slots the shopper has settled, and the slot whose product dialog is open.
   const [openKey, setOpenKey] = useState<KitSlotKey | null>(() => orderSlotKeys(initialKitSlots(availableKeys, initialSize))[0] ?? null);
   const [confirmed, setConfirmed] = useState<Set<KitSlotKey>>(() => new Set());
+  // The dialog keeps its slot while it animates out; a pick advances the accordion only once it is gone (after Base UI releases the scroll lock).
   const [dialogKey, setDialogKey] = useState<KitSlotKey | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const pendingPick = useRef<KitSlotKey | null>(null);
   const [result, setResult] = useState<KitCartResult | null>(null);
   const [pending, startTransition] = useTransition();
   // The compact bar appears once step 1 has scrolled above the viewport (checked on scroll, not by an observer, so a jump cannot miss it).
@@ -79,10 +82,12 @@ export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscositie
   const summary = useRef<HTMLElement>(null);
   const summaryHeading = useRef<HTMLHeadingElement>(null);
   const otherTrigger = useRef<HTMLElement | null>(null);
-  const firstRender = useRef(true);
+  const shownKey = useRef(openKey);
   const quiet = useRef(false);
   useEffect(() => {
-    if (firstRender.current) { firstRender.current = false; return; }
+    // Only a change of the open slot moves the page: not the first render, and not a repeated effect run (StrictMode).
+    if (shownKey.current === openKey) return;
+    shownKey.current = openKey;
     if (quiet.current) { quiet.current = false; return; }
     const frame = requestAnimationFrame(() => {
       const behavior = reducedMotion() ? "auto" : "smooth";
@@ -91,14 +96,16 @@ export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscositie
         header?.closest("section")?.scrollIntoView({ behavior, block: "start" });
         header?.focus({ preventScroll: true });
       } else {
-        summary.current?.scrollIntoView({ behavior, block: "start" });
+        // Beside the list the summary is sticky and already in view; below it, the summary is further down the page.
+        if (matchMedia("(max-width: 1000px)").matches) summary.current?.scrollIntoView({ behavior, block: "start" });
         summaryHeading.current?.focus({ preventScroll: true });
       }
     });
     return () => cancelAnimationFrame(frame);
   }, [openKey]);
 
-  const activeKeys = orderSlotKeys(enabled);
+  // A slot whose products are gone after a refresh of the props drops out of the kit.
+  const activeKeys = orderSlotKeys(enabled).filter(key => byKey.has(key));
   // Pieces: enabled slots that have a chosen, still-listed product.
   const pieces = activeKeys.flatMap(key => {
     const choice = choices[key], slot = byKey.get(key);
@@ -113,7 +120,7 @@ export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscositie
 
   const toggle = (key: KitSlotKey) => {
     setResult(null);
-    const next = new Set(enabled);
+    const next = new Set(activeKeys);
     if (next.has(key)) {
       next.delete(key);
       const rest = new Set(confirmed); rest.delete(key);
@@ -135,8 +142,9 @@ export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscositie
     setResult(added);
   });
   const dialogSlot = dialogKey ? byKey.get(dialogKey) ?? null : null;
+  const openDialog = (key: KitSlotKey, trigger: HTMLElement) => { otherTrigger.current = trigger; setDialogKey(key); setDialogOpen(true); };
 
-  return <div className="grid grid-cols-[minmax(0,1fr)_420px] items-start gap-8 max-[1000px]:grid-cols-1 max-[1000px]:gap-6">
+  return <div className="grid grid-cols-[minmax(0,1fr)_420px] items-start gap-8 min-[1001px]:max-[1179px]:grid-cols-[minmax(0,1fr)_340px] max-[1000px]:grid-cols-1 max-[1000px]:gap-6">
     <div className="min-w-0">
       <section ref={stepOne} aria-labelledby="kit-parts" className="mb-6">
         <h2 id="kit-parts" className={headingClass}><span className={stepBadge}>1</span>Parçaları belirle</h2>
@@ -152,6 +160,7 @@ export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscositie
         </div>
       </div>
       <h2 className={cn(headingClass, "mb-3")}><span className={stepBadge}>2</span>Ürünleri seç</h2>
+      {!activeKeys.length && <p className="mb-3 text-[13px] leading-5 text-muted-foreground">Setine en az bir parça ekle.</p>}
       <div className="grid gap-3">
         {activeKeys.map(key => { const slot = byKey.get(key)!, choice = choices[key], meta = kitSlot(key), tiers = tierCandidates(slot), open = openKey === key, done = confirmed.has(key);
           const selected = slot.candidates.find(candidate => candidate.id === choice?.productId) ?? null;
@@ -159,7 +168,7 @@ export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscositie
           const quantity = choice?.quantity ?? 1;
           const others = slot.candidates.length - tiers.length;
           const cardClass = cn(storeButton({ intent: "outline", size: "lg" }), "group w-full flex-col items-start justify-start gap-1 text-left whitespace-normal", pressed);
-          return <section key={key} aria-labelledby={`slot-${key}`} className="scroll-mt-20 rounded-xl border border-border bg-white max-[599.98px]:scroll-mt-16">
+          return <section key={key} aria-labelledby={`slot-${key}`} className="scroll-mt-28 rounded-xl border border-border bg-white max-[599.98px]:scroll-mt-32">
             <div className="flex items-center gap-2 pr-2">
               <h3 className="m-0 min-w-0 flex-1 text-lg leading-7 font-semibold"><Button id={`slot-${key}`} type="button" aria-expanded={open} aria-controls={`slot-panel-${key}`}
                 onClick={() => { if (open) { quiet.current = true; setOpenKey(null); } else setOpenKey(key); }}
@@ -182,18 +191,18 @@ export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscositie
               {open && <>
                 {key === "engineOil" && oilCapacityLabel && <p className="mb-3 text-[13px] leading-5 text-muted-foreground">Önerilen miktar {oilCapacityLabel}{oilViscosities.length ? ` · SAE ${oilViscosities.join(" / ")}` : ""}</p>}
                 {key === "engineOil" && slot.oilMatch === "viscosity" && <p className="mb-3 flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-subtle px-3.5 py-2.5 text-[13px] leading-5"><CircleAlert size={18} className="mt-px shrink-0 fill-warning text-white" aria-hidden="true"/>Bu yağlar aracının viskozitesine uyar; üretici onayını ürün sayfasından kontrol et.</p>}
-                <div role="group" aria-label={`${meta.name} önerileri`} className="mb-4 grid grid-cols-2 gap-2.5 min-[601px]:max-[1000px]:grid-cols-4 min-[1180px]:grid-cols-4">
+                <div role="group" aria-label={`${meta.name} önerileri`} className="mb-4 grid grid-cols-4 gap-2.5 max-[600px]:grid-cols-2">
                   {tiers.map(({ tier, candidate }) => { const Icon = tierIcons[tier];
                     return <Button key={tier} type="button" variant="outline" aria-pressed={choice?.productId === candidate.id} onClick={() => pickCandidate(key, candidate)} className={cardClass}>
-                      <span className={cn("inline-flex items-center gap-1.5 text-xs leading-[18px] font-semibold tracking-[.6px] uppercase", tier === "choice" ? "text-primary" : "text-muted-foreground", "group-aria-pressed:text-accent-foreground")}><Icon size={14} aria-hidden="true"/>{tierLabels[tier]}</span>
+                      <span className={cn("inline-flex items-center gap-1.5 text-[13px] leading-5 font-semibold", tier === "choice" ? "text-primary" : "text-muted-foreground", "group-aria-pressed:text-accent-foreground")}><Icon size={14} aria-hidden="true"/>{tierLabels[tier]}</span>
                       <BrandMark candidate={candidate}/>
                       <span className="text-base leading-6 font-semibold tabular-nums">{money(candidate.priceKurus * candidate.suggestedQuantity)}</span></Button>; })}
-                  {others > 0 && <Button type="button" variant="outline" aria-haspopup="dialog" aria-pressed={selected !== null && !selectedTier} onClick={event => { otherTrigger.current = event.currentTarget; setDialogKey(key); }} className={cardClass}>
-                    <span className="inline-flex items-center gap-1.5 text-xs leading-[18px] font-semibold tracking-[.6px] text-muted-foreground uppercase group-aria-pressed:text-accent-foreground"><SlidersHorizontal size={14} aria-hidden="true"/>{ownChoiceLabel}</span>
+                  {others > 0 && <Button type="button" variant="outline" aria-haspopup="dialog" aria-pressed={selected !== null && !selectedTier} onClick={event => openDialog(key, event.currentTarget)} className={cardClass}>
+                    <span className="inline-flex items-center gap-1.5 text-[13px] leading-5 font-semibold text-muted-foreground group-aria-pressed:text-accent-foreground"><SlidersHorizontal size={14} aria-hidden="true"/>{ownChoiceLabel}</span>
                     {selected && !selectedTier ? <>
                       <BrandMark candidate={selected}/>
                       <span className="text-base leading-6 font-semibold tabular-nums">{money(selected.priceKurus * quantity)}</span></>
-                      : <span className="text-[13px] leading-5 font-normal text-muted-foreground">Diğer ürünler · {others}</span>}</Button>}
+                      : <span className="text-[13px] leading-5 font-normal text-muted-foreground">{slot.candidates.length} ürün arasından seç</span>}</Button>}
                 </div>
                 {selected && <div className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-4 max-[600px]:grid-cols-[56px_minmax(0,1fr)]">
                   <Link href={selected.href} className="grid size-[72px] place-items-center rounded-lg border border-border bg-white max-[600px]:size-14" aria-label={`${selected.brand} ${selected.name} ürün sayfası`}>
@@ -204,7 +213,7 @@ export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscositie
                     <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] leading-5 text-muted-foreground"><strong className="font-semibold text-foreground">{money(selected.priceKurus)}</strong><span>{selected.stockLabel}</span>
                       {selectedTier && kitBrandClassNote(selectedTier, selected.brandClass) && <span>{kitBrandClassNote(selectedTier, selected.brandClass)}</span>}
                       {key === "engineOil" && <label className="inline-flex items-center gap-1.5">Adet <select value={choice!.quantity} onChange={event => choose(key, { quantity: Number(event.target.value) })} aria-label="Motor yağı adedi"
-                        className="h-8 min-w-[72px] rounded-md border border-input bg-white px-2 text-sm text-foreground">{Array.from({ length: Math.max(1, Math.min(selected.maxQuantity, 10)) }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}</select>
+                        className="min-h-11 min-w-[72px] rounded-md border border-input bg-white px-2 text-sm text-foreground">{Array.from({ length: Math.max(1, Math.min(selected.maxQuantity, 10)) }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}</select>
                         {selected.packLitres ? <span>× {selected.packLitres.toLocaleString("tr-TR")} L</span> : null}</label>}</p>
                   </div>
                 </div>}
@@ -213,9 +222,12 @@ export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscositie
             </div>
           </section>; })}
       </div>
-      {dialogSlot && dialogKey && <KitProductDialog open onClose={() => setDialogKey(null)} slotName={kitSlot(dialogKey).name} candidates={dialogSlot.candidates} tierByProductId={new Map(tierCandidates(dialogSlot).map(tier => [tier.candidate.id, tier.tier]))}
-        selectedId={choices[dialogKey]?.productId ?? null} isOil={dialogKey === "engineOil"} finalFocus={otherTrigger}
-        onPick={candidate => { pickCandidate(dialogKey, candidate); setDialogKey(null); }}/>}
+      {dialogSlot && dialogKey && <KitProductDialog open={dialogOpen} onClose={() => setDialogOpen(false)} slotName={kitSlot(dialogKey).name} candidates={dialogSlot.candidates} tierByProductId={new Map(tierCandidates(dialogSlot).map(tier => [tier.candidate.id, tier.tier]))}
+        selectedId={choices[dialogKey]?.productId ?? null} isOil={dialogKey === "engineOil"}
+        // After a pick the card the dialog came from is about to collapse: focus goes to the next slot instead.
+        finalFocus={() => pendingPick.current ? false : otherTrigger.current}
+        onClosed={() => { const key = pendingPick.current; pendingPick.current = null; if (key) confirm(key); }}
+        onPick={candidate => { choose(dialogKey, { brand: candidate.brand, productId: candidate.id, quantity: candidate.suggestedQuantity }); pendingPick.current = dialogKey; setDialogOpen(false); }}/>}
     </div>
     <aside ref={summary} className="sticky top-6 rounded-xl border border-border bg-white p-5 shadow-[0_8px_30px_rgb(33_43_54/0.08)] max-[1000px]:static max-[600px]:p-4" aria-label="Set özeti">
       <KitImage href={imageHref} title={title}/>

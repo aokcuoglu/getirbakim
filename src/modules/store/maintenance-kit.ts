@@ -196,3 +196,15 @@ export function kitTierPicks<T extends TierCandidate>(candidates: readonly T[]):
 export function kitDefaultCandidateId(picks: readonly { tier: KitTier; candidate: { id: string } }[]): string | null {
   return (picks.find(pick => pick.tier === "choice") ?? picks[0])?.candidate.id ?? null;
 }
+
+export type KitPageState = "ready" | "engine" | "stale" | "noParts" | "none";
+/**
+ * What /bakim-robotu shows for the garage vehicle: the builder when its type has parts; the engine question for a model-only
+ * vehicle the catalog still knows (`hasEngineRef`); a request to pick again for a vehicle without a usable catalog type
+ * (free text, a removed type or a model the catalog cannot place); "noParts" for a type with nothing to list; "none" without a vehicle.
+ */
+export function kitPageState(input: { hasVehicle: boolean; typeId: string | null; hasParts: boolean; hasEngineRef: boolean }): KitPageState {
+  if (input.typeId) return input.hasParts ? "ready" : "noParts";
+  if (input.hasEngineRef) return "engine";
+  return input.hasVehicle ? "stale" : "none";
+}

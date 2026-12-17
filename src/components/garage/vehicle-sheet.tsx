@@ -20,7 +20,7 @@ import { oilCapacity } from "@/modules/store/vehicle-oil";
 import { useVehicleCatalog } from "./use-vehicle-catalog";
 import { catalogPath, listingPathParts } from "@/modules/seo/paths";
 import { storeButton } from "@/components/store-button";
-import { storePickerPopup } from "@/components/store-dialog-classes";
+import { storePickerOverlay, storePickerPopup } from "@/components/store-dialog-classes";
 
 type Tab = "search" | "garage";
 /** The modal's pages: each choice slides the next one in; the back button slides the previous one back. */
@@ -71,7 +71,7 @@ export function VehicleSheet({ open, vehicle, onClose, initialTab = "search", in
   const id = useId();
   return <Sheet open={open} onOpenChange={next => { if (!next && !busyRef.current) onClose(); }}>
     <SheetPortal>
-      <SheetOverlay className="bg-[rgba(33,43,54,.5)] supports-backdrop-filter:backdrop-blur-none" />
+      <SheetOverlay className={storePickerOverlay} />
       <SheetPrimitive.Popup finalFocus={finalFocus} aria-labelledby={`${id}-title`}
         className={storePickerPopup}>
         <VehicleSheetBody id={id} vehicle={vehicle} initialTab={initialTab} initialQuery={initialQuery} unitCategory={unitCategory} unitNotes={unitNotes} categorySlug={categorySlug} requireEngine={requireEngine} engineStart={engineStart} onClose={onClose} busyRef={busyRef} />

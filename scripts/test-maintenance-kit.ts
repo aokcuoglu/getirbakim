@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { kitBrandClassNote, kitContentLine, kitCountLabel, kitDefaultCandidateId, kitImageHref, kitImageLayout, kitImageSize, kitKindLabel, filterKitCandidates, initialKitSlots, kitBuilderSlotKeys, kitName, kitPackages, kitSlots, kitTierPicks, nextKitSlot, resolveKitBrandClass,
+import { kitBrandClassNote, kitContentLine, kitCountLabel, kitDefaultCandidateId, kitImageHref, kitImageLayout, kitImageSize, kitKindLabel, filterKitCandidates, initialKitSlots, kitBuilderSlotKeys, kitName, kitPackages, kitPageState, kitSlots, kitTierPicks, nextKitSlot, resolveKitBrandClass,
   maxKitImageItems, oilPackLitres, oilPackLitresOf, oilPackQuantity, orderSlotKeys, type KitSlotKey } from "../src/modules/store/maintenance-kit";
 import type { SpecOverride } from "../src/modules/store/product-spec-display";
 
@@ -233,4 +233,15 @@ test("the builder is an accordion with the tier cards and a Sizin Tercihiniz car
 
 test("the vehicle sheet drops save-without-engine when the engine is required", () => {
   assert.ok(source("src/components/garage/vehicle-sheet.tsx").includes("onClick={saveModel}") && source("src/components/garage/vehicle-sheet.tsx").includes("requireEngine\n    ? <Button"));
+});
+
+test("the kit page state follows the vehicle: parts, engine question, pick again, nothing to list, no vehicle", () => {
+  const base = { hasVehicle: true, typeId: null, hasParts: false, hasEngineRef: false };
+  assert.equal(kitPageState({ ...base, typeId: "7", hasParts: true }), "ready");
+  assert.equal(kitPageState({ ...base, typeId: "7" }), "noParts");
+  assert.equal(kitPageState({ ...base, hasEngineRef: true }), "engine");
+  assert.equal(kitPageState(base), "stale");
+  assert.equal(kitPageState({ ...base, hasVehicle: false }), "none");
+  // A type with parts wins over any engine reference.
+  assert.equal(kitPageState({ ...base, typeId: "7", hasParts: true, hasEngineRef: true }), "ready");
 });

@@ -16,9 +16,10 @@ import type { ShownVehicle, VehicleImage } from "@/modules/store/vehicle-catalog
 // The sheet (Base UI dialog + tabs, ~40 kB) is fetched on the first hover, focus or click, not with every page (#1017).
 const vehicleSheet = lazyModule(() => import("./vehicle-sheet"));
 
-type Variant = "header" | "hero" | "catalog" | "home" | "product";
+type Variant = "header" | "hero" | "catalog" | "home" | "product" | "primary";
 
 const variantClass: Record<Variant, string> = {
+  primary: cn(storeButton({ intent: "primary", size: "lg" }), "inline-flex max-w-full items-center justify-center max-[600px]:w-full"),
   header: headerToolClass,
   product: cn(storeButton({ intent: "link", size: "md" }), "flex items-center px-0 text-left whitespace-normal underline"),
   catalog: "flex h-14 min-h-14 w-[320px] items-center justify-between gap-2.5 rounded-md border-2 border-white bg-white py-4 pr-[18px] pl-[15px] text-left text-base leading-6 font-normal text-muted-foreground hover:border-white hover:bg-white max-[850px]:text-sm min-[600px]:max-[850px]:w-60 min-w-0 max-[600px]:mt-3 max-[600px]:w-full [&>span]:truncate",
@@ -46,7 +47,7 @@ export function GarageButton({ vehicle, variant = "header", className, edit = fa
   // Opened by the page (a kit search for another vehicle, #1862): the sheet opens once its code has loaded; closing it leaves the page as it is.
   useEffect(() => { if (defaultOpen) vehicleSheet.preload().catch(() => setOpen(false)); }, [defaultOpen]);
   return <>
-    <button ref={trigger} type="button" className={cn("cursor-pointer", variantClass[variant], className)} aria-label={variant === "product" ? undefined : vehicle && edit && variant === "catalog" ? `Aracı değiştir, ${vehicle.makeLabel} ${vehicle.modelLabel}` : vehicle ? `Araç seçimi, ${vehicle.makeLabel} ${vehicle.modelLabel}` : variant === "home" ? "Aracını seç: marka ve modele göre" : "Marka ve modele göre araç seç"} aria-haspopup="dialog" aria-expanded={open} aria-busy={open && !sheet ? true : undefined}
+    <button ref={trigger} type="button" className={cn("cursor-pointer", variantClass[variant], className)} aria-label={variant === "product" || label ? undefined : vehicle && edit && variant === "catalog" ? `Aracı değiştir, ${vehicle.makeLabel} ${vehicle.modelLabel}` : vehicle ? `Araç seçimi, ${vehicle.makeLabel} ${vehicle.modelLabel}` : variant === "home" ? "Aracını seç: marka ve modele göre" : "Marka ve modele göre araç seç"} aria-haspopup="dialog" aria-expanded={open} aria-busy={open && !sheet ? true : undefined}
       onPointerEnter={vehicleSheet.preload} onFocus={vehicleSheet.preload}
       onClick={() => { setOpen(true); vehicleSheet.preload().catch(() => setOpen(false)); }}>
       {label ? label : variant === "product" ? (vehicle ? <>Aracın: <strong>{vehicle.makeLabel} {vehicle.modelLabel}{vehicle.engine ? ` ${vehicle.engine}` : ""}</strong> · Değiştir</> : "Aracını seç, uyumluluk bilgilerini karşılaştır")
