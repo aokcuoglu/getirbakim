@@ -18,6 +18,8 @@ test("count labels follow vowel harmony and upper-case for the headline", () => 
 test("packages grow from the 3-piece filter set and slots keep kit order", () => {
   assert.deepEqual(kitPackages.map(pack => pack.size), [3, 4, 5]);
   assert.deepEqual(orderSlotKeys(["engineOil", "airFilter", "oilFilter"]), ["oilFilter", "airFilter", "engineOil"]);
+  // A one-shot iterator (the builder passes a Map's keys) must keep every key, not only the first (#1957).
+  assert.deepEqual(orderSlotKeys(new Map<KitSlotKey, number>([["engineOil", 1], ["airFilter", 2], ["oilFilter", 3]]).keys()), ["oilFilter", "airFilter", "engineOil"]);
 });
 
 test("the builder offers five slots and never the hydraulic filter", () => {

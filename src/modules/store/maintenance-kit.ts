@@ -25,7 +25,8 @@ export const kitSlots: readonly KitSlot[] = [
 ];
 export const kitSlot = (key: KitSlotKey) => kitSlots.find(slot => slot.key === key)!;
 /** Slot keys in kit order, so a selection always lists its pieces the same way. */
-export const orderSlotKeys = (keys: Iterable<KitSlotKey>) => kitSlots.map(slot => slot.key).filter(key => new Set(keys).has(key));
+/** `keys` in kit order; read once, so a one-shot iterator (a Map's keys) works too. */
+export const orderSlotKeys = (keys: Iterable<KitSlotKey>) => { const wanted = new Set(keys); return kitSlots.map(slot => slot.key).filter(key => wanted.has(key)); };
 
 /** The package presets: `?paket=` (a kit search) only decides which slots start switched on; every slot can still be switched on or off. */
 export const kitPackages: readonly { size: 3 | 4 | 5; slots: readonly KitSlotKey[]; description: string }[] = [
