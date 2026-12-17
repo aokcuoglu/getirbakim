@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { vehicleModelFamilies, vehicleModelFamilyKey, type VehicleModel } from "../src/modules/store/vehicle-catalog";
+import { findVehicleFamily, vehicleModelFamilies, vehicleModelFamilyKey, type VehicleModel } from "../src/modules/store/vehicle-catalog";
 
 let nextId = 1;
 const model = (name: string, dateFrom: string | null = "2010-01", dateTo: string | null = "2015-01"): VehicleModel =>
@@ -31,4 +31,12 @@ test("families sort numerically and span their series' production dates", () => 
   const families = vehicleModelFamilies([model("100 C1", "1968-01", "1976-07"), model("80 B4", "1991-09", "1996-01"),
     model("80 B1", "1972-07", "1978-07"), model("A3 (8Y)", "2020-05", null), model("A3 (8P1)", "2003-05", "2012-08")]);
   assert.deepEqual(families.map(f => [f.name, f.dateFrom, f.dateTo]), [["80", "1972-07", "1996-01"], ["100", "1968-01", "1976-07"], ["A3", "2003-05", null]]);
+});
+
+test("a saved make-model-year vehicle resolves back to its family", () => {
+  const models = [model("GOLF VII (5G1)", "2012-08", "2019-12"), model("GOLF VIII (CD1)", "2019-10", null), model("POLO (6R1)", "2009-06", "2017-10")];
+  assert.equal(findVehicleFamily(models, "GOLF", 2015, 2026)?.key, "golf");
+  assert.equal(findVehicleFamily(models, "POLO", 2012, 2026)?.models.length, 1);
+  assert.equal(findVehicleFamily(models, "POLO", 2024, 2026), undefined);
+  assert.equal(findVehicleFamily(models, "Golf serbest metin", 2015, 2026), undefined);
 });

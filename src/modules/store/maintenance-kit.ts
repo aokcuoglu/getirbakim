@@ -1,9 +1,10 @@
 /**
  * Maintenance kit ("Bakım Robotu"): the filter and engine-oil slots a vehicle's service kit is built
- * from, the 3/4/5-piece package presets, and the pure helpers the page, the composite image route and
+ * from, the 3/4/5-piece package presets (which only decide the parts a kit starts with), and the pure helpers the page, the composite image route and
  * the tests share. Slot products themselves come from maintenance-kit.server.ts.
  */
 import { specificationValue } from "./catalog-filters";
+import { normalizeVehicleSearch } from "./vehicle-catalog";
 import { applySpecOverrides, type SpecOverride } from "./product-spec-display";
 export type KitSlotKey = "oilFilter" | "airFilter" | "cabinFilter" | "fuelFilter" | "hydraulicFilter" | "engineOil";
 export type KitSlot = {
@@ -36,6 +37,28 @@ export const kitPackages: readonly { size: 3 | 4 | 5; slots: readonly KitSlotKey
 export function matchingPackage(keys: Iterable<KitSlotKey>) {
   const selected = orderSlotKeys(keys).join(",");
   return kitPackages.find(pack => pack.slots.join(",") === selected) ?? null;
+}
+/** The slots the builder offers: the filters a shopper picks and engine oil. Hydraulic filters stay in `kitSlots` for the composite image only. */
+export const kitBuilderSlotKeys: readonly KitSlotKey[] = ["oilFilter", "airFilter", "cabinFilter", "fuelFilter", "engineOil"];
+/**
+ * The slots a kit starts with, in kit order: the package's slots when `size` names one, else the four filters (engine oil
+ * is added by the shopper). Slots without products are dropped.
+ */
+export function initialKitSlots(available: Iterable<KitSlotKey>, size?: 3 | 4 | 5): KitSlotKey[] {
+  const have = new Set(available);
+  const wanted = new Set(kitPackages.find(pack => pack.size === size)?.slots ?? kitPackages[1].slots);
+  return orderSlotKeys([...wanted].filter(key => have.has(key) && kitBuilderSlotKeys.includes(key)));
+}
+/** The slot to open after `current`: the first one not yet confirmed after it, else the first unconfirmed one, else null. */
+export function nextKitSlot(active: readonly KitSlotKey[], confirmed: ReadonlySet<KitSlotKey>, current: KitSlotKey): KitSlotKey | null {
+  const after = active.slice(active.indexOf(current) + 1).find(key => !confirmed.has(key));
+  return after ?? active.find(key => !confirmed.has(key)) ?? null;
+}
+/** The candidates whose "brand name" contains every word of the query (Turkish-folded); an empty query keeps them all, in order. */
+export function filterKitCandidates<T extends { brand: string; name: string }>(candidates: readonly T[], query: string): T[] {
+  const terms = normalizeVehicleSearch(query).trim().split(/\s+/).filter(Boolean);
+  if (!terms.length) return [...candidates];
+  return candidates.filter(candidate => { const haystack = normalizeVehicleSearch(`${candidate.brand} ${candidate.name}`); return terms.every(term => haystack.includes(term)); });
 }
 
 // Turkish ordinal-count suffixes follow vowel harmony: 2'li, 3'lü, 4'lü, 5'li, 6'lı, 9'lu, 10'lu.

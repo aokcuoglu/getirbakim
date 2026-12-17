@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { kitBrandClassNote, kitContentLine, kitCountLabel, kitDefaultCandidateId, kitImageHref, kitImageLayout, kitImageSize, kitKindLabel, kitName, kitPackages, kitSlots, kitTierPicks, matchingPackage, resolveKitBrandClass,
+import { kitBrandClassNote, kitContentLine, kitCountLabel, kitDefaultCandidateId, kitImageHref, kitImageLayout, kitImageSize, kitKindLabel, filterKitCandidates, initialKitSlots, kitBuilderSlotKeys, kitName, kitPackages, kitSlots, kitTierPicks, nextKitSlot, resolveKitBrandClass,
   maxKitImageItems, oilPackLitres, oilPackLitresOf, oilPackQuantity, orderSlotKeys, type KitSlotKey } from "../src/modules/store/maintenance-kit";
 import type { SpecOverride } from "../src/modules/store/product-spec-display";
 
@@ -14,13 +14,47 @@ test("count labels follow vowel harmony and upper-case for the headline", () => 
   assert.equal(kitCountLabel(5, true), "5'Lİ");
 });
 
-test("packages grow from the 3-piece filter set and are recognised from any slot order", () => {
+test("packages grow from the 3-piece filter set and slots keep kit order", () => {
   assert.deepEqual(kitPackages.map(pack => pack.size), [3, 4, 5]);
-  assert.equal(matchingPackage(["cabinFilter", "airFilter", "oilFilter"])?.size, 3);
-  assert.equal(matchingPackage(["oilFilter", "airFilter", "cabinFilter", "fuelFilter", "engineOil"])?.size, 5);
-  assert.equal(matchingPackage(["oilFilter", "airFilter"]), null);
-  assert.equal(matchingPackage(["oilFilter", "airFilter", "cabinFilter", "hydraulicFilter"]), null);
   assert.deepEqual(orderSlotKeys(["engineOil", "airFilter", "oilFilter"]), ["oilFilter", "airFilter", "engineOil"]);
+});
+
+test("the builder offers five slots and never the hydraulic filter", () => {
+  assert.equal(kitBuilderSlotKeys.length, 5);
+  assert.ok(!kitBuilderSlotKeys.includes("hydraulicFilter"));
+  assert.ok(kitSlots.some(slot => slot.key === "hydraulicFilter"));
+});
+
+test("a kit starts with the package's slots that have products, else the four filters", () => {
+  const all: KitSlotKey[] = ["oilFilter", "airFilter", "cabinFilter", "fuelFilter", "hydraulicFilter", "engineOil"];
+  assert.deepEqual(initialKitSlots(all), ["oilFilter", "airFilter", "cabinFilter", "fuelFilter"]);
+  assert.deepEqual(initialKitSlots(["engineOil", "airFilter", "oilFilter"]), ["oilFilter", "airFilter"]);
+  assert.deepEqual(initialKitSlots(all, 3), ["oilFilter", "airFilter", "cabinFilter"]);
+  assert.deepEqual(initialKitSlots(all, 4), ["oilFilter", "airFilter", "cabinFilter", "fuelFilter"]);
+  assert.deepEqual(initialKitSlots(all, 5), ["oilFilter", "airFilter", "cabinFilter", "fuelFilter", "engineOil"]);
+  assert.deepEqual(initialKitSlots(all.filter(key => key !== "engineOil"), 5), ["oilFilter", "airFilter", "cabinFilter", "fuelFilter"]);
+  assert.deepEqual(initialKitSlots(["hydraulicFilter"]), []);
+  assert.deepEqual(initialKitSlots([], 5), []);
+});
+
+test("the next slot to open skips confirmed ones and wraps around", () => {
+  const active: KitSlotKey[] = ["oilFilter", "airFilter", "cabinFilter"];
+  assert.equal(nextKitSlot(active, new Set(["oilFilter"]), "oilFilter"), "airFilter");
+  assert.equal(nextKitSlot(active, new Set(["oilFilter", "airFilter"]), "oilFilter"), "cabinFilter");
+  assert.equal(nextKitSlot(active, new Set(["airFilter", "cabinFilter", "oilFilter"]), "cabinFilter"), null);
+  assert.equal(nextKitSlot(active, new Set(["airFilter", "cabinFilter"]), "cabinFilter"), "oilFilter");
+  assert.equal(nextKitSlot(active, new Set(["oilFilter", "airFilter", "cabinFilter"]), "oilFilter"), null);
+  assert.equal(nextKitSlot([], new Set(), "oilFilter"), null);
+});
+
+test("the product search folds Turkish letters and needs every word", () => {
+  const items = [{ brand: "MANN-FILTER", name: "C 25 114 Hava Filtresi" }, { brand: "BOSCH", name: "Yağ Filtresi 0 451" }, { brand: "FİLTRON", name: "Polen Filtresi" }];
+  assert.deepEqual(filterKitCandidates(items, "mann").map(item => item.brand), ["MANN-FILTER"]);
+  assert.deepEqual(filterKitCandidates(items, "YAG filtre").map(item => item.brand), ["BOSCH"]);
+  assert.deepEqual(filterKitCandidates(items, "filtron polen").map(item => item.brand), ["FİLTRON"]);
+  assert.deepEqual(filterKitCandidates(items, "bosch hava"), []);
+  assert.deepEqual(filterKitCandidates(items, "  ").map(item => item.brand), ["MANN-FILTER", "BOSCH", "FİLTRON"]);
+  assert.deepEqual(filterKitCandidates(items, "yok"), []);
 });
 
 test("kit kind, content line and name", () => {
