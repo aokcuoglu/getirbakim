@@ -1,9 +1,10 @@
 /**
  * Maintenance kit ("Bakım Robotu"): the filter and engine-oil slots a vehicle's service kit is built
- * from, the 3/4/5-piece package presets, and the pure helpers the page, the composite image route and
+ * from, the 3/4/5-piece package presets (which only decide the parts a kit starts with), and the pure helpers the page, the composite image route and
  * the tests share. Slot products themselves come from maintenance-kit.server.ts.
  */
 import { specificationValue } from "./catalog-filters";
+import { normalizeVehicleSearch } from "./vehicle-catalog";
 import { applySpecOverrides, type SpecOverride } from "./product-spec-display";
 export type KitSlotKey = "oilFilter" | "airFilter" | "cabinFilter" | "fuelFilter" | "hydraulicFilter" | "engineOil";
 export type KitSlot = {
@@ -24,18 +25,36 @@ export const kitSlots: readonly KitSlot[] = [
 ];
 export const kitSlot = (key: KitSlotKey) => kitSlots.find(slot => slot.key === key)!;
 /** Slot keys in kit order, so a selection always lists its pieces the same way. */
-export const orderSlotKeys = (keys: Iterable<KitSlotKey>) => kitSlots.map(slot => slot.key).filter(key => new Set(keys).has(key));
+/** `keys` in kit order; read once, so a one-shot iterator (a Map's keys) works too. */
+export const orderSlotKeys = (keys: Iterable<KitSlotKey>) => { const wanted = new Set(keys); return kitSlots.map(slot => slot.key).filter(key => wanted.has(key)); };
 
-/** The packages a shopper starts from; every slot can still be switched on or off afterwards. */
+/** The package presets: `?paket=` (a kit search) only decides which slots start switched on; every slot can still be switched on or off. */
 export const kitPackages: readonly { size: 3 | 4 | 5; slots: readonly KitSlotKey[]; description: string }[] = [
   { size: 3, slots: ["oilFilter", "airFilter", "cabinFilter"], description: "Yağ, hava ve polen filtresi" },
   { size: 4, slots: ["oilFilter", "airFilter", "cabinFilter", "fuelFilter"], description: "3'lü set + yakıt filtresi" },
   { size: 5, slots: ["oilFilter", "airFilter", "cabinFilter", "fuelFilter", "engineOil"], description: "4'lü set + motor yağı" },
 ];
-/** The package whose slots are exactly the selection, if any. */
-export function matchingPackage(keys: Iterable<KitSlotKey>) {
-  const selected = orderSlotKeys(keys).join(",");
-  return kitPackages.find(pack => pack.slots.join(",") === selected) ?? null;
+/** The slots the builder offers: the filters a shopper picks and engine oil. Hydraulic filters stay in `kitSlots` for the composite image only. */
+export const kitBuilderSlotKeys: readonly KitSlotKey[] = ["oilFilter", "airFilter", "cabinFilter", "fuelFilter", "engineOil"];
+/**
+ * The slots a kit starts with, in kit order: the package's slots when `size` names one, else the four filters (engine oil
+ * is added by the shopper). Slots without products are dropped.
+ */
+export function initialKitSlots(available: Iterable<KitSlotKey>, size?: 3 | 4 | 5): KitSlotKey[] {
+  const have = new Set(available);
+  const wanted = new Set(kitPackages.find(pack => pack.size === size)?.slots ?? kitPackages[1].slots);
+  return orderSlotKeys([...wanted].filter(key => have.has(key) && kitBuilderSlotKeys.includes(key)));
+}
+/** The slot to open after `current`: the first one not yet confirmed after it, else the first unconfirmed one, else null. */
+export function nextKitSlot(active: readonly KitSlotKey[], confirmed: ReadonlySet<KitSlotKey>, current: KitSlotKey): KitSlotKey | null {
+  const after = active.slice(active.indexOf(current) + 1).find(key => !confirmed.has(key));
+  return after ?? active.find(key => !confirmed.has(key)) ?? null;
+}
+/** The candidates whose "brand name" contains every word of the query (Turkish-folded); an empty query keeps them all, in order. */
+export function filterKitCandidates<T extends { brand: string; name: string }>(candidates: readonly T[], query: string): T[] {
+  const terms = normalizeVehicleSearch(query).trim().split(/\s+/).filter(Boolean);
+  if (!terms.length) return [...candidates];
+  return candidates.filter(candidate => { const haystack = normalizeVehicleSearch(`${candidate.brand} ${candidate.name}`); return terms.every(term => haystack.includes(term)); });
 }
 
 // Turkish ordinal-count suffixes follow vowel harmony: 2'li, 3'lü, 4'lü, 5'li, 6'lı, 9'lu, 10'lu.
@@ -177,4 +196,16 @@ export function kitTierPicks<T extends TierCandidate>(candidates: readonly T[]):
 /** What a slot starts with: the "Ustaların Tercihi" pick, else the first tier present. */
 export function kitDefaultCandidateId(picks: readonly { tier: KitTier; candidate: { id: string } }[]): string | null {
   return (picks.find(pick => pick.tier === "choice") ?? picks[0])?.candidate.id ?? null;
+}
+
+export type KitPageState = "ready" | "engine" | "stale" | "noParts" | "none";
+/**
+ * What /bakim-robotu shows for the garage vehicle: the builder when its type has parts; the engine question for a model-only
+ * vehicle the catalog still knows (`hasEngineRef`); a request to pick again for a vehicle without a usable catalog type
+ * (free text, a removed type or a model the catalog cannot place); "noParts" for a type with nothing to list; "none" without a vehicle.
+ */
+export function kitPageState(input: { hasVehicle: boolean; typeId: string | null; hasParts: boolean; hasEngineRef: boolean }): KitPageState {
+  if (input.typeId) return input.hasParts ? "ready" : "noParts";
+  if (input.hasEngineRef) return "engine";
+  return input.hasVehicle ? "stale" : "none";
 }

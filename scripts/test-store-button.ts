@@ -230,7 +230,6 @@ const rawButtons: Record<string, number> = {
   "garage/garage-button.tsx": 1, // garage trigger: header/hero/home/catalog/product variants share one element
   "garage/vehicle-sheet.tsx": 2, // vehicle picker: the brand tile and the model card are rich selectable cards (a picture above a label), not chips
   "components/oil-guide.tsx": 2, // engine oil guide: the grade card and the brand card are rich selectable cards, not chips
-  "bakim-robotu/kit-builder.tsx": 1, // package card: a rich selectable card, not a chip
   "components/catalog-card-controls.tsx": 1, // card specs toggle
   "components/product-gallery.tsx": 1, // thumbnail: an image selector
   "privacy/cookie-consent.tsx": 1, // footer cookie link

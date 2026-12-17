@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { staleCache, weighJson } from "@/lib/stale-cache";
 import { binder, correctSearch, vehicleTypeMatch } from "@/modules/search/sql";
 import { exactTsQuery, isRomanNumeral, parseSearchQuery, searchTooShort, type ParsedSearch } from "@/modules/search/query";
-import { vehicleBrandSlug, vehicleDetails, vehicleModelFamilyKey, vehicleModelYears, type CatalogVehicle, type VehicleSpecs, type VehicleBrand, type VehicleModel } from "./vehicle-catalog";
+import { vehicleBrandSlug, vehicleDetails, findVehicleFamily, vehicleModelFamilyKey, vehicleModelYears, type CatalogVehicle, type VehicleSpecs, type VehicleBrand, type VehicleModel } from "./vehicle-catalog";
 import { getVehicleModelImages, getVehicleTypeImages } from "./vehicle-images.server";
 import { getVehicleOilSpec } from "./vehicle-oil.server";
 import { vehicleMakeLabel, vehicleSeriesLabel } from "./vehicle-label";
@@ -188,4 +188,19 @@ export async function savedVehicleImage(vehicle: { make: string; model: string; 
   if (found) return found;
   // No type of that year (a series listed before its first type): any picture of the model.
   return (await searchVehicleCatalog(`${vehicle.make} ${vehicle.model}`.slice(0, 120), 0, 5)).vehicles.find(item => item.image)?.image ?? null;
+}
+
+/**
+ * The catalog position of a vehicle saved by make, model and year (no engine): brand, model family and year, the
+ * reverse of selectFamilyVehicle. Null for a free-text vehicle or when the catalog cannot be read.
+ */
+export async function familyVehicleRef(vehicle: { make: string; model: string; year: number }): Promise<{ brandId: string; familyKey: string; year: number } | null> {
+  try {
+    const brand = (await getVehicleBrands()).find(item => item.name === vehicle.make);
+    const models = brand ? await getVehicleModels(brand.id) : null;
+    const family = brand && models ? findVehicleFamily(models, vehicle.model, vehicle.year) : undefined;
+    return brand && family ? { brandId: brand.id, familyKey: family.key, year: vehicle.year } : null;
+  } catch {
+    return null;
+  }
 }

@@ -8,7 +8,7 @@ import { getCatalogProductImages, type CatalogProductImage } from "./product-enr
 import { getManufacturerLogos, type ManufacturerLogo } from "./manufacturer-logos";
 import { getVehicleOilSpec, kitOilProductIds } from "./vehicle-oil.server";
 import { engineOilNameSql, notEngineOilNameSql, oilCapacity, plainEngineOilNameSql, vehicleOilFilters, type VehicleOilSpec } from "./vehicle-oil";
-import { kitSlots, kitTiers, kitTierPicks, resolveKitBrandClass, oilPackLitresOf, oilPackQuantity, type KitSlotKey, type KitTier } from "./maintenance-kit";
+import { kitBuilderSlotKeys, kitSlots, kitTiers, kitTierPicks, resolveKitBrandClass, oilPackLitresOf, oilPackQuantity, type KitSlotKey, type KitTier } from "./maintenance-kit";
 import { getOverrideSpecs } from "./product-specs";
 import { staleCache } from "@/lib/stale-cache";
 
@@ -71,7 +71,7 @@ export async function maintenanceKitOptions(vehicleTypeId: string): Promise<Main
     sources.set(product.id, { id: product.id, code: product.code, brand: product.brand });
     return toCandidate(product, spec);
   });
-  const slots = await Promise.all(kitSlots.map(async (slot): Promise<KitSlotOptions> => {
+  const slots = await Promise.all(kitSlots.filter(slot => kitBuilderSlotKeys.includes(slot.key)).map(async (slot): Promise<KitSlotOptions> => {
     if (slot.key === "engineOil") {
       // Without a grade or an approval to match, any oil would be a guess.
       const filters = oilSpec ? vehicleOilFilters(oilSpec) : [];

@@ -1,6 +1,6 @@
 import type { GenerationPickNotes } from "./generation-pick";
 import type { VehicleOilSpec } from "./vehicle-oil";
-import { familyYears, type PickerSeries, type PickerType } from "./vehicle-picker";
+import { familiesForYear, familyYears, type PickerSeries, type PickerType } from "./vehicle-picker";
 
 /** Side-view picture of a vehicle type from REPXPERT, stored as WebP (vehicle_type_images). */
 export type VehicleImage = { src: string; width: number; height: number };
@@ -123,6 +123,11 @@ export function vehicleModelFamilies(models: VehicleModel[]): VehicleModelFamily
     const name = first.slice(0, length).join(" ").toUpperCase();
     return { key, name, label: labelWords.length === first.length ? labelWords.slice(0, length).join(" ") : name, models: group.models, dateFrom, dateTo };
   }).sort((a, b) => a.name.localeCompare(b.name, "tr", { numeric: true }));
+}
+
+/** The model family a saved make-model-year vehicle stands for: the family of that year named `modelName` (a free-text vehicle matches none). */
+export function findVehicleFamily(models: VehicleModel[], modelName: string, year: number, now = new Date().getFullYear()) {
+  return familiesForYear(vehicleModelFamilies(models), year, now).find(family => family.name === modelName);
 }
 
 export function vehicleProductionDates(dateFrom: string | null, dateTo: string | null) {
