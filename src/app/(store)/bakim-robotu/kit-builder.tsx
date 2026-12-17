@@ -11,6 +11,7 @@ import type { KitCandidate, KitSlotOptions } from "@/modules/store/maintenance-k
 import { addKitToCart, type KitCartResult } from "./actions";
 import { cartCount } from "@/modules/store/cart-count";
 import { storeButton } from "@/components/store-button";
+import { KitProductThumb } from "./kit-product-thumb";
 import { KitProductDialog } from "./kit-product-dialog";
 
 type Choice = { brand: string; productId: string; quantity: number };
@@ -195,11 +196,13 @@ export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscositie
                   {tiers.map(({ tier, candidate }) => { const Icon = tierIcons[tier];
                     return <Button key={tier} type="button" variant="outline" aria-pressed={choice?.productId === candidate.id} onClick={() => pickCandidate(key, candidate)} className={cardClass}>
                       <span className={cn("inline-flex items-center gap-1.5 text-[13px] leading-5 font-semibold", tier === "choice" ? "text-primary" : "text-muted-foreground", "group-aria-pressed:text-accent-foreground")}><Icon size={14} aria-hidden="true"/>{tierLabels[tier]}</span>
+                      <KitProductThumb candidate={candidate} art={meta.art} className="my-1 size-16 self-center max-[600px]:size-14"/>
                       <BrandMark candidate={candidate}/>
                       <span className="text-base leading-6 font-semibold tabular-nums">{money(candidate.priceKurus * candidate.suggestedQuantity)}</span></Button>; })}
                   {others > 0 && <Button type="button" variant="outline" aria-haspopup="dialog" aria-pressed={selected !== null && !selectedTier} onClick={event => openDialog(key, event.currentTarget)} className={cardClass}>
                     <span className="inline-flex items-center gap-1.5 text-[13px] leading-5 font-semibold text-muted-foreground group-aria-pressed:text-accent-foreground"><SlidersHorizontal size={14} aria-hidden="true"/>{ownChoiceLabel}</span>
                     {selected && !selectedTier ? <>
+                      <KitProductThumb candidate={selected} art={meta.art} className="my-1 size-16 self-center max-[600px]:size-14"/>
                       <BrandMark candidate={selected}/>
                       <span className="text-base leading-6 font-semibold tabular-nums">{money(selected.priceKurus * quantity)}</span></>
                       : <span className="text-[13px] leading-5 font-normal text-muted-foreground">{slot.candidates.length} ürün arasından seç</span>}</Button>}
@@ -223,7 +226,7 @@ export function KitBuilder({ slots, vehicleName, oilCapacityLabel, oilViscositie
           </section>; })}
       </div>
       {dialogSlot && dialogKey && <KitProductDialog open={dialogOpen} onClose={() => setDialogOpen(false)} slotName={kitSlot(dialogKey).name} candidates={dialogSlot.candidates} tierByProductId={new Map(tierCandidates(dialogSlot).map(tier => [tier.candidate.id, tier.tier]))}
-        selectedId={choices[dialogKey]?.productId ?? null} isOil={dialogKey === "engineOil"}
+        selectedId={choices[dialogKey]?.productId ?? null} isOil={dialogKey === "engineOil"} art={kitSlot(dialogKey).art}
         // After a pick the card the dialog came from is about to collapse: focus goes to the next slot instead.
         finalFocus={() => pendingPick.current ? false : otherTrigger.current}
         onClosed={() => { const key = pendingPick.current; pendingPick.current = null; if (key) confirm(key); }}

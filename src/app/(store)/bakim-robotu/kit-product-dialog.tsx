@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useRef, useState } from "react";
 import Image from "next/image";
+import { KitProductThumb } from "./kit-product-thumb";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,7 @@ const tierLabels = Object.fromEntries(kitTiers.map(tier => [tier.key, tier.label
 
 type Props = {
   open: boolean; onClose: () => void; onClosed: () => void; slotName: string; candidates: KitCandidate[];
-  tierByProductId: Map<string, KitTier>; selectedId: string | null; isOil: boolean;
+  tierByProductId: Map<string, KitTier>; selectedId: string | null; isOil: boolean; art: string;
   finalFocus: () => HTMLElement | null | false; onPick: (candidate: KitCandidate) => void;
 };
 
@@ -30,7 +31,7 @@ export function KitProductDialog({ open, onClose, onClosed, ...rest }: Props) {
   </Dialog>;
 }
 
-function KitProductPopup({ onClose, slotName, candidates, tierByProductId, selectedId, isOil, finalFocus, onPick }: Omit<Props, "open" | "onClosed">) {
+function KitProductPopup({ onClose, slotName, candidates, tierByProductId, selectedId, isOil, art, finalFocus, onPick }: Omit<Props, "open" | "onClosed">) {
   const [query, setQuery] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -58,6 +59,7 @@ function KitProductPopup({ onClose, slotName, candidates, tierByProductId, selec
       {shown.length ? <ul className="m-0 flex list-none flex-col gap-2 p-0">
         {shown.map(candidate => { const tier = tierByProductId.get(candidate.id), selected = candidate.id === selectedId, label = `${candidate.brand} ${candidate.name}`;
           return <li key={candidate.id} aria-current={selected || undefined} className="flex items-center gap-3 rounded-xl bg-muted/60 p-3">
+            <KitProductThumb candidate={candidate} art={art} className="size-16 max-[600px]:size-14"/>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 {candidate.logo ? <Image src={candidate.logo.src} width={candidate.logo.width} height={candidate.logo.height} alt={candidate.brand} style={{ width: 72, height: 24, objectFit: "contain" }} unoptimized /> : <span className="text-sm font-semibold">{candidate.brand}</span>}
