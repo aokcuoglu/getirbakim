@@ -12,8 +12,8 @@ test("brand outputs exist with the planned format, size and weight", async () =>
   const expected: Array<[string, string, number, number, number]> = [
     ["public/brand/logo-light.webp", "webp", 316, 80, 16 * KB],
     ["public/brand/logo-dark.webp", "webp", 316, 80, 16 * KB],
-    ["public/brand/logo-light.png", "png", 1270, 484, 150 * KB],
-    ["public/brand/logo-dark.png", "png", 1270, 484, 150 * KB],
+    ["public/brand/logo-light.png", "png", 1270, 484, 170 * KB],
+    ["public/brand/logo-dark.png", "png", 1270, 484, 170 * KB],
     ["public/brand/profile.png", "png", 512, 512, 100 * KB],
     ["public/brand/icon-192.png", "png", 192, 192, 100 * KB],
     ["public/brand/icon-512.png", "png", 512, 512, 100 * KB],

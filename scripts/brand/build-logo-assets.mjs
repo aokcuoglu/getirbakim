@@ -89,9 +89,9 @@ async function build() {
   await sharp(`${masters}/logo-dark.webp`).png({ palette: true, quality: 90, effort: 10 }).toFile(`${out}/logo-dark.png`);
 
   const white = { r: 255, g: 255, b: 255, alpha: 1 };
-  (await containedBadge(512, 440, white)).flatten({ background: "#ffffff" }).png({ palette: true, quality: 90, effort: 10 }).toFile(`${out}/profile.png`);
-  (await containedBadge(192, 192, transparent)).png({ palette: true, quality: 90, effort: 10 }).toFile(`${out}/icon-192.png`);
-  (await containedBadge(512, 512, transparent)).png({ palette: true, quality: 90, effort: 10 }).toFile(`${out}/icon-512.png`);
+  await (await containedBadge(512, 440, white)).flatten({ background: "#ffffff" }).png({ palette: true, quality: 90, effort: 10 }).toFile(`${out}/profile.png`);
+  await (await containedBadge(192, 192, transparent)).png({ palette: true, quality: 90, effort: 10 }).toFile(`${out}/icon-192.png`);
+  await (await containedBadge(512, 512, transparent)).png({ palette: true, quality: 90, effort: 10 }).toFile(`${out}/icon-512.png`);
 
   const slogan = await sharp(`${masters}/logo-slogan.webp`).resize({ width: 980 }).png().toBuffer();
   const sloganHeight = (await sharp(slogan).metadata()).height;
@@ -104,7 +104,7 @@ async function build() {
   const images = await Promise.all(sizes.map((size) => headCrop(badgeFile, size, size === 16 ? tightFractions : headFractions)));
   await writeFile("src/app/favicon.ico", ico(sizes, images));
   await writeFile("src/app/icon.png", await headCrop(badgeFile, 96, headFractions));
-  (await containedBadge(180, 148, white)).flatten({ background: "#ffffff" }).removeAlpha().png().toFile("src/app/apple-icon.png");
+  await (await containedBadge(180, 148, white)).flatten({ background: "#ffffff" }).removeAlpha().png().toFile("src/app/apple-icon.png");
   console.log("Brand assets generated.");
 }
 

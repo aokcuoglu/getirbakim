@@ -95,7 +95,7 @@ export async function CheckoutFooter() {
  return <footer className="bg-tint pt-10 text-sm leading-5 text-foreground">
   <div className={cn(shell,"grid grid-cols-[1.2fr_repeat(4,minmax(0,1fr))] gap-7 pb-9 min-[851px]:max-[1100px]:grid-cols-4 max-[850px]:grid-cols-2 max-[850px]:gap-8 max-[600px]:gap-x-6 max-[600px]:gap-y-7")}>
    <div className="min-w-0 min-[851px]:max-[1100px]:col-span-full max-[600px]:col-span-full">
-    <Link href="/" className="inline-flex items-center"><BrandLogo/></Link>
+    <Link href="/" className="inline-flex items-center"><BrandLogo className="w-[190px] max-[600px]:w-[148px] max-[370px]:w-[120px]"/></Link>
     <p className="my-4 text-[13px] leading-6 text-muted-foreground">Bir bakalım,<br/>doğru parçayı bulalım.</p>
     <span className="text-xs leading-5 text-muted-foreground">🇹🇷 Türkiye · Türkçe · TRY</span>
    </div>

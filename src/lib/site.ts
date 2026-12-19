@@ -11,7 +11,7 @@ export const contactEmail = "hey@getirbakim.com";
  * spreads these back in (#595).
  */
 export const siteOpenGraph = { siteName: "Getirbakim", locale: "tr_TR", type: "website" } as const;
-export const defaultSocialImage = { url: "/brand/social-getirbakim.png", width: 1200, height: 630, alt: "getirbakım — Getir, bir bakayım." };
+export const defaultSocialImage = { url: "/brand/social-getirbakim.png", width: 1200, height: 630, alt: "Getirbakim — Getir, bir bakayım." };
 
 export const socialProfiles = {
   x: "https://x.com/getirbakim",
