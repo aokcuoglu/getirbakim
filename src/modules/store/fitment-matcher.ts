@@ -1,6 +1,6 @@
 import type { EnrichmentData } from "./enrichment-contract";
 
-export const FITMENT_MATCHER_VERSION = "strict-v3";
+export const FITMENT_MATCHER_VERSION = "strict-v4";
 export type SourceVehicle = EnrichmentData["vehicles"][number];
 export type FitmentCatalogModel = { id: number; brand_id: number; brand: string; display_brand: string; name: string };
 export type FitmentCatalogType = { id: number; model_id: number; name: string; cc: number | null; fuel_type: string; hp: number; kwt: number; date_from: string; date_to: string | null };
@@ -33,7 +33,12 @@ export function createFitmentMatcher(models: FitmentCatalogModel[], types: Fitme
       return { sourceIndex, source, status: "matched", typeId: source.typeId, candidateTypeIds: [source.typeId] };
     const modelIds = modelsByName.get(normalize(source.model)) || modelsByName.get(englishModelName(source.model)) || [];
     const candidates = modelIds.flatMap(id => typesByModel.get(id) || []);
-    const attributes = candidates.filter(type => (type.cc === source.cc || (type.cc === null && source.cc === 0 && source.fuel === "Electric")) && type.hp === source.ps && type.kwt === source.kw && type.fuel_type === source.fuel);
+    // An empty source fuel (spareto, otoparcasan) says nothing, so it accepts any catalog fuel (#1966). PS is derived from
+    // kW and rounded differently per source: with the same kW, an exact PS wins and one PS either way is accepted otherwise.
+    const sameBase = candidates.filter(type => (type.cc === source.cc || (type.cc === null && source.cc === 0 && source.fuel === "Electric"))
+      && type.kwt === source.kw && (source.fuel === "" || type.fuel_type === source.fuel));
+    const exactPower = sameBase.filter(type => type.hp === source.ps);
+    const attributes = exactPower.length ? exactPower : sameBase.filter(type => Math.abs(type.hp - source.ps) === 1);
     const exactDates = attributes.filter(type => type.date_from === month(source.from) && type.date_to === month(source.to));
     // A source that leaves the end open (still listed as in production) may meet a catalog type that has since closed;
     // the start date and every attribute must still agree, and the engine-name and uniqueness rules below still apply.
