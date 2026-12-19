@@ -5,16 +5,16 @@ import { cn } from "@/lib/utils";
  * Storefront button scale and colour roles (DESIGN.md "Buttons and controls", #1091; #1779: 12px corners, 600/700
  * weights, the primary's blue glow and 1px hover lift). Use on ui/button as
  * `<Button className={cn(storeButton({intent,size}),extras)}>`: ui/button stays the registry's (admin uses it as is),
- * and the storefront look lives here instead of in per-file class lists. Every size is at least 44px tall; `compact`
- * drops to 40px only from md up, for pointer toolbars. The `extras` after the call are layout only (width, flex, margin,
+ * and the storefront look lives here instead of in per-file class lists. Every size is at least 44px tall on phones;
+ * from md up (#1970) `lg` drops to 44px and `compact` to 40px (drawn; `.tap-44` keeps a 44px hit area), `hero` stays 48px. The `extras` after the call are layout only (width, flex, margin,
  * position, gap, px-0/px-2 on text links, text-left, whitespace-normal, justify-between, responsive hidden): never
  * height, size, font size or brand colours, which belong to the size and intent here.
  */
 export const storeButtonSizes = {
-  hero: "min-h-14 px-7 py-3.5 text-base leading-6",
-  lg: "min-h-12 px-5 py-3 text-base leading-6",
+  hero: "min-h-12 px-7 py-2.5 text-base leading-6 md:px-6 md:text-[15px]",
+  lg: "min-h-12 px-5 py-2.5 text-base leading-6 md:min-h-11 md:py-2 md:text-[15px]",
   md: "min-h-11 px-4 py-2.5",
-  compact: "min-h-11 px-3 py-2 md:min-h-10",
+  compact: "tap-44 min-h-11 px-3 py-2 md:min-h-10",
   icon: "size-11 min-h-11 p-0",
 } as const;
 
