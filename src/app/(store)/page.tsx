@@ -71,8 +71,8 @@ export default async function Home({searchParams}:{searchParams:Promise<SearchPa
         {/* The search first, the vehicle picker under it. */}
         <div className="w-full max-w-[760px]"><SearchBox variant="hero" className="text-left"/></div>
         <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
-          <GarageButton vehicle={shownVehicle(vehicle)} image={vehicleImage} variant="home" className="min-h-12 rounded-full border-white bg-white px-5 text-[15px] text-foreground shadow-[0_8px_24px_#0a1a5c33] hover:border-white hover:bg-accent max-[600px]:w-auto"/>
-          <IntentLink href={homeOilGuide.href} className="inline-flex min-h-12 items-center gap-2 rounded-full border border-white/70 px-5 text-[15px] font-semibold text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-white"><StoreIcon name="droplet" size={18}/>{homeOilGuide.heroLabel}</IntentLink>
+          <GarageButton vehicle={shownVehicle(vehicle)} image={vehicleImage} variant="home" className="rounded-full border-white bg-white text-foreground shadow-[0_8px_24px_#0a1a5c33] hover:border-white hover:bg-accent max-[600px]:w-auto"/>
+          <IntentLink href={homeOilGuide.href} className="inline-flex min-h-12 items-center gap-2 rounded-full border border-white/70 px-7 text-base font-semibold md:px-6 md:text-[15px] text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-white"><StoreIcon name="droplet" size={18}/>{homeOilGuide.heroLabel}</IntentLink>
         </div>
       </div>
     </section>

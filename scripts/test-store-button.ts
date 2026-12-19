@@ -310,3 +310,55 @@ test("the error box colours are tokens, never hex (#1180)", () => {
   walkAdmin(new URL("../src/components/admin/", import.meta.url));
   for (const path of adminFiles) assert.doesNotMatch(readFileSync(path, "utf8"), /destructive-(subtle|strong)/, path);
 });
+
+/** Utility value (the number after the last dash) of the first `utility-N` class, with the `md:` one taking over from md up. */
+function value(classes: string, utility: string, breakpoint: "phone" | "md") {
+  const names = classes.split(/\s+/);
+  const pick = (prefix: string) => names.find(n => n.startsWith(`${prefix}${utility}-`));
+  const hit = (breakpoint === "md" ? pick("md:") : undefined) ?? pick("");
+  return hit ? Number(hit.split("-").pop()) : undefined;
+}
+
+test("storeButton size matrix (#1970): phone heights and desktop drops", () => {
+  const phone = (c: string) => steps(c, "min-h");
+  assert.equal(phone(storeButtonSizes.hero), 12);
+  assert.equal(phone(storeButtonSizes.lg), 12);
+  assert.equal(phone(storeButtonSizes.md), 11);
+  assert.equal(phone(storeButtonSizes.compact), 11);
+  assert.equal(steps(storeButtonSizes.icon, "size"), 11);
+  assert.ok(storeButtonSizes.lg.split(/\s+/).includes("md:min-h-11"));
+  assert.ok(storeButtonSizes.compact.split(/\s+/).includes("md:min-h-10"));
+  for (const size of ["hero", "md"] as const) assert.doesNotMatch(storeButtonSizes[size], /(^|\s)md:min-h-/, size);
+  assert.ok(storeButtonSizes.compact.split(/\s+/).includes("tap-44"));
+  const tap = storefront.match(/\.tap-44,[^{]*\{([^}]*)\}/)?.[1] ?? "";
+  assert.match(tap, /before:h-11/);
+  assert.match(tap, /before:min-w-11/);
+  for (const size of ["hero", "lg"] as const) {
+    const names = storeButtonSizes[size].split(/\s+/);
+    assert.ok(names.includes("text-base") && names.includes("md:text-[15px]"), size);
+  }
+});
+
+test("storeButton sizes fit their min height at both breakpoints (#1970)", () => {
+  for (const size of ["hero", "lg", "compact"] as const) {
+    const classes = storeButtonSizes[size];
+    for (const breakpoint of ["phone", "md"] as const) {
+      const py = value(classes, "py", breakpoint);
+      const minH = value(classes, "min-h", breakpoint);
+      assert.ok(py !== undefined && minH !== undefined, `${size} ${breakpoint}: py and min-h are set`);
+      // compact sets no leading: it inherits leading-5 from the cva base.
+      const leading = value(classes, "leading", breakpoint) ?? 5;
+      // Heights in px: padding top and bottom, one line, 2px border; spacing steps are 4px.
+      assert.ok(2 * py * 4 + leading * 4 + 2 <= minH * 4, `${size} ${breakpoint}: py-${py} leading-${leading} min-h-${minH}`);
+    }
+  }
+});
+
+test("the .store-cta rule repeats the lg size and the buy controls shrink from md (#1970)", () => {
+  const cta = storefront.match(/\.store-cta \{ @apply ([^;]+);/)?.[1]?.split(/\s+/) ?? [];
+  for (const name of storeButtonSizes.lg.split(/\s+/)) assert.ok(cta.includes(name), `.store-cta: ${name}`);
+  for (const selector of [".buy-button", ".buy-quantity"]) {
+    const rule = storefront.match(new RegExp(`${selector.replace(".", "\\.")} \\{ @apply ([^;]+);`))?.[1]?.split(/\s+/) ?? [];
+    assert.ok(rule.includes("h-12") && rule.includes("md:h-11"), selector);
+  }
+});

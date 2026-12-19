@@ -94,12 +94,12 @@
      `-product` modifier follows its base, so it wins where both set a property, as the merged class list did. */
   .buy-form { @apply mb-4 flex gap-2; }
   .buy-form-product { @apply mb-5 items-center gap-2.5; }
-  .buy-quantity { @apply h-12 w-[66px] flex-[0_0_66px] cursor-pointer rounded-md border border-control-border bg-white px-2.5 py-2 max-[767.98px]:w-[72px] max-[767.98px]:flex-[0_0_72px] text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed; }
+  .buy-quantity { @apply h-12 md:h-11 w-[66px] flex-[0_0_66px] cursor-pointer rounded-md border border-control-border bg-white px-2.5 py-2 max-[767.98px]:w-[72px] max-[767.98px]:flex-[0_0_72px] text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed; }
   .buy-quantity-product { @apply w-16 flex-[0_0_64px] rounded-lg py-2.5 max-[767.98px]:w-[72px] max-[767.98px]:flex-[0_0_72px]; }
   /* ui/button with the store override, minus the svg, icon, invalid and dark states a text-only submit never has. */
-  .buy-button { @apply inline-flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md border border-primary bg-primary bg-clip-padding px-2 py-[13px] text-sm font-semibold whitespace-nowrap text-white transition-all outline-none select-none hover:border-brand-strong hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:border-border disabled:bg-border disabled:text-muted-foreground disabled:opacity-100 max-[600px]:group-data-[view=grid]/listing:px-1 max-[360px]:group-data-[view=grid]/listing:px-0.5 max-[360px]:group-data-[view=grid]/listing:leading-4 max-[360px]:group-data-[view=grid]/listing:whitespace-normal; }
+  .buy-button { @apply inline-flex h-12 md:h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md border border-primary bg-primary bg-clip-padding px-2 py-2.5 text-sm font-semibold whitespace-nowrap text-white transition-all outline-none select-none hover:border-brand-strong hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:border-border disabled:bg-border disabled:text-muted-foreground disabled:opacity-100 max-[600px]:group-data-[view=grid]/listing:px-1 max-[360px]:group-data-[view=grid]/listing:px-0.5 max-[360px]:group-data-[view=grid]/listing:leading-4 max-[360px]:group-data-[view=grid]/listing:whitespace-normal; }
   /* The disabled background is repeated so it still wins over this hover, as it did in the utility order. */
-  .buy-button-product { @apply w-60 flex-none rounded-lg text-base disabled:bg-border disabled:text-muted-foreground max-[750px]:w-auto max-[750px]:flex-1; }
+  .buy-button-product { @apply w-60 flex-none rounded-lg text-base md:text-[15px] disabled:bg-border disabled:text-muted-foreground max-[750px]:w-auto max-[750px]:flex-1; }
   /* The product page's purchase card (#1757): the button fills the card beside the quantity. */
   .buy-form-card { @apply mb-0; }
   .buy-form-card .buy-button-product { @apply w-auto flex-1 rounded-lg; }
@@ -131,7 +131,7 @@
   .site-logo { @apply w-[158px] max-[600px]:w-[148px] max-[370px]:w-[120px]; }
   .site-nav-robot { @apply ml-auto inline-flex min-h-5 items-center gap-1.5 font-semibold text-primary hover:underline hover:underline-offset-3 max-[600px]:min-h-11; }
   .site-nav-help { @apply inline-flex min-h-5 items-center gap-1.5 text-destructive-strong max-[1300px]:hidden; }
-  /* 44px hit area without changing the drawn size (#1181): a centred ::before at least 44x44. */
+  /* 44px hit area without changing the drawn size (#1181): a centred ::before at least 44x44. storeButton `compact` uses it too (#1970). */
   .tap-44, .site-nav-catalog, .site-nav-item, .site-nav-trigger, .site-nav-robot, .site-nav-help {
     @apply relative before:absolute before:top-1/2 before:left-1/2 before:h-11 before:w-full before:min-w-11 before:-translate-x-1/2 before:-translate-y-1/2 before:content-[''];
   }
@@ -189,7 +189,7 @@
   .store-not-found { @apply flex min-w-0 flex-1 flex-col items-center p-6 text-center text-balance mx-auto min-h-[55vh] w-full max-w-[1280px] justify-start gap-0 rounded-2xl border border-dashed border-border bg-tint px-6 py-14; }
   .store-not-found-title { @apply font-heading text-[22px] leading-5 font-semibold tracking-normal; }
   .store-not-found-text { @apply mx-auto mb-6 max-w-[460px] text-sm leading-6 text-muted-foreground; }
-  .store-cta { @apply inline-flex shrink-0 items-center justify-center border bg-clip-padding whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring active:not-aria-[haspopup]:translate-y-px h-auto gap-2 rounded-lg focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring border-primary bg-primary font-semibold text-primary-foreground hover:border-brand-strong hover:bg-brand-strong hover:text-primary-foreground min-h-12 px-5 py-3 text-base leading-6; }
+  .store-cta { @apply inline-flex shrink-0 items-center justify-center border bg-clip-padding whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring active:not-aria-[haspopup]:translate-y-px h-auto gap-2 rounded-lg focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring border-primary bg-primary font-semibold text-primary-foreground hover:border-brand-strong hover:bg-brand-strong hover:text-primary-foreground min-h-12 px-5 py-2.5 text-base leading-6 md:min-h-11 md:py-2 md:text-[15px]; }
   /* Checkout footer links. */
   .checkout-footer-link { @apply block py-[5px] text-[13px] leading-[22px] text-muted-foreground [overflow-wrap:anywhere] hover:text-brand hover:underline hover:underline-offset-3 max-[600px]:flex max-[600px]:min-h-11 max-[600px]:items-center max-[600px]:py-2.5; }
   .checkout-footer-category { @apply text-muted-foreground hover:text-brand hover:underline hover:underline-offset-3 max-[600px]:flex max-[600px]:min-h-11 max-[600px]:items-center max-[600px]:py-2; }
