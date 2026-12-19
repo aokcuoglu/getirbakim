@@ -16,18 +16,15 @@ Getirbakim, günlük dildeki “getir bir bakayım”dan geliyor. Bir parçayı 
 
 | Dosya | Kullanım |
 | --- | --- |
-| logo-light.svg / .png | Açık zemin, mavi yazı; PNG 920×208, şeffaf |
-| logo-dark.svg / .png | Koyu zemin, beyaz yazı; PNG 920×208, şeffaf |
-| profile.svg / .png | Arama merceğinde noktalı i; profil PNG 512×512 |
-| favicon-32.png | 32×32 tarayıcı simgesi; uygulamanın icon.svg dosyası aynı sembol |
-| icon-192.png / icon-512.png | Web uygulaması bildirimi (`src/app/manifest.ts`) simgeleri, profile.svg’den |
-| social-getirbakim.svg / .png | “Getirbakim nedir?” sabit gönderisi |
-| social-bir-bakalim.svg / .png | “Doğru parçayı nasıl buluruz?” sabit gönderisi |
-| social-servisler.svg / .png | “Servisler için Getirbakim” sabit gönderisi |
+| logo-light.webp / logo-dark.webp | Site başlığı ve ödeme altbilgisi için kompakt yatay logo (rozet + “getirbakım”, sloganlı değil); 316×80, 2x |
+| logo-light.png / logo-dark.png | Tam yatay logo (rozet, yazı, “Getir, bir bakayım.” sloganı); 1270×484, şeffaf; koyu zeminde -dark |
+| profile.png | Profil görseli, 512×512, beyaz zeminde rozet |
+| icon-192.png / icon-512.png | Web uygulaması bildirimi (`src/app/manifest.ts`) ve JSON-LD Organization logosu; tam rozet, şeffaf |
+| social-getirbakim.png | Open Graph / sosyal paylaşım görseli, 1200×630 |
 
-Sekme ve cihaz simgeleri aynı komutla profile.svg’den üretilir: `src/app/favicon.ico` (16/32/48 px), `src/app/icon1.png` (96 px), `src/app/apple-icon.png` (180 px, #0077c7 zeminli) ve yukarıdaki manifest PNG’leri; `src/app/icon.svg` elle kalır.
+Sekme ve cihaz simgeleri aynı komutla üretilir: `src/app/favicon.ico` (16/32/48 px, kasket ve yüz kırpımı, kobalt zemin), `src/app/icon.png` (96 px) ve `src/app/apple-icon.png` (180 px, beyaz zeminli tam rozet).
 
-SVG metinleri Inter harflerinden çizgilere dönüştürülmüştür; alıcının bilgisayarında font gerekmez. Sosyal şablonlar 1080×1080. Logonun çevresinde en az bir i harfi yüksekliğinde boşluk bırakın; sıkıştırmayın, döndürmeyin. Beyaz sürümü #222831 gibi koyu zeminde kullanın. Sembol yazı logosunun profil boyutundaki alternatifidir. PNG çıktıları `node scripts/render-brand.mjs` ile üretilir (Next.js bağımlılığı sharp). SVG çıktıları `scripts/generate-brand.py` ile, `fonttools[woff]` kurulu ayrı bir Python ortamında yeniden üretilebilir.
+Kaynak dosyalar `scripts/brand/masters/` altında kayıpsız WebP olarak durur (logo-light, logo-dark, logo-slogan, badge). Tasarımcıdan yeni PNG gelirse `node scripts/brand/build-logo-assets.mjs --import <klasör>` masters’ı yeniler; tüm çıktılar `npm run brand:build` ile üretilir (sharp). Renkler: lacivert `#0f1f4b`, kobalt `#1e50da`. Yazı logosu “getirbakım”, slogan “Getir, bir bakayım.”. Logonun çevresinde en az bir i harfi yüksekliğinde boşluk bırakın; sıkıştırmayın, döndürmeyin. Koyu zeminde -dark sürümünü kullanın.
 
 ## İsim testi — ilk hafta
 

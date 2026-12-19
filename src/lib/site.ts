@@ -11,7 +11,7 @@ export const contactEmail = "hey@getirbakim.com";
  * spreads these back in (#595).
  */
 export const siteOpenGraph = { siteName: "Getirbakim", locale: "tr_TR", type: "website" } as const;
-export const defaultSocialImage = { url: "/brand/social-getirbakim.png", width: 1080, height: 1080, alt: "Getirbakim — Bir bakalım, doğru parçayı bulalım." };
+export const defaultSocialImage = { url: "/brand/social-getirbakim.png", width: 1200, height: 630, alt: "getirbakım — Getir, bir bakayım." };
 
 export const socialProfiles = {
   x: "https://x.com/getirbakim",
@@ -33,8 +33,6 @@ export const sellerAddress = {
   addressRegion: "İstanbul",
   addressCountry: "TR",
 };
-
-export const servicesSocialImage = { url: "/brand/social-servisler.png", width: 1080, height: 1080, alt: "Servisler için Getirbakim" };
 
 /** Search engine ownership tags; an empty value prints no tag. */
 export function siteVerification(env: Record<string, string | undefined> = process.env) {
@@ -80,7 +78,7 @@ export const siteJsonLd = {
       taxID: "3570422249",
       foundingDate: String(foundingYear),
       url: siteUrl,
-      logo: `${siteUrl}/brand/logo-light.png`,
+      logo: `${siteUrl}/brand/icon-512.png`,
       telephone: contactPhone,
       address: { "@type": "PostalAddress", ...sellerAddress },
       contactPoint: { "@type": "ContactPoint", contactType: "customer service", telephone: contactPhone, url: `${siteUrl}/iletisim`, areaServed: "TR", availableLanguage: "tr" },

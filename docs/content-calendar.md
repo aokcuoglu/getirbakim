@@ -5,8 +5,8 @@ Her hafta aynı çekim zamanında iki kısa video ve bir açıklayıcı gönderi
 | Hafta | Video 1 — Bir bakalım | Video 2 — Parçanın içinden / Servisten ve depodan | Açıklayıcı gönderi |
 | --- | --- | --- | --- |
 | 1 | “Getirbakim nereden geliyor?” Gerçek usta, parçayı inceleme, isim hikâyesi | Ürün/OEM kodunu kutu ve parçada göster | Getirbakim nedir? `social-getirbakim` |
-| 2 | Aynı araç modelinde farklı motor neden farklı parça kullanır? | Gerçek bir fren parçasının ürün kodu ve özellikleri | Doğru parçayı nasıl buluruz? `social-bir-bakalim` |
-| 3 | Servis hesabı başvurusu ve onay sonrası fiyat görünümü | Depoda ürün kontrolü ve sipariş hazırlama (gerçek süreç) | Servisler için Getirbakim `social-servisler` |
+| 2 | Aynı araç modelinde farklı motor neden farklı parça kullanır? | Gerçek bir fren parçasının ürün kodu ve özellikleri | Doğru parçayı nasıl buluruz? (görsel yeni marka ile yeniden çizilecek) |
+| 3 | Servis hesabı başvurusu ve onay sonrası fiyat görünümü | Depoda ürün kontrolü ve sipariş hazırlama (gerçek süreç) | Servisler için Getirbakim (görsel yeni marka ile yeniden çizilecek) |
 | 4 | Parça seçmeden önce hangi araç bilgileri gerekir? | Akü etiketi/ürün bilgisi ve saha süreci; koşulları net hizmetler | OEM kodu, motor ve üretim bilgisi kontrol listesi |
 
 Instagram’da ilk üç açıklayıcı gönderiyi sabitleyin. LinkedIn’de iki haftada bir şirket deneyimi ve servis tedariki; X’te videolardan kısa bilgiler ve müşteri soruları. Destek sorularını bir sonraki “Bir bakalım” videosuna dönüştürün.

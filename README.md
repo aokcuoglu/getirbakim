@@ -79,7 +79,7 @@ Tedarikçi otomatik fiyat/stok/kur güncellemesi, macOS zamanlayıcısı ve bild
 
 ## Marka ve lansman hazırlığı
 
-[Marka rehberi](docs/brand-guide.md), [90 günlük uygulama ve lansman kabul listesi](docs/launch-roadmap.md), [ilk ay içerik takvimi](docs/content-calendar.md). Logo, profil, favicon ve üç sosyal şablon SVG/PNG olarak `public/brand` altında. Marka yazımı **getirbakim / Getirbakim**.
+[Marka rehberi](docs/brand-guide.md), [90 günlük uygulama ve lansman kabul listesi](docs/launch-roadmap.md), [ilk ay içerik takvimi](docs/content-calendar.md). Maskot logo, profil, simgeler ve sosyal paylaşım görseli `public/brand` altında (`npm run brand:build` ile masters’tan üretilir). Logo yazımı **getirbakım**, slogan “Getir, bir bakayım.”.
 
 `/servisler` tanıtımı ve `/servisler/basvuru` başvuru akışı, yönetici onayına bağlı hesap oluşturur. Şema eklemeleri için `npm run db:brand:migrate`; mevcut hesaplar korunur. `/yonetim` başvuru iletişim bilgilerini ve indirimli onayı sunar. Başvuru tekrarları mevcut hesabı değiştirmez; onay öncesi oturum açılmaz.
 
