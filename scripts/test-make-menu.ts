@@ -52,3 +52,8 @@ test("the open panel is portalled to document.body so iOS WebKit does not clip i
   assert.match(source, /createPortal\(/);
   assert.match(source, /,document\.body\)/);
 });
+
+test("the mega menus stay mounted through an exit transition and the root keeps the scrollbar gutter (#1969)", () => {
+  for (const file of ["make-menu", "category-menu"]) assert.match(readFileSync(`src/components/navigation/${file}.tsx`, "utf8"), /usePresence\(/);
+  assert.match(readFileSync("src/app/globals.css", "utf8"), /html\s*\{\s*scrollbar-gutter:\s*stable/);
+});

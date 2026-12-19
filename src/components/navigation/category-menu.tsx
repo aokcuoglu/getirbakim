@@ -12,6 +12,7 @@ import {storeButton} from "@/components/store-button";
 import {lazyModule} from "@/lib/lazy-module";
 import {categoryPath as categoryHref} from "@/modules/seo/paths";
 import {CategoryThumb,TreeStatus,reset} from "./category-parts";
+import {usePresence} from "./use-presence";
 
 // The Katalog button's sheet at every width (#1371), the strip's below 769px: fetched on the first hover, focus or tap of a
 // trigger that opens it, so a desktop visitor who only uses the strip's mega menu never downloads it (#1017).
@@ -37,12 +38,14 @@ export function CategoryMenu({links,account,after}:{links:CategoryLink[];account
  // `selectedId` null: the catalog root's (3, the strip's first item) first branch, the root itself otherwise (known once the tree is here).
  const [desktop,setDesktop]=useState<{rootId:number;selectedId:number|null;top:number}|null>(null);
  const desktopOpen=desktop!==null;
+ const presence=usePresence(desktop);
+ const shown=presence.value;
  const menu=useRef<HTMLDivElement>(null);
  const trigger=useRef<HTMLButtonElement|null>(null);
  const path=selected===null?[]:categoryPath(categories,selected);
- const desktopRoot=categories.find(c=>c.id===desktop?.rootId);
+ const desktopRoot=categories.find(c=>c.id===shown?.rootId);
  const firstBranch=desktopRoot?.id===3?categories.find(c=>c.parentId===3):undefined;
- const desktopSelectedId=desktop?.selectedId??firstBranch?.id??desktop?.rootId;
+ const desktopSelectedId=shown?.selectedId??firstBranch?.id??shown?.rootId;
  const desktopCurrent=categories.find(c=>c.id===desktopSelectedId);
  const desktopBranches=categories.filter(c=>c.parentId===desktopRoot?.id);
  const desktopChildren=categories.filter(c=>c.parentId===desktopCurrent?.id);
@@ -87,15 +90,15 @@ export function CategoryMenu({links,account,after}:{links:CategoryLink[];account
  function intent(){tree.load();if(mobile())void categorySheet.preload();}
  function catalogIntent(){tree.load();void categorySheet.preload();}
  function selectDesktop(id:number){setDesktop(previous=>previous?{...previous,selectedId:id}:null);}
- return <><div ref={menu} data-mega-open={desktopOpen?"":undefined} className="site-nav-all">
+ return <><div ref={menu} data-mega-open={shown?"":undefined} className="site-nav-all">
   <button data-category-trigger type="button" aria-label="Tüm kategoriler" aria-expanded={open} aria-busy={open&&!sheet&&selected===null?true:undefined} aria-controls="category-sheet" onPointerEnter={catalogIntent} onFocus={catalogIntent} onClick={event=>show(null,event.currentTarget)}
    className="site-nav-catalog">
    <Menu size={18}/><span className="text-sm font-semibold max-[1100px]:hidden">Katalog</span>
   </button>
-  {desktop&&<>
-   <div className="fixed inset-x-0 bottom-0 z-1 bg-foreground/50 max-[768px]:hidden" aria-hidden="true" style={{top:desktop.top}} onClick={close}/>
-   <div id="desktop-category-panel" style={{top:desktop.top+1,maxHeight:`calc(100dvh - ${desktop.top}px - 16px)`}}
-    className="fixed inset-x-[max(15px,calc((100vw-1320px)/2))] z-2 grid grid-cols-[minmax(240px,24%)_minmax(0,1fr)] overflow-hidden rounded-b-[4px] border border-t-0 border-border bg-white text-sm leading-5 font-normal whitespace-normal text-foreground shadow-[0_12px_24px_#0002] max-[850px]:grid-cols-[230px_minmax(0,1fr)] max-[768px]:hidden">
+  {shown&&<>
+   <div data-state={presence.state} className="fixed inset-x-0 bottom-0 z-1 bg-foreground/50 transition-opacity duration-150 ease-out data-[state=closed]:pointer-events-none data-[state=closed]:opacity-0 motion-reduce:transition-none max-[768px]:hidden" aria-hidden="true" style={{top:shown.top}} onClick={close}/>
+   <div id="desktop-category-panel" data-state={presence.state} inert={!desktopOpen} style={{top:shown.top+1,maxHeight:`calc(100dvh - ${shown.top}px - 16px)`}}
+    className="transition-[opacity,translate] duration-180 ease-out data-[state=closed]:pointer-events-none data-[state=closed]:-translate-y-1.5 data-[state=closed]:opacity-0 motion-reduce:transition-none motion-reduce:data-[state=closed]:translate-y-0 fixed inset-x-[max(15px,calc((100vw-1320px)/2))] z-2 grid grid-cols-[minmax(240px,24%)_minmax(0,1fr)] overflow-hidden rounded-b-[4px] border border-t-0 border-border bg-white text-sm leading-5 font-normal whitespace-normal text-foreground shadow-[0_12px_24px_#0002] max-[850px]:grid-cols-[230px_minmax(0,1fr)] max-[768px]:hidden">
     {!desktopRoot||!desktopCurrent?(tree.error||tree.categories?<div className="relative col-span-2 pr-12">
      <MegaClose onClick={close}/>
      <TreeStatus error={tree.error} missing={Boolean(tree.categories)} retry={tree.retry} rows={0} rowClass=""/>

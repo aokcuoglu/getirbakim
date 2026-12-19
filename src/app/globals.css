@@ -100,6 +100,8 @@
 
 @layer base {
   * { @apply border-border outline-ring/50; }
+  /* Keep the scrollbar's space reserved so locking scroll for an overlay never shifts the page sideways (#1969). */
+  html { scrollbar-gutter: stable; }
   body { @apply bg-background text-foreground font-sans; }
   :is(button:not(:disabled),[role=button]:not(:disabled)) { cursor: pointer; }
   /* Storefront typography defaults (carried over from the pre-shadcn design system; the admin keeps Tailwind's). */
