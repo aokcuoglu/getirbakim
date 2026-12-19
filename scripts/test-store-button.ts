@@ -311,19 +311,12 @@ test("the error box colours are tokens, never hex (#1180)", () => {
   for (const path of adminFiles) assert.doesNotMatch(readFileSync(path, "utf8"), /destructive-(subtle|strong)/, path);
 });
 
-/** Pixel-quarter height a size needs: padding + line height + 2px border, in quarters of a pixel units (×4). */
-function fit(classes: string, prefix: "" | "md:") {
+/** Utility value (the number after the last dash) of the first `utility-N` class, with the `md:` one taking over from md up. */
+function value(classes: string, utility: string, breakpoint: "phone" | "md") {
   const names = classes.split(/\s+/);
-  const find = (utility: string) => {
-    const hit = (prefix ? names.filter(n => n.startsWith(prefix)).map(n => n.slice(prefix.length)) : []).find(n => n.startsWith(`${utility}-`));
-    return hit ?? names.find(n => !n.includes(":") && n.startsWith(`${utility}-`));
-  };
-  const num = (value: string | undefined, fallback: number) => (value ? Number(value.split("-").pop()) : fallback);
-  return {
-    py: num(find("py"), 0),
-    leading: num(find("leading"), 5),
-    minH: num(find("min-h"), 0),
-  };
+  const pick = (prefix: string) => names.find(n => n.startsWith(`${prefix}${utility}-`));
+  const hit = (breakpoint === "md" ? pick("md:") : undefined) ?? pick("");
+  return hit ? Number(hit.split("-").pop()) : undefined;
 }
 
 test("storeButton size matrix (#1970): phone heights and desktop drops", () => {
@@ -349,14 +342,14 @@ test("storeButton size matrix (#1970): phone heights and desktop drops", () => {
 test("storeButton sizes fit their min height at both breakpoints (#1970)", () => {
   for (const size of ["hero", "lg", "compact"] as const) {
     const classes = storeButtonSizes[size];
-    for (const prefix of ["", "md:"] as const) {
-      const base = fit(classes, "");
-      const own = fit(classes, prefix);
-      const py = prefix && classes.includes("md:py-") ? own.py : base.py;
-      const minH = prefix && classes.includes("md:min-h-") ? own.minH : base.minH;
+    for (const breakpoint of ["phone", "md"] as const) {
+      const py = value(classes, "py", breakpoint);
+      const minH = value(classes, "min-h", breakpoint);
+      assert.ok(py !== undefined && minH !== undefined, `${size} ${breakpoint}: py and min-h are set`);
       // compact sets no leading: it inherits leading-5 from the cva base.
-      const leading = base.leading;
-      assert.ok(2 * py * 4 + leading * 4 + 2 <= minH * 4, `${size} ${prefix || "phone"}: py-${py} leading-${leading} min-h-${minH}`);
+      const leading = value(classes, "leading", breakpoint) ?? 5;
+      // Heights in px: padding top and bottom, one line, 2px border; spacing steps are 4px.
+      assert.ok(2 * py * 4 + leading * 4 + 2 <= minH * 4, `${size} ${breakpoint}: py-${py} leading-${leading} min-h-${minH}`);
     }
   }
 });
