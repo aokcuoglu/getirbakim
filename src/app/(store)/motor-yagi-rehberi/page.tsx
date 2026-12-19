@@ -49,7 +49,7 @@ export default async function OilGuidePage() {
             <h2 id="oil-vehicle-title" className="m-0 text-xl font-bold">1. Önce aracını seç</h2>
             <p className="mt-1 mb-0 max-w-[520px] text-sm text-muted-foreground">Aracını seçersen önerilen kalınlığı, yağ sınıfını ve yetecek litreyi biz işaretleriz. Motorunu da seçmen yeterli.</p>
           </div>
-          <GarageButton vehicle={vehicle} variant="home" searchFirst label="Aracını seç" className="min-h-12 rounded-full border-primary bg-primary px-6 text-[15px] text-primary-foreground shadow-cta hover:border-brand-strong hover:bg-brand-strong hover:text-primary-foreground" />
+          <GarageButton vehicle={vehicle} variant="home" searchFirst label="Aracını seç" className="rounded-full border-primary bg-primary text-primary-foreground shadow-cta hover:border-brand-strong hover:bg-brand-strong hover:text-primary-foreground" />
           <a href="#oil-grade-title" className="text-[13px] text-muted-foreground underline-offset-4 hover:text-primary hover:underline">Aracımı seçmeden devam et</a>
         </div>}
       </section>
