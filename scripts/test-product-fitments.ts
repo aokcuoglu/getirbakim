@@ -27,9 +27,32 @@ test("date, power, fuel and model differences must remain unlinked", () => {
   const match = createFitmentMatcher(models, [base]);
   assert.equal(match({ ...source, to: "04/2017" }, 0).status, "dates_differ");
   assert.equal(match({ ...source, from: "05/2013" }, 0).status, "dates_differ");
-  assert.equal(match({ ...source, ps: 149 }, 0).status, "attributes_missing");
+  assert.equal(match({ ...source, ps: 148 }, 0).status, "attributes_missing");
+  assert.equal(match({ ...source, kw: 111 }, 0).status, "attributes_missing");
   assert.equal(match({ ...source, fuel: "Petrol" }, 0).status, "attributes_missing");
   assert.equal(match({ ...source, model: "VW GOLF (OTHER)" }, 0).status, "model_missing");
+});
+test("an empty source fuel accepts any catalog fuel; a known one must still agree (#1966)", () => {
+  const petrol = { ...base, id: 20, fuel_type: "Petrol" };
+  assert.equal(createFitmentMatcher(models, [base])({ ...source, fuel: "" }, 0).typeId, 10);
+  assert.equal(createFitmentMatcher(models, [petrol])({ ...source, fuel: "" }, 0).typeId, 20);
+  assert.equal(createFitmentMatcher(models, [petrol])(source, 0).status, "attributes_missing");
+  // Two fuels with the same engine name and attributes stay unresolved.
+  const both = createFitmentMatcher(models, [base, petrol])({ ...source, fuel: "" }, 0);
+  assert.equal(both.status, "ambiguous");
+  assert.deepEqual(both.candidateTypeIds, [10, 20]);
+  assert.equal(createFitmentMatcher(models, [base])({ ...source, fuel: "", cc: 1969 }, 0).status, "attributes_missing");
+});
+test("PS one either way matches when kW is the same; an exact PS wins (#1966)", () => {
+  const match = createFitmentMatcher(models, [base]);
+  assert.equal(match({ ...source, ps: 149 }, 0).typeId, 10);
+  assert.equal(match({ ...source, ps: 151 }, 0).typeId, 10);
+  assert.equal(match({ ...source, ps: 152 }, 0).status, "attributes_missing");
+  assert.equal(match({ ...source, ps: 149, kw: 109 }, 0).status, "attributes_missing");
+  const neighbour = { ...base, id: 21, hp: 151 };
+  assert.equal(createFitmentMatcher(models, [base, neighbour])(source, 0).typeId, 10);
+  assert.equal(createFitmentMatcher(models, [base, neighbour])({ ...source, ps: 151 }, 0).typeId, 21);
+  assert.equal(createFitmentMatcher(models, [{ ...base, hp: 149 }, neighbour])(source, 0).status, "ambiguous");
 });
 test("duplicate catalog candidates are ambiguous rather than arbitrarily chosen", () => {
   const result = createFitmentMatcher(models, [base, { ...base, id: 12 }])(source, 0);
@@ -48,7 +71,7 @@ test("electric zero displacement matches catalog absence while all other attribu
   assert.equal(match(vehicle, 0).typeId, 10);
   assert.equal(match({ ...vehicle, fuel: "Petrol" }, 0).typeId, null);
   assert.equal(match({ ...vehicle, cc: 1390 }, 0).typeId, null);
-  assert.equal(match({ ...vehicle, ps: 149 }, 0).typeId, null);
+  assert.equal(match({ ...vehicle, ps: 148 }, 0).typeId, null);
   assert.equal(match({ ...vehicle, to: "04/2017" }, 0).typeId, null);
   assert.equal(createFitmentMatcher(models, [{ ...base, cc: null }])({ ...source, cc: 0 }, 0).typeId, null);
 });
@@ -74,7 +97,7 @@ test("an open-ended source may match a closed catalog type only on the same star
   const open = { ...source, to: null };
   assert.equal(createFitmentMatcher(models, [base])(open, 0).typeId, 10);
   assert.equal(createFitmentMatcher(models, [base])({ ...open, from: "05/2013" }, 0).status, "dates_differ");
-  assert.equal(createFitmentMatcher(models, [base])({ ...open, ps: 149 }, 0).status, "attributes_missing");
+  assert.equal(createFitmentMatcher(models, [base])({ ...open, ps: 148 }, 0).status, "attributes_missing");
   assert.equal(createFitmentMatcher(models, [base, { ...base, id: 12, date_to: "2019-01" }])(open, 0).status, "ambiguous");
   // An exact open-ended type still wins over a closed one.
   assert.equal(createFitmentMatcher(models, [base, { ...base, id: 13, date_to: null }])(open, 0).typeId, 13);

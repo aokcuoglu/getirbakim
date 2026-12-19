@@ -106,6 +106,13 @@ Eşleşmeyen satırlar silinmez: `model_missing`, `attributes_missing`, `dates_d
 - **Türkçe model adları.** Kaynaktaki model adı katalogda yoksa Türkçe seri ve gövde adları TecDoc İngilizcesine çevrilip tekrar aranır: `C-SERISI`→`C-CLASS`, `Station wagon`→`Estate`, `Sedan`→`Saloon`, `Cabrio`→`Convertible`, `Panelvan/Van`→`Van`, `Minibüs/Otobüs`→`Bus`, `Platform şasi`→`Platform/Chassis`, `Kasa/büyük limuzin`→`Box Body/MPV`, `Kombi van`→`Estate Van`, `Pick-up`→`Pickup`. Bazı katalog adlarında Türkçe kalıp durduğu için (`MEGANE I Kombi van (KA_)`) önce verilen ad denenir.
 - **Açık bitiş tarihi.** Tam tarih eşleşmesi yoksa ve kaynak üretimi süren (bitişi boş) bir araç bildiriyorsa, başlangıç ayı aynı ve kataloğa göre üretimi kapanmış tipler aday olur. Öznitelik, motor adı ve tekillik kuralları değişmez: birden çok aday `ambiguous` kalır. Kaynak kapalı, katalog açık durumu eşleşmez.
 
+`strict-v4` (#1966) iki gevşetme daha ekler; model, cm³, kW, tarih, motor adı ve tekillik kuralları değişmez:
+
+- **Boş yakıt.** Kaynak yakıtı boş bırakmışsa (spareto, otoparcasan) her katalog yakıtı aday olur. Aynı ad ve değerlerde iki yakıt kalırsa `ambiguous` kalır; kaynak bir yakıt bildiriyorsa hâlâ birebir uymalıdır.
+- **PS yuvarlaması.** PS kW'tan türetilir ve kaynaklar farklı yuvarlar (VW Polo V 1.4 (6R1): kaynak 63 kW / 85 PS, katalog 63 kW / 86 hp). kW aynıysa önce PS'i birebir tutan tip seçilir, yoksa bir PS fark kabul edilir; iki PS ve üzeri fark ya da farklı kW eşleşmez.
+
+19.12.2026 canlı ölçümü (salt-okunur): 341.442 `attributes_missing` bağlantının 246.918'inde kaynak yakıtı boştu. Katalog CSV'sine karşı benzetimde iki kural birlikte ~34.500 bağlantı ekliyor (yalnız boş yakıt 1.132, yalnız PS ±1 20.082).
+
 15.10.2026'da tüm bağlantılar `rebuild-product-fitments` ile yeniden hesaplandı. Sonuç: otoparcasan satırlarında eşleşme %49,9'dan %90,7'ye (+1.601), Trodo'da 569.705'ten 569.898'e (+193) çıktı.
 
 Tekrar veri çekerken mevcut `enrichmentImportSchema` formatını kullanın: model adı marka ve kasa koduyla birlikte; motor bilgisi ayrı `engineAndCodes`; `kw`, `ps`, `cc` sayısal; tarihler `MM/YYYY`, bilinmeyen bitiş `null`. Yalnızca model adları bulunan ürünlerde motor/type bağlantısı kurulmaz; ayrıntılı `vehicles` satırları geldiğinde otomatik olarak değerlendirilir.

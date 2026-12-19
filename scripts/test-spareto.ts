@@ -121,7 +121,8 @@ test('a row takes fuel and HP only from a single catalog type; others stay unmat
  assert.deepEqual(result.vehicles[3],{model:'TESLA MODEL 3 (5YJ3)',engineAndCodes:'EV AWD',fuel:'Electric',kw:366,ps:498,cc:0,from:'12/2020',to:null});
  assert.equal(result.vehicles.length,5,'the repeated row is stored once');
  const match=createFitmentMatcher(models,types);
- assert.deepEqual(result.vehicles.map(match).map(m=>m.status),['matched','matched','attributes_missing','matched','model_missing']);
+ // The fuel-less row fits both fuels (#1966): the matcher keeps it ambiguous rather than picking one.
+ assert.deepEqual(result.vehicles.map(match).map(m=>m.status),['matched','matched','ambiguous','matched','model_missing']);
 });
 
 test('a re-collected partial replaces stored data only when it is complete or has more vehicles',()=>{
