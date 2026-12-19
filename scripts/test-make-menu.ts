@@ -52,3 +52,18 @@ test("the open panel is portalled to document.body so iOS WebKit does not clip i
   assert.match(source, /createPortal\(/);
   assert.match(source, /,document\.body\)/);
 });
+
+test("the mega menus stay mounted through an exit transition (#1969)", () => {
+  for (const file of ["make-menu", "category-menu"]) assert.match(readFileSync(`src/components/navigation/${file}.tsx`, "utf8"), /usePresence\(/);
+});
+
+test("wide mega menus do not lock the page; they close on scroll, only the phone layout locks (#1969)", () => {
+  const category = readFileSync("src/components/navigation/category-menu.tsx", "utf8");
+  const make = readFileSync("src/components/navigation/make-menu.tsx", "utf8");
+  assert.doesNotMatch(category, /style\.overflow/);
+  assert.match(category, /addEventListener\('scroll'/);
+  assert.match(make, /addEventListener\('scroll'/);
+  assert.equal(make.match(/style\.overflow="hidden"/g)?.length, 1);
+  assert.match(make, /if\(!liveWide\)\{\s*const previous=document\.body\.style\.overflow;/);
+  assert.doesNotMatch(readFileSync("src/app/globals.css", "utf8"), /scrollbar-gutter/);
+});

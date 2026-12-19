@@ -13,6 +13,7 @@ import {makePath,makesPath,modelPath} from "@/modules/seo/paths";
 import {normalizeVehicleSearch} from "@/modules/store/vehicle-catalog";
 import type {MakeMenuFamily} from "@/modules/store/make-menu";
 import {reset} from "./category-parts";
+import {usePresence} from "./use-presence";
 
 /** A make of the menu's list: address slug, reading label and logo [src, width, height]. */
 export type MakeMenuMake={slug:string;label:string;logo?:[string,number,number]};
@@ -22,6 +23,8 @@ type Step="make"|"model"|"unit";
 const sectionTitles:Record<MakeMenuFamily["section"],string>={popular:"Popüler modeller",other:"Diğer modeller",commercial:"Ticari araçlar",classic:"Klasik modeller",motorcycle:"Motosiklet ve skuterler"};
 const row=cn(reset,"flex min-h-11 w-full items-center justify-start gap-2.5 bg-white py-[5px] pr-4 pl-4 text-left text-sm text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand aria-[current=true]:bg-muted [&>svg:last-child]:ml-auto [&>svg:last-child]:shrink-0");
 const moreLink="flex min-h-11 items-center gap-1.5 px-4 text-sm font-medium text-brand hover:underline hover:underline-offset-3";
+/** Enter/exit motion (exit 120 ms = PRESENCE_EXIT_MS in use-presence.ts) of the panel and its backdrop (#1969): opacity (and a small slide) on `data-state`; none for reduced motion. */
+const fade="transition-[opacity,translate] duration-180 ease-out data-[state=closed]:duration-120 data-[state=closed]:ease-in data-[state=closed]:pointer-events-none data-[state=closed]:opacity-0 motion-reduce:transition-none motion-reduce:data-[state=closed]:translate-y-0";
 const desktop=()=>window.matchMedia('(min-width:769px)').matches;
 /** Generation cards per row: 4 on a wide desktop, 3 on a narrow one, 2 on phones. */
 const cardColumns=()=>window.innerWidth>1100?4:desktop()?3:2;
@@ -59,10 +62,11 @@ export function MakeMenu({makes}:{makes:MakeMenuMake[]}) {
  const selected=families.find(item=>item.key===family)??shown[0];
  const makeLabel=makes.find(item=>item.slug===make)?.label??"";
  const isOpen=open!==null;
+ const presence=usePresence(open);
+ const shownOpen=presence.value;
+ const state=presence.state;
  useEffect(()=>{
   if(!isOpen)return;
-  const previous=document.body.style.overflow;
-  document.body.style.overflow="hidden";
   function dismiss(event:Event){if(event.target instanceof Element&&!box.current?.contains(event.target)&&!panel.current?.contains(event.target))setOpen(null);}
   function escape(event:KeyboardEvent){if(event.key==="Escape"){setOpen(null);trigger.current?.focus();}}
   function resize(){setOpen(state=>state?{top:navBottom(),wide:desktop(),cards:cardColumns()}:null);}
@@ -70,8 +74,27 @@ export function MakeMenu({makes}:{makes:MakeMenuMake[]}) {
   document.addEventListener('focusin',dismiss);
   document.addEventListener('keydown',escape);
   window.addEventListener('resize',resize);
-  return()=>{document.body.style.overflow=previous;document.removeEventListener('pointerdown',dismiss);document.removeEventListener('focusin',dismiss);document.removeEventListener('keydown',escape);window.removeEventListener('resize',resize);};
+  return()=>{document.removeEventListener('pointerdown',dismiss);document.removeEventListener('focusin',dismiss);document.removeEventListener('keydown',escape);window.removeEventListener('resize',resize);};
  },[isOpen]);
+ // Phones (full-screen dialog): the page scroll is locked. Wide: the page keeps scrolling and the menu closes once it has moved (#1969).
+ const liveWide=open?.wide;
+ useEffect(()=>{
+  if(liveWide===undefined)return;
+  if(!liveWide){
+   const previous=document.body.style.overflow;
+   document.body.style.overflow="hidden";
+   return()=>{document.body.style.overflow=previous;};
+  }
+  const start=window.scrollY;
+  function scrolled(){
+   if(Math.abs(window.scrollY-start)<=8)return;
+   const inside=panel.current?.contains(document.activeElement)??false;
+   setOpen(null);
+   if(inside)trigger.current?.focus({preventScroll:true});
+  }
+  window.addEventListener('scroll',scrolled,{passive:true});
+  return()=>window.removeEventListener('scroll',scrolled);
+ },[liveWide]);
  // Phones: the step's column replaces the one whose button had focus, so focus moves to the new column (its back button first).
  useEffect(()=>{if(isOpen&&!desktop())panel.current?.querySelector<HTMLElement>(`[data-step=${step}]`)?.focus({preventScroll:true});},[step,isOpen]);
  // Keyboard open: the panel lives in document.body, so focus moves into it (first make) instead of staying on the trigger.
@@ -104,19 +127,19 @@ export function MakeMenu({makes}:{makes:MakeMenuMake[]}) {
  function chooseFamily(key:string,next:boolean){setFamily(key);if(next)setStep("unit");}
  const hover=(fn:()=>void)=>()=>{if(desktop())fn();};
  const pointerHover=(fn:()=>void)=>(event:ReactPointerEvent)=>{if(event.pointerType==="mouse"&&desktop())fn();};
- const wide=open?.wide??true;
- const cards=({4:"grid-cols-4",3:"grid-cols-3",2:"grid-cols-2"} as Record<number,string>)[open?.cards??4];
+ const wide=shownOpen?.wide??true;
+ const cards=({4:"grid-cols-4",3:"grid-cols-3",2:"grid-cols-2"} as Record<number,string>)[shownOpen?.cards??4];
  const column=(own:Step,extra:string)=>cn("min-h-0 min-w-0 overflow-y-auto overscroll-contain outline-none",wide?extra:step!==own&&"hidden");
  const back=(label:string,to:Step)=><button type="button" onClick={()=>setStep(to)} className={cn(row,wide&&"hidden","border-b border-border text-brand")}><ArrowLeft size={16} aria-hidden="true"/><span>{label}</span></button>;
- return <div ref={box} data-mega-open={isOpen?"":undefined} className="contents">
+ return <div ref={box} data-mega-open={shownOpen?"":undefined} className="contents">
   <button ref={trigger} type="button" className="site-nav-trigger" aria-expanded={isOpen} aria-controls="make-menu-panel" onPointerEnter={event=>{if(event.pointerType==="mouse")load(make);}} onFocus={()=>load(make)} onClick={toggle}>
    <CarFront size={16} aria-hidden="true"/>Araç markaları
   </button>
-  {open&&createPortal(<>
-   {wide&&<div className="fixed inset-x-0 bottom-0 z-49 bg-foreground/50" aria-hidden="true" style={{top:open.top}} onClick={close}/>}
-   <div ref={panel} id="make-menu-panel" role={wide?"region":"dialog"} aria-modal={wide?undefined:true} aria-label="Araç markaları" onKeyDown={trap} style={wide?{top:open.top+1,height:`min(640px, calc(100dvh - ${open.top}px - 16px))`,gridTemplateColumns:"200px 250px minmax(0,1fr)"}:{top:open.top+1}}
+  {shownOpen&&createPortal(<>
+   {wide&&<div data-state={state} className={cn("fixed inset-x-0 bottom-0 z-49 bg-foreground/50",fade)} aria-hidden="true" style={{top:shownOpen.top}} onClick={close}/>}
+   <div ref={panel} id="make-menu-panel" role={wide?"region":"dialog"} aria-modal={wide?undefined:true} aria-label="Araç markaları" onKeyDown={trap} data-state={state} inert={!isOpen} style={wide?{top:shownOpen.top+1,height:`min(640px, calc(100dvh - ${shownOpen.top}px - 16px))`,gridTemplateColumns:"200px 250px minmax(0,1fr)"}:{top:shownOpen.top+1}}
     className={cn("fixed z-50 grid overflow-hidden bg-white text-sm leading-5 font-normal whitespace-normal text-foreground",
-     wide?"inset-x-[max(15px,calc((100vw-1320px)/2))] rounded-b-[4px] border border-t-0 border-border shadow-[0_12px_24px_#0002]":"inset-x-0 bottom-0 border-t border-border")}>
+     wide?"inset-x-[max(15px,calc((100%-1320px)/2))] rounded-b-[4px] border border-t-0 border-border shadow-[0_12px_24px_#0002]":"inset-x-0 bottom-0 border-t border-border data-[state=closed]:translate-y-3",fade,wide&&"data-[state=closed]:-translate-y-1")}>
     <Button type="button" variant="ghost" size="icon" aria-label="Araç markalarını kapat" onClick={close} className={cn(storeButton({intent:"ghost",size:"icon"}),"absolute top-1 right-1 z-1")}><X size={18} aria-hidden="true"/></Button>
     <nav data-step="make" tabIndex={-1} aria-label="Popüler araç markaları" className={cn(column("make","border-r border-border"),"py-3")}>
      <p className="px-4 pb-2 text-xs font-semibold text-muted-foreground uppercase">Markalar</p>
