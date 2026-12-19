@@ -115,7 +115,7 @@ test("deploymentId is the build id the dpl match relies on", async () => {
 test("this build's own dpl is immutable", async () => {
   const rules = await load(build);
   assert.equal(effective(rules, "/media/site/images/x.jpg", { dpl: build })["Cache-Control"], immutable);
-  assert.equal(effective(rules, "/brand/logo-light.svg", { dpl: build })["Cache-Control"], immutable);
+  assert.equal(effective(rules, "/brand/logo-light.webp", { dpl: build })["Cache-Control"], immutable);
 });
 
 test("bare, other-build and ?v= URLs keep the short cache", async () => {
@@ -123,7 +123,7 @@ test("bare, other-build and ?v= URLs keep the short cache", async () => {
   for (const query of [{} as Record<string, string>, { dpl: "otherbuild" }, { dpl: `${build}x` }, { dpl: `x${build}` }, { v: "0123456789ab" }]) {
     assert.equal(effective(rules, "/media/site/images/x.jpg", query)["Cache-Control"], short, JSON.stringify(query));
   }
-  assert.equal(effective(rules, "/brand/logo-light.svg")["Cache-Control"], short);
+  assert.equal(effective(rules, "/brand/logo-light.webp")["Cache-Control"], short);
 });
 
 test("payment and order-access routes send no referrer", async () => {

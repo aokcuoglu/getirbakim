@@ -27,7 +27,7 @@ References: the storefront redesign epic #1778 (owner decisions of 2026-12-08), 
 - Header tools: 600 labels; the cart counter is a `bg-destructive` pill with white text.
 - Footer: 12px uppercase 700 group titles in muted text (0.12em tracking), ink-2 links that turn primary on hover, a 600 primary "İletişime geç" link, social icons that hover to the accent tint, and a white bottom bar with a hairline and 13px muted text (12px on phones).
 - Cookie bar and settings: hairline border, `shadow-popover`, tokens only (switch outline `--control-border`, disabled-on `--input`).
-- Logo: the wordmark in `public/brand/logo-light.svg` is the cobalt primary.
+- Logo: the mascot badge (cobalt and navy `#0f1f4b`) with the "getirbakım" wordmark; the header and checkout footer use `public/brand/logo-light.webp` (158x40 at 2x, no tagline). Masters live in `scripts/brand/masters`; `npm run brand:build` regenerates every file.
 
 ### Hero and promo surfaces (#1792)
 

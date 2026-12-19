@@ -257,7 +257,9 @@
     "test:header-search": "node --import tsx --test scripts/test-header-search.ts",
     "test:kit-search": "node --import tsx --test scripts/test-kit-search.ts",
     "test:manual": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx --test scripts/test-manual-template.ts scripts/test-manual-import.ts scripts/test-manual-bulk-csv.ts scripts/test-manual-bulk-db.ts",
-    "test:stored-object": "node --conditions=react-server --import tsx --test scripts/test-stored-object.ts"
+    "test:stored-object": "node --conditions=react-server --import tsx --test scripts/test-stored-object.ts",
+    "brand:build": "node scripts/brand/build-logo-assets.mjs",
+    "test:brand-assets": "node --import tsx --test scripts/test-brand-assets.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.9.0",

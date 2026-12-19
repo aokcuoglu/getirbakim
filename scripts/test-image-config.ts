@@ -18,7 +18,7 @@ test("only the media routes may be optimized", () => {
   assert.ok(hasLocalMatch(images.localPatterns, "/media/site/images/x.jpg"));
   assert.ok(!hasLocalMatch(images.localPatterns, `/api/product-media/${id}?x=1`));
   assert.ok(!hasLocalMatch(images.localPatterns, "/api/health"));
-  assert.ok(!hasLocalMatch(images.localPatterns, "/brand/logo-light.svg"));
+  assert.ok(!hasLocalMatch(images.localPatterns, "/brand/logo-light.webp"));
 });
 
 test("logos carry a version query, so they stay outside the patterns and unoptimized", () => {
