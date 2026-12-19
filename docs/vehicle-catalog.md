@@ -51,6 +51,22 @@ Kurallar:
 
 Sıra: `--dry-run` → raporu sahibi okur → gerçek koşu (önce birleşik ağacın kısıtları doğrulanır ve CSV'ler `data/` altında hazırlanıp birleşik ağaçla birebir okunduğu kanıtlanır; sonra veritabanı transaction'ı, commit'ten sonra yalnızca atomik yeniden adlandırma ve istatistik yenileme) → `npm run test:vehicles` → üç CSV'yi (ve adres kaybı olduysa `data/vehicle-model-redirects.json`'ı) commit → tip eklendi/güncellendiyse `npm run fitment:rebuild` (bayraksız `db:vehicles` bunu zaten kendisi çalıştırır) → crawl `--replan` (#1507 CLI). Veritabanı commit edildikten sonra bir şey başarısız olursa (ör. dosya yeniden adlandırma) aynı komut önbellekten yeniden koşulabilir; idempotenttir. AWS'ye aktarım için bkz. [AWS'ye aktarım (#1509)](#awsye-aktarım-1509).
 
+### TecAlliance ile eksik tipleri ekleme (#1971)
+
+```sh
+npm run vehicles:tecalliance -- --dry-run
+npm run vehicles:tecalliance -- [--refetch] [--countries TR,DE,PL] [--allow-slug-loss]
+```
+
+parts2world erişilemezken (Aralık 2026) ağaç TecAlliance'ın anahtarsız web kataloğu servisinden tamamlanır: `POST https://webservice.tecalliance.services/pegasus-3-0/services/TecdocToCatDLB.jsonEndpoint`, `origin/referer: https://web.tecalliance.net`, `provider` 22620 (MAHLE kataloğu; araç ağacı TecDoc'unkidir). `getLinkageTargets` (`linkageTargetType: "P"`, ülke zorunlu, sayfa başına en çok 100) her binek tipini TecDoc kimliğiyle verir; kimlikler bizimkilerdir (`mfrId` = marka, `vehicleModelSeriesId` = model, `linkageTargetId` = tip). Yeni modellerin tarihleri `getModelSeries`'ten gelir (bulunamazsa model adıyla, tarihsiz eklenir). Yanıtlar `artifacts/tecalliance/vehicle-tree/` altında önbelleğe alınır (`TECALLIANCE_VEHICLE_TREE_DIR`), istekler arası `TECALLIANCE_INTERVAL_MS` (varsayılan 1000 ms); 403/429 koşuyu durdurur, aynı komut önbellekten devam eder.
+
+Kurallar:
+- **Yalnız ekler.** Yalnız bizde olmayan binek (`V`) ve hafif ticari (`L`) tipleri, gerekiyorsa yeni modelleri ve markalarıyla eklenir; mevcut marka/model/tip satırları kaynak ağacına hiç girmez, bu yüzden güncellenmez ve silinmez. Motosikletler (`B`) kapsam dışıdır.
+- Tip kontrolleri parts2world eşitlemesiyle aynıdır (`unmapped_fuel`, `invalid_power`, `missing_start`, `invalid_month`). Mevcut bir modeli başka markada gösteren satır eklenmez, raporlanır.
+- Birden fazla ülke okunur (varsayılan TR, DE, PL; 19.12.2026'da birleşim 51.583 tip, katalogumuzun %98,8'ini kapsıyordu); aynı kimliğin ilk satırı geçerlidir.
+- Veritabanına yazmaz: CSV'ler `data/` yanında hazırlanır, birleşik ağaçla birebir okunduğu kanıtlanır, sonra yerine konur. Marka adresi çakışması varsa gerçek koşu reddedilir. Eklenen eski bir nesil bir model sayfası adresini taşıyabilir (ör. `chevrolet/camaro-1992` → `camaro-1969`); bu durumda koşu `--allow-slug-loss` ister ve taşınan adresleri parts2world eşitlemesiyle aynı kurallarla `data/vehicle-model-redirects.json`'a yazar.
+- Sonra: `test:vehicles` → CSV commit → yerelde `db:vehicles`, AWS'de aşağıdaki sıra (`--tree-only` + uyum yeniden kurulumu, sahip onayıyla).
+
 ### AWS'ye aktarım (#1509)
 
 **Karar:** Ağaç sürümle gelir, mağaza paketiyle gitmez (paket aktarımı #1628 ile kaldırıldı). Yönlendirmeler (`data/vehicle-model-redirects.json`) uygulama derlemesine gömülüdür; AWS'de ayrı bir yönlendirme tablosu yoktur. Yol: sürüm CSV'leri ve yönlendirme JSON'unu getirir, ardından operations görevinde `scripts/import-vehicles.ts --dry-run` ve `--tree-only` çalışır (`--dry-run` salt-okunur rol `getirbakim_readonly` ile de çalışır; `--tree-only` uygulama kullanıcısı gerektirir).
