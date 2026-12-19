@@ -58,7 +58,7 @@ export function CategoryMenu({links,account,after}:{links:CategoryLink[];account
    if(Math.abs(window.scrollY-start)<=8)return;
    const inside=menu.current?.contains(document.activeElement)??false;
    setDesktop(null);
-   if(inside)trigger.current?.focus();
+   if(inside)trigger.current?.focus({preventScroll:true});
   }
   window.addEventListener('scroll',scrolled,{passive:true});
   function dismiss(event:Event){

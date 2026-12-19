@@ -90,7 +90,7 @@ export function MakeMenu({makes}:{makes:MakeMenuMake[]}) {
    if(Math.abs(window.scrollY-start)<=8)return;
    const inside=panel.current?.contains(document.activeElement)??false;
    setOpen(null);
-   if(inside)trigger.current?.focus();
+   if(inside)trigger.current?.focus({preventScroll:true});
   }
   window.addEventListener('scroll',scrolled,{passive:true});
   return()=>window.removeEventListener('scroll',scrolled);
